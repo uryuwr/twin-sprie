@@ -141,7 +141,7 @@ export const EV = Object.freeze({
   // —— 伏星 ——（owner = 伏星位所在的角色 / 被保护者；by = 盖牌人 = 牌的主人、付费者、边框颜色）
   TRAP_SET: 'trapSet',           // { by, owner, slot: 0|1, uid, id }
   TRAP_AGE: 'trapAge',           // { owner, slot, age }              没触发，保留到下回合
-  TRAP_FLIP: 'trapFlip',         // { owner, slot, uid, id, by, cause: 'trigger'|'fallback', src?: Ref }   翻开（src = 触发它的敌人）；其效果紧随其后（block 等）
+  TRAP_FLIP: 'trapFlip',         // { owner, slot, uid, id, by, cause: 'trigger'|'fallback', src?: Ref }   翻开（src = 触发它的敌人；出手后 / 敌方回合开始时类 = 伏星开火的目标敌人，菲尔 v2）；其效果紧随其后（block 等）
   TRAP_CLEAR: 'trapClear',       // { owner, slot, uid, id, by }      离开伏星位（翻开后、或持有者倒下时）；随后 cardMove{pid: by, from: 'owner#tslot'} 进弃牌堆
   // —— 敌人 ——
   INTENT: 'intent',              // { eid, intent: IntentView|null }  意图显示变化：新回合意图、改指向、数值变化（力量 / 虚弱 / 倒地 ×0.7）、出手完置空
@@ -326,7 +326,7 @@ export const EV = Object.freeze({
  * @property {(s, pid, which: 'draw'|'discard'|'exhaust') => string[]} pile         牌堆查看用的卡 id（抽牌堆按 id 排序，不暴露顺序）
  * @property {(id: string) => {name: string, text: string}} keyword               缺词时返回通用词并 console.warn，绝不把键名给玩家（UI设计/坑.md #43）
  * @property {(s, ref) => Array<{key: string, name: string, text: string}>} passives   敌人的被动（常驻显示）；玩家 / 未知 ref → []
- * @property {(s, ref: string) => ({id, by, age, left: number}|null)} trapView   伏星位 'p1#t0' 的显示信息；left = 还能被触发的敌方回合数（之后兜底翻开）
+ * @property {(s, ref: string) => ({id, by, age, left: number, when: string}|null)} trapView   伏星位 'p1#t0' 的显示信息；left = 还能被触发的敌方回合数（之后兜底翻开）；when = 触发条件（'enemyTurn' 必定在这个敌方回合翻开）
  */
 
 /* ======================================================================

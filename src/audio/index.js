@@ -258,7 +258,7 @@ export const testApi = () => ({
   clearLog: () => { log.length = 0; evlog.length = 0; },
   events: () => evlog.slice(),
   state: () => Object.assign({ started, scene, music: musicOn, story: storyOpen }, started ? sfx.state() : {}),
-  stats: () => (started ? sfx.stats() : null),
+  stats: () => (started || preloaded ? sfx.stats() : null),
   ready: () => readyP || Promise.resolve(false),
   info: () => Object.assign({}, info),
   settings: getSettings,

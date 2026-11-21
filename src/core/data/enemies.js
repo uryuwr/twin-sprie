@@ -76,7 +76,7 @@ function frostProj(S, pid, fang, planning) {
 
 export const ENEMIES = {
   jelly: E({
-    key: 'jelly', name: '浮游水母', hp: [37, 41],
+    key: 'jelly', name: '浮游水母', hp: [38, 43],
     loop: ['zap', 'surge', 'zap', 'drift'],
     moves: {
       zap:   { label: '放电', dmg: 10, target: 'one' },
@@ -85,7 +85,7 @@ export const ENEMIES = {
     },
   }),
   spore: E({
-    key: 'spore', name: '孢子菇', hp: [27, 30], passives: ['sporeBurst'],
+    key: 'spore', name: '孢子菇', hp: [28, 31], passives: ['sporeBurst'],
     loop: ['bump', 'bump', 'spit'],
     moves: {
       bump: { label: '撞击', dmg: 6, target: 'one' },
@@ -95,7 +95,7 @@ export const ENEMIES = {
     onDeath(e, H) { for (const p of H.players()) if (!p.down) H.setStatus(p, 'weakNext', Math.max(p.weakNext, 1), e.id); },
   }),
   crystal: E({
-    key: 'crystal', name: '晶背甲兽', hp: [66, 70], passives: ['plating'],
+    key: 'crystal', name: '晶背甲兽', hp: [69, 73], passives: ['plating'],
     init(e) { e.plating = 6; },
     loop: ['ram', 'spikes', 'curl'],
     moves: {
@@ -108,7 +108,7 @@ export const ENEMIES = {
     endTurn(e, H) { H.addBlock(e, e.plating, e.id, 'passive'); },
   }),
   stalker: E({
-    key: 'stalker', name: '草原掠食者', hp: [40, 44], strCap: 2, passives: ['pairLock'],
+    key: 'stalker', name: '草原掠食者', hp: [42, 46], strCap: 2, passives: ['pairLock'],
     loop: ['bite', 'rend', 'stalk', 'pounce'],
     moves: {
       bite:   { label: '扑咬', dmg: 9, target: 'locked' },
@@ -123,7 +123,7 @@ export const ENEMIES = {
     },
   }),
   drone: E({
-    key: 'drone', name: '织星者维护机', hp: [49, 53], passives: ['repair'],
+    key: 'drone', name: '织星者维护机', hp: [51, 55], passives: ['repair'],
     loop: ['calib', 'overbeam', 'repair', 'beam'],
     moves: {
       calib:    { label: '校准', block: 4 },
@@ -135,7 +135,7 @@ export const ENEMIES = {
 
   // —— 精英（原型界面不开放；规则要覆盖，模拟要用）——
   sentinel: E({
-    key: 'sentinel', name: '失控哨兵', hp: [160, 164], elite: true, passives: ['charged'],
+    key: 'sentinel', name: '失控哨兵', hp: [166, 171], elite: true, passives: ['charged'],
     loop: ['sweep', 'lock', 'cannon', 'pulse'],
     moves: {
       sweep:  { label: '扫射', dmg: 10, target: 'all' },
@@ -146,7 +146,7 @@ export const ENEMIES = {
     },
   }),
   behemoth: E({
-    key: 'behemoth', name: '浮岩巨兽', hp: [186, 190], elite: true, strCap: 4, growth: true, passives: ['rockShade', 'fury'],
+    key: 'behemoth', name: '浮岩巨兽', hp: [193, 198], elite: true, strCap: 4, growth: true, passives: ['rockShade', 'fury'],
     init(e, H) { for (let i = 0; i < 3; i++) H.spawn('rock', { owner: e.id }); e.t = 0; },
     loop: ['stomp', 'throw', 'regrow', 'crush'],
     moves: {
@@ -166,7 +166,7 @@ export const ENEMIES = {
   }),
   rock: E({ key: 'rock', name: '浮岩', hp: [12, 12], part: true }),
   hunter: E({
-    key: 'hunter', name: '牧风人猎手', hp: [176, 180], elite: true, strCap: 2, growth: true, passives: ['focus'],
+    key: 'hunter', name: '牧风人猎手', hp: [183, 187], elite: true, strCap: 2, growth: true, passives: ['focus'],
     loop: ['mark', 'pierce', 'volley'],
     moves: {
       mark:   { label: '猎印', block: 6, extra: ['hunt'], custom(e, H) { e.marked = H.pickFair(e); H.S.marked = e.marked; } },
@@ -188,6 +188,8 @@ export const ENEMIES = {
   // 精英生命 +13%、横扫 / 次要招式 +1；首领 145 / 125、各招 −1~−2、星盾格挡 24 → 18（不配合也打得破）；哨兵光炮打断线 36 → 30。
   // 整幕激进配合 / 不配合 88–89% / 55%、中点 71–72%；理由与前后对比见 doc/twin-spire/design/本轮调整汇总_v1.4.md。
   // v1.4.1：菲尔起始伏星改为进攻向（警戒射击，不再替队友挡 8 格挡），队伍防守变薄 → 普通怪生命回调约 −5%、精英约 −5% 抵消（其余招式数值不变）。
+  // 伏星 v2（卡牌与数值岗 2026-11-21）：菲尔的伏星改成"身前角色出手后"跟射（火力掩护），实测几乎每张都触发、队伍输出变强 → 第一幕普通 / 精英生命 ×1.04 收回约 4/5 的 v1.4.1 回调
+  //   （模拟 N=300 × 种子 1、2 见 doc/twin-spire/design/卡池_火枪少女_v1.md §伏星 v2）；部件（猎鹰）不动。
   ise: E({
     key: 'ise', name: '守门者·伊瑟', hp: [145, 145], boss: true, strCap: 2, growth: true, passives: ['starShield'],
     phase2: { hp: 135, loop: ['stream', 'pull', 'gate', 'collapse'] },   // 星位盘真规则替换 60% 近似后重标 125 → 135（× 1.4 = 189；星位盘岗 2026-11-21，中点 71%）   // 星座 + 合体技（制作人 2026-11-20 定；近似在 tools/sim）

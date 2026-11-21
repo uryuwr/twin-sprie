@@ -311,7 +311,7 @@ M.spike = (C, a) => {
 /** 斩弧：一道大月牙刃从敌人一侧斜劈（钟摆 / 巨臂 / 尾扫），中心压在胸口以下。 */
 M.arc = (C, a) => {
   const sz = a.size || 1, sd = side(C), x = C.at.x, y = C.at.y + 18 * C.s;
-  KIT.slashArc(C, { cx: x, cy: y, r: 92 * sz, a0: sd > 0 ? -0.5 : Math.PI + 0.5, sw: sd > 0 ? -2.4 : 2.4, rot: sd * 0.25, sy: 0.5, W: 14 * sz, life: 0.32 }, { row: rowOf(C, a) });
+  KIT.slashArc(C, { cx: x, cy: y, r: 92 * sz, a0: sd > 0 ? -0.5 : Math.PI + 0.5, sw: sd > 0 ? -2.4 : 2.4, rot: sd * 0.25, sy: 0.5 * Math.min(1, 1.25 / sz), W: 14 * Math.min(sz, 1.3), life: 0.32 }, { row: rowOf(C, a) });   // 大招只加宽：纵向半径封顶（上沿不进脸）
 };
 /** 镜面（锚-7 拟态）：目标身前一面六角镜 + 镜里反射回来的一道斩弧（色系，不是识别色）。 */
 M.mirror = (C, a) => {

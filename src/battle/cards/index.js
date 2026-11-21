@@ -742,7 +742,7 @@ export function createCards() {
     // 剩余回合（selectors.trapView：由 age 与 trapKeep 算，界面不另算）
     let tv = null;
     try { tv = R.trapView ? R.trapView(vm.state, ref) : null; } catch (e) { report('trapView', e); }
-    w.text(trapNote.__span, tv ? (tv.left > 0 ? fmt(TEXT.trapLeft, { n: tv.left }) : TEXT.trapLast) : '');
+    w.text(trapNote.__span, tv ? (tv.when === 'enemyTurn' ? TEXT.trapEnemyTurn : tv.left > 0 ? fmt(TEXT.trapLeft, { n: tv.left }) : TEXT.trapLast) : '');   // 预判射击（v2）：敌方回合开始时必定翻开
     show(trapNote, !!tv);
     let y = a.y - TRAP.h / 2 - 10 - CH;
     if (y < HUD.topbar.h + 8) y = HUD.topbar.h + 8;

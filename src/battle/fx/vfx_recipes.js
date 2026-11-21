@@ -85,7 +85,7 @@ const SPEC = {
   flare: 'travel: flareShell | hit: flash | mark: fly',
   chamber: 'cast: cylinder+casing@1 | block: shield',
   rapidFire: 'launch: muzzle+cylinder@1 | travel: tracer | hit: flameHit',
-  overwatch: 'cast: trapSet | flip: trapFlip+counterShot',   // 掩护射击（v2）：搭档出手后翻开 = 菲尔朝同一目标开一枪（TRAP_FLIP.src = 那张牌的目标；不是护盾）
+  overwatch: 'cast: trapSet | flip: trapFlip+counterShot',   // 火力掩护（v2）：搭档出手后翻开 = 菲尔朝同一目标开一枪（TRAP_FLIP.src = 那张牌的目标；不是护盾）
   twinBurst: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit | status: ignite | p: guns=2',
   sparkSpray: 'launch: muzzle | aoe: spray | hit: flameHit | status: ignite',
   heatWave: 'cast: heatWave | block: shield | status: ignite',

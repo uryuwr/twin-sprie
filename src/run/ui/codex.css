@@ -190,7 +190,7 @@
 .cx-esub.is-enc { height: auto; }
 .cx-esubs.is-n3 { gap: 16px; }
 .cx-esubs.is-n3 .cx-esub { width: 312px; }
-.cx-esubs.is-n3 .cx-esub-top { height: 80px; }
+.cx-esubs.is-n3 .cx-esub-top { height: auto; min-height: 80px; }   /* 三段卡窄：星位盘一句会折到三行，顶行随内容长高（codex 场景 B4 抓到压字） */
 .cx-esub-top { display: flex; gap: var(--sp-3); height: 104px; }
 .cx-esub-id { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .cx-enm-s { font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); color: var(--text); }

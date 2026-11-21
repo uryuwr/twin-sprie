@@ -420,7 +420,8 @@ function trapView(s, ref) {
   const p = i > 0 ? s.players[ref.slice(0, i)] : null;
   const t = p && p.traps ? p.traps[+ref.slice(i + 2)] : null;
   if (!t) return null;
-  return { id: t.id, by: t.by, age: t.age, left: Math.max(0, s.rules.trapKeep + 1 - t.age) };
+  const d = defOf(s, t.id), T = d && d.trap;   // when：界面按触发条件换说明（敌方回合开始时 = 这个敌方回合必定翻开，没有兜底）
+  return { id: t.id, by: t.by, age: t.age, left: Math.max(0, s.rules.trapKeep + 1 - t.age), when: T ? T.when : null };
 }
 
 /** 星魂之助三选一（只有星魂本人有）。 */

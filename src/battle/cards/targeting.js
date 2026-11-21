@@ -24,6 +24,7 @@ export const TEXT = Object.freeze({
   tagTrap: '盖在{name}身前',
   trapLeft: '还能等 {n} 个敌方回合 · 之后兜底翻开',
   trapLast: '下个己方回合开始时兜底翻开',
+  trapEnemyTurn: '这个敌方回合开始时翻开',   // 「敌方回合开始时」类伏星（菲尔 v2 预判射击）：必定触发、没有兜底
   prep: '预备中',
   cancel: '取消',   // 屏幕上的"取消"按钮（= Esc；选中牌 / 瞄准 / 选伏星位 / 星魂之助选敌时出现，零碎交互岗 2026-11-21）
   starter: '起始牌',

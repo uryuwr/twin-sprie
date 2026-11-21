@@ -1070,7 +1070,7 @@ function triggerHolderAttack(X, p, target) {
     if (!d || !d.trap || d.trap.when !== 'holderAttack') continue;
     if (best < 0 || t.age > p.traps[best].age) best = i;
   }
-  if (best >= 0) flipTrap(X, p, best, 'trigger', target ? target.id : null, { target });   // src = 这张牌的目标（掩护射击朝它开火；演出读 src）
+  if (best >= 0) flipTrap(X, p, best, 'trigger', target ? target.id : null, { target });   // src = 这张牌的目标（火力掩护朝它开火；演出读 src）
 }
 
 /** 意图伤害（合计）最高的存活非部件敌人；平局取生成序靠前的。都不攻击时取生成序第一个（预判射击）。 */

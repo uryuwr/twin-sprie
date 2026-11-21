@@ -617,7 +617,7 @@ M.scopeSelf = (C) => { const at = C.at; C.at = C.src; M.scope(C); C.at = at; };
 /** 火圈（伏星焰幕翻开）：一圈火舌（不触发引燃脉冲）。 */
 M.flameRing = (C) => { const r = C.ref; C.ref = null; M.ignite(C); C.ref = r; };
 /** 开火（伏星翻开）：盖牌人枪口朝 C.foe 开火 + 子弹 + 落点火光。C.foe = 伏星的目标（TRAP_FLIP.src：被攻击类 = 攻击者；
- *  菲尔 v2 掩护射击 = 搭档那张攻击牌的目标；预判射击 = 意图伤害最高的敌人）。参数 flame=1 换焰尾弹道（焰弹追射）。 */
+ *  菲尔 v2 火力掩护 = 搭档那张攻击牌的目标；预判射击 = 意图伤害最高的敌人）。参数 flame=1 换焰尾弹道（焰弹追射）。 */
 M.counterShot = (C, a) => {
   if (!C.foe) return;
   const lead = flightOf(C.mz.x, C.mz.y, C.foe.x, C.foe.y);

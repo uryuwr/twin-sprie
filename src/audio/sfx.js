@@ -131,7 +131,7 @@ function whenIdle() { return !Q.length && !qRunning ? Promise.resolve(true) : ne
 /* ===================================================================== 预渲染（分包） */
 function setOf(th) {
   let S = SETS.get(th);
-  if (!S) { S = { buf: new Map(), amb: new Map(), packs: new Map(), stats: [], ambStats: [], main: { total: 0, max: 0 }, jobs: [], music: new Map(), t0: performance.now(), done: false }; SETS.set(th, S); }
+  if (!S) { S = { buf: new Map(), amb: new Map(), packs: new Map(), stats: [], ambStats: [], main: { total: 0, max: 0 }, segs: [], jobs: [], music: new Map(), t0: performance.now(), done: false }; SETS.set(th, S); }
   return S;
 }
 function prerender(th) {
@@ -192,7 +192,10 @@ function packState(pack) {
 /** 主线程同步段计时（用来证明"分片、不卡主线程"） */
 function timed(S, fn, tag) {
   const t = performance.now();
-  try { return fn(); } finally { const d = performance.now() - t; S.main.total += d; if (d > S.main.max) { S.main.max = d; S.main.maxAt = tag; } }
+  try { return fn(); } finally {
+    const d = performance.now() - t; S.main.total += d; if (d > S.main.max) { S.main.max = d; S.main.maxAt = tag; }
+    if (d >= 8 && S.segs.length < 300) S.segs.push({ t: Math.round(t), ms: +d.toFixed(1), tag });   // ≥ 8 ms 的同步段（带页面时间戳，和 longtask 对时用）
+  }
 }
 
 function offline(len, rate, ch = 2) {
@@ -209,7 +212,7 @@ function offline(len, rate, ch = 2) {
 
 /** 单个音效渲染：干声从 128 帧后开始，长度 = 干声 + 混响尾巴 */
 async function renderOne(th, it, tl, S) {
-  const len = it.d.dur + tl, R = offline(len + 0.01), off = 128 / R.sr;
+  const len = it.d.dur + tl, R = timed(S, () => offline(len + 0.01), 'oac ' + it.key), off = 128 / R.sr;
   timed(S, () => {
     const sm = R.oac.createGain(); sm.connect(R.oac.destination);
     const rv = BANK.buildReverb(R.oac, th, it.d.rev); rv.output.connect(sm);
@@ -217,7 +220,7 @@ async function renderOne(th, it, tl, S) {
   }, 'build ' + it.key);
   const tr = performance.now();
   const buf = await R.oac.startRendering();
-  S.jobs.push({ kind: it.key, pack: packOf(it.d), n: 1, sec: +len.toFixed(2), start: Math.round(tr - S.t0), ms: Math.round(performance.now() - tr) });
+  S.jobs.push({ kind: it.key, pack: packOf(it.d), n: 1, sec: +len.toFixed(2), start: Math.round(tr - S.t0), ms: Math.round(performance.now() - tr), done: Math.round(performance.now()) });
   timed(S, () => cut(buf, { it, off, len }, S, th), 'cut');
 }
 
@@ -261,7 +264,7 @@ function measure(A, B, n, sr) {
 /** 环境：渲染 预卷 + 循环 + 交叉淡化，取循环段，尾部等功率淡入开头 → 无缝 */
 async function renderAmb(th, a, S) {
   const total = PRE + a.len + a.xf;
-  const R = offline(total, AMB_RATE);
+  const R = timed(S, () => offline(total, AMB_RATE), 'oac amb ' + a.id);
   timed(S, () => {
     const sm = R.oac.createGain(); sm.connect(R.oac.destination);
     const rv = BANK.buildReverb(R.oac, th, 'hall'); rv.output.connect(sm);
@@ -270,7 +273,7 @@ async function renderAmb(th, a, S) {
   for (let t = AMB_SWEEP; t < total - 0.05; t += AMB_SWEEP) { const k = R.q(t); R.oac.suspend(k).then(() => { R.sweep(k); R.oac.resume(); }); }
   const tr = performance.now();
   const buf = await R.oac.startRendering();
-  S.jobs.push({ kind: 'amb.' + a.id, pack: packOf(a), n: 1, sec: total, start: Math.round(tr - S.t0), ms: Math.round(performance.now() - tr) });
+  S.jobs.push({ kind: 'amb.' + a.id, pack: packOf(a), n: 1, sec: total, start: Math.round(tr - S.t0), ms: Math.round(performance.now() - tr), done: Math.round(performance.now()) });
   const out = await loopify(buf, a.len, a.xf, S, 'amb ' + a.id);
   const ch = out.chans, n = out.n, sr = buf.sampleRate;
   let m = null;
@@ -318,7 +321,7 @@ function renderOffline(o) {
     timed(S, () => o.build(oac), 'music ' + id);
     const tr = performance.now();
     const buf = await oac.startRendering();
-    S.jobs.push({ kind: 'music.' + id, pack: 'music', n: 1, sec: o.len, start: Math.round(tr - S.t0), ms: Math.round(performance.now() - tr) });
+    S.jobs.push({ kind: 'music.' + id, pack: 'music', n: 1, sec: o.len, start: Math.round(tr - S.t0), ms: Math.round(performance.now() - tr), done: Math.round(performance.now()) });
     return buf;
   }).catch((e) => { console.error('[sfx] 音乐渲染失败 ' + id, e); S.music.delete(id); return null; });
   if (keepIt) S.music.set(id, p);   // cache: false = 不留（配乐岗自己取循环段后丢掉原始缓冲，免得常驻几百 MB）
@@ -575,7 +578,7 @@ function stats(id = theme) {
   if (!S) return null;
   const packs = {};
   for (const [k, P] of S.packs) packs[k] = Object.assign({ done: P.done, n: P.n }, P.ms);
-  return { theme: id, done: S.done, ms: Object.assign({}, S.ms || {}), packs, main: Object.assign({}, S.main), jobs: S.jobs.slice(), items: S.stats.slice(), amb: S.ambStats.slice(), queue: Q.length + qRunning };
+  return { theme: id, done: S.done, ms: Object.assign({}, S.ms || {}), packs, main: Object.assign({}, S.main), segs: S.segs.slice(), jobs: S.jobs.slice(), items: S.stats.slice(), amb: S.ambStats.slice(), queue: Q.length + qRunning };
 }
 const isReady = (id = theme) => !!(SETS.get(id) && SETS.get(id).buf.size);
 const allReady = (id = theme) => (SETS.get(id) && SETS.get(id).allReady ? SETS.get(id).allReady : Promise.resolve(null));

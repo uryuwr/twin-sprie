@@ -70,7 +70,7 @@ export default async function (page, c) {
     /* 选中：盖给谁 */
     await clickSel(page, `[data-ts="card"][data-pid="p2"][data-uid="${uOw}"]`);
     await page.waitForTimeout(400);
-    const choose = await page.evaluate(() => [...document.querySelectorAll('button, [data-ts]')].filter((e) => /盖给/.test(e.textContent || '') && e.getBoundingClientRect().width > 0 && e.children.length === 0).map((e) => e.textContent.trim()));
+    const choose = await page.evaluate(() => { const out = []; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let t = tw.nextNode(); t; t = tw.nextNode()) if (/盖给/.test(t.textContent) && t.parentElement.getBoundingClientRect().width > 0) out.push(t.textContent.trim()); return out; });
     c.log('盖给谁按钮：', JSON.stringify(choose));
     await c.shot(`${TAG}_choose`);
     await page.keyboard.press('Escape');
@@ -79,9 +79,10 @@ export default async function (page, c) {
 
   /* —— 2. 把菲尔的伏星都盖下：第一张盖给露缇亚，其余能盖就盖（露缇亚 2 位 + 自己 2 位） —— */
   let n0 = await evN(page);
-  const owners = ['p1', 'p1', 'p2', 'p2'];
+  const ORDER = ['overwatch', 'sideFire', 'flameCurtain', 'fireLine'].filter((id) => FIL_TRAPS.includes(id)).concat(FIL_TRAPS.filter((id) => !['overwatch', 'sideFire', 'flameCurtain', 'fireLine'].includes(id)));
+  const owners = ['p1', 'p2', 'p1', 'p2'];
   let k = 0;
-  for (const id of FIL_TRAPS) {
+  for (const id of ORDER) {
     const u = await uidOf(page, 'p2', id);
     if (!u) continue;
     const S = await state(page);
@@ -94,7 +95,7 @@ export default async function (page, c) {
   await page.waitForTimeout(300);
   await c.shot(`${TAG}_set`);
   { const tp = await worldPoint(page, 'trap', 'p1#t0'); if (tp) { await page.mouse.move(tp.x, tp.y, { steps: 6 }); await page.waitForTimeout(500); } }
-  const hov = await page.evaluate(() => { const e = [...document.querySelectorAll('[data-ts="cardView"]')].filter((x) => x.getBoundingClientRect().width > 0).pop(); const lab = [...document.querySelectorAll('[data-ts="trapLeft"], .ts-trap-left')].map((x) => x.textContent); return { card: e ? e.innerText.replace(/\s+/g, ' ').slice(0, 200) : null, lab }; });
+  const hov = await page.evaluate(() => { const e = [...document.querySelectorAll('[data-ts="cardView"]')].filter((x) => x.getBoundingClientRect().width > 0 && !x.closest('[data-ts="card"]')).pop(); return { card: e ? e.innerText.replace(/\s+/g, ' ').slice(0, 200) : null }; });
   c.log('立牌悬停：', JSON.stringify(hov));
   await c.shot(`${TAG}_hover`);
   await park(page);
@@ -112,6 +113,13 @@ export default async function (page, c) {
       await page.waitForTimeout(VW > 1300 ? 520 : 480);
       await c.shot(`${TAG}_holder`);
       await idle(page);
+      const u2 = await uidOf(page, 'p1', 'strike'), t2 = (await state(page)).enemies.find((e) => e.alive);
+      if (u2 && t2) {   // 第二张：身前第二张"出手后"伏星（每张攻击牌只翻一张）
+        await page.evaluate((cmd) => window.__ts.dispatch(cmd), { type: 'playCard', pid: 'p1', uid: u2, target: t2.id });
+        await page.waitForTimeout(VW > 1300 ? 520 : 480);
+        await c.shot(`${TAG}_holder2`);
+        await idle(page);
+      }
     }
   }
   const evH = await evSince(page, n0);
@@ -133,8 +141,9 @@ export default async function (page, c) {
   await checkErrors(page, `${TAG} 战斗`);
 
   /* —— 5. 星录：菲尔页、只看伏星 —— */
-  await page.evaluate(() => { const A = window.__run.app; A.run = null; A.go('title'); });
-  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+  await page.waitForTimeout(1600);   // 主页入场动画
   const opened = await clickSel(page, '[data-ts="runMenu"][data-k="codex"]');
   await page.waitForTimeout(600);
   if (opened) {

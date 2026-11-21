@@ -36,7 +36,7 @@
  *         shellBonus 星引焰弹 / bothDetDraw 比翼双星
  *   trap 伏星：{ when: 'attacked'|'attackedSingle'|'holderAttack'|'turnStart'|'enemyDeath'|'enemyTurn', block 持有者格挡, blockBoth 盖牌人与其搭档各得,
  *         dmg / mark / markBoth / burn 对攻击者, load 盖牌人装填, energy / draw 持有者, markTarget 对同一目标（出手后那张牌的目标）刻印, redirect 改为攻击盖牌人,
- *         shot / shotBurn 对同一目标造成伤害 / 灼烧（出手后：掩护射击）, snipe 对意图伤害最高的敌人造成伤害（敌方回合开始时：预判射击）,
+ *         shot / shotBurn 对同一目标造成伤害 / 灼烧（出手后：火力掩护）, snipe 对意图伤害最高的敌人造成伤害（敌方回合开始时：预判射击）,
  *         fallback: 数字 = 持有者格挡 | {block, blockBoth, markLowest, burnLowest, load} }。fallback 一律写明确数值（P2：格挡类主效果 × 35% 四舍五入）；必定触发的条件（回合开始时 / 敌方回合开始时）不写兜底。
  *   v2（卡牌与数值岗 2026-11-21，制作人："菲尔的伏星不该是替队友防御"）：菲尔的伏星一律不用"被攻击时"——盖给搭档 = 给搭档做火力掩护（搭档出手她跟射），
  *         盖给自己 = 预设火力点；露缇亚的伏星保持守护向（被攻击时 + 格挡），两人拉开。tools/test_core.mjs 守住"菲尔伏星没有被攻击类条件、没有格挡 / 改向"。 */
@@ -134,12 +134,13 @@ const STARTERS = {
   flare:     def({ id: 'flare',     name: '信号弹',   type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, mark: 1, up: { dmg: 9 } }),
   chamber:   def({ id: 'chamber',   name: '上膛',     type: 'skill',  rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'self', art: 'defend', fx: 'cast', block: 5, load: 2, up: { block: 8 } }),
   rapidFire: def({ id: 'rapidFire', name: '转轮速射', type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, fire: { dmg: 3 }, up: { dmg: 9 } }),
-  // v2（制作人 2026-11-21 第二次："菲尔怎么还是替人格挡"）：起始伏星 = 掩护射击——触发条件从"身前角色被攻击时"改成"身前角色出手后"：
+  // v2（制作人 2026-11-21 第二次："菲尔怎么还是替人格挡"）：起始伏星 = 火力掩护（立牌只露前两字"火力"；不叫"掩护射击"，免得立牌上的"掩护"读成护人）——触发条件从"身前角色被攻击时"改成"身前角色出手后"：
   // 盖给搭档 → 搭档每次出手她都跟一枪打同一目标、顺手装填（火力掩护 / 装填节奏）；盖给自己 → 自己下一张攻击牌后追射。不再等谁挨打。
-  // 不带火（Q11）。定价 work/gunner_trap_v2/price.mjs：E = 7 + 装填 1 × 3.5 = 10.5，P（出手后）0.9 → V 11.0（旧警戒射击 10.5、护星 10.6）；兜底装填 1。
-  // id 沿用 overwatch：卡图（掩体后双枪平举瞄准）就是掩护射击的画面，存档 / 星录不用迁移。
-  overwatch: def({ id: 'overwatch', name: '掩护射击', type: 'trap', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'player', art: 'pinShot', fx: 'cast',
-    trap: { when: 'holderAttack', shot: 7, load: 1, fallback: { load: 1 } }, up: { trap: { when: 'holderAttack', shot: 10, load: 1, fallback: { load: 1 } } } }),
+  // 不带火（Q11）。定价 work/gunner_trap_v2/price.mjs：E = 6 + 装填 1 × 3.5 = 9.5，P（出手后）实测 1.00（trap_rate.mjs）→ V 10.5（0.95 B，与旧警戒射击同价）；兜底装填 1。
+  //   跟射 7 时整幕中点 76%（出带），定 6 并把 v1.4.1 的普通 / 精英生命回调收回 4%（enemies.js）。
+  // id 沿用 overwatch：卡图（掩体后双枪平举瞄准）就是火力掩护的画面，存档 / 星录不用迁移。
+  overwatch: def({ id: 'overwatch', name: '火力掩护', type: 'trap', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'player', art: 'pinShot', fx: 'cast',
+    trap: { when: 'holderAttack', shot: 6, load: 1, fallback: { load: 1 } }, up: { trap: { when: 'holderAttack', shot: 9, load: 1, fallback: { load: 1 } } } }),
 };
 
 /* ======================================================================
@@ -209,12 +210,12 @@ const GUNNER = {   // v1.3：26 = 普通 13 / 罕见 9 / 稀有 4
   ignite:      G({ id: 'ignite',      name: '引燃弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 7, detBurn: 2, up: { dmg: 10 } }),
   blastShell:  G({ id: 'blastShell',  name: '爆燃弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 7, detAoe: 2, up: { dmg: 10 } }),
   // v2：焰幕 → 焰弹追射（出手后）：身前角色出手后，她朝同一目标补一发焰弹（伤害 + 灼烧）；兜底给生命最低的敌人点火。
-  // E = 5 + 灼烧 4 × 1.4 = 10.6，P 0.9 → V 11.0（1.00 B；旧焰幕 9.0 = 0.82 B）。id 沿用（没有人物卡图，程序插画改画"追射焰弹"）
+  // E = 5 + 灼烧 4 × 1.4 = 10.6，P 1.0 → V 11.7（1.06 B；旧焰幕 9.0 = 0.82 B）。id 沿用（没有人物卡图，程序插画改画"追射焰弹"）
   flameCurtain: G({ id: 'flameCurtain', name: '焰弹追射', type: 'trap', rarity: 'common', pool: 'T0', cost: 1, target: 'player',
     trap: { when: 'holderAttack', shot: 5, shotBurn: 4, fallback: { burnLowest: 2 } }, up: { trap: { when: 'holderAttack', shot: 7, shotBurn: 5, fallback: { burnLowest: 2 } } } }),
   volley:      G({ id: 'volley',      name: '双枪齐射', type: 'attack', rarity: 'common', pool: 'T1a', cost: 1, target: 'enemy', dmg: 3, hits: 2, fire: { dmg: 3 }, up: { dmg: 4, retain: true } }),
   reloadCover: G({ id: 'reloadCover', name: '换弹掩护', type: 'skill',  rarity: 'common', pool: 'T1a', cost: 1, target: 'player', blockAny: 4, load: 2, up: { blockAny: 7 } }),
-  // v2：出手后——身前角色出手后，她朝同一目标补一枪、装填 2（装填节奏件，G2）。E = 3 + 2 × 3.5 = 10，P 0.9 → V 10.5（0.95 B）
+  // v2：出手后——身前角色出手后，她朝同一目标补一枪、装填 2（装填节奏件，G2）。E = 3 + 2 × 3.5 = 10，P 1.0 → V 11.0（1.00 B）
   fireLine:    G({ id: 'fireLine',    name: '火线换弹', type: 'trap',   rarity: 'common', pool: 'T1a', cost: 1, target: 'player',
     trap: { when: 'holderAttack', shot: 3, load: 2, fallback: { load: 1 } }, up: { trap: { when: 'holderAttack', shot: 6, load: 2, fallback: { load: 1 } } } }),
   openingShot: G({ id: 'openingShot', name: '趁隙射击', type: 'attack', rarity: 'common', pool: 'T1a', cost: 1, target: 'enemy', dmg: 9, linkLoad: 1, up: { dmg: 12 } }),
