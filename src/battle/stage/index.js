@@ -138,8 +138,10 @@ export function createStage(opts) {
       on(el, 'click', onClick); on(el, 'contextmenu', onContext);
     }
     if (gs) setupWorld(c);
+    if (typeof c.on === 'function') { const off = c.on('fx:hit', (m) => { if (m && m.lead >= 0) fxLeadMsg = +m.lead; }); if (typeof off === 'function') offFxHit = off; }   // 远程命中对齐落点（onDamage）
     mounted = true;
   }
+  let offFxHit = null;
 
   /* ================= 世界层 UI（GPU）：血条之外的世界内元素由 stage 推给 world（意图牌 / 星痕 / 伏星位 / 刻环）================= */
   function setupWorld(c) {
@@ -1055,6 +1057,7 @@ export function createStage(opts) {
   function play(ev, vm) {
     if (!mounted || !ev) return;
     if (ev.type === EV.BATTLE_START) {
+      dmgGen++; fxLeadMsg = null;   // 上一场还没落地的受击作废
       cfgChars = readChars(); resetMotion(); prevForm = null; reactInit = false;
       if (cast && cast.setAct) { const c = ctx && (typeof ctx.config === 'function' ? safeConfig() : ctx.config); if (c && c.act) cast.setAct(+c.act); }
       if (gs) { gs.lights.clear(); if (gs.scene === 'battle') gs.setParams({ dim: 0 }); }
@@ -1135,16 +1138,33 @@ export function createStage(opts) {
   function safeConfig() { try { return ctx.config(); } catch (e) { reportErr(e); return null; } }
 
   /** 命中（导演五拍的第三拍）：按命中档出光、冻结演员 stop 毫秒（顿帧）、受击动作；节拍 = 命中拍 + 顿帧。 */
+  /* 远程命中对齐落点（特效美术 2026-11-21，主管派单）：弹道类命中（菲尔的子弹、敌人的弹 / 光束 / 鞭 / 坠落…），受击动作、受击光、顿帧等弹道飞行时间，
+   * 和特效落点、命中音效、伤害跳字落在同一帧。飞行时间用 fx 每段 damage 发的 'fx:hit' { lead 秒 }（fx 在同一个事件里、stage 之后同步发出，
+   * 所以这里等一个微任务再读）；没有这条消息（旧画面 / 没有特效层）时远程出手者退回 60 ms、近战 0。顿帧只在落点做一次（特效引擎同一时刻也顿，
+   * 演员时间线取更长的那个，见 cast.js），不再在出手帧先顿一次。调试 / 回退：globalThis.__tsHitLeadOff = true 回到出手帧受击。 */
+  const SHOT_LEAD_FALLBACK = 60;
+  let fxLeadMsg = null, dmgGen = 0;
+  function rangedSrc(ref) { const a = ref ? actorOf(ref) : null; return !!(a && a.ranged); }
   function onDamage(ev, k) {
     const mh = maxHpOf(ev.target), tier = hitTier(ev, mh);
     // 稀有卡收尾段的顿帧下限（特效规范 §2.2：稀有 = 更强的顿帧档；fx 注册 services.vfxStopMin，VFX 岗 2026-11-21）
     const sv = ctx && ctx.services, stop = Math.max(stopOf(ev, mh), sv && sv.vfxStopMin ? sv.vfxStopMin(ev) | 0 : 0);
-    lightOnDamage(ev, tier, stop);
-    if (stop && cast && cast.freeze) cast.freeze(stop * k);
-    const a = actorOf(ev.target);
-    if (!a) return;
-    a.act('hit', { dur: T.m * k, blocked: !(ev.hpLoss > 0), heavy: tier >= 3 || ev.hpLoss >= 10 });
-    return wait((HIT_BEAT + stop) * k);
+    const land = () => {
+      lightOnDamage(ev, tier, stop);
+      if (stop && cast && cast.freeze) cast.freeze(stop * k);
+      const a = actorOf(ev.target);
+      if (a) a.act('hit', { dur: T.m * k, blocked: !(ev.hpLoss > 0), heavy: tier >= 3 || ev.hpLoss >= 10 });
+      return !!a;
+    };
+    if (globalThis.__tsHitLeadOff) return land() ? wait((HIT_BEAT + stop) * k) : undefined;
+    fxLeadMsg = null;
+    const g = dmgGen;
+    return Promise.resolve().then(() => {
+      const lead = fxLeadMsg != null ? Math.max(0, fxLeadMsg * 1000) : (ev.kind === 'attack' && rangedSrc(ev.src) ? SHOT_LEAD_FALLBACK : 0);
+      fxLeadMsg = null;
+      const go = () => { if (g !== dmgGen || !mounted) return undefined; return land() ? wait((HIT_BEAT + stop) * k) : undefined; };
+      return lead > 0 ? wait(lead * k).then(go) : go();
+    });
   }
   function maxHpOf(ref) {
     const st = lastVm && lastVm.state;
@@ -1406,6 +1426,7 @@ export function createStage(opts) {
       if (sv.hitTest === hitTest) delete sv.hitTest;
     }
     if (unInspect) { unInspect(); unInspect = null; }
+    if (offFxHit) { offFxHit(); offFxHit = null; } dmgGen++;
     mounted = false; lastVm = null; rosterK = null; layoutK = null; dayK.p1 = dayK.p2 = ''; prevForm = null; hoverRef = null; intentHover = null; lastLocal = null;
   }
 

@@ -211,6 +211,7 @@ test('出牌近战：命中帧兑现节拍、aim 给到、回位不占节拍并�
   assert.ok(foot.x > home.x + 200, '命中时已冲到敌人跟前：' + foot.x);
   // damage → 敌人受击
   stg.play({ type: EV.DAMAGE, target: 'e1', src: 'p1', amount: 6, hpLoss: 6 }, vm);
+  await flush();   // 受击等一个微任务：读 fx 同一事件里发的弹道飞行时间（远程命中对齐落点）；近战 / 没有消息的近战出手者 = 0 延时
   assert.equal(e1.action, 'hit');
   // cardMove → 回位：等攻击收势完就兑现（不等走回去）
   const back = stg.play({ type: EV.CARD_MOVE, pid: 'p1', uid: 'c1', id: 'strike', to: 'discard' }, vm);

@@ -17,6 +17,9 @@ export default async function (page, c) {
   const browser = page.context().browser();
   let tracing = false;
   try { await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'v8.execute', 'disabled-by-default-v8.gc', 'toplevel'] }); tracing = true; } catch (e) { c.log('拿不到 trace：' + (e && e.message)); }
+  // 采样分析（100 µs）：微任务里的脚本在 trace 里没有 FunctionCall，用采样按 url:函数 归账（时间戳与 trace 同一 TimeTicks）
+  const prof = await page.context().newCDPSession(page);
+  await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 100 }); await prof.send('Profiler.start');
   await open(page, process.env.XQ || '', { noIdle: true });
   const aud = await page.evaluate(() => new Promise((res) => {
     const t0 = performance.now(), lim = 40000;
@@ -26,6 +29,21 @@ export default async function (page, c) {
     Promise.race([a, new Promise((r) => setTimeout(r, lim))]).then(poll);
   }));
   await page.waitForTimeout(300);
+  const { profile } = await prof.send('Profiler.stop');
+  const pnode = new Map(profile.nodes.map((n) => [n.id, n]));
+  const ptimes = []; { let t = profile.startTime; for (const d of profile.timeDeltas) { t += d; ptimes.push(t); } }
+  const clean = (u) => String(u || '').replace(new RegExp('^https?://[^/]+'), '').replace(new RegExp('[?].*$'), '');
+  const parentOf = new Map(); for (const n of profile.nodes) for (const ch of n.children || []) parentOf.set(ch, n);
+  const sampleTop = (a0, a1) => {
+    const agg = {};
+    for (let k = 0; k < profile.samples.length; k++) {
+      const t = ptimes[k]; if (t < a0 || t > a1) continue;
+      let n = pnode.get(profile.samples[k]); let key = clean(n.callFrame.url) + ':' + (n.callFrame.functionName || '(anon)');
+      if (!n.callFrame.url) { let p = parentOf.get(n.id); while (p && !p.callFrame.url) p = parentOf.get(p.id); if (p) key = (n.callFrame.functionName || '(native)') + ' ← ' + clean(p.callFrame.url) + ':' + (p.callFrame.functionName || '(anon)'); }
+      agg[key] = (agg[key] || 0) + 1;
+    }
+    return Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k2, v]) => k2 + ' ' + (v * 0.1).toFixed(1) + 'ms');
+  };
   if (tracing) {
     const buf = await browser.stopTracing();
     const T = JSON.parse(buf.toString()).traceEvents || JSON.parse(buf.toString());
@@ -47,6 +65,7 @@ export default async function (page, c) {
         }
         const top = Object.entries(agg).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, d]) => n + ' ' + (d / 1000).toFixed(1) + 'ms');
         c.log(`  [trace] 长任务 就绪+${Math.round((k.ts - t0) / 1000)} ms，${(k.dur / 1000).toFixed(0)} ms：${top.join(' | ')}`);
+        c.log(`    [采样] ${sampleTop(k.ts, k.ts + k.dur).join(' | ')}`);
       }
       if (!tasks.length) c.log('  [trace] 就绪后 15 s 内没有 > 50 ms 的 RunTask');
     } else c.log('  [trace] 没找到 ts_ready 标记或主线程');

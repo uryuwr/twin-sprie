@@ -263,6 +263,65 @@ export default async function (page, c) {
     await checkErrors(page, `${TAG} 敌人大招`);
   }
 
+  // ⑨ 远程命中对齐落点（主管派单 2026-11-21）：同一会话 改前（__tsHitLeadOff = true，受击 / 顿帧在出手帧）vs 改后（等 fx 的弹道飞行时间），
+  //    量"演员顿帧开始（演员渲染器速度掉到 0.02）− 特效落点 cue"的时间差，以及每次落点顿帧开始的次数（不能重复顿帧）。
+  //    菲尔：H1 双枪点射（子弹 lead 0.07–0.16 s）；敌人：L1 失控哨兵 扫射（光束 lead 0.05 s）走真敌人回合。
+  {
+    const REC = `(() => { const v = window.__tsStage.vfx, R = window.__tsActorRenderer; window.__align = { lands: [], hits: [], fz: [], on: false };
+      if (!window.__alignOff) { let last = 1; window.__alignOff = v.onCue((c) => { const A = window.__align; if (!A.on) return; const t = performance.now();
+        if (c.type === 'land' || (c.type === 'foe' && c.phase === 'land')) A.lands.push({ t, lead: c.lead, src: c.ev && c.ev.src });
+        if (c.type === 'hit' || (c.type === 'foe' && c.phase === 'hit')) A.hits.push({ t, lead: c.lead }); });
+        setInterval(() => { const A = window.__align, sp = R ? R.speedNow : 1; if (A.on && sp < 0.05 && last >= 0.05) A.fz.push(performance.now()); last = sp; }, 3); }
+      window.__align.on = true; })()`;
+    const summarize = () => page.evaluate(() => {
+      const A = window.__align; A.on = false;
+      const out = [];
+      A.lands.forEach((L, i) => {
+        const h = A.hits[i], t0 = h ? h.t - 30 : L.t - 300;   // 这一段：出手帧（hit cue）前 30 ms 到落点后 250 ms
+        const near = A.fz.filter((f) => f > t0 && f < L.t + 250);
+        if (!near.length) return;
+        out.push({ lead: Math.round((L.lead || 0) * 1000), d: Math.round(near[0] - L.t), starts: near.length, src: L.src });   // 第一次顿帧开始 − 落点
+      });
+      return out;
+    });
+    const run = async (off, who) => {
+      await page.evaluate((off) => { window.__tsHitLeadOff = off; }, off);
+      if (who === 'p2') {
+        await page.evaluate(() => window.__ts.restart({ run: false, enc: 'H1', seed: 2, decks: { p1: ['strike', 'strike', 'strike', 'strike', 'strike'], p2: ['twinShot', 'twinShot', 'twinShot', 'twinShot', 'twinShot'] } }));
+      } else await page.evaluate(() => window.__ts.restart({ run: true, enc: 'L1', seed: 5 }));
+      await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors'); }, null, { timeout: 20000 }).catch(() => {});
+      await idle(page, 30000); await page.waitForTimeout(500);
+      await page.evaluate(REC);
+      if (who === 'p2') {
+        for (let i = 0; i < 2; i++) {
+          await page.evaluate(() => window.__ts.switchTo('p2')); await page.waitForTimeout(200);
+          const S = await state(page), card = S.players.p2.hand.find((h) => h.id === 'twinShot'), foe = S.enemies.find((e) => e.alive);
+          if (card && foe) await page.evaluate(([u, t]) => window.__ts.dispatch({ type: 'playCard', pid: 'p2', uid: u, target: t }), [card.uid, foe.id]);
+          await idle(page, 20000); await page.waitForTimeout(300);
+        }
+      } else {
+        await page.evaluate(() => { window.__ts.dispatch({ type: 'endTurn', pid: 'p1' }); });
+        await page.waitForTimeout(150);
+        await page.evaluate(() => { window.__ts.dispatch({ type: 'endTurn', pid: 'p2' }); });
+        await idle(page, 40000); await page.waitForTimeout(500);
+      }
+      return summarize();
+    };
+    const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : null; };
+    report.align = {};
+    for (const who of ['p2', 'foe']) {
+      const before = await run(true, who), after = await run(false, who);
+      const B = before.filter((x) => x.lead > 0), A2 = after.filter((x) => x.lead > 0);
+      report.align[who] = { before, after, beforeMed: med(B.map((x) => x.d)), afterMed: med(A2.map((x) => x.d)) };
+      c.log(`[align] ${who === 'p2' ? '菲尔子弹' : '敌人远程（哨兵扫射）'}：演员顿帧开始 − 特效落点 改前中位 ${report.align[who].beforeMed} ms → 改后 ${report.align[who].afterMed} ms（lead ${JSON.stringify(A2.map((x) => x.lead))}；改后每次落点顿帧开始次数 ${JSON.stringify(A2.map((x) => x.starts))}）`);
+      check(`${TAG} 远程命中对齐（${who}）：改后演员顿帧与特效落点同帧（|Δ| ≤ 34 ms），每个落点只顿一次`, A2.length > 0 && A2.every((x) => Math.abs(x.d) <= 34 && x.starts === 1), A2);
+      check(`${TAG} 远程命中对齐（${who}）：改前演员先于落点顿帧（Δ ≈ −lead，对照组）`, B.length > 0 && med(B.map((x) => x.d)) < -20, B);
+      c.log(`[align] ${who} 改前每次落点顿帧开始次数 ${JSON.stringify(B.map((x) => x.starts))}`);
+    }
+    await page.evaluate(() => { window.__tsHitLeadOff = false; });
+    await checkErrors(page, `${TAG} 远程命中对齐`);
+  }
+
   await checkErrors(page, `${TAG} 结束`);
   fs.writeFileSync(path.join(OUT, `game_perf_${process.env.IGPU ? 'igpu' : 'dgpu'}${process.env.Q ? '_' + process.env.Q : ''}.json`), JSON.stringify(report, null, 1));
 }
