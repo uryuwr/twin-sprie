@@ -27,6 +27,7 @@
 - 由主 agent 依次运行 `node tools/run.mjs <场景名>`（通过环境变量 W、H 指定尺寸，默认 1280×720）：
   - 主流程：`run_flow`（主菜单 → 选角 → 地图 → 一场战斗 → 奖励 → 存读档；1280×720、1600×900 各一次）、`run_screens`（商店 / 营地 / 宝箱 / 分头行动 / 事件 / 精英与首领胜利 / 结算逐屏体检、1P 火枪少女、首领战顶边、刷新后继续旅程回到存档时的那一步；两种尺寸各一次）。
   - 存档与防 SL / 进度保护：`node tools/run/test_save.mjs`（node，几秒：每种步骤中途存读档逐位一致、随机流不前进、战斗按指令日志重放回到刷新前那一刻、重打本局 = 原局开局、局外进度不结算、旧档迁移）；浏览器 `sl_guard`（两种尺寸各一次，约 3 分钟：真鼠标进战斗打一回合 → 刷新 → 继续旅程回到同一刻、节点已锁定；胜负一出就结算、奖励页刷新不变；事件 / 商店刷新；设置 → 本局 → 重打本局；战斗中 / 地图上「回到主页」→ 继续旅程回到离开前那一刻、防误触解除；`?resume=1` 自动接着走；拦 F5 / Ctrl+R / Ctrl+W 与 beforeunload（`?guard=1`）；全屏游玩与"回到全屏"提示；页面隐藏只暂停）。自动化环境里 beforeunload 与自动接着走缺省关，`?guard=1` / `?resume=1` 打开。说明：`../doc/twin-spire/design/存档与防SL_v1.md`。
+  - 伏星立牌（守护类立牌 / 进攻类准星，GPU 与低画质 DOM 两路）：浏览器 `trap_aim`（两种尺寸）；菲尔伏星实地核查 `gunner_trap_audit`。
   - 战斗：`battle_smoke`（两种尺寸各一次）、`battle_actors`（骨骼演员，两种尺寸各一次）、`battle_r2`、`battle_play`、`battle_soul`、`battle_idle_perf`（零动画帧检查带 `?powersave=1`；另量默认待机：主线程 ≤ 3%、全进程 ≤ 15% 单核）、`battle_build`（现场生产构建，经 `window.__run.quickBattle('H1')` 进战斗）。
   - node 单测：`node tools/run/test_flow.mjs`、`node tools/run/test_screens.mjs`、`node --test src/battle/stage/test/*.test.mjs`、`node src/actors/test/actors.test.mjs`（及 `assets.test.mjs`、`bundle.test.mjs`）。
   - 统一渲染（全局舞台）：`node src/render/test/render.test.mjs`（node）；浏览器 `battle_unified`（四张验收图 + 人物明度 / 饱和度 A vs D + 待机 / 帧耗；`IGPU=1 BENCH_ONLY=1` 只量集显帧耗）。调试开关 `?render=legacy` 回旧画面。说明：`../doc/twin-spire/dev/统一渲染_接入_v1.md`。
