@@ -70,7 +70,12 @@ export function createSkeletalActorFactory(renderer, opts = {}) {
 
     const tmp = { x: 0, y: 0 };
     /** 静止站位下的锚点（不跟动作走）：stage 摆意图牌 / 星痕牌用。 */
-    function restInto(k, out) { return !!(fig && actor.restAnchor(k, out)); }
+    function restInto(k, out) {
+      if (!fig || !actor.restAnchor(k, out)) return false;
+      // HUD 贴在静态轮廓上方。画动作和特效时仍可直接取骨骼挂点。
+      if (k === 'head' && Number.isFinite(actor.restTop)) out.y = Math.min(out.y, actor.restTop);
+      return true;
+    }
     function anchorInto(k, out) {
       if (!fig) return false;
       if (actor.getAnchor(k, out)) return true;

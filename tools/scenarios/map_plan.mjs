@@ -174,6 +174,12 @@ export default async function (page, c) {
   const cm = await cpu();
   check('地图静止：CPU 回到 0（主线程 < 1%、rAF 0、计时器 0）', cm.cpu < 1 && cm.raf === 0 && cm.timers === 0, cm);
   await c.shot('advance');
+  // 地图位置 v1（UI 2026-11-21）：当前位置 = 两枚胸像立牌站在当前节点上（不是环、没有循环动画）
+  const here0 = await page.evaluate(() => {
+    const A = window.__run.app, g = document.querySelector('.sm-here'), n = document.querySelector(`#rn-nodes [data-node="${A.run.pos}"]`), hg = g && g.firstElementChild;
+    return { pos: A.run.pos, at: g && g.getAttribute('data-pos'), toks: g ? g.querySelectorAll('.sm-tok').length : 0, imgs: g ? g.querySelectorAll('image').length : 0, gt: hg && hg.getAttribute('transform'), nt: n && n.getAttribute('transform'), rings: document.querySelectorAll('#rn-nodes .two1, #rn-nodes .two2').length };
+  });
+  check('当前位置：两枚胸像立牌站在当前节点上（与节点同一 transform）', here0.toks === 2 && here0.imgs === 2 && here0.at === here0.pos && !!here0.gt && here0.gt === here0.nt && here0.rings === 0, here0);
   const reach = await hitPoint(page, '#rn-nodes .sn.is-reach .hit');
   check('可达节点点得到', !!reach);
   const rk = await page.evaluate(() => document.querySelector('#rn-nodes .sn.is-reach').getAttribute('data-node'));
@@ -194,6 +200,30 @@ export default async function (page, c) {
       await c.shot('warp');
     } else c.log('第 1 层不是战斗：', sc);
   }
+
+  /* C2 走过的路 + 分头之后各站一边（地图位置 v1）：种子 3 走到第 4 层的店∥营节点，2P 逛店 */
+  await page.evaluate(() => {
+    const R = window.__run, A = R.app, run = R.flow.newRun(3, { p1: 'lutia', p2: 'gunner' }, 'single');
+    run.steps = []; run.step = null; run.path = ['S', '1,4', '2,4', '3,4', '4,3']; run.pos = '4,3'; run.floor = 4; run.splitBy = { '4,3': 'p2' };
+    A.startRun(run); A.mapUi = null; A.render();
+  });
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.__run.app.mapCtl.openPlan(false));
+  await page.waitForTimeout(1100);
+  const hw = await page.evaluate(() => {
+    const A = window.__run.app, run = A.run, g = document.querySelector('.sm-here');
+    const walk = [...document.querySelectorAll('#rn-edges .se.walk1, .sm-edges .se.walk1')].filter((e) => e.style.display !== 'none');
+    const tok = (p) => { const t = g.querySelector(`.sm-tok[data-pid="${p}"]`); return t ? { tr: t.getAttribute('transform'), chip: !!t.querySelector('.tk-c') } : null; };
+    return { type: run.map.type[run.pos], split: g.getAttribute('data-split'), p1: tok('p1'), p2: tok('p2'), walk: walk.length, twisted: walk.every((e) => (e.getAttribute('d').match(/L/g) || []).length >= 10),
+      visited: document.querySelectorAll('#rn-nodes .sn.is-visited').length, stampOp: [...document.querySelectorAll('#rn-nodes .sn.is-visited .stamp')].map((e) => +getComputedStyle(e).opacity) };
+  });
+  check('走过的路：每段都是两色交织的实线星丝（4 段）', hw.walk === 4 && hw.twisted, hw);
+  check('走过的节点盖瓷白印（4 个）', hw.visited === 4 && hw.stampOp.every((o) => o > 0.5), hw);
+  check('分头之后：两人各站一边（逛店的 2P 在左上、1P 在右下），各挂商店 / 营地小章', hw.type === 'D' && hw.split === '1' && /-34,-7/.test(hw.p2 && hw.p2.tr) && /34,7/.test(hw.p1 && hw.p1.tr) && hw.p1.chip && hw.p2.chip, hw);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(900);
+  check('立牌与走过的路是静态的：静止时没有运行中的动画', (await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)) === 0);
+  await c.shot('here_split');
 
   /* D 四幕地表预览（?act=） */
   const base = page.url().split('?')[0];

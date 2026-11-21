@@ -70,4 +70,18 @@
 .ts-const-btn[data-mode="on"] { color: var(--text-on-indigo); box-shadow: 0 0 0 2px var(--gold-bright); }
 .ts-const-btn[data-mode="locked"], .ts-const-btn[data-mode="used"], .ts-const-btn[data-mode="off"] { cursor: default; opacity: 0.6; }
 .ts-const-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-dark, 0 0 0 2px var(--gold-bright)); }
-.ts-const-sub { margin-top: 4px; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-on-indigo-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-const-sub { margin-top: 4px; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-on-indigo-dim); white-space: pre-line; }
+
+/* —— 星位盘三步图示（悬停盘名的浮签第一行；局内查看岗 2026-11-21）：靛嵌片里画识别色（瓷面上不放语义色），字号 15 —— */
+.ts-const-help { display: block; width: 268px; height: 84px; margin-bottom: 2px; }
+.ts-const-hg-bg { fill: var(--indigo); }
+.ts-const-hg-p1 { fill: var(--c-p1); }
+.ts-const-hg-p2 { fill: var(--c-p2); }
+.ts-const-hg-off { fill: none; stroke: var(--text-on-indigo-dim); stroke-width: 1.2; }
+.ts-const-hg-ln { fill: none; stroke: var(--gold-bright); stroke-width: 1.6; }
+.ts-const-hg-arr { fill: none; stroke: var(--text-on-indigo-dim); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ts-const-hg-btn { fill: var(--gold-bright); }
+.ts-const-hg-bt { fill: var(--indigo); font: var(--fw-em, 500) var(--fs-xs) var(--font-ui); }
+.ts-const-hg-d1 { fill: var(--c-p1); }
+.ts-const-hg-d2 { fill: var(--c-p2); }
+.ts-const-hg-t { fill: var(--text-on-indigo); font: var(--fw-body, 400) var(--fs-xs) var(--font-ui); }

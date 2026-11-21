@@ -10,7 +10,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scene, PLAN, HUD, ECLS } from '../../layout.js';
+import { scene, PLAN, PLANS, HUD, ECLS } from '../../layout.js';
+import { enemyLift } from '../formation.js';
+/** 敌人整体上移量（战斗视觉岗 2026-11-21：脚下血条 / 状态行露在手牌上面，量从常量现算）。 */
+const LIFT = enemyLift(Object.assign({ P: PLANS[PLAN] }, PLANS[PLAN]));
 import { EV } from '../../contracts.js';
 import { ENEMIES } from '../../../core/index.js';
 import { createStage, HERO_ACTORS, ENEMY_ACTORS, setPowerSave } from '../index.js';
@@ -99,7 +102,7 @@ test('映射表：core 的每种敌人都在 ENEMY_ACTORS 登记；非 null 的�
   const ids = [...new Set([...Object.values(HERO_ACTORS), ...Object.values(ENEMY_ACTORS).filter(Boolean).map((v) => v.split('~')[0])])];
   for (const id of ids) assert.ok(isProcActor(id) || fs.existsSync(path.join(DIR, id, 'rig.json')), id + ' 没有 assets/actors/' + id + '/rig.json，也不是程序演员');
   for (const id of ids.filter(isProcActor)) assert.ok(fs.existsSync(path.join(DIR, PROC_ACTORS[id].tpl, 'rig.json')), id + ' 借用的模板 ' + PROC_ACTORS[id].tpl + ' 没有资产');
-  assert.deepEqual(Object.entries(ENEMY_ACTORS).map(([, v]) => v && v.split('~')[0]).filter((v) => v && !isProcActor(v)).filter((v, i, a) => a.indexOf(v) === i).sort(), ['baoguan', 'behemoth', 'bellTower', 'cangyi', 'crystal', 'dawnHerald', 'haulGolem', 'hawk', 'hawk3', 'hengMoon', 'hengSun', 'hengUnion', 'huanmu', 'hunter', 'iceArmor', 'ise', 'jian', 'lampAcolyte', 'loomGuard', 'loomHeart', 'qiandeng', 'qianxu', 'rock', 'sentinel', 'shuttleLord', 'snowfang', 'spore', 'stalker', 'starTide', 'stepLizard', 'vegaWeft', 'wardenPuppet', 'warpLoom']);   // 第三幕首领程序占位（技术美术 2026-11-21）；终幕首领（终幕程序演员岗 同日）；第一幕苍翼 cangyi、孢冠 baoguan 生图入库（同日）；第二幕普通 / 精英 / 首领生图入库（第二幕技术美术 同日）
+  assert.deepEqual(Object.entries(ENEMY_ACTORS).map(([, v]) => v && v.split('~')[0]).filter((v) => v && !isProcActor(v)).filter((v, i, a) => a.indexOf(v) === i).sort(), ['abyssEel', 'anchor7', 'baoguan', 'behemoth', 'bellTower', 'cangyi', 'crystal', 'dawnHerald', 'frostHarpooner', 'haulGolem', 'hawk', 'hawk3', 'hengMoon', 'hengSun', 'hengUnion', 'huanmu', 'hunter', 'iceArmor', 'ise', 'jian', 'lampAcolyte', 'lampAngler', 'loomGuard', 'loomHeart', 'qiandeng', 'qianxu', 'rock', 'sentinel', 'shuttleLord', 'snowfang', 'songWhale', 'spikeCrab', 'spore', 'stalker', 'starTide', 'stepLizard', 'vegaWeft', 'wardenPuppet', 'warpLoom']);   // 第三幕首领程序占位（技术美术 2026-11-21）；终幕首领（终幕程序演员岗 同日）；第一幕苍翼 cangyi、孢冠 baoguan 生图入库（同日）；第二幕普通 / 精英 / 首领生图入库（第二幕技术美术 同日）；第三幕六种普通 / 精英生图入库（第三幕技术美术 2026-11-22）
   assert.deepEqual(Object.entries(ENEMY_ACTORS).filter(([, v]) => !v).map(([k]) => k).sort(), [], '每种敌人都有形象（生图或程序演员）');
   assert.deepEqual(HERO_ACTORS, { p1: 'lutia', p2: 'gunner' });
 });
@@ -134,15 +137,15 @@ test('有资产的换成骨骼演员、没有的留灰盒；意图牌 / 星痕�
   // 朝向：角色朝右、敌人朝左（站位 = 布局 A）
   assert.equal(skelOf(r, 'p1')._dbg.S.face, 1);
   assert.equal(skelOf(r, 'e1')._dbg.S.face, -1);
-  assert.deepEqual(pt(ctx.services.anchor('e1', 'foot')), { x: 960, y: 606 });
+  assert.deepEqual(pt(ctx.services.anchor('e1', 'foot')), { x: 960, y: 606 - LIFT });
   // 意图牌：贴晶背甲兽资产的 head 锚点（不是灰盒 M 体型的 headDy）
   const it = findAll(world, (e) => e.getAttribute('data-ts') === 'intent' && e.getAttribute('data-ref') === 'e1')[0];
   const head = skelOf(r, 'e1').restAnchor('head', { x: 0, y: 0 });
   const top = parseFloat(it.style.getPropertyValue('top'));
   assert.ok(Math.abs(top - (head.y - HUD.intent.gap - HUD.intent.h)) < 0.6, '意图牌底边 = 资产头顶锚点 − gap：' + top + ' / ' + head.y);
-  assert.notEqual(Math.round(head.y), 606 - ECLS.M.headDy, '与灰盒头顶不同（说明真用了资产锚点）');
+  assert.notEqual(Math.round(head.y), 606 - LIFT - ECLS.M.headDy, '与灰盒头顶不同（说明真用了资产锚点）');
   const itj = findAll(world, (e) => e.getAttribute('data-ts') === 'intent' && e.getAttribute('data-ref') === 'e3')[0];
-  assert.equal(parseFloat(itj.style.getPropertyValue('top')), 606 - ECLS.S.headDy * 1 - HUD.intent.gap - HUD.intent.h, '灰盒水母仍按 layout');
+  assert.equal(parseFloat(itj.style.getPropertyValue('top')), 606 - LIFT - ECLS.S.headDy * 1 - HUD.intent.gap - HUD.intent.h, '灰盒水母仍按 layout');
   // 星痕牌：贴胸口锚点
   const mk = findAll(world, (e) => e.getAttribute('data-ts') === 'marks' && e.getAttribute('data-ref') === 'e1')[0];
   const chest = skelOf(r, 'e1').restAnchor('chest', { x: 0, y: 0 });
@@ -154,6 +157,15 @@ test('有资产的换成骨骼演员、没有的留灰盒；意图牌 / 星痕�
   assert.deepEqual(S.anchor('p1', 'muzzle'), S.anchor('p1', 'chest'));
   assert.deepEqual(S.anchor('e3', 'muzzle'), S.anchor('e3', 'chest'));
   assert.deepEqual(S.anchor('p1', 'feet'), S.anchor('p1', 'foot'));
+  const bossState = mkState();
+  bossState.enemies = [E('boss', 'ise', { intent: bossState.enemies[0].intent })];
+  stg.update(mkVm(bossState));
+  const boss = skelOf(r, 'boss');
+  const bossHead = boss.restAnchor('head', { x: 0, y: 0 });
+  assert.ok(boss.restTop < bossHead.y, '伊瑟的部件高过头部锚点');
+  const bossIntent = findAll(world, (el) => el.getAttribute('data-ts') === 'intent' && el.getAttribute('data-ref') === 'boss')[0];
+  const intentBottom = parseFloat(bossIntent.style.getPropertyValue('top')) + HUD.intent.h;
+  assert.ok(intentBottom <= boss.restTop - HUD.intent.gap + 0.6, '伊瑟意图牌让出部件的实际高度');
   stg.destroy();
   assert.equal(r.actors.length, 0, 'destroy 释放实例');
   assert.equal(r.disposed, false, '注入的渲染器由调用方 dispose');
@@ -173,7 +185,11 @@ test('加载中：灰盒先藏（data-wait + L3 data-actors=loading），加载�
   assert.equal(l3.getAttribute('data-actors'), 'loading');
   assert.equal(actorEl(world, 'e1').getAttribute('data-wait'), '');
   assert.equal(actorEl(world, 'e3').getAttribute('data-wait'), null, '没有资产的不等');
-  for (let i = 0; i < 40 && l3.getAttribute('data-actors'); i++) await flush();
+  // 确定性等待（不靠轮询次数）：r.preload 拿到的是 cast 正在等的同一批 ensure Promise（渲染器按 id 去重）；
+  // 它们都结束后，cast 的回调 → stage 原地换人 → 去掉 loading 全是微任务，一次 setImmediate 必然排干。
+  // 机器有负载时，花纹图集的分片烘焙（node 里退回 setTimeout 分片）可能比固定轮数的 flush 慢，旧写法会偶发失败。
+  await r.preload(['lutia', 'gunner', 'crystal', 'spore']);
+  await tick();
   assert.equal(l3.getAttribute('data-actors'), null, '加载完去掉 loading');
   assert.equal(byAttr(world, 'data-ts', 'actor').length, 5);
   assert.equal(actorEl(world, 'e1').getAttribute('data-skel'), 'crystal');
@@ -445,7 +461,7 @@ test('首领阶段二：e.phase 变成 2 的那一次原地换成阶段二演员
   assert.equal(skel(), 'huanmu2', '阶段二换成衔尾环');
   const after = actorEl(world, 'e1');
   assert.notEqual(after, before);
-  assert.deepEqual(pt(ctx.services.anchor('e1', 'foot')), { x: 1230, y: 598 }, '站在首领槽');
+  assert.deepEqual(pt(ctx.services.anchor('e1', 'foot')), { x: 1230, y: 598 - LIFT }, '站在首领槽');
   stg.update(mkVm(st, { rev: 4 }));
   assert.equal(actorEl(world, 'e1'), after, '阶段二之后值没变：不再换');
   await runUntil(env, new Promise((res) => setTimeout(res, 0)), 1500);
@@ -499,7 +515,7 @@ test('第三幕首领阶段二：缄 → 渊心、千须 → 深喉、霍克 →
 
 /* ---------------- 终幕首领（终幕程序演员岗 2026-11-21；dev/终幕首领_程序演员_v1.md）---------------- */
 const ACT4_ACTORS = ['loomGuard', 'loomGuard2', 'starTide', 'starTide2', 'shuttleLord', 'shuttleLord2', 'warpLoom', 'vegaWeft', 'loomHeart'];
-test('终幕首领映射：六个敌人 key 各有演员、三位守关有阶段二造型；资产都带程序占位标记 source: proc-act4；登场 / 换造型的演员带 transform', async () => {
+test('终幕首领映射：六个敌人 key 各有演员、三位守关有阶段二造型；资产是代码画（带程序占位标记 source: proc-act4）或终幕生图（ref 终幕_v1/）；登场 / 换造型的演员带 transform', async () => {
   const { ENEMY_LOOK } = await import('../index.js');
   const { ENEMY_ACTORS_P2 } = await import('../cast.js');
   const { ENEMY_GLYPH } = await import('../intent_lines.js');
@@ -509,7 +525,9 @@ test('终幕首领映射：六个敌人 key 各有演员、三位守关有阶段
   assert.deepEqual(['loomGuard', 'starTide', 'shuttleLord'].map((k) => ENEMY_ACTORS_P2[k]), ['loomGuard2', 'starTide2', 'shuttleLord2']);
   for (const id of ACT4_ACTORS) {
     const rig = JSON.parse(fs.readFileSync(path.join(DIR, id, 'rig.json'), 'utf8'));
-    assert.equal(rig.source, 'proc-act4', id + ' 程序占位标记（生成脚本据此不覆盖生图资产）');
+    // 终幕技术美术接入 2026-11-22：守卫 / 梭长 / 经 / 纬·维迦换成生图网格演员（work/final_art/build.mjs，不带标记 → 占位脚本跳过）；星潮 / 经纬之心仍是代码画
+    if (/^(starTide2?|loomHeart)$/.test(id)) assert.equal(rig.source, 'proc-act4', id + ' 程序占位标记（生成脚本据此不覆盖生图资产）');
+    else { assert.match(rig.ref, /^终幕_v1\/a4_boss_/, id + ' 终幕生图'); assert.ok(!rig.source, id + ' 生图资产不带占位标记'); }
     assert.equal(rig.cls, 'B'); assert.equal(rig.range, 'ranged', id + ' 原地出手');
   }
   for (const id of ['loomGuard2', 'starTide2', 'shuttleLord2', 'vegaWeft', 'loomHeart']) assert.ok(JSON.parse(fs.readFileSync(path.join(DIR, id, 'rig.json'), 'utf8')).actions.transform, id + ' 有 transform');
@@ -552,7 +570,7 @@ test('终幕首领阶段二：织机守卫 → 织网、星潮 → 大潮、梭�
     st.enemies[0].phase = 2; st.enemies[0].tide = 'flood'; st.enemies[0].examOk = 1;
     stg.update(mkVm(st, { rev: Math.random() }));
     assert.equal(actorEl(world, 'e1').getAttribute('data-skel'), p2);
-    assert.deepEqual(pt(ctx.services.anchor('e1', 'foot')), { x: 1230, y: 598 }, '站在首领槽');
+    assert.deepEqual(pt(ctx.services.anchor('e1', 'foot')), { x: 1230, y: 598 - LIFT }, '站在首领槽');
   }
   st.enemies = [E('w', 'warpLoom')];
   stg.update(mkVm(st, { rev: Math.random() }));
@@ -563,7 +581,7 @@ test('终幕首领阶段二：织机守卫 → 织网、星潮 → 大潮、梭�
   st.enemies = [E('w', 'warpLoom', { alive: false }), E('v', 'vegaWeft', { alive: false }), E('h', 'loomHeart')];
   stg.update(mkVm(st, { rev: Math.random() }));
   assert.equal(actorEl(world, 'h').getAttribute('data-skel'), 'loomHeart');
-  assert.deepEqual(pt(ctx.services.anchor('h', 'foot')), { x: 1230, y: 598 });
+  assert.deepEqual(pt(ctx.services.anchor('h', 'foot')), { x: 1230, y: 598 - LIFT });
   stg.destroy();
   assert.deepEqual(errors, []);
   r.dispose();

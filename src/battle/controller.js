@@ -603,7 +603,7 @@ export function createController(opts) {
 
   /** 规范化一场的配置：遭遇只开放 E / H（契约 §1），牌组只有起始牌组 S0。
    *  局内进战斗（c.run = true，主流程 · 第一幕闭环）：遭遇可以是 core.ENCOUNTERS 里任一个（精英 / 首领），
-   *  并原样带上 core.battleConfig 给出的 hp / names / relics / firstHand（chars / maxHp：core 还不读，先随配置带着）。 */
+   *  并原样带上 core.battleConfig 给出的 hp / names / relics / firstHand（chars：core 不读，先随配置带着；maxHp：每人最大生命，core 读，CORE_REV 13）。 */
   function normalize(c) {
     c = c || {};
     const runMode = !!c.run && !!(core.ENCOUNTERS && core.ENCOUNTERS[c.enc]);

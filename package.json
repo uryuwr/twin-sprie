@@ -2,7 +2,7 @@
   "name": "twin-spire",
   "version": "0.0.1",
   "private": true,
-  "description": "双人合作爬塔肉鸽卡牌（代号）",
+  "description": "星途 · 双人合作爬塔肉鸽卡牌（代号 twin-spire）",
   "type": "module",
   "scripts": {
     "dev": "vite",

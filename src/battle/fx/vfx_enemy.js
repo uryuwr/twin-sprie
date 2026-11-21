@@ -570,7 +570,7 @@ const FX = {
     forsake: 'tell: charge(part=hand,cell=glint,big=1) | shot: thrust(size=1.4) | hit: burst(size=1.3) | after: drift(cell=glint)',
   } },
   snowfang: { fam: 'frost', acc: 'wind', moves: {
-    bite: 'hit: bite(size=0.75)', burst: 'tell: charge(part=head,cell=glint) | hit: implode(size=0.9,n=7)+burst', howl: 'self: rings(part=head,n=3)+empower',
+    bite: 'hit: bite(size=0.75)', burst: 'tell: charge(part=hand,cell=glint) | hit: implode(size=0.9,n=7)+burst', howl: 'self: rings(part=hand,n=3)+empower',
   } },
   songWhale: { fam: 'abyss', acc: 'frost', moves: {
     song: 'tell: rings(part=head,n=3) | aoe: wave | hit: rings(on=hit,n=2)',

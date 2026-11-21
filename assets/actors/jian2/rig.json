@@ -1,141 +1,595 @@
 {
-  "_说明": "程序占位（work/act3_boss_art/build_actors.mjs 生成，重跑整份覆盖本目录；说明 doc/twin-spire/dev/第三幕首领_程序演员_v1.md）。阶段二「渊心」：冰壳碎裂后露出的一团冷蓝光丝缠成的心脏状结构（三个不对称的团块 + 下尖 + 顶上三束\"血管\"，光丝随机交织，不是同心环），四片尖冰棱碎片绕着漂。 分离肢体档（同 ise）：每个部件挂自己的骨骼、各自漂浮，动作模块 beast，坐标 = ref 像素；阶段二辉光由 stage_adapter setPhase 给。生图到位后按第一幕敌人接入流程（图层分离件 → 演员）替换。",
-  "v": 1,
-  "id": "jian2",
-  "name": "守门者·缄（渊心）",
-  "kind": "enemy",
-  "cls": "B",
-  "ref": "work/act3_boss_art/build_actors.mjs#jian2",
-  "refSize": [1536,1536],
-  "scale": 0.93,
-  "faceDrawn": -1,
-  "fit": {"foot":[768,1300],"top":418,"k":0.8},
-  "range": "ranged",
-  "motion": "beast",
-  "bones": [
-    {"name":"root","parent":null,"x":768,"y":1300,"tx":768,"ty":1040},
-    {"name":"body","parent":"root","x":768,"y":800,"tx":768,"ty":420},
-    {"name":"aura","parent":"body","x":768,"y":820,"tx":768,"ty":500},
-    {"name":"back","parent":"body","x":768,"y":800,"tx":768,"ty":600},
-    {"name":"core","parent":"body","x":768,"y":810,"tx":768,"ty":700},
-    {"name":"front","parent":"body","x":768,"y":800,"tx":768,"ty":600},
-    {"name":"vessels","parent":"body","x":800,"y":650,"tx":800,"ty":420},
-    {"name":"shard0","parent":"body","x":480,"y":560,"tx":480,"ty":500},
-    {"name":"shard1","parent":"body","x":1080,"y":600,"tx":1080,"ty":540},
-    {"name":"shard2","parent":"body","x":470,"y":1060,"tx":470,"ty":1000},
-    {"name":"shard3","parent":"body","x":1070,"y":1040,"tx":1070,"ty":980}
-  ],
-  "parts": [
-    {"name":"aura","x":404,"y":456,"w":728,"h":728,"z":0,"bone":"aura"},
-    {"name":"back","x":588,"y":616,"w":374,"h":418,"z":1,"bone":"back"},
-    {"name":"core","x":575,"y":617,"w":386,"h":386,"z":2,"bone":"core"},
-    {"name":"front","x":553,"y":599,"w":413,"h":448,"z":3,"bone":"front"},
-    {"name":"vessels","x":609,"y":402,"w":381,"h":276,"z":4,"bone":"vessels"},
-    {"name":"shard0","x":443,"y":440,"w":175,"h":160,"z":5,"bone":"shard0"},
-    {"name":"shard1","x":936,"y":505,"w":177,"h":136,"z":6,"bone":"shard1"},
-    {"name":"shard2","x":438,"y":1021,"w":168,"h":129,"z":7,"bone":"shard2"},
-    {"name":"shard3","x":908,"y":997,"w":196,"h":148,"z":8,"bone":"shard3"}
-  ],
-  "anchors": {
-    "foot": {"bone":"root","x":768,"y":1300},
-    "chest": {"bone":"core","x":768,"y":810},
-    "head": {"bone":"root","x":768,"y":389},
-    "hit": {"bone":"core","x":768,"y":810},
-    "hand": {"bone":"core","x":708,"y":800}
+ "_说明": "第三幕生图演员（work/act3_art/build.mjs 生成，重跑整份覆盖，勿手改）：一张生图 = 一张连续网格 body（33×36 格），顶点权重由程序按多边形 × 颜色规则 + 模糊 + 根部渐变算出（方法论 §20）；附加件 glow（发光 / 代码画 / 源图切出的熄灭罩）；动作模块 beast。",
+ "v": 1,
+ "id": "jian2",
+ "name": "守门者·缄",
+ "kind": "enemy",
+ "cls": "B",
+ "ref": "第三幕_v1/a3_boss_seal_heart.png",
+ "refSize": [1536,1536],
+ "scale": 0.647,
+ "faceDrawn": -1,
+ "fit": {
+  "foot": [740,1430],
+  "top": 164,
+  "k": 0.8
+ },
+ "range": "ranged",
+ "motion": "beast",
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "x": 740,
+   "y": 1430,
+   "tx": 740,
+   "ty": 1200
   },
-  "faces": {"part":"core","blink":null,"items":{}},
-  "shadow": {"w":360,"a":0.25},
-  "actions": {
-    "idle": {
-      "dur": 3.3,
-      "p": {
-        "waves": [
-          {"bone":"body","ch":"fy","amp":10,"period":3.3},
-          {"bone":"front","ch":"sx","amp":0.035,"period":1.1,"shape":"bounce"},
-          {"bone":"front","ch":"sy","amp":0.035,"period":1.1,"shape":"bounce"},
-          {"bone":"back","ch":"sx","amp":0.035,"period":1.1,"shape":"bounce"},
-          {"bone":"back","ch":"sy","amp":0.035,"period":1.1,"shape":"bounce"},
-          {"bone":"core","ch":"sx","amp":0.035,"period":1.1,"shape":"bounce"},
-          {"bone":"core","ch":"sy","amp":0.035,"period":1.1,"shape":"bounce"},
-          {"bone":"aura","ch":"sx","amp":0.04,"period":1.1,"shape":"bounce"},
-          {"bone":"aura","ch":"sy","amp":0.04,"period":1.1,"shape":"bounce"},
-          {"bone":"vessels","ch":"rot","amp":0.03,"period":2.6},
-          {"bone":"front","ch":"rot","amp":0.02,"period":5.2},
-          {"bone":"shard0","ch":"fy","amp":16,"period":2.4,"phase":0},
-          {"bone":"shard0","ch":"rot","amp":0.08,"period":3,"phase":0},
-          {"bone":"shard1","ch":"fy","amp":16,"period":2.6999999999999997,"phase":1.3},
-          {"bone":"shard1","ch":"rot","amp":0.08,"period":3.3,"phase":1},
-          {"bone":"shard2","ch":"fy","amp":16,"period":3,"phase":2.6},
-          {"bone":"shard2","ch":"rot","amp":0.08,"period":3.6,"phase":2},
-          {"bone":"shard3","ch":"fy","amp":16,"period":3.3,"phase":3.9000000000000004},
-          {"bone":"shard3","ch":"rot","amp":0.08,"period":3.9,"phase":3}
-        ]
-      }
-    },
-    "attack": {
-      "dur": 0.95,
-      "hit": 0.45,
-      "stop": 0.1,
-      "p": {
-        "keys": {
-          "body": [[0,0,0,0,1,1],[0.28,-0.06,-40,-10,1,1,"io"],[0.45,0.08,90,0,1,1,"in3"],[0.95,0,0,0,1,1,"io"]],
-          "core": [[0,0,0,0,1,1],[0.28,0,0,0,0.85,0.85,"io"],[0.45,0,0,0,1.3,1.3,"out3"],[0.95,0,0,0,1,1,"io"]],
-          "shard0": [[0,0,0,0,1,1],[0.28,0,-20,0,1,1,"io"],[0.45,-0.3,160,0,1,1,"in3"],[0.95,0,0,0,1,1,"io"]],
-          "shard1": [[0,0,0,0,1,1],[0.28,0,-20,0,1,1,"io"],[0.45,0.3,160,0,1,1,"in3"],[0.95,0,0,0,1,1,"io"]],
-          "shard2": [[0,0,0,0,1,1],[0.28,0,-20,0,1,1,"io"],[0.45,-0.3,160,0,1,1,"in3"],[0.95,0,0,0,1,1,"io"]],
-          "shard3": [[0,0,0,0,1,1],[0.28,0,-20,0,1,1,"io"],[0.45,0.3,160,0,1,1,"in3"],[0.95,0,0,0,1,1,"io"]]
-        },
-        "out": {"flash":[[0.4,0],[0.45,0.3,"out"],[0.62,0,"in"]]}
-      }
-    },
-    "hit": {
-      "dur": 0.45,
-      "p": {
-        "heavy": 1.5,
-        "blocked": 0.45,
-        "keys": {"body":[[0,0,0,0,1,1],[0.06,-0.05,-26,0,1,1,"out"],[0.45,0,0,0,1,1,"io"]]},
-        "osc": [
-          {"bone":"front","ch":"sx","amp":0.06,"period":0.22,"decay":9,"phase":1.5708},
-          {"bone":"shard0","ch":"rot","amp":-0.12,"period":0.24,"decay":8},
-          {"bone":"shard1","ch":"rot","amp":0.12,"period":0.24,"decay":8},
-          {"bone":"shard2","ch":"rot","amp":-0.12,"period":0.24,"decay":8},
-          {"bone":"shard3","ch":"rot","amp":0.12,"period":0.24,"decay":8}
-        ],
-        "out": {"flash":[[0,0.7],[0.05,0.7],[0.14,0,"in"]]}
-      }
-    },
-    "cast": {
-      "dur": 0.9,
-      "hit": 0.45,
-      "p": {
-        "keys": {
-          "front": [[0,0,0,0,1,1],[0.35,0,0,0,0.92,0.92,"io"],[0.45,0,0,0,1.15,1.15,"out3"],[0.9,0,0,0,1,1,"io"]],
-          "aura": [[0,0,0,0,1,1],[0.45,0,0,0,1.35,1.35,"out3"],[0.9,0,0,0,1,1,"io"]],
-          "vessels": [[0,0,0,0,1,1],[0.45,0,0,-20,1.1,1.15,"out3"],[0.9,0,0,0,1,1,"io"]]
-        },
-        "out": {"flash":[[0.35,0],[0.45,0.45,"out"],[0.7,0,"in"]]}
-      }
-    },
-    "down": {"dur":0.6,"end":"down","p":{"out":{"air":[[0,0],[0.6,60,"io"]],"alpha":[[0,1],[0.6,0.55,"io"]]}}},
-    "revive": {"dur":0.5,"p":{"out":{"air":[[0,60],[0.5,0,"io"]],"alpha":[[0,0.55],[0.5,1,"io"]]}}},
-    "move": {"dur":0.4,"p":{}},
-    "death": {
-      "dur": 1.5,
-      "end": "dead",
-      "p": {
-        "keys": {
-          "front": [[0,0,0,0,1,1],[0.25,0,0,0,1.2,1.2,"out"],[1.5,0.3,0,60,0.2,0.2,"in"]],
-          "back": [[0,0,0,0,1,1],[1.5,-0.2,0,60,0.3,0.3,"in"]],
-          "core": [[0,0,0,0,1,1],[1.5,0,0,40,0.1,0.1,"in"]],
-          "aura": [[0,0,0,0,1,1],[1.5,0,0,0,0.4,0.4,"in"]],
-          "vessels": [[0,0,0,0,1,1],[1.5,0.3,0,120,0.6,0.6,"in"]],
-          "shard0": [[0,0,0,0,1,1],[1.5,-0.9,-40,300,1,1,"in"]],
-          "shard1": [[0,0,0,0,1,1],[1.5,0.9,-40,300,1,1,"in"]],
-          "shard2": [[0,0,0,0,1,1],[1.5,-0.9,40,300,1,1,"in"]],
-          "shard3": [[0,0,0,0,1,1],[1.5,0.9,40,300,1,1,"in"]]
-        },
-        "out": {"flash":[[0,0.9],[0.12,0.9],[0.4,0,"in"]],"alpha":[[0,1],[0.5249999999999999,1],[1.5,0,"in"]]}
-      }
-    }
+  {
+   "name": "body",
+   "parent": "root",
+   "x": 735,
+   "y": 820,
+   "tx": 735,
+   "ty": 500
+  },
+  {
+   "name": "ring",
+   "parent": "root",
+   "x": 735,
+   "y": 820,
+   "tx": 735,
+   "ty": 450
+  },
+  {
+   "name": "heartG",
+   "parent": "body",
+   "x": 735,
+   "y": 760,
+   "tx": 735,
+   "ty": 720
+  },
+  {
+   "name": "s1",
+   "parent": "root",
+   "x": 510,
+   "y": 300,
+   "tx": 510,
+   "ty": 200
+  },
+  {
+   "name": "s2",
+   "parent": "root",
+   "x": 885,
+   "y": 335,
+   "tx": 885,
+   "ty": 235
+  },
+  {
+   "name": "s3",
+   "parent": "root",
+   "x": 1195,
+   "y": 855,
+   "tx": 1195,
+   "ty": 755
+  },
+  {
+   "name": "s4",
+   "parent": "root",
+   "x": 1010,
+   "y": 1180,
+   "tx": 1010,
+   "ty": 1080
+  },
+  {
+   "name": "s5",
+   "parent": "root",
+   "x": 370,
+   "y": 950,
+   "tx": 370,
+   "ty": 850
   }
+ ],
+ "parts": [
+  {
+   "name": "body",
+   "x": 211,
+   "y": 154,
+   "w": 1129,
+   "h": 1217,
+   "z": 10,
+   "bone": "body",
+   "mesh": {
+    "cols": 33,
+    "rows": 36,
+    "weights": {
+     "bones": ["body","ring","s1","s2","s3","s4","s5"],
+     "data": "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AAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAAAAP8AAAAAAAD/AAUAAAAA+gB+AAAAAIEIdAAAAACDHwoAAAAA1h8AAAAAAOAbAAAAAADkHgAAAAAA4WIAAAAAAJ3/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAADkAAAAGwAAJgAAANkAAAEAAAD+AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAAAAD/AAAAAAAA/wAAAAAAAP8ABQAAAAD6AAQAAAAA+wEAAAAAAP4AAAAAAAD/AAAAAAAA/wcAAAAAAPhYAAAAAACn/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAAxgAAADkAABkAAADmAAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8HAAAAAAD4WAAAAAAAp/8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAGkAAACWAAAMAAAA8wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAPwDAAAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/BwAAAAAA+FgAAAAAAKf/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAMgAAAA3AAAmAAAA2QAAAgAAAP0AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD3CAAAAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wYAAAAAAPlXAAAAAACo/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAABYAAAApwAACgAAAPUAAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAADyDQAAAAAA6hUAAAEAAAAA/gAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8JAAAAAAD2WQAAAAAApv8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD9AgAAAAAA5BsAAAAAAO4RAAAAAAChCgAAPxUAMwAAAMwAAAIAAAD9AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA4B8AAAAAANUqAAADAAAAAPwAAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/FgAAAAAA6awAAAAAAFP/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD7BAAAAAAAmGcAAAAAAE6xAAAAAACxTQAAAAEAYxgAAC9VACYGAAB/VAAAAAAA/wAAAAAAAP8AAAAAAAD1CgAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA0C8AAAAAALtEAAAAAAC0SwAABwAAAAD4AAQAAAAA+wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/xEAAAAAAO6AAAAAAAB//wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD7BAAAAAAAol0AAAAAACvUAAAAAAAQ7wAAAAAAKIkAAABOABUCAAAA6AACAAAAAfwAAAAAAEu0AAAAAAA3yAAAAAAAC/QAAAAAACrVAAAAAAAq1QAAAAAAeoUAAAAAAIV6AAAAAACKdQAAAAAAi3QAAA8AAAAA8AALAAAAAPQAAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8DAAAAAAD8LAAAAAAA0+EAAAAAAB7/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAADfIAAAAAAAeYYAAAAAACzTAAAAAAAL9AAAAAAABvQAAAAFAAMtAAAAzwABAAAAAP4AAQAAAAD+AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAABCvQAAAAAAW6QAAAAAAGSbAAAbAAAAAOQAFwAAAADoAA8AAAAA8AAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/xAAAAAAAO+QGQAAAABW/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAPQLAAAAAACnWAAAAAAAXKMAAAAAACrVAAAAAAAO8QAAAAAAC/QAAAAAAAZ0AAAAhQABAwAAAPsAAQAAAAD+AAIAAAAA/QABAAAAAP4AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAJ9gAAAAAADzDAAAAAABGuQAAKgAAAADVACkAAAAA1gAlAAAAANoAHwAAAADgABkAAAAA5gAAAAAAAP8ACgAAAAD1AEsAAAAAtABdAAAAAKIEPAAAAAC/UGUAAAAASqFKAAAAABT2CQAAAAAA9AsAAAAAANwjAAAAAABplgAAAAAAI9wAAAAAABXqAAAAAAAN8gAAAAAABfoAAAAAAAW1AAAARQADDgAAAO4AAAAAAAD/AAEAAAAA/gABAAAAAP4AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAACvUAAAAAABzjAAAAAAAq1QAAAAAAMc4AADwAAAAAwwA8AAAAAMMAPQAAAADCAD8AAAAAwABFAAAAALoAUwAAAACsAIQAAAAAewD/AAAAAAAA/wAAAAAAAP8AAAAAAAzzAAAAAAA/uwAAAAAFTLMAAAAAAEi3AAAAAAAxzgAAAAAAEe4AAAAAAAL9AAAAAAAB/gAAAAAAAf4AAAAAAACaAAAAZQAAEAAAAO8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAABfoAAAAAAAzzAAAAAAAW6QAAAAAAH+AAAAAAACPcAABOAAAAALEAUAAAAACvAFQAAAAAqwBcAAAAAKMAaQAAAACWAIMAAAAAfACzAAAAAEwA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAv0AAAAAAAT7AAAAAAAD/AAAAAAAAf4AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAACpAAAAVgAAEAAAAO8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAA/wAAAAAAAb5AAAAAAAM8wAAAAAAEu0AAAAAABfoAAAAAAAa5QAAXgAAAAChAGEAAAAAngBnAAAAAJgAcgAAAAGMAIIAAAABfACcAAAAAWIAxAAAAAE6AP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP0AAAACAACDAAAAfAAACwAAAPQAAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAf4AAAAAAAT7AAAAAAAH+AAAAAAACvUAAAAAAA/wAAAAAAAS7QAAAAAAFOsAAGwAAAAAkwBvAAAAAJAAdgAAAAGIAIEAAAABfQCSAAAAAWwAqAAAAAFWAMQAAAACOQDjAAAAAhoA8QAAAAIMAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAALcAAABIAABvAAAAkAAABgAAAPkAAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAf4AAAAAAAL9AAAAAAAE+wAAAAAABvkAAAAAAAn2AAAAAAAM8wAAAAAADvEAAAAAAA/wAAB3AAAAAYcAegAAAAGEAIEAAAABfQCMAAAAAXIAmgAAAAJjAK0AAAACUADCAAAAAzoA1gAAAAQlAOQAAAAFFgDtAAAABwsA7gAAAAsGAOsAAAAQBADjAAAAGgIA0wAAACsBALMAAABLAQBvAAAAkAAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAf4AAAAAAAH+AAAAAAAD/AAAAAAABPsAAAAAAAb5AAAAAAAI9wAAAAAACvUAAAAAAAzzAAAAAAAN8gAAfQAAAAGBAIEAAAABfQCIAAAAAXYAkwAAAAFrAKAAAAACXQCvAAAAA00AwAAAAAQ7AM8AAAAGKgDbAAAACBwA4gAAAAwRAOEAAAATCwDbAAAAHQcAzgAAAC0EALYAAABHAgCOAAAAcAEAUAAAAK4BAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAH+AAAAAAAC/QAAAAAAA/wAAAAAAAT7AAAAAAAG+QAAAAAAB/gAAAAAAAn2AAAAAAAK9QAAAAAAC/QAAIEAAAABfQCEAAAAAXoAiwAAAAFzAJUAAAACaACiAAAAAlsAsQAAAANLAL8AAAAFOwDMAAAABywA1wAAAAoeANwAAAAPFADbAAAAFw0A0wAAACQIAMMAAAA3BQCnAAAAVQMAfgAAAH8CAEUAAAC5AQAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAD/AAAAAAAA/wAAAAAAAP8AAAAAAAH+AAAAAAAB/gAAAAAAAv0AAAAAAAP8AAAAAAAE+wAAAAAABvkAAAAAAAf4AAAAAAAI9wAAAAAACfYAAAAAAAr1AA=="
+    }
+   }
+  },
+  {
+   "name": "glow",
+   "x": 560,
+   "y": 640,
+   "w": 350,
+   "h": 300,
+   "z": 20,
+   "bone": "heartG",
+   "afterimage": false
+  }
+ ],
+ "anchors": {
+  "foot": {
+   "bone": "root",
+   "x": 740,
+   "y": 1430
+  },
+  "chest": {
+   "bone": "body",
+   "x": 735,
+   "y": 820
+  },
+  "hit": {
+   "bone": "body",
+   "x": 735,
+   "y": 820
+  },
+  "head": {
+   "bone": "root",
+   "x": 740,
+   "y": 122
+  },
+  "hand": {
+   "bone": "body",
+   "x": 440,
+   "y": 820
+  }
+ },
+ "faces": {
+  "part": "body",
+  "blink": null,
+  "items": {}
+ },
+ "shadow": {
+  "w": 760,
+  "a": 0.55
+ },
+ "actions": {
+  "idle": {
+   "dur": 3.2,
+   "p": {
+    "waves": [
+     {
+      "bone": "body",
+      "ch": "sx",
+      "amp": 0.025,
+      "period": 1.6,
+      "shape": "heave"
+     },
+     {
+      "bone": "body",
+      "ch": "sy",
+      "amp": 0.025,
+      "period": 1.6,
+      "shape": "heave"
+     },
+     {
+      "bone": "ring",
+      "ch": "rot",
+      "amp": 0.035,
+      "period": 6.4
+     },
+     {
+      "bone": "s1",
+      "ch": "fy",
+      "amp": 10,
+      "period": 3.2,
+      "phase": 0
+     },
+     {
+      "bone": "s1",
+      "ch": "rot",
+      "amp": 0.03,
+      "period": 6.4,
+      "phase": 0
+     },
+     {
+      "bone": "s2",
+      "ch": "fy",
+      "amp": 10,
+      "period": 3.2,
+      "phase": -1.25
+     },
+     {
+      "bone": "s2",
+      "ch": "rot",
+      "amp": 0.03,
+      "period": 6.4,
+      "phase": -1.25
+     },
+     {
+      "bone": "s3",
+      "ch": "fy",
+      "amp": 10,
+      "period": 3.2,
+      "phase": -2.5
+     },
+     {
+      "bone": "s3",
+      "ch": "rot",
+      "amp": 0.03,
+      "period": 6.4,
+      "phase": -2.5
+     },
+     {
+      "bone": "s4",
+      "ch": "fy",
+      "amp": 10,
+      "period": 3.2,
+      "phase": -3.75
+     },
+     {
+      "bone": "s4",
+      "ch": "rot",
+      "amp": 0.03,
+      "period": 6.4,
+      "phase": -3.75
+     },
+     {
+      "bone": "s5",
+      "ch": "fy",
+      "amp": 10,
+      "period": 3.2,
+      "phase": -5
+     },
+     {
+      "bone": "s5",
+      "ch": "rot",
+      "amp": 0.03,
+      "period": 6.4,
+      "phase": -5
+     },
+     {
+      "bone": "heartG",
+      "ch": "sx",
+      "amp": 0.14,
+      "bias": -0.05,
+      "period": 1.6,
+      "shape": "heave",
+      "phase": 0
+     },
+     {
+      "bone": "heartG",
+      "ch": "sy",
+      "amp": 0.14,
+      "bias": -0.05,
+      "period": 1.6,
+      "shape": "heave",
+      "phase": 0
+     }
+    ]
+   }
+  },
+  "attack": {
+   "dur": 1,
+   "hit": 0.48,
+   "stop": 0.08,
+   "p": {
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.28,0,-16,0,0.97,0.97,"io"],
+      [0.48,0,30,0,1.05,1.05,"out3"],
+      [0.72,0,6,0,1,1,"out"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "heartG": [
+      [0,0,0,0,1,1],
+      [0.2,0,0,0,1,1],
+      [0.48,0,0,0,1.6,1.6,"out"],
+      [0.78,0,0,0,1,1,"io"],
+      [1,0,0,0,1,1]
+     ],
+     "s1": [
+      [0,0,0,0,1,1],
+      [0.28,0,-7.9,18.4,1,1,"io"],
+      [0.48,0,23.8,-55.1,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s2": [
+      [0,0,0,0,1,1],
+      [0.28,0,5.9,19.1,1,1,"io"],
+      [0.48,0,-17.7,-57.3,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s3": [
+      [0,0,0,0,1,1],
+      [0.28,0,19.9,-1.5,1,1,"io"],
+      [0.48,0,-59.8,4.6,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s4": [
+      [0,0,0,0,1,1],
+      [0.28,0,12.1,-15.9,1,1,"io"],
+      [0.48,0,-36.4,47.7,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s5": [
+      [0,0,0,0,1,1],
+      [0.28,0,-18.8,-6.7,1,1,"io"],
+      [0.48,0,56.5,20.1,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ]
+    }
+   }
+  },
+  "hit": {
+   "dur": 0.42,
+   "p": {
+    "heavy": 1.5,
+    "blocked": 0.45,
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.05,-0.04,-18,0,1,1,"out"],
+      [0.42,0,0,0,1,1,"io"]
+     ]
+    },
+    "osc": [
+     {
+      "bone": "body",
+      "ch": "sx",
+      "amp": 0.04,
+      "period": 0.24,
+      "decay": 8,
+      "phase": 1.5707963267948966
+     },
+     {
+      "bone": "body",
+      "ch": "sy",
+      "amp": -0.05,
+      "period": 0.24,
+      "decay": 8,
+      "phase": 1.5707963267948966
+     },
+     {
+      "bone": "ring",
+      "ch": "rot",
+      "amp": 0.05,
+      "period": 0.5,
+      "decay": 5
+     },
+     {
+      "bone": "s1",
+      "ch": "fy",
+      "amp": 14,
+      "period": 0.4,
+      "decay": 5
+     },
+     {
+      "bone": "s3",
+      "ch": "fy",
+      "amp": 14,
+      "period": 0.4,
+      "decay": 5
+     }
+    ],
+    "out": {
+     "flash": [
+      [0,0.75],
+      [0.05,0.75],
+      [0.12,0,"in"]
+     ]
+    }
+   }
+  },
+  "cast": {
+   "dur": 1,
+   "hit": 0.46,
+   "p": {
+    "keys": {
+     "body": [
+      [0,0,0,0,1,1],
+      [0.46,0,0,0,0.94,0.94,"out"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "heartG": [
+      [0,0,0,0,1,1],
+      [0.2,0,0,0,1,1],
+      [0.46,0,0,0,1.8,1.8,"out"],
+      [0.8,0,0,0,1,1,"io"],
+      [1,0,0,0,1,1]
+     ],
+     "s1": [
+      [0,0,0,0,1,1],
+      [0.3,0,-11.9,27.5,1,1,"io"],
+      [0.46,0,-11.9,27.5,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s2": [
+      [0,0,0,0,1,1],
+      [0.3,0,8.9,28.7,1,1,"io"],
+      [0.46,0,8.9,28.7,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s3": [
+      [0,0,0,0,1,1],
+      [0.3,0,29.9,-2.3,1,1,"io"],
+      [0.46,0,29.9,-2.3,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s4": [
+      [0,0,0,0,1,1],
+      [0.3,0,18.2,-23.8,1,1,"io"],
+      [0.46,0,18.2,-23.8,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "s5": [
+      [0,0,0,0,1,1],
+      [0.3,0,-28.3,-10.1,1,1,"io"],
+      [0.46,0,-28.3,-10.1,1,1,"out3"],
+      [1,0,0,0,1,1,"io"]
+     ]
+    }
+   }
+  },
+  "transform": {
+   "dur": 1.3,
+   "hit": 0.66,
+   "p": {
+    "keys": {
+     "body": [
+      [0,0,0,0,0.72,0.72],
+      [0.66,0,0,0,1.06,1.06,"out3"],
+      [1,0,0,0,0.98,0.98,"io"],
+      [1.3,0,0,0,1,1,"io"]
+     ],
+     "s1": [
+      [0,0.15,43.68232804050975,-100.95471369362252,1,1],
+      [0.66,0,0,0,1,1,"out3"],
+      [1.3,0,0,0,1,1]
+     ],
+     "s2": [
+      [0,0.15,-32.501669521427445,-105.08873145261539,1,1],
+      [0.66,0,0,0,1,1,"out3"],
+      [1.3,0,0,0,1,1]
+     ],
+     "s3": [
+      [0,0.15,-109.68296849047447,8.345443254710014,1,1],
+      [0.66,0,0,0,1,1,"out3"],
+      [1.3,0,0,0,1,1]
+     ],
+     "s4": [
+      [0,0.15,-66.7744388155577,87.41381081309372,1,1],
+      [0.66,0,0,0,1,1,"out3"],
+      [1.3,0,0,0,1,1]
+     ],
+     "s5": [
+      [0,0.15,103.62368668873056,36.907066491876634,1,1],
+      [0.66,0,0,0,1,1,"out3"],
+      [1.3,0,0,0,1,1]
+     ]
+    },
+    "out": {
+     "alpha": [
+      [0,0.15],
+      [0.4,1,"out"],
+      [1.3,1]
+     ],
+     "flash": [
+      [0,0],
+      [0.58,0],
+      [0.66,0.7,"out"],
+      [0.95,0,"in"]
+     ]
+    }
+   }
+  },
+  "down": {
+   "dur": 0.6,
+   "end": "down",
+   "p": {
+    "out": {
+     "air": [
+      [0,0],
+      [0.6,60,"io"]
+     ],
+     "alpha": [
+      [0,1],
+      [0.6,0.55,"io"]
+     ]
+    }
+   }
+  },
+  "revive": {
+   "dur": 0.5,
+   "p": {
+    "out": {
+     "air": [
+      [0,60],
+      [0.5,0,"io"]
+     ],
+     "alpha": [
+      [0,0.55],
+      [0.5,1,"io"]
+     ]
+    }
+   }
+  },
+  "death": {
+   "dur": 1.3,
+   "end": "dead",
+   "p": {
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.15,0,0,0,1.04,0.96,"out"],
+      [1.3,0,0,0,0.9,0.5,"in"]
+     ],
+     "body": [
+      [0,0,0,0,1,1],
+      [0.3,0,0,0,1.05,1.05,"out"],
+      [1.3,0,0,0,0.6,0.6,"in"]
+     ],
+     "ring": [
+      [0,0,0,0,1,1],
+      [1.3,0,0,60,1,1,"in"]
+     ],
+     "s1": [
+      [0,0,0,0,1,1],
+      [1.3,0,35.740086578598884,-22.599311203872972,1,1,"in"]
+     ],
+     "s2": [
+      [0,0,0,0,1,1],
+      [1.3,0,-26.592275062986094,-25.98168937032169,1,1,"in"]
+     ],
+     "s3": [
+      [0,0,0,0,1,1],
+      [1.3,0,-89.74061058311547,66.82808993567183,1,1,"in"]
+     ],
+     "s4": [
+      [0,0,0,0,1,1],
+      [1.3,0,-54.633631758183576,131.5203906652585,1,1,"in"]
+     ],
+     "s5": [
+      [0,0,0,0,1,1],
+      [1.3,0,84.78301638168864,90.19669076608088,1,1,"in"]
+     ]
+    },
+    "out": {
+     "flash": [
+      [0,0.9],
+      [0.1,0.9],
+      [0.3,0,"in"]
+     ],
+     "alpha": [
+      [0,1],
+      [0.5,1],
+      [1.3,0,"in"]
+     ]
+    }
+   }
+  },
+  "move": {
+   "dur": 0.5,
+   "p": {
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.1,0,0,0,0.96,1.04,"out"],
+      [0.42,0,0,0,1.04,0.96,"in"],
+      [0.5,0,0,0,1,1,"out"]
+     ]
+    },
+    "out": {
+     "air": [
+      [0,0],
+      [0.22,20,"out"],
+      [0.5,0,"in"]
+     ]
+    }
+   }
+  }
+ }
 }

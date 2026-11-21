@@ -114,6 +114,29 @@ export default async function (page, c) {
   j = await jump(page, { type: 'T' });
   check(`${TAG} 进宝箱`, j.screen === 'chest', j);
   await screen(page, c, '宝箱', 'chest');
+  /* 开锁交互 v1（UI 2026-11-21）：点 1P 锁芯 → 钥孔转开 + 光丝点亮；单人双控点星匣 = 剩下那把也开 → 星匣开启演出（约 1.3 秒）→ 自动进遗物三选 */
+  const ck0 = await page.evaluate(() => ({ locks: document.querySelectorAll('.ck-lock[data-act="unlock"]').length, both: !!document.querySelector('.ck-box[data-act="unlock"][data-arg="both"]'), old: document.querySelectorAll('.pv-lock, .pv-chest').length }));
+  check(`${TAG} 宝箱：两把锁芯 + 星匣本身可点（单人双控 = 两把一起），旧面板已去掉`, ck0.locks === 2 && ck0.both && ck0.old === 0, ck0);
+  check(`${TAG} 宝箱：1P 锁芯点得到`, !!(await clickSel(page, '.ck-lock[data-pid="p1"]')));
+  await page.waitForTimeout(160);
+  const ck1 = await page.evaluate(() => { const st = window.__run.app.run.step; const L = document.querySelector('.ck-lock[data-pid="p1"]'); return { p1: st.locks.p1, p2: st.locks.p2, cls: L && L.className, beam: !!document.querySelector('.ck-beam.ts-p1.is-on'), anim: document.getAnimations().filter((a) => a.playState === 'running').length, seat: (document.querySelector('.ck-seat.ts-p1 .ck-st') || {}).textContent }; });
+  check(`${TAG} 宝箱：点锁芯只开 1P 那把，钥孔转开 + 光丝点亮 + 有一次性动效`, ck1.p1 && !ck1.p2 && /is-open/.test(ck1.cls) && ck1.beam && ck1.anim > 0 && /已转开/.test(ck1.seat), ck1);
+  await page.waitForTimeout(700);
+  check(`${TAG} 宝箱：单把锁的动效播完即停（静止零动画）`, (await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)) === 0);
+  await c.shot(`${TAG}_chest_one`);
+  check(`${TAG} 宝箱：星匣点得到`, !!(await clickSel(page, '.ck-box[data-arg="both"]')));
+  await page.waitForTimeout(900);
+  const ck2 = await page.evaluate(() => ({ scr: window.__run.screen(), open: !!document.querySelector('.ck.is-open'), gold: (document.querySelector('.ck-gold') || {}).textContent || '', g: window.__run.app.run.step && window.__run.app.run.step.gold }));
+  check(`${TAG} 宝箱：两把都开 → 星匣开启演出中（匣开、+金币）`, ck2.scr === 'chest' && ck2.open && /\+\d+/.test(ck2.gold), ck2);
+  await c.shot(`${TAG}_chest_open`);
+  const t0 = Date.now();
+  await page.waitForFunction(() => window.__run.screen() === 'box', null, { timeout: 4000 }).catch(() => {});
+  check(`${TAG} 宝箱：演出播完自动进遗物三选（不用再点"打开星匣"，≤ 2.5 秒）`, (await scr(page)) === 'box' && Date.now() - t0 < 2500, { scr: await scr(page), ms: Date.now() - t0 });
+  // 遗物品级 v1：星匣卡挂分档外框（档位 = RARITY order），章分档
+  const tiers = await page.evaluate(() => [...document.querySelectorAll('.bx-card.rf-host')].map((e) => ({ r: (e.className.match(/ts-r-(\w+)/) || [])[1], t: e.getAttribute('data-tier'), f: e.querySelector(':scope > .rf') && e.querySelector(':scope > .rf').getAttribute('data-tier'), m: e.querySelector('.si-medal') && e.querySelector('.si-medal').getAttribute('data-tier') })));
+  const ORD = { common: '0', uncommon: '1', rare: '2' };
+  check(`${TAG} 星匣：每件遗物卡挂分档外框 + 分档章（档位 = 品级 order）`, tiers.length >= 3 && tiers.every((x) => ORD[x.r] === x.t && x.f === x.t && x.m === x.t), tiers);
+  await screen(page, c, '星匣（宝箱开出）', 'chest_box');
 
   /* 首局第 0 层（玩法系统兼联机岗 2026-11-21）：局外 0 局 → 每人面前 2 件、分两组，只能挑自己面前的 */
   const fb = await page.evaluate(() => {

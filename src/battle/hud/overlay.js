@@ -8,6 +8,7 @@
  * - 搭档亮牌条的悬停放大。
  */
 import { HUD, W as DW, H as DH } from '../layout.js';
+import { svg as uiIcon } from '../../ui/icons.js';
 import { h, place } from './dom.js';
 import { pageInfo, placeTip, resultView, encName, ENC_GROUPS, pileTitle, clamp } from './logic.js';
 
@@ -114,13 +115,17 @@ export function createOverlay(env) {
   const vhd = h(doc, 'div', 'ts-hud-vhd', vp);
   const vTitle = h(doc, 'span', 'ts-hud-vtitle', vhd);
   const vNote = h(doc, 'span', 'ts-hud-vnote', vhd);
-  const vClose = mkBtn('ts-hud-vclose', vhd, 'pileClose', '✕');
+  const vClose = mkBtn('ts-hud-vclose', vhd, 'pileClose');
+  vClose.innerHTML = uiIcon('close', { size: 22 });
+  vClose.setAttribute('aria-label', '关闭牌堆');
   vClose.title = '关闭（Esc）';
   const vGrid = h(doc, 'div', 'ts-hud-vgrid', vp);
   const vPg = h(doc, 'div', 'ts-hud-vpg', vp);
-  const vPrev = mkBtn('ts-hud-vpg-b', vPg, 'pilePrev', '‹ 上一页');
+  const vPrev = mkBtn('ts-hud-vpg-b', vPg, 'pilePrev');
+  vPrev.innerHTML = uiIcon('back', { size: 18 }) + '<span>上一页</span>';
   const vN = h(doc, 'span', 'ts-hud-vpg-n', vPg);
-  const vNext = mkBtn('ts-hud-vpg-b', vPg, 'pileNext', '下一页 ›');
+  const vNext = mkBtn('ts-hud-vpg-b', vPg, 'pileNext');
+  vNext.innerHTML = '<span>下一页</span>' + uiIcon('forward', { size: 18 });
   viewer.style.display = 'none';
   const vw = { open: false, pid: null, which: null, page: 0, sig: null, pushed: false, ids: null };
   viewer.addEventListener('click', (e) => { if (e.target === viewer) closeViewer(false); });

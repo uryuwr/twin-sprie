@@ -88,7 +88,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
   ok(CORE_TIP_IDS.includes('b.soul') && CORE_TIP_IDS.includes('r.shop') && !CORE_TIP_IDS.some((k) => k.startsWith('b.guide.')), '核心提示清单');
   // 任务要求的每个概念都有提示
   const groups = new Set(Object.values(TIPS).map((t) => t.group));
-  for (const g of ['星痕', '回响', '伏星', '同时出牌', '点名', '横扫', '凝视：？', '亮牌', '首领星位盘', '连星', '合体技', '流派星座', '地图投票', '推荐路线', '赠予', '商店代付', '星魂', '共享桌面', '投票分歧', '补偿比例', '优先星', '守夜 / 共修', '共享柜台'])
+  for (const g of ['星痕', '回响', '伏星', '同时出牌', '点名', '横扫', '凝视：？', '亮牌', '首领星位盘', '连星', '合体技', '破限', '满溢', '流派星座', '地图投票', '推荐路线', '赠予', '商店代付', '星魂', '共享桌面', '投票分歧', '补偿比例', '优先星', '守夜 / 共修', '共享柜台'])
     ok(groups.has(g), '概念有提示：' + g);
   // 局域网：搭档第一次遇到的概念在本机胶囊写一行小字（主流程 §9），每条都有对应的 r.* 提示
   ok(Object.keys(PARTNER_FIRST).every((k) => TIPS[k] && TIPS[k].where === 'run'), '胶囊小字只对应局内提示', Object.keys(PARTNER_FIRST));

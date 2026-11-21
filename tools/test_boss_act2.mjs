@@ -404,10 +404,43 @@ function fuzz(config, seed, maxCmds = 500) {
   }
   return { S, log, err, mid };
 }
+section("衡：影缚的目标在宣告时锁定（日芒被挺身 / 援护改向也不换人，意图 = 结算）");
+{
+  // 规则 bug 岗报、测试岗修（2026-11-22）：以前影缚出手时按"日衡此刻点名的另一人"现算，日芒被改向后 e.tgt 变成改向后的人，影缚就换去打被护住的那位（或再吃一次挺身）
+  for (const taunt of [1, 2]) {
+    const S = mk("B2", 5).state, sun = boss(S, "hengSun"), moon = boss(S, "hengMoon");
+    ok(sun.intentId === "glare" && moon.intentId === "bind", "第 1 拍：日芒 ‖ 影缚", [sun.intentId, moon.intentId]);
+    const X = sun.intent.target, Y = other(X);
+    ok(moon.intent.target === Y && moon.otherTo === Y, "影缚宣告时就锁定日芒点名的另一人", [X, moon.intent, moon.otherTo]);
+    // Y 挺身（taunt 层数 = 本回合能替搭档挨几下单体攻击）：日芒改打 Y；影缚本来就打 Y，不需要也不该再吃一次挺身
+    S.players[Y].taunt = taunt;
+    touch(S);
+    ok(sun.intent.target === Y && sun.intent.redir === "taunt" && sun.intent.from === X, `挺身 ${taunt} 层：日芒意图显示改向到 ${Y}`, sun.intent);
+    ok(moon.intent.target === Y, `挺身 ${taunt} 层：影缚意图仍是 ${Y}`, moon.intent);
+    const shown = moon.intent.target, r0 = S.stats.redirects || 0;
+    const evs = endBoth(S);
+    const hitBy = (eid) => [...new Set(evs.filter((e) => e.type === "damage" && e.src === eid && e.kind === "attack").map((e) => e.target))];
+    ok(J(hitBy(sun.id)) === J([Y]), `挺身 ${taunt} 层：日芒实际打 ${Y}`, hitBy(sun.id));
+    ok(J(hitBy(moon.id)) === J([shown]), `挺身 ${taunt} 层：影缚实际打的人 = 意图上显示的 ${shown}（不跟着改向换人）`, hitBy(moon.id));
+    ok((S.stats.redirects || 0) - r0 === 1, `挺身 ${taunt} 层：只改向 1 次（影缚没有再触发一次改向）`, (S.stats.redirects || 0) - r0);
+    const clogTo = evs.filter((e) => e.type === "status" && e.key === "clog" && e.src === moon.id && e.delta > 0).map((e) => e.target);
+    ok(J(clogTo) === J([shown]), "少抽落在影缚实际打到的人身上", clogTo);
+  }
+  // 日衡先倒下（孤秤）：影缚仍按宣告时锁定的人打（新一轮再按夜衡自己的公平点名）
+  {
+    const S = mk("B2", 6).state, sun = boss(S, "hengSun"), moon = boss(S, "hengMoon");
+    const Y = moon.otherTo;
+    sun.hp = 0; sun.alive = false; touch(S);
+    ok(moon.intent && moon.intent.target === Y, "日衡在玩家回合倒下：影缚意图不变", [moon.intent, Y]);
+    const evs = endBoth(S);
+    const t = [...new Set(evs.filter((e) => e.type === "damage" && e.src === moon.id && e.kind === "attack").map((e) => e.target))];
+    ok(J(t) === J([Y]), "日衡倒下后影缚仍打宣告时的人", t);
+  }
+}
 section("随机合法指令对局：环暮 / 千灯（阶段一开局、阶段二开局）");
 {
   let n = 0, cmds = 0, fires = 0, rots = 0, douses = 0;
-  for (const enc of ["B2b", "B2c"]) for (const [seed, p2] of [[11, false], [12, false], [13, true], [14, true], [15, false]]) {
+  for (const enc of ["B2b", "B2c", "B2"]) for (const [seed, p2] of [[11, false], [12, false], [13, true], [14, true], [15, false]]) {
     const big = seed % 2 === 0;
     const config = { seed, enc, decks: big ? { p1: [...DECK, "t12", "t6", "tSk1", "tSk2", "t2c", "t12x2"], p2: [...DECK, "t11", "tSk1", "t2c", "tAtk0", "t12"] } : { p1: DECK, p2: DECK }, cardDefs: TC, ...(p2 ? { sim: { startPhase2: true } } : {}) };
     const f = fuzz(config, seed * 7919 + enc.length);

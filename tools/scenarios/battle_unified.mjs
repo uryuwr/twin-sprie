@@ -1,17 +1,18 @@
 /* 统一渲染 v1 · 战斗场景验收（图形程序 / 技术美术 2026-11-20）
  * 运行：node tools/run.mjs battle_unified        （IGPU=1 走集显；BENCH_ONLY=1 只量背靠背帧耗）
- * 产出：work/shots/unified_D.png（D 档默认战斗）、unified_light.png（出招点光瞬间）、unified_hit.png（受击）、unified_warp.png（跃迁中间帧）；
+ * 产出：work/shots/unified_D.png（D 档默认战斗）、unified_light.png（出招点光瞬间）、unified_hit.png（受击）、unified_warp_22 / 26 / 30.png（跃迁三个时刻）、unified_warp.png（真实流程跃迁中间帧）；
  *       work/unified_render/game_quant.json（人物头部 ROI 明度 / 饱和度：A 现状 vs D 统一渲染）、game_perf.json（待机 CPU、每帧耗时、省电、隐藏）。
  * 判定：
  *   - 全局舞台在、场景 = battle、演员托管在舞台上、没有运行错误；
  *   - 人物（两名主角）头部饱和度 ≥ A 档的 90%；头部 L* 与背后背景差：后排 ≥ 15、前排 ≥ 10；
  *   - 默认待机 rAF ≈ 30/s 以内、主线程 ≤ 3%、全进程 ≤ 15% 单核；省电 rAF 0；模拟隐藏 rAF 0；
- *   - 点光：出招时舞台有亮着的点光；受击时目标闪白；跃迁中间帧画出来（不报错）。
+ *   - 点光：出招时舞台有亮着的点光；受击时目标闪白；跃迁中间帧画出来（不报错）；
+ *   - 网络：整个场景没有请求 assets/backgrounds/ 或 assets/maps/act1.webp（生图背景，战斗视觉岗 2026-11-21）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, warn, watchConsole, checkErrors, open, idle, state, park, d2c } from './battle_lib.mjs';
+import { check, checkMidFrameBudget, warn, watchConsole, checkErrors, open, idle, state, park, d2c } from './battle_lib.mjs';
 import { probe } from '../render_probe.mjs';
 import { readPng } from '../png.mjs';
 
@@ -24,6 +25,11 @@ const TAG = 'U';
 export default async function (page, c) {
   const con = watchConsole(page);
   void con;
+  // 战斗视觉岗 2026-11-21：运行时任何路径都不许再请求生图背景（assets/backgrounds/ 的 L0 / L1、assets/maps/act1.webp 生图地表）——整个场景（含 ?render=legacy 一段）盯着网络
+  const aiReq = [];
+  const AI_BG = /\/assets\/backgrounds\/|\/backgrounds\/|\/assets\/maps\/act1\.webp/;
+  page.on('request', (r) => { if (AI_BG.test(r.url())) aiReq.push(r.url()); });
+  aiReq.push(...(await page.evaluate((src) => performance.getEntriesByType('resource').map((e) => e.name).filter((u) => new RegExp(src).test(u)), AI_BG.source)));
   await page.addInitScript(() => {
     const W = window, C = (W.__probe = { raf: 0 });
     const raf = W.requestAnimationFrame.bind(W);
@@ -49,11 +55,13 @@ export default async function (page, c) {
   /* ---------- BENCH_ONLY：只量背靠背帧耗（集显用） ---------- */
   if (process.env.BENCH_ONLY) {
     await open(page, 'enc=H1&seed=2&speed=1' + (process.env.Q ? '&quality=' + process.env.Q : ''));
-    await loaded(); await stageReady(); await page.waitForTimeout(1500);
+    if (!await loaded() || !await stageReady()) throw new Error('底座采样前演员或舞台尚未就绪');
+    await page.waitForTimeout(1500);
     const b = await page.evaluate(() => { const g = window.__tsStage; g.bench(30); const warm2 = g.bench(30); g.bench(30); const a = []; for (let i = 0; i < 5; i++) a.push(g.bench(30)); a.sort((x, y) => x - y);   // 集显首几次在升频：旧口径（第 2 次）偏高且抖，改报热机后 5 次中位数，旧口径留作 warm2
       return { ms: a[2], warm2, runs: a, stats: g.stats(), gpu: (() => { const gl = g.gl, e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })() }; });
     c.log('[bench]', JSON.stringify(b));
     const vp = page.viewportSize();
+    checkMidFrameBudget({ gpu: b.gpu, quality: b.stats.quality, viewport: vp }, { 'H1 战斗底座': b.ms }, 4.8);
     fs.writeFileSync(path.join(OUT, `game_bench_${process.env.IGPU ? 'igpu' : 'dgpu'}_${vp.width}x${vp.height}_${process.env.Q || 'auto'}.json`), JSON.stringify(b, null, 1));
     return;
   }
@@ -169,21 +177,25 @@ export default async function (page, c) {
   await idle(page, 30000);
   await checkErrors(page, `${TAG} 出招与受击`);
 
-  /* ---------- ⑤ 跃迁中间帧（地图 act1 → 战斗；与局内 battle_bridge 同一接口） ---------- */
-  const warpInfo = await page.evaluate(async () => {
-    const g = window.__tsStage, K = 768 / 786, iw = 2268, ih = 786, mapX = 0;
-    const xf = [mapX / (K * iw), -48 / (K * ih), 1 / (K * iw), 1 / (K * ih)];
-    g.setScene('battle', { act: 1 }, { transition: 'warp', dur: 1.8, from: { src: '/assets/maps/act1.webp', xf, gate: { x: 330 * K - mapX, y: 445 * K + 48 } } });
-    for (let i = 0; i < 100 && !(g.stats().warp < 1); i++) await new Promise((r) => setTimeout(r, 30));
-    await new Promise((r) => setTimeout(r, 300));
-    g.setActive(false);
-    const s = g.debug({ warp: 0.42 });
-    return s;
-  });
-  c.log('[warp]', JSON.stringify(warpInfo));
-  await page.screenshot({ path: path.join(SHOTS, 'unified_warp.png') });
-  c.log('shot', path.join(SHOTS, 'unified_warp.png'));
-  check(`${TAG} 跃迁：地图贴图载入、中间帧画出`, warpInfo && warpInfo.warp > 0 && warpInfo.warp < 1, warpInfo && warpInfo.warp);
+  /* ---------- ⑤ 跃迁中间帧（舞台当前画面快照 → 战斗；与局内 battle_bridge 同一接口；战斗视觉岗 2026-11-21：不再用 assets/maps/act1.webp 生图地表）
+   * 三个时刻（0.22 洞口刚撕开 / 0.26 / 0.3 快照收尽）各截一张。快照始终铺满全屏、没有矩形边由着色器保证（mapLayer 采样点只往节点收）；这里查进度与无报错，画面看截图。 ---------- */
+  for (const wv of [0.22, 0.26, 0.3]) {
+    const warpInfo = await page.evaluate(async (wv) => {
+      const g = window.__tsStage;
+      g.setActive(true);
+      g.setScene('astro', { act: 1 }); await new Promise((r) => setTimeout(r, 400));   // 起点 = 地图 A 的程序星球地表（同局内）
+      // 回放旧接口参数。场景末尾的网络断言会捕获任一旧资源请求。
+      g.setParams({ winTex: '/assets/backgrounds/act1_L0.png' });
+      g.setScene('battle', { act: 1 }, { transition: 'warp', dur: 1.8, from: { src: '/assets/maps/act1.webp', gate: { x: 520, y: 430 } } });
+      for (let i = 0; i < 100 && !(g.stats().warp < 1); i++) await new Promise((r) => setTimeout(r, 30));
+      g.setActive(false);
+      return g.debug({ warp: wv });
+    }, wv);
+    c.log('[warp]', wv, JSON.stringify({ warp: warpInfo.warp, scene: warpInfo.scene }));
+    await page.screenshot({ path: path.join(SHOTS, `unified_warp_${Math.round(wv * 100)}.png`) });
+    c.log('shot', path.join(SHOTS, `unified_warp_${Math.round(wv * 100)}.png`));
+    check(`${TAG} 跃迁 ${wv}：快照起跃迁、中间帧画出`, warpInfo && warpInfo.warp > 0 && warpInfo.warp < 1, warpInfo && warpInfo.warp);
+  }
   await page.evaluate(() => { const g = window.__tsStage; g.debug({ warp: 1 }); g.setActive(true); });
   await checkErrors(page, `${TAG} 跃迁`);
 
@@ -289,5 +301,6 @@ export default async function (page, c) {
   try { perf.prototype = JSON.parse(fs.readFileSync(path.join(OUT, 'perf.json'), 'utf8')); } catch (e) { /* 小样数据缺 */ }
   fs.writeFileSync(path.join(OUT, 'game_perf.json'), JSON.stringify(perf, null, 1));
   await checkErrors(page, `${TAG} 收尾`);
+  check(`${TAG} 网络：整个场景（统一渲染 + 跃迁 + 真实流程 + ?render=legacy）没有请求 backgrounds/ 或 maps/act1.webp 生图背景`, aiReq.length === 0, aiReq.slice(0, 5));
   void d2c;
 }

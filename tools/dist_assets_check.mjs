@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.resolve(ROOT, process.argv[2] || 'dist');
-// 运行时不加载：AI 背景图（统一渲染后改程序场景，只留作取色来源 palette_data.js）、占位文件
-const UNUSED = [/^assets\/backgrounds\//, /\.gitkeep$/];
+// 运行时不加载：AI 背景图 / 生图地图地表（统一渲染后改程序场景，只留作取色来源 palette_data.js）、占位文件
+const UNUSED = [/^assets\/backgrounds\//, /^assets\/maps\//, /\.gitkeep$/];   // maps/act1.webp：生图地表，2026-11-22 战斗视觉岗改为全局舞台程序地表后不再加载
 
 const built = new Set(fs.readdirSync(path.join(dist, 'assets')));
 const has = (name, ext) => [...built].some((f) => f.startsWith(name + '-') && f.endsWith('.' + ext) && f.length === name.length + 1 + 8 + 1 + ext.length);

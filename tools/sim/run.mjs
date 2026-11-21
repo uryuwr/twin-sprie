@@ -233,6 +233,7 @@ function runLoopEncounters() {
 //   --act N --from <文件>：第 N 幕（N ≥ 2）按组别从上一幕快照开局（第 i 局用该组第 i % 张数 份快照）→ 过幕回满 → 上一幕首领奖励 → 着陆物资 → 本幕路线；
 //       输出条件通过率（Wilson 95% 区间）、每档回合 / 掉血、死因分布、到首领血量、合体技发动率、中点与差，对照数值框架 §8.6 的目标带。
 //   --boss <遭遇 id>：固定本幕首领（同幕三首领各跑一遍，通过率相差 ≤ 5 个百分点）。
+//   --aggressive-only：只跑参与中点和配合差计算的两个激进组，各组种子与完整四组一致。
 //   --dummy --from <文件>：快照牌组打 6 回合木桩，量全队每回合全力输出（§8.7 第 3 步：回填 §8.2 的输出假设）。
 const optStr = (k) => { const i = args.indexOf(k); return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : null; };
 const ACT_N = (() => { const v = Number(optStr("--act")); return Number.isFinite(v) && v >= 1 ? v : 1; })();
@@ -265,6 +266,7 @@ function runLoopAct() {
   if (snaps) console.log(`快照 ${FROM}：` + Object.entries(snaps).map(([g, a]) => `${g} ${a.length} 份（第 ${a[0].act} 幕末）`).join("、"));
   const res = {}, dumpLines = [], deathKinds = {};
   for (const coop of [true, false]) for (const [pn, base] of Object.entries(PROFILES)) {
+    if (args.includes("--aggressive-only") && pn !== "激进") continue;
     const profile = { ...base, noCoop: !coop };
     const tag = `${coop ? "配合" : "不配合"}·${pn}`;
     // 第一幕的种子公式不变（基线逐位一致）；第 N 幕另加偏移，和上一幕的随机流不重合

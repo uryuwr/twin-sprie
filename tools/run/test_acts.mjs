@@ -354,8 +354,13 @@ function require211(run) { return (run.met || []).includes('soren'); }
   resolveEvent(e1, rngOf(e1), eventById(308), { k: 'A', who: 'p1' }, fx);
   check('#308 听下去：诅咒「寒噤」进牌组也进战斗', e1.P.p1.deck.some((c) => c.id === 'chill') && battleConfig(e1, 'EB1', 1).decks.p1.includes('chill'));
   check('#309 没遇见澜时不出现', !(e1.met || []).includes('lan'));
+  const lampHeal = core.RELICS.lanLamp.once.heal;
+  e1.P.p1.hp = 1;
+  e1.P.p2.hp = e1.P.p2.maxHp - 1;
   resolveEvent(e1, rngOf(e1), eventById(305), { p1: 'A', p2: 'B' }, fx);
-  check('#305 一钓一诱：澜的贝灯（共鸣）+ 遇见澜', battleConfig(e1, 'EB1', 1).relics.shared.includes('lanLamp') && (e1.met || []).includes('lan'));
+  check('#305 一钓一诱：贝灯给两人回血，最高回到各自上限', e1.P.p1.hp === 1 + lampHeal && e1.P.p2.hp === e1.P.p2.maxHp);
+  const lampRecords = PIDS.flatMap((p) => e1.P[p].relics).filter((r) => r.key === 'lanLamp');
+  check('#305 遇见澜，贝灯留一条碎裂记录，后续战斗没有共鸣效果', (e1.met || []).includes('lan') && lampRecords.length === 1 && lampRecords[0].once && !Object.values(battleConfig(e1, 'EB1', 1).relics).flat().includes('lanLamp'));
   const mh0 = e1.P.p1.maxHp; e1.P.p1.hp = 2;
   resolveEvent(e1, rngOf(e1), eventById(307), { k: 'A' }, fx);
   check('#307 修复录音：最大生命 −4，生命不致死', e1.P.p1.maxHp === mh0 - 4 && e1.P.p1.hp >= 1);

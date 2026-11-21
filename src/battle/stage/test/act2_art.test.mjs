@@ -48,7 +48,9 @@ test('第二幕六种敌人 / 七个首领演员：不再是程序演员，资�
 test('阶段切换的一次性过渡：衔尾环 / 灯芯 / 合衡都有 transform；钟摆、缆绳、秤杆是附加件', () => {
   for (const id of ['huanmu2', 'qiandeng2', 'hengUnion']) assert.ok(rigOf(id).actions.transform, id);
   const has = (id, n) => rigOf(id).parts.some((p) => p.name === n);
-  assert.ok(has('bellTower', 'pend') && has('haulGolem', 'cable') && has('hengSun', 'beam') && has('hengMoon', 'beam') && has('hengUnion', 'beam'));
+  assert.ok(has('bellTower', 'pend') && has('haulGolem', 'cable') && has('hengUnion', 'beam'));
+  // 日衡 / 夜衡的半段秤杆去掉了（制作人 2026-11-21：两半在场时身后那条白色横杠不要；战斗视觉岗）
+  assert.ok(!has('hengSun', 'beam') && !has('hengMoon', 'beam'), '日衡 / 夜衡不再画半段秤杆');
 });
 
 test('千灯的灯数：level 8 时 8 盏灯晕都在、熄灭罩都缩没；level 0 反过来；灯芯 4 盏', () => {

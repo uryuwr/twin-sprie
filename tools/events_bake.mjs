@@ -23,6 +23,12 @@ for (const k of ["lanternRiddle", "oldDepot", "balanceCourt", "twinTowers", "daw
   const c = path.join(A2C, `a2_event_${k}.png`);
   JOBS.push({ key: k, out: k, w: 520, h: 440, src: fs.existsSync(c) ? c : path.join(A2, `a2_event_${k}.png`) });
 }
+// 第三幕事件插画（第三幕技术美术接入 2026-11-22）：源图在 art/第三幕_v1/a3_event_<键>.png（透明底主体，验收干净，不用去底）
+const A3 = path.resolve(ROOT, "..", "doc", "twin-spire", "art", "第三幕_v1");
+for (const k of ["iceLight", "frozenPod", "caveDinner", "darkFishing", "vegaRecording", "lanDive"]) JOBS.push({ key: k, out: k, w: 520, h: 440, src: path.join(A3, `a3_event_${k}.png`) });
+// 终幕事件插画（终幕技术美术接入 2026-11-22）：art/终幕_v1/a4_event_<键>.png（透明底主体）；事件页只用镜子，其余三张给剧情插画（subject 取景）
+const A4 = path.resolve(ROOT, "..", "doc", "twin-spire", "art", "终幕_v1");
+for (const k of ["pathEnd", "legacyVault", "lastNight", "mirror"]) JOBS.push({ key: k, out: k, w: 520, h: 440, src: path.join(A4, `a4_event_${k}.png`) });
 const X = 2;
 // 只烘部分：node tools/events_bake.mjs <out 键…>（不给 = 全部）
 const WANT = process.argv.slice(2);

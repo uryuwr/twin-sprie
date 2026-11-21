@@ -68,6 +68,7 @@ const SPEC = {
   morningOath: 'cast: aura+morningStar@2',
   auroraPierce: 'hit: aurora+glint | det: shatter | final: starburst@2',
   fullMoon: 'hit: crescent+glint | mark: fly | final: fullMoon@2',
+  starSea: 'cast: aura+galaxy@1',   // v1.7 星海无垠（能力）：星痕上限 +4
   // v1.5（卡牌与数值岗 2026-11-21 新增）
   dustPoke: 'hit: pierce(size=0.7)+glint | final: stardust@1',
   purgeSlash: 'hit: slash+glint | mark: fly | final: purify@1',
@@ -99,6 +100,7 @@ const SPEC = {
   fireLine: 'cast: trapSet | flip: trapFlip+counterShot+cylinder',   // 火线换弹（v2）：搭档出手后翻开 = 朝同一目标补一枪 + 装填
   openingShot: 'launch: muzzle | travel: tracer | hit: flameHit+glint',
   beaconShell: 'travel: flareShell | hit: flash | mark: fly',
+  stoke: 'cast: heatWave | block: shield | status: ignite',   // v1.7 添薪：全体点火 + 灼烧上限 +2
   roseRapid: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit+petals | final: rose@1 | status: ignite | p: guns=2',
   wildfire: 'cast: cast | aoe: spread | status: ignite',
   ember: 'cast: aura+embers',
@@ -108,6 +110,7 @@ const SPEC = {
   ammoBelt: 'cast: aura+cylinder',
   coBurn: 'cast: aura+embers',
   steadyAim: 'cast: scopeSelf | block: shield',
+  chainFuse: 'launch: muzzle | travel: tracer | hit: blast(size=0.6) | det: flame',   // v1.7 连锁引信：主目标引爆 + 其余有星痕的敌人连锁
   roseBloom: 'launch: muzzle | aoe: roseBloom@2 | hit: flameHit+petals | status: ignite',
   flameRounds: 'cast: gunFlame',
   starShells: 'cast: aura+orbitShells',
@@ -120,6 +123,7 @@ const SPEC = {
   whirlFlame: 'launch: muzzle+cylinder | aoe: spray | hit: flameHit | status: ignite | p: guns=2',
   sideFire: 'cast: trapSet | flip: trapFlip+counterShot+cylinder',   // 预判射击（v2）：敌方回合开始时翻开 = 朝意图伤害最高的敌人开枪 + 装填（原两人护盾 duoShield 去掉）
   eternalFlame: 'cast: gunFlame+embers | status: ignite',
+  furnaceHeart: 'cast: gunFlame+embers@1',   // v1.7 焚天炉心（能力）：灼烧上限 +4、溢出成伤害
   crossFire: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit+glint | final: blast(size=0.6)@2 | p: guns=2',
   flareEcho: 'launch: muzzle | travel: flareShell | hit: blast(size=0.8) | det: flame | final: rose(size=0.8)@2',
   sunWind: 'cast: heatWave@1 | aoe: barrage | hit: consume+flameHit | status: ignite',
@@ -140,6 +144,7 @@ const SPEC = {
   coreOverload: 'cast: overload',
   starPath: 'cast: cast',
   rewind: 'cast: rewind',
+  tideResonance: 'cast: aura+orbit',   // v1.7 星潮共鸣（通用能力）：三种上限各 +2
   emberSpark: 'cast: cast+embers',
   dustOff: 'cast: purify',
 
@@ -149,6 +154,7 @@ const SPEC = {
   heartShield: 'cast: duoMotes | block: duoShield',
   cover: 'cast: trapSet | flip: trapFlip+duoShield',
   syncDraw: 'cast: duoMotes',
+  syncStar: 'cast: duoMotes | block: shield',   // v1.7 星引双轨：你检索刻印牌、搭档检索引爆牌
   guardBlade: 'hit: duo+glint',
   twinWings: 'cast: duoWings',
   crossDet: 'hit: duo+glint | det: cross | final: duoBurst@2',

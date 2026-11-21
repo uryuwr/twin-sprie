@@ -20,6 +20,8 @@
  *   伏星 = 圆环 + 倒三角（和伏星卡封印徽记同形）；凝视 = 分叉线；格挡（状态）≠ 防御意图（意图 = 盾 + 向上刻箭）。
  */
 
+import { RARITY } from '../core/rarity.js';   // 遗物品级档位（relicMedal / relicFrame）：档位 = RARITY[键].order
+
 var R2 = function (v) { return Math.round(v * 100) / 100; };
 // —— 母题生成器（只在加载时算一次，结果是静态字符串）——
 // 四角星芒：凹边四芒星，腰半径 = 0.28 × 臂长
@@ -271,6 +273,23 @@ var ICONS = {
   'r-vegaShard': { n: '星图碎屑', g: 'relic', d: P('M5 6L14 4.4L19 9L17.4 19.6L6.6 18.4Z') + P('M8.4 14.6L11.6 10.6L15 12.6', 'h') + dot(8.4, 14.6, 0.9, 'f') + dot(15, 12.6, 0.9, 'f') + spk(11.6, 10.6, 1.8) },   // 临时增益 · 星图残片
   'r-hawkWord': { n: '霍克的口信', g: 'relic', d: P('M3.6 7.4H20.4V17.6H3.6Z') + P('M3.6 7.4L12 13.4L20.4 7.4', 'h') + P('M15.6 21C17.4 18.4 19.2 17 21.2 16.4', 'h') + spk(19.4, 3.8, 1.7) },   // 临时增益 · 封好的口信
   'r-starDrawing': { n: '两颗星的画', g: 'relic', d: P('M5 4.4H17.4L19.4 6.4V19.6H5Z') + P('M17.4 4.4V6.4H19.4', 'h') + P('M9.2 9.6L9.9 11.2L11.6 11.4L10.3 12.5L10.7 14.2L9.2 13.3L7.7 14.2L8.1 12.5L6.8 11.4L8.5 11.2Z') + spk(15, 14.4, 2) },   // 事件（临时）· 折角画纸上的星星
+  // —— v1.7 构筑成长（卡牌与数值岗 2026-11-21）：满溢（越过口沿往外溅）——
+  'r-blastSeed': { n: '爆燃火种', g: 'relic', d: P('M12 7.4C14.4 7.4 16 9.6 16 12.4C16 15.2 14.4 17.4 12 17.4C9.6 17.4 8 15.2 8 12.4C8 9.6 9.6 7.4 12 7.4Z') + ticks(12, 12.4, 6.4, 9.4, 8, 22.5, 'h') + P('M12 10.4C11.2 11.2 11 12.6 12 13.8C12.8 12.8 12.8 11.4 12 10.4Z', 'f') },   // 火种 + 向外迸的八道火星（灼烧溢出成伤害）
+  // —— v1.7 对轴：检索 ——
+  'r-markTutor': { n: '引线星盘', g: 'relic', d: ring(9.6, 12.4, 6.6) + ticks(9.6, 12.4, 4.8, 6.6, 8, 0, 'h') + P('M15.4 7.4H21V18.6H15.4Z') + P('M9.6 12.4L15.4 10.2', 'h') + spk(9.6, 12.4, 1.8) },   // 星盘 + 牵出的一根引线，线头挂着一张牌（帮搭档找引爆牌）
+  // —— v1.7 星座加护：每个流派一图（星座骨架的简笔），成型 = 一枚点色星芒、圆满 = 星芒 + 外环 ——
+  'r-cstL1a': { n: '星座加护·流星连斩', g: 'relic', d: P('M4 4.4L12.6 13.2L20 20M6.6 19.6L20 6.4', 'h') + ring(12.6, 13.2, 2.4) + spk(4.4, 4.8, 2) },
+  'r-cstL1b': { n: '星座圆满·流星连斩', g: 'relic', d: P('M4 4.4L12.6 13.2L20 20M6.6 19.6L20 6.4', 'h') + ring(12.6, 13.2, 2.4) + ring(12, 12, 10.4, 'h') + spk(4.4, 4.8, 2) },
+  'r-cstL2a': { n: '星座加护·星盾守誓', g: 'relic', d: P('M5 4.6H19L19.6 12L12 20.6L4.4 12Z', 'h') + ring(12, 11.6, 2.4) + spk(19, 4.6, 2) },
+  'r-cstL2b': { n: '星座圆满·星盾守誓', g: 'relic', d: P('M5 4.6H19L19.6 12L12 20.6L4.4 12Z', 'h') + ring(12, 11.6, 2.4) + ring(12, 12, 10.6, 'h') + spk(19, 4.6, 2) },
+  'r-cstL3a': { n: '星座加护·破晓终结', g: 'relic', d: P('M2.6 18.6H21.4', 'h') + arc(12, 15.6, 7.2, -78, 78) + ring(12, 8.4, 2.2) + spk(19.4, 9.6, 2) },
+  'r-cstL3b': { n: '星座圆满·破晓终结', g: 'relic', d: P('M2.6 18.6H21.4', 'h') + arc(12, 15.6, 7.2, -78, 78) + ring(12, 8.4, 2.2) + arc(12, 15.6, 10.6, -70, 70, 'h') + spk(19.4, 9.6, 2) },
+  'r-cstG1a': { n: '星座加护·星火连射', g: 'relic', d: P('M9.2 21C6.4 18.6 6.2 14.8 8.2 11.6C9.4 9.6 11.6 6.6 12 3C14.6 6 17.6 9.6 17.6 13.6C17.6 17.4 15.2 20.4 12.6 21.2', 'h') + ring(12, 15, 2.2) + spk(5, 6, 2) },
+  'r-cstG1b': { n: '星座圆满·星火连射', g: 'relic', d: P('M9.2 21C6.4 18.6 6.2 14.8 8.2 11.6C9.4 9.6 11.6 6.6 12 3C14.6 6 17.6 9.6 17.6 13.6C17.6 17.4 15.2 20.4 12.6 21.2', 'h') + ring(12, 15, 2.2) + ring(12, 12, 10.8, 'h') + spk(5, 6, 2) },
+  'r-cstG2a': { n: '星座加护·转轮满膛', g: 'relic', d: ring(9.6, 12.4, 6.4, 'h') + P('M16 12.4H21.6', 'h') + dot(9.6, 6, 1.1, 'h') + dot(15.1, 15.6, 1.1, 'h') + dot(4.1, 15.6, 1.1, 'h') + ring(9.6, 12.4, 2) + spk(19.4, 5.4, 2) },
+  'r-cstG2b': { n: '星座圆满·转轮满膛', g: 'relic', d: ring(9.6, 12.4, 6.4, 'h') + P('M16 12.4H21.6', 'h') + dot(9.6, 6, 1.1, 'h') + dot(15.1, 15.6, 1.1, 'h') + dot(4.1, 15.6, 1.1, 'h') + ring(9.6, 12.4, 2) + ring(12, 12, 11, 'h') + spk(19.4, 5.4, 2) },
+  'r-cstG3a': { n: '星座加护·引爆火', g: 'relic', d: ticks(12, 12.6, 3, 9, 5, 0, 'h') + ring(12, 12.6, 2.4) + spk(19.6, 4.6, 2) },
+  'r-cstG3b': { n: '星座圆满·引爆火', g: 'relic', d: ticks(12, 12.6, 3, 9, 5, 0, 'h') + ring(12, 12.6, 2.4) + ring(12, 12.6, 10.6, 'h') + spk(19.6, 4.6, 2) },
 
   // ======================= 开局物资（不是遗物的三件，键 s-<物资 key>）=======================
   's-crate': { n: '补给箱', g: 'supply', d: P('M12 3.8L19.6 7.8V16.2L12 20.2L4.4 16.2V7.8Z') + P('M4.4 7.8L12 11.8L19.6 7.8M12 11.8V20.2') + P('M8.2 5.8L15.8 9.8V13.8', 'h') + spk(8.2, 14.4, 2.1) },   // 等轴补给箱 + 捆带 + 面上星芒
@@ -372,6 +391,56 @@ function relicIcon(x, o) {
     (o.title ? '<title>' + esc(o.title) + '</title>' : '') + inner(k || 'relic') + RAR_MARK[rar] + '</svg>';
 }
 
-var API = { ICONS: ICONS, KEYS: KEYS, GROUPS: GROUPS, svg: svg, inner: inner, name: name, css: css, relicIcon: relicIcon, relicIconKey: relicIconKey, motif: { spk: spk, dot: dot, ring: ring, ticks: ticks, arc: arc } };
+/* ======================= 遗物品级档位（遗物品级 v1，UI 2026-11-21；草图 doc/twin-spire/ui/地图位置_遗物品级_开锁_v1）=======================
+ * 和卡框三档同一套语言（src/battle/cards/art/frame.js）：0 素瓷细线 / 1 珍珠釉 + 双线口沿 + 角花 / 2 描金浮雕宽带 + 浮雕星芒角花 + 顶钮 + 金色外光。
+ * 档位 = core RARITY[键].order（不按键名写死）；颜色只走 .ts-r-<键> 映射的 --rc1..4 / --rl（src/ui/components.css「遗物品级档位」），SVG 里只写几何和线宽。
+ *   relicMedal(条目 | id, {size, rarity, cls, title}) → <span class="si-medal ts-r-<键>" data-tier>：靛釉章 + 分档章框（单圈 / 双线圈 + 四角花 / 浮雕宽带 + 四星芒 + 顶钮）+ 遗物图标（章径 × 0.54）。
+ *     章框只画在章的外缘、角花伸到外框（size × size 的盒子里，不外溢）：小到 24px 剪影也分得开（圆 / 圆 + 四个尖 / 圆 + 四颗星 + 顶钮）。
+ *   relicFrame(档位) → <i class="rf" data-tier>：卡片 / 浮签 / 获得卡的分档外框（底、口沿、角花、光），宿主加 .rf-host（叠放隔离，见 components.css）。 */
+function tierOf(rar) { var R = RARITY[rar] || RARITY.common; return R.order; }
+function medalSVG(t, D) {
+  var u = function (px) { return R2(px * 100 / D); };   // 屏幕像素 → 章框坐标（-50..50）
+  var s = '<circle class="mf-d" r="41"/>';
+  if (t <= 0) return s + '<circle class="mf-r" r="41" stroke-width="' + u(Math.max(1, D / 48)) + '"/>';
+  var pip = function (a, r0, r1, w) { a = a * Math.PI / 180; var c = Math.cos(a), sn = Math.sin(a), bx = sn * r0, by = -c * r0, tx = sn * r1, ty = -c * r1, nx = c * w, ny = sn * w;
+    return 'M' + R2(bx - nx) + ' ' + R2(by - ny) + 'L' + R2(tx) + ' ' + R2(ty) + 'L' + R2(bx + nx) + ' ' + R2(by + ny) + 'Z'; };
+  if (t === 1) {
+    var b1 = Math.max(1.6, Math.min(3.4, D * 0.055));
+    return s + '<circle class="mf-b" r="41" stroke-width="' + u(b1) + '"/><circle class="mf-c" r="41" stroke-width="' + u(Math.max(0.7, b1 * 0.34)) + '"/>' +
+      '<path class="mf-p" stroke-width="' + u(0.6) + '" d="' + [45, 135, 225, 315].map(function (a) { return pip(a, 40, 50, 5.2); }).join('') + '"/>';
+  }
+  var b2 = Math.max(2, Math.min(5, D * 0.08)), k = '';
+  [45, 135, 225, 315].forEach(function (a) { var r = a * Math.PI / 180; k += spk(Math.sin(r) * 45, -Math.cos(r) * 45, 7.4, 'mf-s'); });
+  return s + '<circle class="mf-o" r="' + R2(41 + b2 * 50 / D + u(1.2)) + '" stroke-width="' + u(0.8) + '"/><circle class="mf-b" r="41" stroke-width="' + u(b2) + '"/>' +
+    '<circle class="mf-h" r="' + R2(41 - b2 * 25 / D) + '" stroke-width="' + u(Math.max(0.6, b2 * 0.22)) + '"/>' + k.replace(/"\/>/g, '" stroke-width="' + u(0.6) + '"/>') +
+    (D >= 30 ? '<path class="mf-k" stroke-width="' + u(0.6) + '" d="M0 -49.6L3.6 -45.4L0 -41.2L-3.6 -45.4Z"/>' : '');
+}
+/** 遗物章（靛釉章 + 分档章框 + 图标）。size = 章的外框边长（像素，默认 56）；图标 = 章径的 0.54。 */
+function relicMedal(x, o) {
+  o = o || {};
+  var rar = o.rarity || (x && typeof x === 'object' && x.rarity) || 'common';
+  if (!RARITY[rar]) rar = 'common';
+  var D = +o.size || 56, t = tierOf(rar), is = Math.round(D * 0.54);
+  return '<span class="si-medal si-on-dark ts-r-' + rar + (o.cls ? ' ' + esc(o.cls) : '') + '" data-tier="' + t + '" style="width:' + D + 'px;height:' + D + 'px"' +
+    (o.title ? ' title="' + esc(o.title) + '"' : '') + '><svg class="si-mf" viewBox="-50 -50 100 100" aria-hidden="true">' + medalSVG(t, D) + '</svg>' +
+    relicIcon(x, { size: is, rarity: rar }) + '</span>';
+}
+/** 卡片 / 浮签的分档外框：<i class="rf"> 铺满宿主（宿主要有 .rf-host）；四角角花 + 稀有顶钮。rar = 品级键（外框自己挂 .ts-r-<键> 取色，宿主不必是品级色宿主）。 */
+function relicFrame(t, rar) {
+  t = +t || 0;
+  var c = '';
+  if (t === 1) c = '<path class="rf-o1" d="M2.5,19V6.5Q2.5,2.5 6.5,2.5H19"/><path class="rf-o2" d="M7.5,22Q7.5,7.5 22,7.5"/><path class="rf-of" d="M6.5,3.8L9.2,6.5L6.5,9.2L3.8,6.5Z"/>';
+  if (t >= 2) c = '<path class="rf-o1 rf-ow" d="M2.4,24V6.6Q2.4,2.4 6.6,2.4H24"/><path class="rf-oh" d="M3.4,20V7.2Q3.4,3.4 7.2,3.4H20"/>' +
+    '<path class="rf-o2" d="M8.5,26Q8.5,8.5 26,8.5"/><path class="rf-o2" d="M12.5,21.5q0,-9 9,-9"/>' + spk(7.6, 7.6, 4.6, 'rf-of2') + '<circle class="rf-oc" cx="7.6" cy="7.6" r="1.05"/>';
+  var corners = c ? [1, 2, 3, 4].map(function (i) { return '<svg class="rf-c rf-c' + i + '" viewBox="0 0 28 28">' + c + '</svg>'; }).join('') : '';
+  return '<i class="rf' + (rar && RARITY[rar] ? ' ts-r-' + rar : '') + '" data-tier="' + t + '" aria-hidden="true">' + corners + (t >= 2 ? '<svg class="rf-k" viewBox="0 0 20 10"><path class="rf-kf" d="M10,.8L15,5L10,9.2L5,5Z"/><circle class="rf-oc" cx="10" cy="5" r="1.3"/></svg>' : '') + '</i>';
+}
+/** 品级字前的档位星（罕见一颗、稀有两颗，普通没有）：去饱和也读得出档位。 */
+function tierStars(rar) {
+  var t = tierOf(rar); if (t <= 0) return '';
+  return '<svg class="si-tstar" viewBox="0 0 ' + (t * 12) + ' 12" width="' + (t * 11) + '" height="11" aria-hidden="true">' + [0, 1].slice(0, t).map(function (i) { return spk(6 + i * 12, 6, 5.4, 'ts'); }).join('') + '</svg>';
+}
+
+var API = { ICONS: ICONS, KEYS: KEYS, GROUPS: GROUPS, svg: svg, inner: inner, name: name, css: css, relicIcon: relicIcon, relicIconKey: relicIconKey, relicMedal: relicMedal, relicFrame: relicFrame, tierStars: tierStars, motif: { spk: spk, dot: dot, ring: ring, ticks: ticks, arc: arc } };
 export const TS_ICONS = API;
-export { svg, inner, ICONS, KEYS, css as ICON_CSS, relicIcon, relicIconKey };
+export { svg, inner, ICONS, KEYS, css as ICON_CSS, relicIcon, relicIconKey, relicMedal, relicFrame, tierStars, tierOf as rarityTier };

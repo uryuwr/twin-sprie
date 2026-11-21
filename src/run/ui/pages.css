@@ -146,8 +146,9 @@
 
 /* —— 局内顶部眉题（widgets.topBar）：左上胶囊 = .sm-top（starmap.css）；右上 牌组 / 设置 两枚 B4 —— */
 .pg-top { z-index: 5; }
-.pg-deck { right: 92px; top: 20px; z-index: 5; }
-.pg-top-r { right: 160px; top: 20px; height: 48px; display: flex; align-items: center; gap: var(--sp-2); z-index: 5; }
+/* 右上一组 = 一个 flex 容器（页面按钮 / 行囊 / 设置），贴右 24（局内查看岗 2026-11-21；原 .pg-deck 单独定位 right 92 已并入） */
+.pg-top-r { right: 24px; top: 20px; height: 48px; display: flex; align-items: center; gap: var(--sp-2); z-index: 5; }
+.pg-top-r > * { top: auto; right: auto; }   /* .sm-set 自带 right / top（地图用），在 flex 里配上 :where 的 relative 会被挪开 */
 
 /* —— 程序徽记（事件 / 星匣：没有生图时的正式画面，不写"生图位"）：深靛底 + 隙口光 + 两道细环 + 大图标 —— */
 .pg-emblem { overflow: hidden; background: radial-gradient(ellipse 70% 50% at 50% 42%, rgba(255, 246, 228, .20), rgba(255, 246, 228, 0) 70%), linear-gradient(180deg, var(--indigo-2), var(--indigo)); }
@@ -163,8 +164,7 @@
 /* 结算：每人一枚胸像 + 名签 */
 .pg-res-h { display: flex; align-items: center; gap: var(--sp-3); }
 .pg-res-av { box-shadow: 0 0 0 2px var(--pc), 0 0 0 4px var(--indigo); }
-/* 商店"离开商队"让出右上图标钮 */
-.rn-shop-r { top: 80px; }
+/* 商店"离开商队"：并进右上一组（widgets.topBar o.right），不再单独压在 2P 货架的"刷新"上（局内查看岗 2026-11-21） */
 
 /* —— 模式选择：卡头不再是靛色图位块（框中框）→ 图标 / 两枚胸像 + 眉题 —— */
 .pg-mc-ic { height: 72px; display: flex; align-items: center; gap: 0; color: var(--indigo); }

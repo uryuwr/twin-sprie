@@ -6,7 +6,7 @@
  *   cstPartner(code)                    "最顺"的搭档星座（构筑总览 GRID 里标"最顺"的两组：L1×G3、L2×G2）
  *   cstRemindOn() / setCstRemind(on)    设置"星座成型提醒"（localStorage ts.cst，默认开；局内随时生效：写 <html data-cst>）
  * 名字取星录文案 codex_text 的 flows（同一份）。本文件不碰 DOM（setCstRemind 只写一个属性）。 */
-import { REWARD } from '../core/run_api.js';
+import { KEYSTONES, REWARD } from '../core/run_api.js';
 import { cstStars, cstCodes, cstCodesOf, cardCst } from '../ui/constellations.js';
 import { CODEX_CHARS } from './data/codex_text.js';
 
@@ -38,7 +38,9 @@ export function cstProgress(deck, code) {
     const idx = stars.map((s, i) => (s.role === r ? i : -1)).filter((i) => i >= 0);
     roles[r] = { have: idx.filter((i) => lit[i]).length, total: idx.length };
   }
-  return { code, name: cstName(code), stars, lit, have: n, total: stars.length, formed: n >= FORM_AT, near: n === FORM_AT - 1, roles };
+  const hasKey = (KEYSTONES[code] || []).some(id => have.has(id));
+  const formed = n >= FORM_AT && hasKey;
+  return { code, name: cstName(code), stars, lit, have: n, total: stars.length, hasKey, formed, near: !formed && n >= FORM_AT - 1, roles };
 }
 
 /** 某角色全部星座的点亮情况（顺序 L1–L3 / G1–G3）。 */
@@ -53,7 +55,7 @@ export function constellationProgress(deck, char) {
 export function pickPreview(deck, id) {
   return cardCst(id).map((c) => {
     const P = cstProgress(deck, c.code), already = P.lit[c.star], after = P.have + (already ? 0 : 1);
-    return { code: c.code, char: c.char, name: P.name, star: c.star, role: c.role, already, have: P.have, total: P.total, after, formsNow: !already && !P.formed && after >= FORM_AT, formed: P.formed, near: P.near, lit: P.lit };
+    return { code: c.code, char: c.char, name: P.name, star: c.star, role: c.role, already, have: P.have, total: P.total, after, formsNow: !already && !P.formed && after >= FORM_AT && (P.hasKey || KEYSTONES[c.code].includes(id)), formed: P.formed, near: P.near, lit: P.lit };
   });
 }
 

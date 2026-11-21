@@ -5,10 +5,11 @@
  * 全部坐标来自 layout.HUD；全部颜色来自令牌（--pc 由 .ts-p1 / .ts-p2 映射）。值只在 update 里按 vm 写，play 只放会自己消失的小动画。
  */
 import { HUD } from '../layout.js';
+import { svg as uiIcon } from '../../ui/icons.js';
 import { CMD, UI, PIDS } from '../contracts.js';
 import { h, sv, place } from './dom.js';
 import {
-  endTurnView, readyView, pipAngles, star4, stripStep, encName, phaseLabel, refName, soulDesc, findEnemy, frac, PILE_NAME, incomingLeft,
+  endTurnView, readyView, pipAngles, star4, stripStep, encName, phaseLabel, refName, soulDesc, findEnemy, frac, PILE_NAME, incomingLeft, trapNote,
 } from './logic.js';
 
 const RESTART_ARM_MS = 2500;   // "换种子重开"点第一下后，这么久内再点一次才真的重开
@@ -146,15 +147,13 @@ export function createPanels(env) {
 
   /* ============ 牌堆（当前角色的；点开分页查看）============ */
   const piles = Object.create(null);
-  const PILES = [['draw', HUD.draw, false], ['discard', HUD.discard, false], ['exhaust', HUD.exhaust, true]];
-  for (let i = 0; i < PILES.length; i++) {
-    const which = PILES[i][0], small = PILES[i][2];
-    const b = btn('ts-hud-pile' + (small ? ' is-small' : ''), L, 'pile');
+  for (const which of ['draw', 'discard', 'exhaust']) {
+    const b = btn('ts-hud-pile', L, 'pile');
     b.setAttribute('data-pile', which);
-    place(b, PILES[i][1]);
-    b.appendChild(icon(which));
+    place(b, HUD[which]);
+    b.innerHTML = uiIcon(which, { size: 40 });
     const n = h(doc, 'b', 'ts-hud-pile-n', b);
-    if (!small) h(doc, 'span', 'ts-hud-pile-lb', b, PILE_NAME[which]);
+    h(doc, 'span', 'ts-hud-pile-lb', b, PILE_NAME[which]);
     b.title = PILE_NAME[which] + '（点开查看）';
     b.addEventListener('click', () => env.over.openViewer(which));
     piles[which] = { b, n };
@@ -224,7 +223,8 @@ export function createPanels(env) {
   const ptBlk = kv('block', '格挡');
   const ptEn = kv('energy', '能量');
   const ptHand = kv('hand', '手牌张数');
-  const ptInc = kv('attack', '按当前格挡预计的伤害范围。目标揭晓后会更新。');
+  const ptInc = kv('attack', '按当前格挡（含伏星必定给的格挡）预计的伤害范围。目标揭晓后会更新。');
+  const ptIncT = h(doc, 'span', 'ts-hud-pt-trap', ptInc.w);
   const ptR3 = h(doc, 'div', 'ts-hud-pt-r3', pt);
   const ptR3w = h(doc, 'span', null, ptR3);
   const ptPrepL = h(doc, 'span', null, ptR3w);
@@ -438,6 +438,7 @@ export function createPanels(env) {
     const inc = incomingLeft(ctx.rules, s, vm.partner);
     W.show(ptInc.w, inc != null);
     if (inc != null) { W.text(ptInc.v, inc); W.attr(ptInc.w, 'data-zero', inc === 0 ? '' : null); }
+    { const tn = inc != null ? trapNote(ctx.rules, s, vm.partner, true) : ''; W.show(ptIncT, !!tn); if (tn) W.text(ptIncT, tn); }   // 伏星格挡：必定（已计）/ 可能 分开写
     const prep = vm.prep ? vm.prep[vm.partner] : null;
     const showPrep = !!prep && !mate.ready && !mate.down;
     W.cls(ptR3, 'is-empty', !showPrep);

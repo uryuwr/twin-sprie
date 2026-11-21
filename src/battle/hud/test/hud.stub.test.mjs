@@ -558,6 +558,18 @@ await t('牌堆查看：分页 6×2、不滚动、进弹层栈；翻页到头不
   upd(mkVm(s, 'p2'));
   assert.equal(viewer.shown, false);
   assert.equal(layerStack.length, 0);
+  // 2P 的消耗堆已有 13 张，翻页后仍显示 2P 消耗的那张牌。
+  s.players.p2.exhaust = cards('ex', 13);
+  const mateVm = mkVm(s, 'p2');
+  upd(mateVm);
+  q('[data-ts="pile"][data-pile="exhaust"]').click();
+  assert.ok(viewer.textContent.includes('诺瓦的消耗堆（13 张）'));
+  assert.equal(cellsOf(), 12);
+  next.click();
+  assert.equal(cellsOf(), 1);
+  assert.equal(viewer.querySelector('[data-ts="cardView"]').getAttribute('data-id'), s.players.p2.exhaust[12].id);
+  idem(mateVm, '消耗堆第二页');
+  viewer.querySelector('[data-ts="pileClose"]').click();
   // 点遮罩关闭
   q('[data-ts="pile"][data-pile="draw"]').click();
   viewer.fire('click');

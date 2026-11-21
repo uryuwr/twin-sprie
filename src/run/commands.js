@@ -525,6 +525,7 @@ const H = {
       if (st.shopPid) return no('已经分好工了');
       if (!isPid(c.who)) return no('没有这个人');
       st.shopPid = c.who; st.shop = flow.mkShop(run, rngOf(run)); st.gave = false; st.after = [];
+      (run.splitBy || (run.splitBy = {}))[run.pos] = c.who;   // 地图立牌：分头之后谁站商店一边（只给界面用，地图位置 v1）
       return ok();
     },
   },

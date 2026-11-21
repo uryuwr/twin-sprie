@@ -117,7 +117,7 @@ export function enemyBook() {
 function boardNote(d) {
   const c = d && d.constellation;
   if (!c) return '';
-  return `星位盘「${c.name}」${c.combo ? `：连成星组解锁合体技「${c.combo.name}」` : ''}`;
+  return `星位盘「${c.name}」${c.combo ? `：攒够连星放合体技「${c.combo.name}」` : ''}`;   // 用词统一 星位盘 / 连星 / 合体技（局内查看岗 2026-11-21）
 }
 
 /** 某幕的条目，按 普通 → 精英 → 首领 排（目录条与翻页的顺序）。 */

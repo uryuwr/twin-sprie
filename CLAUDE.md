@@ -1,5 +1,7 @@
 # twin-spire（代号）· 双人合作爬塔肉鸽卡牌
 
+游戏名：星途（2026-11-21 制作人定；代号 / 目录仍为 twin-spire）。玩家看得到的名字一律写「星途」（标签页标题、主菜单 Logo `src/menu/title_logo.js`、试玩包说明）；工程目录、仓库名、代码标识符、`ts_` 前缀、localStorage / 存档键都不改。
+
 类《杀戮尖塔2》的双人合作爬塔卡牌，原神那一类二次元画风，男女玩家一起玩（不走少女风）。Web 2D：DOM / CSS / SVG 做卡牌和 UI，Canvas / WebGL 只做特效。Vite + 原生 JS（ES 模块）。
 
 ## 目录规则（用户 2026-11-20 定）
@@ -35,10 +37,11 @@
   - 卡面：浏览器 `cards_art`；node `node --test src/battle/cards/_test/*.test.mjs`；卡图烘焙 `node tools/cards_bake.mjs`。说明：`../doc/twin-spire/dev/卡面接入_v1.md`。
   - 星录（图鉴）：`node tools/run/test_codex.mjs`（node）；浏览器 `codex`（含文字不重叠 / 不溢出 / 不裁切 / 字号断言、敌人页三幕逐页与静止 CPU）；`?codex=all` 全解锁预览。敌人页立像是烘焙的静帧：换了演员资产 / 加了新敌人后跑 `W=1600 H=900 node tools/run.mjs codex_bake`（`ONLY_MISSING=1` 只补缺的）。说明：`../doc/twin-spire/dev/图鉴_落地_v1.md` §6。
   - 局域网联机：`node tools/net/test_net.mjs`（node，约 1 秒：协议、中继大厅、两个内存会话驱动第一幕压缩版且两端校验和全程一致、断线重连、快照重同步、真 WebSocket 冒烟）；浏览器 `lan_duo`（一个浏览器两个 context：建房 → 加入 → 选角 → 投票 → 一场战斗（同时出牌、预备可见）→ 奖励赠予 → 重打本局（一方发起、另一方确认）→ 回到主页（客户端退出房间再 ?join 回来；主机回主页、房间保留、"继续上一局"两端回到同一场））。
-  - 音效 / 配乐：`node src/audio/test/audio.test.mjs`（node，164 项）；浏览器 `audio_smoke`（39 项；run.mjs 已加 `--mute-audio`）。拆账开关 `?audio=0` / `?music=0`。说明：`../doc/twin-spire/dev/音效接入_v2.md`。
+  - 音效 / 配乐：`node src/audio/test/audio.test.mjs`（node，170 项）；浏览器 `audio_smoke`（39 项；run.mjs 已加 `--mute-audio`）。拆账开关 `?audio=0` / `?music=0`。说明：`../doc/twin-spire/dev/音效接入_v2.md`。
   - 切入演出（双人卡 / 稀有卡 / 合体技 / 首领登场）：`node src/render/cutin/test/cutin.test.mjs`（node）；浏览器 `cutin`；立绘烘焙 `node tools/cutin_bake.mjs [key] [--rig-only]`；`?cutin=all|key|off`。说明：`../doc/twin-spire/art/切入演出方案_v1.md` §5。
   - 敌人变体 / 亚种（体型、分区换色、程序花纹、程序装饰、个体微差 + 24 个亚种）：`node src/actors/test/variant.test.mjs`、`node tools/test_subspecies.mjs`（node）；换了生图敌人的 body.png 后重算遮罩 `node tools/variant_masks.mjs`；浏览器 `enemy_variants`（两种尺寸；`IGPU=1 BENCH=1 Q=mid` 量集显帧耗）；调试 `?enc=H3&sub=1:stalker_night`；模拟对照 `--nosub`。亚种分布 / 星蚀强化亚种 / 异变遭遇（第一幕试点）：`node tools/test_sub_dist.mjs`（node）、浏览器 `anomaly`（两种尺寸：星蚀之夜节点预告 → 异变战 → 星匣 + 稀有卡；蚀光裂隙事件屏），设计 `../doc/twin-spire/design/亚种分布与强化_v1.md`。小样 `../doc/twin-spire/art/敌人变体_v1/index.html`，说明 `../doc/twin-spire/dev/敌人变体_落地_v1.md`。
   - 新手教学（啾比首次提示、首场引导、星魂现场教学）：`node tools/run/test_tutorial.mjs`（node）；浏览器 `tutorial`（两种尺寸）。自动化环境（navigator.webdriver）里提示缺省关，`?tips=1` 打开（其它场景不受影响）；星魂讲解期间 `__ts.idle()` 不会 resolve。说明：`../doc/twin-spire/dev/新手教学_落地_v1.md`。
+  - 游戏名 / 主菜单 Logo「星途」：浏览器 `home_logo`（两种尺寸：标签页标题、Logo SVG、页面上无旧名、标题区不压菜单 / 全屏钮、静止零动画；三个方案 a / b / c 各截一张；`LOGO_SKETCH=<目录>` 时给草图页出实拍 jpg）。方案切换 `localStorage ts.home.logo = a|b|c`。说明：`../doc/twin-spire/ui/星途Logo_v1/方案说明.md`。
 - 试玩 zip 包（拷到别的电脑解压即玩，自带 node.exe，双击「启动游戏.bat」，端口 5800，含局域网中继）：`bash tools/pack_zip.sh [后缀]` → `work/pack/twin-spire_<后缀>_<时间>.zip`。脚本会先核对字体子集，再跑 `node tools/dist_assets_check.mjs <dist>`（构建产物里资源是否齐全），最后试启动一次。
   - 资源路径规则：`new URL(..., import.meta.url)` 里不要用 `'a/' + f + '.webp'` 这种字符串拼接（Vite 分析不了，开发服能显示、打包后丢图），要用模板字符串 `` `a/${f}.webp` `` 或 `import.meta.glob`。
 - 试玩说明：`../doc/twin-spire/dev/第一幕闭环_试玩说明.md`（正式入口）；调试战斗（开发模式 `/?enc=H1`）见 `../doc/twin-spire/dev/战斗原型_v1_说明.md`。

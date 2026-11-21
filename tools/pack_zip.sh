@@ -1,5 +1,6 @@
 #!/bin/bash
 # 试玩 zip 打包（主 agent 2026-11-21；制作人定 zip 方案）：bash tools/pack_zip.sh [包名后缀，缺省 dev]
+# 游戏名「星途」（制作人 2026-11-21 定）：包里玩家看得到的 说明.txt / 启动游戏.bat 用游戏名；包文件名与目录仍用代号 twin-spire（工具链认这个前缀）。
 # 产物：work/pack/twin-spire_<后缀>_<月日_时分>.zip = dist + 局域网服务（lan_server + relay）+ 自带 node.exe + 启动游戏.bat + 说明.txt
 # 步骤：vite build 到包目录 → tools/dist_assets_check.mjs 核对资源齐全 → 复制服务文件 → 用包里的 node.exe 在临时端口试启动（index / lan-info 都要 200）→ 压缩
 set -e
@@ -21,13 +22,13 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set "NODE=%~dp0node.exe"
 if not exist "%NODE%" set "NODE=node"
-echo 正在启动 twin-spire（端口 5800）……关闭这个窗口即退出游戏服务。
+echo 正在启动「星途」（端口 5800）……关闭这个窗口即退出游戏服务。
 start "" cmd /c "timeout /t 2 >nul & start http://localhost:5800/"
 "%NODE%" tools\lan_server.mjs --port 5800 --static dist
 pause
 EOF
 cat > "$P/说明.txt" <<'EOF'
-twin-spire 试玩包
+星途 · 试玩包（双人合作爬塔卡牌）
 
 1. 解压到任意文件夹。
 2. 双击「启动游戏.bat」，会自动打开浏览器 http://localhost:5800/ （建议 Chrome 或 Edge）。

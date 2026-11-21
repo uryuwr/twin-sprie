@@ -6,10 +6,22 @@
  *   → 胜利 → 碎片 4 / 4 → 虫洞 → 通关结算（4 幕、4 个首领）。
  * 每屏查：不滚动、按钮点得到、__errors 为空；截图 work/shots/act4_flow_<尺寸>_*.png。 */
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, textOverflow } from './battle_lib.mjs';
+import { overlayInfo } from '../autoplay/ui.mjs';
 
 const VW = Number(process.env.W || 1280), VH = Number(process.env.H || 720);
 const TAG = `${VW}x${VH}`;
 const scr = (page) => page.evaluate(() => window.__run && window.__run.screen());
+
+/** 空格也能推进没有对话框的标题卡。遇到待投票或剧情结束时停下。 */
+async function playStory(page) {
+  for (let i = 0; i < 100; i++) {
+    const state = await page.evaluate(() => window.__story.active());
+    if (!state || state.waiting) return;
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(60);
+  }
+  throw new Error('剧情翻页未到达下一个选择或段末：' + JSON.stringify(await page.evaluate(() => window.__story.active())));
+}
 
 async function shot(page, c, label, name) {
   await page.waitForTimeout(250);
@@ -174,7 +186,7 @@ export default async function (page, c) {
   await shot(page, c, '篝火 · 最后一夜', 'camp4');
 
   /* 9. 经纬：阶段一演员 → 胜利 → 碎片 4 / 4 → 虫洞 → 通关结算 */
-  await page.evaluate(() => { const R = window.__run, A = R.app, flow = R.flow, run = A.run; run.steps = []; run.step = null; flow.toMap(run); flow.enterNode(run, 'B', A); A.render(); });
+  await page.evaluate(() => { const R = window.__run, A = R.app, flow = R.flow, run = A.run; run.steps = []; run.step = null; flow.toMap(run); localStorage.setItem('act4_flow_tmp', JSON.stringify(run)); flow.enterNode(run, 'B', A); A.render(); });   // 先把首领节点前的局记下来：战斗界面开着时直接改局内状态，舞台不会退出战斗
   await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().phase === 'player' && window.__ts.state().enc === 'B4', null, { timeout: 30000 }).catch(() => {});
   await idle(page, 30000).catch(() => {});
   const fb = await page.evaluate(() => {
@@ -186,8 +198,14 @@ export default async function (page, c) {
   check(`${TAG} 经的演员有形象`, fb.skel.filter(([r]) => /^e/.test(r || '')).every(([, k]) => !!k), fb.skel);
   await c.shot(`act4_flow_${TAG}_final`);
   await checkErrors(page, `${TAG} 经纬`);
+  // 胜负由规则核心结算、这里只验局内流程：整页刷新退出战斗，按记下的局在首领战步骤上直接判胜（同 act3_flow 第 1 步的做法）
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
   await page.evaluate(() => {
-    const R = window.__run, A = R.app, flow = R.flow, run = A.run;
+    const R = window.__run, A = R.app, flow = R.flow, run = JSON.parse(localStorage.getItem('act4_flow_tmp'));
+    localStorage.removeItem('act4_flow_tmp'); localStorage.setItem('act4_flow_end', JSON.stringify(run));   // 第 10 步（带剧情的结局投票）再用一次
+    run.pos = 'B'; run.path.push('B'); run.floor = run.map.cols + 1; run.steps = []; run.step = { t: 'battle', kind: 'boss', enc: run.bossId, tag: '', bonus: 0 };
+    A.run = run;
     flow.battleWon(run, { won: true, hp: { p1: 40, p2: 35 }, down: { p1: false, p2: false }, passed: { p1: 75, p2: 75 }, turns: 12 }, A);
     A.startRun(run);
   });
@@ -203,6 +221,41 @@ export default async function (page, c) {
   const res = await page.evaluate(() => ({ s: window.__run.screen(), r: window.__run.app.run && window.__run.app.run.result, h: (document.querySelector('.rn-hdr h2, [data-ts="runResult"]') || {}).textContent }));
   check(`${TAG} 终幕通关结算：4 幕、4 个首领、allClear`, res.s === 'result' && res.r && res.r.act === 4 && res.r.cleared === 4 && res.r.allClear, res);
   await shot(page, c, '通关结算', 'result');
+
+  /* 10. 带剧情（真入口开局才有 run.story）：经纬胜利 → 碎片页剧情 a4.bossPost → 虫洞剧情 a4.end 结局投票（单人双控：替两人各选一项）→ 结算写结局名 */
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+  await page.evaluate(() => import('/src/story/gate.js').then((G) => {
+    const R = window.__run, A = R.app, flow = R.flow, run = G.initStory(JSON.parse(localStorage.getItem('act4_flow_end')));
+    localStorage.removeItem('act4_flow_end');
+    run.pos = 'B'; run.path.push('B'); run.floor = run.map.cols + 1; run.steps = []; run.step = { t: 'battle', kind: 'boss', enc: run.bossId, tag: '', bonus: 0 };
+    A.run = run;
+    flow.battleWon(run, { won: true, hp: { p1: 40, p2: 35 }, down: { p1: false, p2: false }, passed: { p1: 75, p2: 75 }, turns: 12 }, A);
+    A.startRun(run);
+  }));
+  await page.locator('[data-ts="story"][data-id="a4.bossPost"]').waitFor();
+  await playStory(page);
+  await page.locator('[data-act="fragGo"]').click();
+  await page.locator('[data-ts="story"][data-id="a4.end"]').waitFor();
+  await playStory(page);
+
+  await page.locator('[data-ts="storyEnd"][data-pid="p1"][data-k="home"]').click();
+  const remaining = (await overlayInfo(page)).story.ends;
+  check(`${TAG} 第一票后机器人只可投第二位玩家`, remaining.length === 2 && remaining.includes('p2:home') && remaining.includes('p2:stay'), remaining);
+  await page.locator('[data-ts="storyEnd"][data-pid="p2"][data-k="stay"]').click();
+  const reveal = (await overlayInfo(page)).story;
+  check(`${TAG} 揭晓后机器人可继续、没有待投票`, reveal.next && reveal.ends.length === 0, reveal);
+  const ending = await page.evaluate(() => window.__run.state().story.ending);
+  check(`${TAG} 结局投票：p1 回家 + p2 留下 → 约定`, ending?.end === 'pact' && ending.stay === 'p2', ending);
+  await shot(page, c, '结局投票揭晓', 'ending_vote');
+  await page.locator('.st-eres [data-ts="storyNext"]').click();
+  await page.locator('[data-ts="story"][data-kind="title"]').waitFor();
+  await playStory(page);
+  await page.locator('[data-act="wormGo"]').click();
+  await page.locator('[data-ts="runResult"]').waitFor();
+  const subtitle = await page.locator('.rn-hdr p').innerText();
+  check(`${TAG} 结算页写"结局 · 约定"`, (await scr(page)) === 'result' && subtitle.includes('结局 · 约定'), subtitle);
+  await shot(page, c, '带结局的通关结算', 'result_ending');
 
   check(`${TAG} 控制台没有 error`, con.error.length === 0, con.error.slice(0, 5));
   if (con.warn.length) warn(`${TAG} 控制台警告 ${con.warn.length} 条`, con.warn.slice(0, 6));

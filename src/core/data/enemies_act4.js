@@ -24,7 +24,7 @@ export const HELP = Object.freeze({ block: 1, trap: 2, feed: 4, det: 8, taunt: 1
 export const ACT4 = Object.freeze({
   floodPct: 150,      // 星潮·涨潮：对它的引爆每层加成 ×1.5（向下取整）
   swallowAt: 6,       // 星潮·✦ 潮汐吞没：这一涨潮回合里它身上被引爆的层数合计 ≥ 6 → 减半
-  nodBlock: 8,        // 梭长·颔首：考题合格时这一轮改成不攻击、获得 8 格挡
+  nodBlock: 6,        // 梭长·颔首：考题合格时这一轮改成不攻击、获得 6 格挡（初稿 8；模拟链定稿 v1）
   examMarks: 2,       // 考题③：它身上两色星痕各 ≥ 2 层
   examCards: 2,       // 考题④：两人打出的牌数相同（各 ≥ 2）
   examSpent: 8,       // 考题⑥：两人打出的牌费用合计 ≥ 8
@@ -85,9 +85,9 @@ export const ENEMIES_4 = {
   // ======================= 守关首领（第 3 层三选一，首领档：阶段二星位盘 + 合体技）=======================
   // —— 织机守卫·回响（G4a）：阶段一按本局第一幕的首领回响（伊瑟：星盾 / 苍翼：乘风 + 落羽 / 孢冠：孢囊），阶段二「回响盘」——
   loomGuard: E({
-    key: 'loomGuard', name: '织机守卫·回响', hp: [252, 252], boss: true, strCap: 2, growth: true, passives: ['loomEcho'],
+    key: 'loomGuard', name: '织机守卫·回响', hp: [415, 415], boss: true, strCap: 2, growth: true, passives: ['loomEcho'],
     passivesOf(e) { return ['loomEcho', ...(ECHO_PASSIVES[e.echo] || ECHO_PASSIVES.B1)]; },
-    phase2: { hp: 218, loop: ['weaveTide', 'twinShuttle', 'reelWarp', 'weaveFate'] },
+    phase2: { hp: 365, loop: ['weaveTide', 'twinShuttle', 'reelWarp', 'weaveFate'] },   // 初稿 252 / 218（守关三位同档按条件通过率对齐，见 dev/终幕_落地_v1.md §6）
     init(e, H) { e.echo = ECHOES.includes(H.S.echo) ? H.S.echo : 'B1'; e.high = 0; e.grounded = 0; },
     // 阶段一按回响换招（循环位置不变：经线扫 → 梭击 → 回响招 → ✦ 断经）；阶段二走 phase2.loop
     pickMove(e) {
@@ -101,22 +101,22 @@ export const ENEMIES_4 = {
     loop: ['warpSweep', 'shuttle', 'echoIse', 'snapIse'],
     moves: {
       // 阶段一「回响」（伊瑟回响是基础循环；苍翼 / 孢冠回响由 pickMove 换成下面的变体）
-      warpSweep:     { label: '经线扫', dmg: 10, target: 'all' },
-      shuttle:       { label: '梭击', dmg: 17, target: 'one' },
-      echoIse:       { label: '回响·星盾', dmg: 10, target: 'one', block: 18, extra: ['echoShield'], custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
-      snapIse:       { label: '断经', dmg: 28, target: 'one', halveIfShieldBroken: true, extra: ['echoShield'], custom(e) { e.shieldUp = false; } },   // ✦ 星盾被打穿 → 减半
-      warpSweepWing: { label: '经线扫', dmg: 10, target: 'all', setHigh: 1, extra: ['echoWind'] },     // 之后升空（乘风：单体攻击牌每段减半）
-      echoWing:      { label: '回响·卷风', dmg: 10, target: 'one', block: 12, setHigh: 0, extra: ['echoWind'] },   // 之后落地
-      snapWing:      { label: '断经', dmg: 28, target: 'one', charged: true, halveIfTrapped: true, extra: ['echoFeather'] },   // ✦ 打到身前有伏星的人减半（落羽）
-      echoSpore:     { label: '回响·孢丝', kind: 'buff', block: 10, extra: ['echoSpore'], custom(e, H) { plantPod(e, H); } },   // 给生命比例高者种孢囊（同孢冠的生长）
-      snapSpore:     { label: '断经', dmg: 20, per: 4, cap: 28, target: 'one', charged: true, extra: ['echoSpore'],
+      warpSweep:     { label: '经线扫', dmg: 13, target: 'all' },   // 初稿 10
+      shuttle:       { label: '梭击', dmg: 22, target: 'one' },   // 初稿 17
+      echoIse:       { label: '回响·星盾', dmg: 13, target: 'one', block: 22, extra: ['echoShield'], custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
+      snapIse:       { label: '断经', dmg: 34, target: 'one', charged: true, halveIfShieldBroken: true, extra: ['echoShield'], custom(e) { e.shieldUp = false; } },   // ✦ 星盾被打穿 → 减半
+      warpSweepWing: { label: '经线扫', dmg: 13, target: 'all', setHigh: 1, extra: ['echoWind'] },     // 之后升空（乘风：单体攻击牌每段减半）
+      echoWing:      { label: '回响·卷风', dmg: 13, target: 'one', block: 15, setHigh: 0, extra: ['echoWind'] },   // 之后落地
+      snapWing:      { label: '断经', dmg: 34, target: 'one', charged: true, halveIfTrapped: true, extra: ['echoFeather'] },   // ✦ 打到身前有伏星的人减半（落羽）
+      echoSpore:     { label: '回响·孢丝', kind: 'buff', block: 13, extra: ['echoSpore'], custom(e, H) { plantPod(e, H); } },   // 给生命比例高者种孢囊（同孢冠的生长）
+      snapSpore:     { label: '断经', dmg: 24, per: 4, cap: 32, target: 'one', charged: true, extra: ['echoSpore'],
         dmgFn(e, S) { const m = ENEMIES.loomGuard.moves.snapSpore; return Math.min(m.cap, m.dmg + m.per * podsOf(S, e).length); } },   // ✦ 20 + 4 / 孢囊（≤ 28）
       awaken:        { label: '回响散去·织网', kind: 'special' },
       // 阶段二「织网」
-      weaveTide:   { label: '织潮', dmg: 16, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
-      twinShuttle: { label: '双梭', dmg: 10, hits: 2, target: 'one' },
-      reelWarp:    { label: '收经', dmg: 12, target: 'one', block: 14, str: 1 },
-      weaveFate:   { label: '织命', dmg: 21, target: 'one' },
+      weaveTide:   { label: '织潮', dmg: 20, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
+      twinShuttle: { label: '双梭', dmg: 12, hits: 2, target: 'one' },
+      reelWarp:    { label: '收经', dmg: 15, target: 'one', block: 18, str: 1 },
+      weaveFate:   { label: '织命', dmg: 25, target: 'one' },
     },
     // 回响盘：三幕首领连星图形的回响（都不过引爆位以外至少一条 ★），效果都是压制（下一次织潮减半）
     constellation: {
@@ -134,8 +134,8 @@ export const ENEMIES_4 = {
   // —— 星潮·无昼（G4b）：潮汐（tide = 接下来这个己方回合是哪一潮；第 1 个己方回合退潮，每个敌方回合结束翻转）——
   //    退潮回合：它身上的星痕在敌人出手前不减半；涨潮回合：对它的引爆每层加成 ×1.5；✦ 潮汐吞没（涨潮回合之后出手）：那个涨潮回合里它身上被引爆的层数合计 ≥ 6 → 减半。
   starTide: E({
-    key: 'starTide', name: '星潮·无昼', hp: [252, 252], boss: true, strCap: 2, growth: true, passives: ['tides'],
-    phase2: { hp: 218, loop: ['greatTide', 'whirlpool', 'ebbGuard', 'tsunami'] },
+    key: 'starTide', name: '星潮·无昼', hp: [395, 395], boss: true, strCap: 2, growth: true, passives: ['tides'],
+    phase2: { hp: 350, loop: ['greatTide', 'whirlpool', 'ebbGuard', 'tsunami'] },   // 初稿 252 / 218；退潮 / 涨潮对不配合更难，生命比另两位低
     init(e) { e.tide = 'ebb'; e.tideDet = 0; },
     decayHold(e) { return e.tide === 'ebb'; },
     detPct(e) { return e.tide === 'flood' ? ACT4.floodPct : 100; }, detPctLabel: '涨潮',
@@ -152,16 +152,16 @@ export const ENEMIES_4 = {
     loop: ['tideBlade', 'waveSlam', 'undertow', 'swallow'],
     moves: {
       // 阶段一「涨落」（敌方回合 1–4 与潮汐对齐：退潮之后潮刃、涨潮之后浪拍、退潮之后暗流、涨潮之后 ✦ 吞没）
-      tideBlade: { label: '潮刃', dmg: 12, target: 'one', block: 12 },
-      waveSlam:  { label: '浪拍', dmg: 10, target: 'all' },
-      undertow:  { label: '暗流', dmg: 8, hits: 2, target: 'one' },
-      swallow:   { label: '潮汐吞没', dmg: 26, target: 'one', charged: true, halveIfAtLeast: { key: 'tideDet', n: ACT4.swallowAt }, extra: ['tideSwallow'] },
+      tideBlade: { label: '潮刃', dmg: 18, target: 'one', block: 15 },
+      waveSlam:  { label: '浪拍', dmg: 13, target: 'all' },
+      undertow:  { label: '暗流', dmg: 11, hits: 2, target: 'one' },
+      swallow:   { label: '潮汐吞没', dmg: 28, target: 'one', charged: true, halveIfAtLeast: { key: 'tideDet', n: ACT4.swallowAt }, extra: ['tideSwallow'] },
       awaken:    { label: '大潮将至', kind: 'special' },
       // 阶段二「大潮」（潮汐继续）
-      greatTide: { label: '大潮', dmg: 16, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
-      whirlpool: { label: '漩涡', dmg: 10, hits: 2, target: 'one' },
-      ebbGuard:  { label: '潮退', dmg: 12, target: 'one', block: 14, str: 1 },
-      tsunami:   { label: '海啸', dmg: 21, target: 'one' },
+      greatTide: { label: '大潮', dmg: 20, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
+      whirlpool: { label: '漩涡', dmg: 12, hits: 2, target: 'one' },
+      ebbGuard:  { label: '潮退', dmg: 15, target: 'one', block: 18, str: 1 },
+      tsunami:   { label: '海啸', dmg: 25, target: 'one' },
     },
     // 潮位盘：退潮回合只有外圈能点亮，涨潮回合中心（引爆位）才开放（gate）。★浪弧 o1+o2+o3、满潮 o1+o2+中心、月潮 o4+o5+中心：下一次大潮减半
     constellation: {
@@ -180,8 +180,8 @@ export const ENEMIES_4 = {
   // —— 梭长·考线者（G4c）：每个己方回合开始亮一道考题（6 题轮换），本回合内一旦满足即合格并锁定 ——
   //    阶段一：合格 → 这一轮出招换成「颔首」（不攻击，8 格挡；✦ 断线也取消）；阶段二：合格 → 这一轮出招减半；阶段二「经纬盘」每回合只许一个指定图形成立。
   shuttleLord: E({
-    key: 'shuttleLord', name: '梭长·考线者', hp: [252, 252], boss: true, strCap: 2, growth: true, trackHelp: true, passives: ['examRule'],
-    phase2: { hp: 218, loop: ['weaveNet', 'twinShuttle', 'setWeave', 'finalExam'] },
+    key: 'shuttleLord', name: '梭长·考线者', hp: [460, 460], boss: true, strCap: 2, growth: true, trackHelp: true, passives: ['examRule'],
+    phase2: { hp: 400, loop: ['weaveNet', 'twinShuttle', 'setWeave', 'finalExam'] },   // 初稿 252 / 218；考题合格就不出手，生命比另两位高
     init(e) { e.exam = 0; e.examOk = 0; },
     onTurnStart(e, H) {
       H.setStatus(e, 'exam', (e.exam % EXAMS.length) + 1, e.id);
@@ -196,17 +196,17 @@ export const ENEMIES_4 = {
     loop: ['warpLine', 'weftLine', 'shuttlePierce', 'breakLine'],
     moves: {
       // 阶段一「考线」
-      warpLine:      { label: '经线', dmg: 16, target: 'one', extra: ['examNod'] },
-      weftLine:      { label: '纬线', dmg: 9, target: 'all', extra: ['examNod'] },
-      shuttlePierce: { label: '梭穿', dmg: 7, hits: 2, target: 'one', extra: ['examNod'] },
-      breakLine:     { label: '断线', dmg: 28, target: 'one', charged: true, extra: ['examNod'] },   // ✦ 提前一回合预告；考题合格连它也取消
+      warpLine:      { label: '经线', dmg: 26, target: 'one', extra: ['examNod'] },
+      weftLine:      { label: '纬线', dmg: 15, target: 'all', extra: ['examNod'] },
+      shuttlePierce: { label: '梭穿', dmg: 13, hits: 2, target: 'one', extra: ['examNod'] },
+      breakLine:     { label: '断线', dmg: 34, target: 'one', charged: true, extra: ['examNod'] },   // ✦ 提前一回合预告；考题合格连它也取消
       nod:           { label: '颔首', kind: 'defend', block: ACT4.nodBlock, extra: ['examNod'] },
       awaken:        { label: '终考开始', kind: 'special' },
       // 阶段二「终考」：合格只让这一轮出招减半
-      weaveNet:    { label: '织网', dmg: 16, target: 'all', halveIfSuppressed: true, halveIfFlag: 'examOk', extra: ['constHalf', 'examHalf'] },
-      twinShuttle: { label: '双梭', dmg: 10, hits: 2, target: 'one', halveIfFlag: 'examOk', extra: ['examHalf'] },
-      setWeave:    { label: '定织', dmg: 12, target: 'one', block: 14, str: 1, halveIfFlag: 'examOk', extra: ['examHalf'] },
-      finalExam:   { label: '终考', dmg: 21, target: 'one', halveIfFlag: 'examOk', extra: ['examHalf'] },
+      weaveNet:    { label: '织网', dmg: 23, target: 'all', halveIfSuppressed: true, halveIfFlag: 'examOk', extra: ['constHalf', 'examHalf'] },
+      twinShuttle: { label: '双梭', dmg: 12, hits: 2, target: 'one', halveIfFlag: 'examOk', extra: ['examHalf'] },
+      setWeave:    { label: '定织', dmg: 15, target: 'one', block: 18, str: 1, halveIfFlag: 'examOk', extra: ['examHalf'] },
+      finalExam:   { label: '终考', dmg: 25, target: 'one', halveIfFlag: 'examOk', extra: ['examHalf'] },
     },
     // 经纬盘：每个己方回合梭长指定一个图形（cycle：★经 → ★纬 → 结 轮换），这一回合只有它能成立；下一次织网减半
     constellation: {
@@ -284,9 +284,9 @@ export const ENEMIES_4 = {
       id: 'homeMap', name: '归途星图', slots: slots(), permanent: true, comboAt: 3,
       shapes: [
         { id: 'mujie', name: '暮阶', slots: ['o1', 'o2', 'o3'], fx: { clearBlock: true }, text: '经纬之心失去全部格挡' },
-        { id: 'cuilan', name: '翠澜', slots: ['o4', 'o5', 'c'], fx: { healBoth: 6 }, text: '两人各回 6 生命' },
-        { id: 'yuanbing', name: '渊冰', slots: ['c', 'o5', 'o6'], fx: { drawBoth: 2 }, text: '两人各抽 2 张' },
-        { id: 'zhixing', name: '织星', slots: ['o3', 'c', 'o6'], fx: { energyBoth: 1 }, text: '两人本回合各 +1 能量' },
+        { id: 'cuilan', name: '翠澜', slots: ['o3', 'o4', 'o5'], fx: { healBoth: 6 }, text: '两人各回 6 生命' },
+        { id: 'yuanbing', name: '渊冰', slots: ['o5', 'o6', 'o1'], fx: { drawBoth: 2 }, text: '两人各抽 2 张' },
+        { id: 'zhixing', name: '织星', slots: ['o2', 'c', 'o5'], fx: { energyBoth: 1 }, text: '两人本回合各 +1 能量' },   // 模拟链定稿 v1【暂定】：三段走外圈弧（不配合也连得满三段、放得出合体技），只有穿过中心（引爆位）的织星要两人对拍，第 4 段 25% 是配合的奖励（设计稿原为 翠澜 o4-o5-中心 / 渊冰 中心-o5-o6 / 织星 o3-中心-o6：不配合连不满三段，合体技发动 0%）
       ],
       perTurn: 1, keep: 1,
       combo: { id: 'homePath', name: '归途星径', cost: 1, pct: 0.2, pctFull: 0.25,

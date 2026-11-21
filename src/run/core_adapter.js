@@ -18,7 +18,7 @@
  * │ TODO 规则岗（未到，先在本层补位）                                                                 │
  * │  · 诅咒「星蚀低语」：v1.4 起 core 有 curse1，进战斗；本层的 CURSE 只在 core 缺它时补位               │
  * │  · 商店 genShop、遗物抽取、事件奖励（罕见 / 稀有三选一）的分布：rules_local.js 本地实现              │
- * │  · 每人最大生命：core 用全局 RULES.maxHp，局内 +8 的上限靠"按掉血量折回"处理（flow.battleWon）     │
+ * │  · 每人最大生命：CORE_REV 13 起 core 读 config.maxHp（局内 +8 的上限在战斗里生效，生命不再截到 75） │
  * └────────────────────────────────────────────────────────────────────────────────────────────────┘ */
 import * as core from '../core/index.js';
 import { RELICS as DESIGN_RELICS } from './data/design_relics.js';
@@ -150,7 +150,7 @@ function coreRelics(run) {
   const out = { p1: [], p2: [], shared: [] };
   for (const pid of ['p1', 'p2']) for (const r of run.P[pid].relics) {
     const id = coreRelicId(r);
-    if (!id) continue;
+    if (!id || r.once) continue;   // v1.7 一次性补给拿到时已结算、碎裂，不进战斗
     if (core.RELICS[id].shared) { if (!out.shared.includes(id)) out.shared.push(id); } else if (!out[pid].includes(id)) out[pid].push(id);
   }
   // 临时增益（事件"星辉电池"、守夜者的"警觉"）：借用 core 遗物的效果，只在接下来 n 场战斗里带上（flow.battleWon 扣次数）；
@@ -162,9 +162,8 @@ function coreRelics(run) {
 }
 /** 开战配置（交给 battle_bridge → controller.start）。 */
 export function battleConfig(run, enc, seed) {
-  const coreMax = core.RULES.maxHp;
   const hp = {}, maxHp = {};
-  for (const pid of ['p1', 'p2']) { const P = run.P[pid]; hp[pid] = Math.max(1, Math.min(P.hp, coreMax)); maxHp[pid] = P.maxHp; }
+  for (const pid of ['p1', 'p2']) { const P = run.P[pid]; maxHp[pid] = Math.max(1, P.maxHp | 0); hp[pid] = Math.max(1, Math.min(P.hp, maxHp[pid])); }   // 每人最大生命进战斗（旧口径截到 RULES.maxHp = 75，+8 上限在战斗里不生效）
   // 敌人亚种（敌人变体 v1）：本幕第几场普通战 + 战斗种子派生的哈希 → 换不换、换哪只（不耗局内 / 战斗随机流；联机由主机算好随配置下发）
   // 第一幕起改由 flow 在建战斗步骤时按编排表定好（step.subs，亚种分布岗 2026-11-21：混编 / 进阶 / 本局见过的优先）；步骤里没有 subs 字段的（第二、三幕、旧存档）照旧按战斗种子掷
   const st = run.step && run.step.t === 'battle' && run.step.enc === enc ? run.step : null;
@@ -183,7 +182,7 @@ export function battleConfig(run, enc, seed) {
   cfg.run = true;
   cfg.act = run.act || 1;      // 第几幕：战斗背景 / 全局舞台色板（battle_bridge 读）；红线上限由 core 按遭遇的 act 取（RULES.actCaps）
   cfg.chars = { p1: run.P.p1.ch, p2: run.P.p2.ch };   // 战场选演员用（stage/cast 的 HERO_ACTORS 应按它填：TODO 演员接入岗）；core 不读
-  cfg.maxHp = maxHp;           // core 还不读（TODO 规则岗：每人最大生命）
+  cfg.maxHp = maxHp;           // 每人最大生命（core createBattle 读，CORE_REV 13）
   return cfg;
 }
 

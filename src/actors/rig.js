@@ -342,6 +342,8 @@ export function buildTemplate(rig0, motion, alphaOf) {
   const tpl = {
     id: rig.id, rig, kind: rig.kind, cls: rig.cls, range: rig.range, faceDrawn: rig.faceDrawn,
     footX, footY, figRef: footY - rig.fit.top, fitK: rig.fit.k || 1,
+    // 绑定姿势下所有可见部件的上边缘，包括超过头顶锚点的角、翼和头饰。
+    partTop: rig.parts.reduce((top, part) => part.alpha === 0 ? top : Math.min(top, part.y), Infinity),
     skel, nb, B: BI, BX: skel.jx, BY: skel.jy, TX, TY, PAR: skel.parent, root, R0: root * 5,
     parts, np: parts.length, PI, legs, soleMid0, soleSpan0, spr, ns: sprList.length,
     faces: { ids: faceIds, fi: faceFi, part: Int16Array.from(facePart), mesh: faceMesh, file: faceFile, img: faceIds.map(() => null), blink },

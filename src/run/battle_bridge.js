@@ -4,15 +4,14 @@
  * 局内模式下藏起 hud 自带的结算面板与"重开 / 下一场"（只用本模块的 CSS，不改 hud）。
  * 不读规则内部数据：只读呈现状态的 phase / players[pid].hp / down（契约显示字段）。
  * 跃迁转场（统一渲染 v1）：从地图进战斗时，地图交给全局舞台的画布——同一张地图绕被点的节点旋入虫洞、中心移到隙口、展开成战斗的折隙；
- *   战斗的 DOM（HUD、意图牌、血条）在后段淡入（一次性 opacity）。没有全局舞台（?render=legacy / 没有 WebGL2）就直接切。 */
+ *   战斗的 DOM（HUD、意图牌、血条）在后段淡入（一次性 opacity）。没有全局舞台（?render=legacy / 没有 WebGL2）就直接切。
+ *   起始画面一律是全局舞台的当前画面快照（地图 A 的程序星球地表）；不再用 assets/maps/act1.webp 生图地表兜底（制作人 2026-11-21"入场背景像 AI 图"，战斗视觉岗）。 */
 import { encName } from './core_adapter.js';
 import { esc } from './ui/widgets.js';
+import { svg as isvg } from '../ui/icons.js';
 import { getGlobalStage } from '../render/stage.js';
-import { ACT1_MAP, MAP_VIEW, MAP_K } from './data/act1_map.js';
-import { nodeXY } from './map.js';
 import { MO } from '../battle/shared.js';
 
-const MAP_URL = new URL('../../assets/maps/act1.webp', import.meta.url).href;
 const WARP_S = 1.8;
 
 export function createBattleBridge(ctrl) {
@@ -53,6 +52,19 @@ export function createBattleBridge(ctrl) {
   menu.addEventListener('mousedown', (e) => e.preventDefault());
   menu.addEventListener('click', (e) => { e.stopPropagation(); if (cur && onMenu) onMenu(); });
 
+  /* 战斗里的"行囊"（局内查看岗 2026-11-21，制作人 #3"战斗里也要能看自己的牌组 / 遗物 / 物资"）：设置左边，同一套 B2；
+   * 点了交给局内外壳打开行囊浮层（先看当前操作的角色，热座 = 前排那位、局域网 = 本机） */
+  const bag = doc.createElement('button');
+  bag.type = 'button';
+  bag.className = 'ui-b2 ui-on-dark rn-bbag';
+  bag.setAttribute('data-ts', 'runBattleBag');
+  bag.title = '行囊：两人的牌组、遗物、物资（这一场的抽牌堆 / 弃牌堆 / 消耗堆在右下和左下）';
+  bag.innerHTML = `${isvg('deck', { size: 22 })}<span>行囊</span>`;
+  bag.hidden = true;
+  let onBag = null;
+  bag.addEventListener('mousedown', (e) => e.preventDefault());
+  bag.addEventListener('click', (e) => { e.stopPropagation(); if (!cur || !onBag) return; let pid = 'p1'; try { const vm = ctrl.vm(); pid = (vm && vm.local) || 'p1'; } catch (er) { pid = 'p1'; } onBag(pid); });
+
   // 每接受一条战斗指令：交给局内（单人存档 / 局域网主机存档追加指令日志，防 SL v1）
   if (ctrl.onCommand) ctrl.onCommand((cmd) => { if (cur && cur.onCmd) { try { cur.onCmd(cmd); } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[bridge] onCmd: ' + ((e && e.message) || e)); } } });
 
@@ -84,15 +96,9 @@ export function createBattleBridge(ctrl) {
     const gs = getGlobalStage();
     if (!gs || !gs.ok || !from || !Number.isFinite(from.mapX) || !from.node) return;
     try {
-      if (from.gate && Number.isFinite(from.gate.x)) {   // 页面落地 v1：地图 A 的背景本身就在全局舞台上 → 用当前画面快照当跃迁贴图，绕被点的节点旋入虫洞
-        gs.setScene('battle', { act: cfg.act || 1 }, { transition: 'warp', dur: WARP_S, from: { snapshot: true, gate: from.gate } });
-        if (dom.stage.animate) dom.stage.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: WARP_S * 1000 });
-        return;
-      }
-      const [nx, ny] = nodeXY(from.node), iw = ACT1_MAP.img.w, ih = ACT1_MAP.img.h;
-      // 设计坐标 → 地图贴图 uv（地图区 y 48 起、按高度缩放 MAP_K、横向卷动 mapX）
-      const xf = [from.mapX / (MAP_K * iw), -MAP_VIEW.top / (MAP_K * ih), 1 / (MAP_K * iw), 1 / (MAP_K * ih)];
-      gs.setScene('battle', { act: cfg.act || 1 }, { transition: 'warp', dur: WARP_S, from: { src: MAP_URL, xf, gate: { x: nx - from.mapX, y: ny + MAP_VIEW.top } } });
+      // 页面落地 v1：地图 A 的背景本身就在全局舞台上 → 用当前画面快照起跃迁，从被点的节点处撕开虫洞口（没有节点坐标就从隙口撕开，比如局域网客户端没点过节点）
+      const gate = from.gate && Number.isFinite(from.gate.x) ? from.gate : null;
+      gs.setScene('battle', { act: cfg.act || 1 }, { transition: 'warp', dur: WARP_S, from: { snapshot: true, gate } });
       if (dom.stage.animate) dom.stage.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: WARP_S * 1000 });
     } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[warp] ' + ((e && e.message) || e)); }
   }
@@ -107,12 +113,14 @@ export function createBattleBridge(ctrl) {
       if (!panel.parentNode) dom.ui.appendChild(panel);
       if (!info.parentNode) dom.ui.appendChild(info);
       if (!menu.parentNode) dom.ui.appendChild(menu);
+      if (!bag.parentNode) dom.ui.appendChild(bag);
       cur = { cfg, step, onEnd, result: null, onResult: o.onResult || null, onCmd: o.onCmd || null };
       panel.hidden = true;
       const kind = { fight: '普通战', elite: '精英', boss: '首领', anomaly: '异变战', guard: '守关首领' }[step.kind] || '战斗';   // anomaly：星蚀之夜 / 蚀光裂隙（亚种分布岗 2026-11-21）
       info.textContent = kind + (step.tag ? ' · ' + step.tag : '');
       info.hidden = false;
       menu.hidden = false;
+      bag.hidden = false;
       dom.stage.classList.add('ts-runmode');
       warpIn(cfg, from);
       dom.stage.style.visibility = '';
@@ -125,6 +133,7 @@ export function createBattleBridge(ctrl) {
       panel.hidden = true;
       info.hidden = true;
       menu.hidden = true;
+      bag.hidden = true;
       ctrl.setActive(false);
       dom.stage.style.visibility = 'hidden';
     },
@@ -135,6 +144,8 @@ export function createBattleBridge(ctrl) {
     },
     /** 战斗里点"设置"时回调 fn()。 */
     onMenu(fn) { onMenu = fn; },
+    /** 战斗里点"行囊"时回调 fn(当前操作的角色 pid)。 */
+    onBag(fn) { onBag = fn; },
     /** 局内浮层盖在战斗上时：false = 战斗不收键盘 / 右键（Esc 交给浮层）。 */
     setInput(on) { if (cur) ctrl.setActive(!!on); },
     /** 启动时：战斗舞台先藏起来（局内从主菜单开始）。 */

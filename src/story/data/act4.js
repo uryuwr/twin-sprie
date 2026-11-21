@@ -134,8 +134,8 @@ const bossPost = {
   steps: [
     SET('loom4'),
     N('织机的线收拢成一个人。褪色的观星庭制服，手里一柄光织成的星剑。'),
-    K('vega', '……你们，是两个人一起来的。'),
-    L('vega', '我叫维迦。六十年了……我一个人维持不住它。'),
+    K('vega', '……你们，是两个人一起来的。', 'surprised'),
+    L('vega', '我叫维迦。六十年了……我一个人维持不住它。', 'calm'),
     W({ actBoss: [3, 'B3c'] }, [
       P({
         'lutia+gunner': [L('lutia', '霍克让我们带句话：他守住了。', 'calm')],
@@ -173,7 +173,7 @@ const end = {
         'lutia+nova': [K('lutia', '回家吧。', 'happy'), K('nova', '嗯。报告我来写。', 'smile')],
         'gunner+nova': [K('gunner', '回家！回家！', 'happy'), K('nova', '……嗯。回家。', 'smile')],
       }),
-      K('vega', '我留下。这一次，我不是一个人——星径连着四颗星球，谁都能来看我。'),
+      K('vega', '我留下。这一次，我不是一个人——星径连着四颗星球，谁都能来看我。', 'happy'),
       CUT('a4_end_homeward', '两人回到了艾瑟拉。观星庭的新星图上，多了一条连起四颗星球的星径。', { set: 'home', k: 1 }),
     ]),
     W({ ending: 'stay' }, [

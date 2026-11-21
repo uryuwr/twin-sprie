@@ -523,6 +523,7 @@ function comboInfo(S, cfg, st) {
   const pc = (v) => Math.round(v * 100) + '%';
   const o = { id: c.id, name: c.name, cost: c.cost || 0, pct: pctNow,
     text: (c.text || '').replace('{pct}', pc(c.pct != null ? c.pct : pctNow)).replace('{pctFull}', c.pctFull != null ? pc(c.pctFull) : '') };
+  o.dmgNow = c.dmg != null ? c.dmg : owner ? Math.floor(owner.maxHp * pctNow) : null;   // 现在按下能打多少（显示用：合体技按钮下写具体伤害，局内查看岗 2026-11-21）
   if (c.pctFull != null) {
     o.pctFull = c.pctFull;
     o.full = !!(st.segs && st.segs.length >= cfg.shapes.length);

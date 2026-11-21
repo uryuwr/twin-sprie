@@ -21,6 +21,16 @@ export function check(name, ok, detail) {
 export function warn(name, detail) { console.log('WARN ' + name + fmt(detail)); }
 export function summary(tag) { console.log(`[${tag}] 小计：PASS ${nPass}，FAIL ${nFail}`); }
 
+/** 性能工程的整帧预算适用于 1600×900、UHD 630、中档。保留原始精度判定边界。 */
+export function checkMidFrameBudget({ gpu, quality, viewport }, frames, limitMs) {
+  if (!process.env.IGPU || process.env.Q !== 'mid' || viewport.width !== DW || viewport.height !== DH) return;
+  const baseline = /\bUHD(?:\(TM\))?(?:\s+Graphics)?\s+630\b/i.test(gpu) && quality === 'mid';
+  if (!check('集显整帧采样使用 UHD 630 和中档画质', baseline, { gpu, quality })) return;
+  for (const [name, ms] of Object.entries(frames)) {
+    check(`${name}整帧 ≤ ${limitMs} ms`, Number.isFinite(ms) && ms > 0 && ms <= limitMs, ms ?? '缺少采样');
+  }
+}
+
 /** 收集控制台里的节拍超时告警与报错（run.mjs 只打印前 40 条，这里单独计数）。 */
 export function watchConsole(page) {
   const box = { beat: [], warn: [], error: [] };

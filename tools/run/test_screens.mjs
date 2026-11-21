@@ -200,6 +200,95 @@ for (const s of ['title', 'mode', 'select', 'box', 'map', 'reward', 'shop', 'cam
   SCREENS.pick.act.pkGo(C, 'both');
   check('单人共修：一次确认两栏都升级、回到地图', C.screenName() === 'map' && cr.P.p2.deck.find((x) => x.u === +s1[0].arg).up && cr.P.p1.deck.find((x) => x.u === +s2[0].arg.slice(2)).up);
 }
+// 2P 行囊和事件交牌都应读取当前查看的角色。旧档保存的文案不能盖过现行规则。
+{
+  const { renderOverlay, overlayAct } = await import('../../src/run/ui/overlays.js');
+  const { setCardDeck, relicTipHTML } = await import('../../src/run/ui/widgets.js');
+  const A = mkApp(61);
+  const run = flow.newRun(61, { p1: 'lutia', p2: 'gunner' }, 'net');
+  A.startRun(run);
+  A.renderOv = () => {};
+  flow.applySupply(run, 'p2', flow.supplyDef('armor'));
+  const ember = { ...flow.relicItem('stellarEmber'), text: '你的星痕每色上限 4' };
+  run.P.p2.relics.push(ember);
+  A.ov = { t: 'deck', pid: 'p1', tab: 'relic', page: 0 };
+  check('1P 行囊不列 2P 的备用护甲', !renderOverlay(A).includes('备用护甲'));
+  overlayAct(A, 'ovTab', 'p2:relic');
+  const relics = renderOverlay(A);
+  check('2P 遗物页保留备用护甲并标出拾取时已生效', relics.includes('备用护甲') && relics.includes('拾取时已生效'));
+  check('旧档恒星余烬的行囊说明与浮签均读当前规则', [relics, relicTipHTML(ember)].every((s) => s.includes('在每个敌人身上') && !s.includes(ember.text)));
+  overlayAct(A, 'ovTab', 'p2:sup');
+  check('已结算护甲不计入常驻物资', !renderOverlay(A).includes('备用护甲'));
+
+  setCardDeck((pid) => run.P[pid].deck);
+  const id = 'meteorSlash';
+  run.P.p1.deck = [{ id, up: false, u: 1 }, { id, up: true, u: 2 }];
+  run.P.p2.deck = [{ id, up: true, u: 3 }];
+  run.step = flow.mkPickStep({ mode: 'give', pid: 'p1', by: 'p1', title: '信物交换' });
+  run.step.sel = 1;
+  const pick = SCREENS.pick.render(A);
+  check('事件交牌按原牌组计数，升级版合并', (pick.match(/data-ts="ownCount" data-n="2"/g) || []).length === 2);
+  check('事件收牌预览按搭档牌组计数', (pick.match(/data-ts="ownCount" data-n="1"/g) || []).length === 1);
+  run.P.p2.deck.length = 0;
+  check('收牌人没有同名卡时不画已有标签', (SCREENS.pick.render(A).match(/data-ts="ownCount"/g) || []).length === 2);
+  setCardDeck(null);
+
+  const { RELICS } = await import('../../src/core/index.js');
+  const ids = Object.keys(RELICS).slice(0, 13);
+  run.P.p1.relics = [];
+  run.P.p2.relics = ids.map(flow.relicItem);
+  flow.finishRun(run, false);
+  const snapshot = JSON.stringify(run);
+  const summary = SCREENS.result.render(A);
+  const previewIds = Array.from(summary.matchAll(/data-tipr="([^"]+)"/g), (match) => match[1]);
+  check('多遗物结算只预览最近三件，最新的在前', previewIds.join() === ids.slice(-3).reverse().join());
+  check('两位角色的结算行均能打开自己的遗物页', ['p1:relic', 'p2:relic'].every((arg) => summary.includes(`data-act="deck" data-arg="${arg}"`)));
+  A.ov = { t: 'deck', pid: 'p2', tab: 'relic', page: 0 };
+  check('13 件遗物的第一页列 10 件', (renderOverlay(A).match(/data-ts="bagRow"/g) || []).length === 10);
+  overlayAct(A, 'ovPage', '1');
+  const lastPage = renderOverlay(A);
+  check('遗物尾页列出最后三件', (lastPage.match(/data-ts="bagRow"/g) || []).length === 3 && ids.slice(10).every((key) => lastPage.includes(RELICS[key].name)));
+  check('查看结算摘要和翻页保持结算数据一致', JSON.stringify(run) === snapshot);
+}
+// 同一种子重打可再次到达同一个宝箱，沿用 app.render 的页面离开钩子。
+{
+  const A = mkApp(17);
+  const chest = SCREENS.chest;
+  const root = { ownerDocument: new EventTarget(), querySelector: () => null, querySelectorAll: () => [] };
+  const screen = { querySelector: () => root };
+  let attempts = 0;
+  A._apply = (run, cmd, fx) => {
+    if (cmd.t === 'chestGo') attempts++;
+    return applyRunCmd(run, cmd, fx);
+  };
+  A.startRun(flow.newRun(17, { p1: 'lutia', p2: 'gunner' }, 'single'));
+  for (let visit = 1; visit <= 2; visit++) {
+    if (visit === 2) A.startRun(flow.restartRun(A.run));
+    A.run.steps = [];
+    A.run.step = { t: 'chest', locks: { p1: false, p2: false }, gold: 0 };
+    chest.after(A, screen);
+    chest.act.unlock(A, 'both');
+    chest.after(A, screen);
+    check(`同种子第 ${visit} 次开匣自动进入遗物三选，结算指令恰好一次`, A.screenName() === 'box' && attempts === visit);
+    chest.leave?.(A);
+  }
+  // 开匣演出中回主页，再读回两把锁已开的存档。
+  A.run.step = { t: 'chest', locks: { p1: false, p2: true }, gold: 0 };
+  let finishAnimation;
+  root.animate = () => ({ finished: new Promise((resolve) => { finishAnimation = resolve; }) });
+  chest.after(A, screen);
+  chest.act.unlock(A, 'p1');
+  chest.after(A, screen);
+  const savedRun = structuredClone(A.run);
+  chest.leave?.(A);
+  A.startRun(savedRun);
+  chest.after(A, screen);
+  finishAnimation();
+  await Promise.resolve();
+  check('读回已解锁的宝箱时，上一页迟到的演出回调不会推进存档', A.screenName() === 'chest' && attempts === 2);
+  chest.act.chestGo(A);
+  check('读档后可手动进入遗物三选一次', A.screenName() === 'box' && attempts === 3);
+}
 console.log('界面覆盖：', JSON.stringify(seen));
 console.log(`${fails ? 'FAIL' : 'PASS'} test_screens：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

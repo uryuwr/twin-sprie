@@ -34,9 +34,12 @@ export const TIPS = Object.freeze({
   'b.sweep':   { group: '横扫', where: 'battle', text: '横扫：所有人都挨打，两个人都要防' },
   'b.unknown': { group: '凝视：？', where: 'battle', text: '凝视：？——出手时才决定打谁，两个人都可能挨打' },
   'b.reveal':  { group: '亮牌', where: 'battle', text: '亮牌：把手牌亮给{mate}看（不亮只显示张数），方便商量谁先出' },
-  'b.const':   { group: '首领星位盘', where: 'battle', text: '{board}：出牌点亮星位，两种颜色一起连成图形就是{form}' },
-  'b.link':    { group: '连星', where: 'battle', text: '连成了{form}！每回合最多一个，连够了就能解锁{combo}' },
-  'b.combo':   { group: '合体技', where: 'battle', text: '{combo}解锁了：两个人都按下才发动，每场一次' },
+  'b.const':   { group: '首领星位盘', where: 'battle', text: '看{board}上的标签出牌，两人按图形配色点满一组就能{form}' },
+  'b.link':    { group: '连星', where: 'battle', text: '连成{form}了！看右上角的进度，攒够就能放{combo}' },
+  // —— v1.7 构筑成长（卡牌与数值岗 2026-11-21）：上限能抬、溢出成伤害，第一次发生时讲 ——
+  'b.capUp':   { group: '破限', where: 'battle', text: '破限！这一场的上限被抬高了，星痕、灼烧能叠得比平时更高' },
+  'b.spill':   { group: '满溢', where: 'battle', text: '满溢：叠满以后多出来的层数不再作废，直接变成伤害' },
+  'b.combo':   { group: '合体技', where: 'battle', text: '点右上角的{combo}攻击首领。单人双控点一次，联机各点一次' },
   // —— 战斗：星魂（第一次有人倒下：热座暂停讲解，联机改成不暂停的气泡）——
   'b.soul':    { group: '星魂', where: 'battle', text: '{who}变成了星魂：每回合能帮{mate}一次；{mate}花 {cost} 能量能唤醒，赢了也会复活' },
   'b.soulAid': { group: '星魂', where: 'battle', text: '星魂之助：每回合一次，护佑 +{block} 格挡 / 星引抽 {draw} / 星印刻 {mark} 层' },

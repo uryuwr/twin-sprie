@@ -13,7 +13,7 @@ import { regionMask, maskCoverage } from "../src/actors/variant/mask.js";
 import { specOf } from "../src/actors/variant/specs.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_IDS = ["stalker", "crystal", "spore", "rock", "hawk", "lampAcolyte", "stepLizard", "wardenPuppet"];   // 第二幕三种生图普通敌人（第二幕技术美术 2026-11-21）
+const DEFAULT_IDS = ["stalker", "crystal", "spore", "rock", "hawk", "lampAcolyte", "stepLizard", "wardenPuppet", "frostHarpooner", "abyssEel", "lampAngler", "spikeCrab"];   // 第二幕三种 + 第三幕四种生图普通敌人（第二 / 第三幕技术美术 2026-11-21 / 22）
 const ids = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const list = ids.length ? ids : DEFAULT_IDS;
 const META_FILE = path.join(ROOT, "src", "actors", "variant", "mask_meta.js");

@@ -325,6 +325,23 @@ export const MISC = {
     star4At(x, 104, 30, 15, GD);
     for (let i = 0; i < 12 + tier * 6; i++) spark(x, 20 + R() * 134, 48 + R() * 56, 0.9 + R() * 1.4, i % 2 ? TH : GD, 0.85);
   },
+  // 星潮共鸣（能力 · 罕见，无色，v1.7 破限）：三道同心刻度环（星痕青 / 灼烧橙 / 黄铜转轮），每道环上的刻度都往外推出一格新的光点；中心一枚四角星
+  tideResonance(x, R, tier) {
+    const cx = 86, cy = 60;
+    shade(x, cx, cy, 72, 0.6);
+    bloom(x, cx, cy, 60, TH, 0.32, 0.75, 0.9);
+    [[46, GD, 12], [34, F, 10], [22, S, 8]].forEach(([r, row, n], k) => {
+      cel(x, shape(cx, cy, r, 0.3 * k, (p) => ringBand(p, 1, 0.07, n, 1, 0.1)), row, { d: 0.5, h: 0.4 });
+      const a = -Math.PI / 2 + 0.5 * k;
+      glintAt(x, cx + Math.cos(a) * (r + 7), cy + Math.sin(a) * (r + 7), 6, row);
+      cel(x, shape(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1), 5, a, (p) => blade(p, 0, -0.3, 0.9, 0.45, 0.25)), row, { d: 0.4, h: 0.3 });
+    });
+    bloom(x, cx, cy, 18, TH, 0.5);
+    star4At(x, cx, cy, 12, TH, { rot: Math.PI / 4, w: 0.22 });
+    for (let i = 0; i < 12 + tier * 5; i++) { const a = R() * TAU, r = 50 + R() * 16; spark(x, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8, 1 + R() * 1.6, i % 3 ? TH : GD, 0.9); }
+    dust(x, R, 14, (r) => [44 + r * 86, 18 + R() * 84], TH, 0.3, 0.8, 0.25, 0.7);
+  },
+
 };
 
 /** 星蚀低语的左右两半裁切（一条略弯的竖向分界）。 */

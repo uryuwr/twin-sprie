@@ -321,6 +321,7 @@ export const EV = Object.freeze({
  * @property {(s, eid) => IntentView|null} intentOf                               = 该敌人的 intent 字段
  * @property {(s, ref) => Array<{key: StatusKey, value: number|string, label: string, kind: 'buff'|'debuff'}>} statusList
  * @property {(s, pid) => number} incoming                                       本回合预计受到的伤害（按 IntentView 现算，格挡前、含自身易伤；'?' 两边都算）
+ * @property {(s, pid) => {sure: number, maybe: number}} trapGuard                 伏星在即将到来的敌方回合会给该角色的格挡：sure = 按当前意图必定翻开的，maybe = 只有"？"点到才翻开的（HUD"将受 N"把 sure 算进格挡、maybe 单独标出）
  * @property {(s, pid) => Array<{kind: string, label: string, amount: number, needTarget: boolean}>} soulOptions
  * @property {(s, pid) => {ok: boolean, reason?: string, cost: number}} canRevive
  * @property {(s, pid, which: 'draw'|'discard'|'exhaust') => string[]} pile         牌堆查看用的卡 id（抽牌堆按 id 排序，不暴露顺序）

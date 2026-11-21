@@ -9,6 +9,7 @@
  *           千灯 —— 状态行灯数 = 规则灯数、意图数字随灯数（灯火拳 = 招式表基础 + 灯数）、阶段二灯数 4。 */
 import * as core from '../../src/core/index.js';
 import { planBoss } from '../integ/boss_plan.mjs';
+import { enemyUiAudit, auditLine, dragHitAudit } from './enemy_ui_lib.mjs';
 import { check, summary, watchConsole, checkErrors, idle, state, events, hitPoint, park, waitCond, clickSel, hoverSel, cardSel, hitSel } from './battle_lib.mjs';
 
 async function replay(page, cmds) {
@@ -136,6 +137,8 @@ export default async function (page, c) {
     check(`${T}：阶段二首领是骨骼演员`, !!(a2 && a2.skel), a2);
     if (T === 'B2c') check('千灯：灯落后灯数 4', body.lamps === 4, body.lamps);
     await c.shot(`${T}_04_board`);
+    // 战斗视觉岗 2026-11-21（制作人反馈 #5）：阶段二开盘后（星位盘面板在右上）敌人名字 / 血条 / 状态行 / 意图牌不被手牌、HUD、面板挡住；拖牌时每只敌人的落点点得到
+    { const ua = await enemyUiAudit(page); check(`${T}：阶段二开盘后敌人信息不被挡`, ua.bad.length === 0, auditLine(ua)); const dh = await dragHitAudit(page); check(`${T}：阶段二拖牌落点点得到、不误出牌`, dh.ok && !dh.dispatched, dh); await park(page); }
     // 环暮：敌方回合后标签顺时针转一格（规划里第一次敌方回合之后看）
     await page.evaluate(() => window.__ts.speed(0));
     const restUnlock = P.cmds.slice(P.at.open, P.at.fire - 2);   // 合体指令（两条）之前

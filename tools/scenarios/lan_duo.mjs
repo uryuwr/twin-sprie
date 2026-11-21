@@ -367,6 +367,35 @@ export default async function (page, c) {
 
       check('首局第 0 层之后：优先星没有出现', !(await page.evaluate(() => !!document.querySelector('[data-ts="prioStar"]') || !!window.__run.state().prioOn)));
 
+      /* H1b 宝箱双锁（开锁交互 v1，UI 2026-11-21）：各开各的锁芯（搭档那把挂 data-off、点线环"等 X 转开"，没有"两把一起"）→ 两端都播开匣演出 → 主机自动"打开星匣" → 两端同进遗物三选、校验和一致 */
+      // 前面的战斗把演出倍率设成 0（--mo-k 0）；宝箱这段临时调回 1，好验证"两端都播开匣演出"，段末还原
+      const moSave = [await page.evaluate(() => document.documentElement.style.getPropertyValue('--mo-k')), await pb.evaluate(() => document.documentElement.style.getPropertyValue('--mo-k'))];
+      for (const p of [page, pb]) await p.evaluate(() => document.documentElement.style.setProperty('--mo-k', '1'));
+      await page.evaluate(() => { const A = window.__run.app, r = A.run; r.mv = null; r.steps = []; r.step = { t: 'chest', locks: { p1: false, p2: false }, gold: 0 }; A.render(); A.net.resync(); });
+      check('宝箱：两端进宝箱', (await waitScreen(page, 'chest')) && (await waitScreen(pb, 'chest')));
+      const lk = (p) => p.evaluate(() => ({ both: !!document.querySelector('[data-act="unlock"][data-arg="both"]'), offP1: (document.querySelector('.ck-lock[data-pid="p1"]') || {}).getAttribute?.('data-off') || '', offP2: (document.querySelector('.ck-lock[data-pid="p2"]') || {}).getAttribute?.('data-off') || '', waitP1: !!document.querySelector('.ck-lock.is-wait[data-pid="p1"]'), waitP2: !!document.querySelector('.ck-lock.is-wait[data-pid="p2"]'), st2: (document.querySelector('.ck-seat.ts-p2 .ck-st') || {}).textContent || '' }));
+      const lkH = await lk(page), lkC = await lk(pb);
+      check('宝箱：局域网没有"两把一起"；搭档那把锁芯挂 data-off、点线环（两端各自）', !lkH.both && !lkC.both && !!lkH.offP2 && !lkH.offP1 && lkH.waitP2 && !!lkC.offP1 && !lkC.offP2 && lkC.waitP1, { lkH, lkC });
+      check('宝箱：主机这边写明在等谁（"等X转开"）', /^等.+转开$/.test(lkH.st2.trim()), lkH.st2);
+      await clickSel(page, '.ck-lock[data-pid="p2"]');
+      await page.waitForTimeout(250);
+      check('宝箱：点搭档的锁芯不发指令、提示条说原因', !(await page.evaluate(() => window.__run.state().step.locks.p2)) && /的操作/.test(await toastText(page)), await toastText(page));
+      await clickSel(page, '.ck-lock[data-pid="p1"]');
+      check('宝箱：主机转开自己的锁 → 客户端看到 1P 锁芯转开 + 光丝点亮', await waitFn(pb, () => !!document.querySelector('.ck-lock.is-open[data-pid="p1"]') && !!document.querySelector('.ck-beam.ts-p1.is-on'), null, 4000));
+      await c.shot('chest_wait_host'); await shotB('chest_wait_client');
+      check('宝箱：只开一把时两端都还在宝箱页', (await scr(page)) === 'chest' && (await scr(pb)) === 'chest');
+      await clickSel(pb, '.ck-lock[data-pid="p2"]');
+      const opened = (await waitFn(page, () => !!document.querySelector('.ck.is-open') && document.getAnimations().some((a) => a.playState === 'running'), null, 4000)) && (await waitFn(pb, () => !!document.querySelector('.ck.is-open') && document.getAnimations().some((a) => a.playState === 'running'), null, 4000));
+      check('宝箱：客户端转开第二把 → 两端都在播开匣演出（匣开、+金币）', opened);
+      await shotB('chest_open_client');
+      const t0c = Date.now();
+      const both3 = (await waitScreen(page, 'box', 5000)) && (await waitScreen(pb, 'box', 5000));
+      check('宝箱：主机自动"打开星匣"→ 两端同进遗物三选（≤ 3 秒）', both3 && Date.now() - t0c < 3000, { ms: Date.now() - t0c, s: [await scr(page), await scr(pb)] });
+      const sCk = [await net(page), await net(pb)];
+      check('宝箱后两端局内校验和一致', sCk[0].sum === sCk[1].sum, sCk.map((x) => x.sum));
+      check('宝箱：没有重复"打开星匣"（星匣只有一份、两端同一组遗物）', await page.evaluate(() => { const r = window.__run.state(); return r.step && r.step.t === 'box' && !(r.steps || []).some((x) => x.t === 'box'); }));
+      await page.evaluate((v) => document.documentElement.style.setProperty('--mo-k', v), moSave[0]); await pb.evaluate((v) => document.documentElement.style.setProperty('--mo-k', v), moSave[1]);
+
       /* H2 共享柜台"意向 + 优先星"、对方离店后"收下"弹到地图（玩法系统兼联机岗 2026-11-21；局内流程 §3.1）：主机直接造一家店并下发快照 */
       await page.evaluate(() => { const A = window.__run.app, r = A.run; r.mv = null; r.steps = []; r.step = window.__run.flow.mkShop(r, A.R()); r.P.p1.gold = r.P.p2.gold = 600; r.prio = 'p1'; A.render(); A.net.resync(); });
       check('柜台：两端进商店', (await waitScreen(page, 'shop')) && (await waitScreen(pb, 'shop')));

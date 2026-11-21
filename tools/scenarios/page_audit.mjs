@@ -5,7 +5,7 @@
  *   ④ 静止时 CPU 回到 0：入场动画播完后 2 秒内主线程 < 1%、rAF 0、计时器 0（联机等待页允许 5 秒心跳 1 次）。
  * 运行：node tools/run.mjs page_audit（W / H 指定尺寸，缺省 1280×720；再跑一次 W=1600 H=900）。截图 work/shots/page_audit_<尺寸>_<页>.png。
  * 页面：模式、选角（空 / 满 + 展开起始信息）、建房（未开 / 等待）、加入、归途星图、开局物资、地图（推进 / 总览 / 节点浮签 / 头像小卡）、
- *       牌组、设置（显示 / 声音 / 剧情 / 操作 / 本局）、确认框、商店、营地、宝箱、分头行动、事件、选牌器、星匣、奖励、碎片、虫洞、结算（胜 / 负 / 通关）、
+ *       牌组、行囊（两人 × 牌组 / 遗物 / 物资，逐页；遗物塞满到两页）、战斗里的行囊、设置（显示 / 声音 / 剧情 / 操作 / 本局）、确认框、商店、营地、宝箱、分头行动、事件、选牌器、星匣、奖励、碎片、虫洞、结算（胜 / 负 / 通关）、
  *       存档提示（保存并回主菜单 → 主菜单提示）。星录只截图、不断言（星录岗在改）。 */
 import { check, warn, summary, watchConsole, checkErrors, hitPoint } from './battle_lib.mjs';
 import { installProbe, cpuIdle, bgAudit, iconAudit, textAudit, layoutAudit } from './page_lib.mjs';
@@ -59,6 +59,82 @@ export default async function (page, c) {
     check(`${TAG} ${label}：静止 CPU 回到 0（主线程 < ${lim}%、rAF 0、计时器 0${o.lobby ? '（联机心跳 ≤ 1）' : ''}）`, cp.cpu < lim && cp.raf === 0 && timersOk, cp);
     await checkErrors(page, `${TAG} ${label}`);
     return shot;
+  }
+
+  /** 翻页条的字对比度（制作人 #24）：每颗按钮的字色对它自己的实底（按钮透明时取翻页条的底），WCAG ≥ 4.5。 */
+  const pagerContrast = (sel) => ev((sel) => {
+    const rgb = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s || ''); if (!m) return null; const v = m[1].split(',').map((x) => parseFloat(x)); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+    const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const out = [];
+    for (const pg of document.querySelectorAll(sel)) {
+      const pbg = rgb(getComputedStyle(pg).backgroundColor);
+      for (const b of pg.querySelectorAll('.pv-pg-b, .pv-pg-n')) {
+        const cs = getComputedStyle(b), fg = rgb(cs.color), own = rgb(cs.backgroundColor), bg = own && own.a > 0.9 ? own : pbg;
+        if (!fg || !bg || bg.a < 0.9) { out.push({ t: b.textContent, ratio: 0, why: '没有实底' }); continue; }
+        const L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+        out.push({ t: b.textContent.trim(), ratio: Math.round(ratio * 10) / 10, op: +cs.opacity });
+      }
+    }
+    return out;
+  }, sel);
+  /** 行囊（局内查看岗 2026-11-21，制作人 #3 / #22）：真鼠标点右上"行囊" → 三页签 × 两人逐页体检；遗物 / 物资塞满到两页，翻页（不滚动）。 */
+  async function bagAudit() {
+    await ev(() => { const A = window.__run.app; A.ov = null; A.renderOv(); });
+    const bp = await hitPoint(page, '#rn-stage [data-ts="bagOpen"]');
+    check(`${TAG} 行囊按钮在右上、点得到`, !!bp, bp);
+    if (bp) await page.mouse.click(bp.x, bp.y);
+    await page.waitForTimeout(400);
+    const o0 = await ev(() => { const o = window.__run.app.ov; return o && { t: o.t, pid: o.pid, tab: o.tab }; });
+    check(`${TAG} 行囊：点按钮打开（本机 = 1P，牌组页）`, o0 && o0.t === 'deck' && o0.pid === 'p1' && o0.tab === 'cards', o0);
+    // 塞满：1P 14 件遗物（两页）+ 2 件着陆物资 + 2 个临时增益；2P 牌组 20 张（两页）
+    await ev(async () => {
+      const core = await import('/src/core/index.js');
+      const A = window.__run.app, R = window.__run, run = A.run;
+      const ids = Object.keys(core.RELICS).filter((k) => !run.P.p1.relics.some((r) => r.id === k)).slice(0, 14);
+      for (const k of ids) run.P.p1.relics.push(R.flow.relicItem(k));
+      for (const s of ['shieldCore', 'energyJar']) { const d = R.flow.supplyDef(s); run.P.p1.relics.push({ key: d.key, name: d.name, text: d.text, rarity: d.rarity, supply: true }); }
+      run.P.p1.temp = [{ id: 'shieldCore', n: 1, name: '守夜的警觉' }, { id: 'energyJar', n: 2, name: '星辉储能瓶（借）' }];
+      const cs = Object.keys(core.CARDS).filter((k) => !core.CARDS[k].token && core.CARDS[k].type !== 'status').slice(0, 10);
+      for (const k of cs) run.P.p2.deck.push({ u: run.uid++, id: k, up: false });
+      A.ov = { t: 'deck', pid: 'p1', tab: 'relic', page: 0, sort: 'get' }; A.renderOv();
+    });
+    const tabs = [['relic', '遗物'], ['sup', '物资'], ['cards', '牌组']];
+    for (const pid of ['p1', 'p2']) {
+      if (pid === 'p2') {
+        const wp = await hitPoint(page, '#rn-ovl [data-ts="bagWho"][data-pid="p2"]');
+        if (wp) await page.mouse.click(wp.x, wp.y);
+        await page.waitForTimeout(200);
+        const o = await ev(() => window.__run.app.ov.pid);
+        check(`${TAG} 行囊：点"菲尔"切到 2P`, !!wp && o === 'p2', o);
+      }
+      for (const [tab, name] of tabs) {
+        const tp = await hitPoint(page, `#rn-ovl [data-ts="bagTab"][data-tab="${tab}"]`);
+        if (tp) await page.mouse.click(tp.x, tp.y);
+        await page.waitForTimeout(200);
+        const st = await ev(() => { const o = window.__run.app.ov, el = document.querySelector('#rn-ovl [data-ts="runDeck"]'); return { tab: o.tab, pid: o.pid, attr: el && el.dataset.tab, pager: !!document.querySelector('#rn-ovl [data-ts="bagPager"]'), rows: document.querySelectorAll('#rn-ovl [data-ts="bagRow"]').length, cards: document.querySelectorAll('#rn-ovl .pv-bag-cards .rn-cw').length }; });
+        check(`${TAG} 行囊 ${pid} · ${name}：页签切换`, !!tp && st.tab === tab && st.pid === pid && st.attr === tab, st);
+        let pages = 1;
+        for (let k = 0; k < 4; k++) {
+          await audit(`bag_${pid}_${tab}_${k + 1}`, `行囊 · ${pid === 'p1' ? '露缇亚' : '菲尔'} · ${name} 第 ${k + 1} 页`, { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 300 });
+          const scroll = await ev(() => [...document.querySelectorAll('#rn-ovl *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length);
+          check(`${TAG} 行囊 ${pid} · ${name} 第 ${k + 1} 页：没有内部滚动条`, scroll === 0, scroll);
+          const np = await hitPoint(page, '#rn-ovl [data-ts="bagPager"] [data-act="ovPage"][data-arg="1"]:not([data-off])');
+          if (!np) break;
+          await page.mouse.click(np.x, np.y); await page.waitForTimeout(200); pages++;
+        }
+        if (pid === 'p1' && tab === 'relic') check(`${TAG} 行囊 · 遗物塞满 → 分页（≥ 2 页，翻得过去）`, pages >= 2, pages);
+        if (pid === 'p2' && tab === 'cards') check(`${TAG} 行囊 · 2P 牌组 20 张 → 分页（2 页）`, pages === 2, pages);
+        if (pid === 'p1' && tab === 'sup') {
+          const s = await ev(() => ({ rows: [...document.querySelectorAll('#rn-ovl [data-ts="bagRow"]')].map((e) => e.textContent), stats: !!document.querySelector('#rn-ovl [data-ts="bagStats"]') }));
+          check(`${TAG} 行囊 · 物资：生命 / 金币 / 牌组 + 着陆物资 + 临时增益（还剩几场）`, s.stats && s.rows.some((t) => /着陆物资/.test(t)) && s.rows.some((t) => /还剩 2 场/.test(t)), s);
+        }
+      }
+    }
+    const pc = await pagerContrast('#rn-ovl [data-ts="bagPager"]');
+    check(`${TAG} 行囊翻页条：字对比度 ≥ 4.5、不靠整颗变淡`, pc.length > 0 && pc.every((x) => x.ratio >= 4.5 && x.op === 1), pc);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    check(`${TAG} 行囊：Esc 关闭`, await ev(() => !window.__run.app.ov));
   }
 
   /* ---------- 局外 ---------- */
@@ -144,21 +220,56 @@ export default async function (page, c) {
   }
   await ev(() => { const A = window.__run.app; A.ov = { t: 'deck', pid: 'p1', tab: 'cards', page: 0, sort: 'get' }; A.renderOv(); });
   await audit('deck', '牌组查看', { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 600 });
+  await bagAudit();
   await ev(() => { const A = window.__run.app; A.ov = { t: 'cf', text: '放弃本局？这一局按已到达的层数结算成星图点，不能撤销。', yes: 'abandonYes', yesLabel: '放弃本局' }; A.renderOv(); });
   await audit('confirm', '确认框', { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 600 });
   await ev(() => { const A = window.__run.app; A.ov = null; A.renderOv(); });
 
   let j = await jump({ type: 'S', gold: 400 });
   check(`${TAG} 进商店`, j.screen === 'shop', j);
+  // 商店（局内查看岗 2026-11-21，制作人 #4 / #7）：1P 货架第 1 张在牌组里已有 2 张（一张升级版）→ 卡底"已有 ×2"；两人金币常驻；"离开商队"不再压 2P 的"刷新"
+  const own0 = await ev(() => { const A = window.__run.app, run = A.run, id = run.step.shelf.p1[0].id; run.P.p1.deck.push({ u: run.uid++, id, up: false }, { u: run.uid++, id, up: true }); A.render(); return { id, n: run.P.p1.deck.filter((c) => c.id === id).length }; });
   await audit('shop', '商店');
+  {
+    const r = await ev((id) => {
+      const q = (s) => [...document.querySelectorAll(s)];
+      const rect = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+      const hit = (a, c) => a && c && a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b;
+      const leave = document.querySelector('#rn-scr [data-act="leaveShop"]'), refresh = q('#rn-scr [data-act="shopRefresh"]');
+      const run = window.__run.app.run;
+      return {
+        gold: q('#rn-scr [data-ts="shopGold"]').map((e) => ({ pid: e.dataset.pid, v: +e.textContent.replace(/\D/g, '') })), want: { p1: run.P.p1.gold, p2: run.P.p2.gold },
+        pay: q('#rn-scr [data-ts="shopGoldPay"]').length,
+        own: q('#rn-scr [data-ts="shopShelf"][data-pid="p1"] [data-ts="ownCount"]').map((e) => +e.dataset.n), ownTip: q(`#rn-scr [data-ts="shopShelf"][data-pid="p1"] .rn-cw[data-tipc^="${id}"] [data-ts="ownCount"]`).length,
+        leaveHitsRefresh: refresh.some((x) => hit(rect(leave), rect(x))),
+      };
+    }, own0.id);
+    check(`${TAG} 商店：两人金币常驻在货架栏头（数值 = 存档）、柜台标题旁是付钱的人的金币`, r.gold.length === 2 && r.gold.every((g) => g.v === r.want[g.pid]) && r.pay === 1, r);
+    check(`${TAG} 商店：牌组里已有的卡标"已有 ×${own0.n}"`, r.ownTip === 1 && r.own.includes(own0.n), r);
+    check(`${TAG} 商店："离开商队"不压货架的"刷新"`, !r.leaveHitsRefresh, r);
+  }
   j = await jump({ type: 'C' });
   check(`${TAG} 进营地`, j.screen === 'camp', j);
   await audit('camp', '营地');
   // 营地选锻星 → 结算 → 选牌器
   await ev(() => { const A = window.__run.app; A.cmd({ t: 'camp', pid: 'p1', who: 'p1', k: 'smith' }); A.cmd({ t: 'camp', pid: 'p2', who: 'p2', k: 'rest' }); A.cmd({ t: 'campGo', pid: 'p1' }); });
   if ((await ev(() => window.__run.screen())) === 'pick') {
+    // 牌组塞到 14 张：选牌器分两页，翻页条在场景上（制作人 #24：字要看得清）
+    await ev(async () => { const core = await import('/src/core/index.js'); const A = window.__run.app, run = A.run, st = run.step; for (const k of Object.keys(core.CARDS).filter((k) => core.CARDS[k].char === 'lutia').slice(0, 4)) run.P[st.pid].deck.push({ u: run.uid++, id: k, up: false }); A.render(); });
     await ev(() => { const A = window.__run.app, st = A.run.step; A.cmd({ t: 'pkSel', pid: st.by || st.pid, u: A.run.P[st.pid].deck[0].u }); });
     await audit('pick', '选牌器（锻星）');
+    const countsMatch = await ev(() => {
+      const run = window.__run.app.run;
+      const deck = run.P[run.step.pid].deck;
+      const cards = [...document.querySelectorAll('[data-ts="runPick"] [data-tipc]')];
+      return cards.length > 0 && cards.every((card) => {
+        const id = card.dataset.tipc.replace(/\+$/, '');
+        return Number(card.querySelector('[data-ts="ownCount"]')?.dataset.n) === deck.filter((c) => c.id === id).length;
+      });
+    });
+    check(`${TAG} 选牌器每张候选按当前牌组主人统计同名卡`, countsMatch);
+    const pc = await pagerContrast('#rn-scr [data-ts="pickPager"]');
+    check(`${TAG} 选牌器翻页条：字对比度 ≥ 4.5（场景上实底）、到头的不整颗变淡`, pc.length === 3 && pc.every((x) => x.ratio >= 4.5 && x.op === 1), pc);
   } else warn(`${TAG} 营地锻星没进选牌器`, await ev(() => window.__run.screen()));
   j = await jump({ type: 'T' });
   check(`${TAG} 进宝箱`, j.screen === 'chest', j);
@@ -189,7 +300,13 @@ export default async function (page, c) {
   });
   await audit('elite_box', '星匣（精英）');
   await ev(() => window.__run.app.next());
+  // 奖励（制作人 #7）：1P 第 1 张选项在牌组里已有 1 张 → "已有 ×1"；没有的不标
+  const own1 = await ev(() => { const A = window.__run.app, run = A.run, st = run.step; if (!st || st.t !== 'reward' || st.kind !== 'card') return null; const id = st.cols.p1.opts[0].id; run.P.p1.deck = run.P.p1.deck.filter((c) => c.id !== id).concat([{ u: run.uid++, id, up: false }]); A.render(); return { id, others: st.cols.p1.opts.slice(1).map((x) => x.id).filter((x) => !run.P.p1.deck.some((c) => c.id === x)) }; });
   await audit('reward', '奖励');
+  if (own1) {
+    const r = await ev((o) => ({ hit: document.querySelectorAll(`#rn-scr [data-ts="rewardCol"][data-pid="p1"] .rn-cw[data-tipc^="${o.id}"] [data-ts="ownCount"][data-n="1"]`).length, none: o.others.map((x) => document.querySelectorAll(`#rn-scr [data-ts="rewardCol"][data-pid="p1"] .rn-cw[data-tipc^="${x}"] [data-ts="ownCount"]`).length) }), own1);
+    check(`${TAG} 奖励：已有的卡标"已有 ×1"，没有的不标`, r.hit === 1 && r.none.every((n) => n === 0), r);
+  } else warn(`${TAG} 奖励不是选卡页，跳过"已有 ×N"`);
   // 首领胜利：奖励 → 首领遗物 → 碎片 → 虫洞
   await ev(() => {
     const R = window.__run, A = R.app, flow = R.flow;
@@ -206,16 +323,35 @@ export default async function (page, c) {
   }
   // 结算：胜 / 负 / 通关
   for (const kind of ['win', 'lose', 'clear']) {
-    await ev((kind) => {
+    await ev(async (kind) => {
       const R = window.__run, A = R.app, flow = R.flow;
       const run = flow.newRun(7, { p1: 'lutia', p2: 'gunner' }, 'single');
       run.path = ['S', ...run.map.nodes.slice(0, 6)];
-      if (kind === 'clear') { run.act = 3; run.acts = [{ floors: 12, boss: 'B1' }, { floors: 12, boss: 'B2' }]; }
+      if (kind === 'clear') {
+        const { RELICS } = await import('/src/core/index.js');
+        run.act = 4;
+        run.bossId = 'B4';
+        run.acts = [{ floors: 12, boss: 'B1' }, { floors: 12, boss: 'B2' }, { floors: 12, boss: 'B3' }];
+        run.P.p2.relics = Object.keys(RELICS).slice(0, 13).map(flow.relicItem);
+      }
       A.startRun(run);
       flow.finishRun(run, kind !== 'lose');
       A.render();
     }, kind);
     await audit('result_' + kind, '结算（' + { win: '胜', lose: '负', clear: '通关' }[kind] + '）');
+    if (kind === 'clear') {
+      const open = await hitPoint(page, '[data-ts="runResult"] [data-act="deck"][data-arg="p2:relic"]');
+      if (open) await page.mouse.click(open.x, open.y);
+      const panel = page.locator('[data-ts="runDeck"][data-pid="p2"][data-tab="relic"]');
+      check(`${TAG} 结算能打开 2P 的全部遗物`, !!open && await panel.locator('[data-ts="bagRow"]').count() === 10);
+      const next = await hitPoint(page, '#rn-ovl [data-act="ovPage"][data-arg="1"]:not([data-off])');
+      if (next) await page.mouse.click(next.x, next.y);
+      const names = await panel.locator('.pv-bag-nm b').allTextContents();
+      const expected = await ev(() => window.__run.app.run.P.p2.relics.slice(10).map((r) => r.name));
+      check(`${TAG} 结算遗物第二页显示剩下三件`, !!next && names.length === 3 && names.every((name, i) => name === expected[i]), names);
+      if (open) await page.keyboard.press('Escape');
+      check(`${TAG} 关闭行囊回到结算`, await ev(() => !window.__run.app.ov && window.__run.screen() === 'result'));
+    }
   }
   // 存档提示：地图上 设置 → 本局 → 保存并回主菜单 → 主菜单（"继续旅程"亮起 + 提示条）
   await jump({});
@@ -230,6 +366,36 @@ export default async function (page, c) {
     check(`${TAG} 存档提示条：文字不溢出`, !t.missing && t.nSpill === 0 && t.nClip === 0 && t.nSmall === 0, t);
     const ic = await iconAudit(page, '#rn-toast');
     check(`${TAG} 存档提示条：没有符号图标`, !ic.glyph.length && !ic.legacy.length, ic.glyph);
+  }
+
+  /* ---------- 战斗里的行囊（制作人 #3：战斗中也要能看两人的牌组 / 遗物 / 物资）---------- */
+  {
+    await ev(() => window.__run.quickBattle('E1', { seed: 3 }));
+    await page.waitForFunction(() => window.__ts && window.__ts.vm && window.__ts.vm() && window.__ts.vm().state, null, { timeout: 20000 }).catch(() => {});
+    await page.evaluate(() => (window.__ts.idle ? window.__ts.idle() : null));
+    await page.waitForTimeout(800);
+    const bp = await hitPoint(page, '[data-ts="runBattleBag"]');
+    const geo = await ev(() => { const a = document.querySelector('[data-ts="runBattleBag"]'), m = document.querySelector('[data-ts="runBattleMenu"]'); if (!a || !m) return null; const r1 = a.getBoundingClientRect(), r2 = m.getBoundingClientRect(); return { apart: r1.right <= r2.left, top: r1.top }; });
+    check(`${TAG} 战斗：右上"行囊"在"设置"左边、点得到`, !!bp && geo && geo.apart, { bp, geo });
+    if (bp) await page.mouse.click(bp.x, bp.y);
+    await page.waitForTimeout(500);
+    const o = await ev(() => { const A = window.__run.app; const ovl = document.getElementById('rn-ovl'); return { ov: A.ov && A.ov.t, pid: A.ov && A.ov.pid, vis: getComputedStyle(ovl).visibility, local: window.__ts.vm().local }; });
+    check(`${TAG} 战斗：点行囊 → 行囊浮层盖在战斗上（先看当前操作的角色）`, o.ov === 'deck' && o.pid === o.local && o.vis === 'visible', o);
+    await c.shot(`${TAG}_battle_bag`);
+    // 战斗里局内舞台整体 visibility:hidden、只亮出浮层层：体检按祖先可见性过滤，量之前把舞台临时设可见（页面层本来就是空的）
+    await ev(() => { document.getElementById('rn-stage').style.visibility = 'visible'; document.getElementById('rn-scr').style.visibility = 'hidden'; });
+    const t = await textAudit(page, '#rn-ovl');
+    await ev(() => { document.getElementById('rn-stage').style.visibility = 'hidden'; document.getElementById('rn-scr').style.visibility = ''; });
+    check(`${TAG} 战斗 · 行囊：文字不相交 / 不溢出 / 不裁切（${t.n} 段）`, !t.missing && t.n > 20 && t.nOverlap === 0 && t.nSpill === 0 && t.nClip === 0 && t.nSmall === 0, t);
+    const sp = await hitPoint(page, '#rn-ovl [data-ts="bagTab"][data-tab="sup"]');
+    if (sp) await page.mouse.click(sp.x, sp.y);
+    await page.waitForTimeout(200);
+    check(`${TAG} 战斗 · 行囊：能切到物资页`, await ev(() => window.__run.app.ov && window.__run.app.ov.tab === 'sup'));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    const back = await ev(() => ({ ov: !!window.__run.app.ov, vis: getComputedStyle(document.getElementById('rn-ovl')).visibility }));
+    check(`${TAG} 战斗 · 行囊：Esc 关掉、回到战斗`, !back.ov && back.vis !== 'visible', back);
+    await checkErrors(page, `${TAG} 战斗 · 行囊`);
   }
 
   /* ---------- 盘点表 ---------- */

@@ -10,7 +10,7 @@ import { FAN, fanLayout, fanMetrics, slotTf, arrowGeom, prepLineD } from '../fan
 import { motifOf, emblemSVG, hash32 } from '../emblem.js';
 import { buildCard, frameSVG, defsSVG, rarityTier, labelOf, SIZES } from '../card.js';
 import {
-  refOwner, mapRef, legalRef, defaultTarget, decideClick, decidePick, buildCmd, hintText, previewTag, TEXT,
+  refOwner, mapRef, legalRef, defaultTarget, decideClick, decidePick, buildCmd, hintText, previewTag, aoeTags, TEXT,
 } from '../targeting.js';
 import { createCards } from '../index.js';
 import { HUD, H as SH } from '../../layout.js';
@@ -753,6 +753,74 @@ const RULES = {
   ok(cards.stats.writes === w0, '随机操作后静止零写入', cards.stats.writes - w0);
   const bad = layer.all((c) => c.getAttribute && c.getAttribute('data-ts') === 'card' && c.getAttribute('data-pid') === vm.local);
   ok(bad.length === st.players[vm.local].hand.length, '可见手牌数 = 状态里的手牌数', [bad.length, st.players[vm.local].hand.length]);
+  cards.destroy();
+}
+
+/* ======================= 7. 修 bug 岗 2026-11-21：群攻牌逐个敌人的预估 / 免费伏星用完后卡面费用刷新 ======================= */
+{
+  // aoeTags：只格式化 preview；活着且真的受影响的敌人各一枚，格式同单体
+  const st = ST();
+  const pv = { e2: { dmg: 9, blocked: 3, hpLoss: 6, lethal: false, blockGain: 0, det: 2, markGain: 0, calc: '6 + 引爆 = 9' }, e3: { dmg: 40, blocked: 0, hpLoss: 40, lethal: true, blockGain: 0, det: 0, markGain: 0 }, e1: { dmg: 5, hpLoss: 5 } };
+  const tags = aoeTags({ pv, state: st });
+  ok(tags.length === 2 && tags[0].ref === 'e2' && tags[1].ref === 'e3', '群攻预估：每个活着的敌人一枚（死了的 e1 不出）', tags);
+  ok(tags[0].main === '−6' && tags[0].sub.includes('格挡 3') && tags[0].sub.includes('引爆 2 层') && tags[0].calc === '6 + 引爆 = 9', '群攻预估：格式同单体（扣血 / 格挡 / 引爆 / 算式）', tags[0]);
+  ok(tags[1].sub.includes(TEXT.tagLethal), '群攻预估：击败', tags[1]);
+  ok(aoeTags({ pv: null, state: st }).length === 0, '群攻预估：busy 时 preview 为 null → 没有标签');
+}
+{
+  const dom = makeDom();
+  globalThis.window = dom.win;
+  const st = ST();
+  st.enemies[0].alive = true; st.enemies[0].hp = 30;
+  st.players.p1.hand.push({ uid: 'c6', id: 'nova' });
+  st.players.p1.bc = { freeTraps: 0 };
+  const D2 = Object.assign({}, DATA, { CARDS: Object.assign({}, DATA.CARDS, { nova: { id: 'nova', name: '星爆', type: 'attack', rarity: 'common', cost: 1, target: 'allEnemies', art: 'strike', dmg: 4, kw: [] } }) });
+  // 桩的 cardView：伏星在"本场已免费次数 < 2"时 0 费（同 core costOf 的牧风人风铃口径）
+  const R2 = Object.assign({}, RULES, {
+    cardView(s, pid, key) {
+      const v = RULES.cardView.call(this, s, pid, key);
+      const P = s.players[pid];
+      if (v.type === 'trap') v.cost = (P.bc ? P.bc.freeTraps | 0 : 0) < 2 ? 0 : D2.CARDS[v.id].cost;
+      return v;
+    },
+    cardTargets(s, pid, uid) { const c = findInst(s, pid, uid); return c && c.id === 'nova' ? { kind: 'allEnemies', refs: ['e1', 'e2', 'e3'] } : RULES.cardTargets(s, pid, uid); },
+    canPlay(s, pid, uid) { const c = findInst(s, pid, uid); return c && c.id === 'nova' ? { ok: true } : RULES.canPlay(s, pid, uid); },
+  });
+  const vm = { state: st, local: 'p1', partner: 'p2', mode: 'hotseat', scene: {}, prep: { p1: null, p2: null }, aim: null, hover: null, pending: null, busy: false, speed: 0, rev: 1 };
+  const FIG = { p1: [430, 600], p2: [215, 492], e1: [960, 606], e2: [1072, 500], e3: [1185, 606] };
+  const fig = (r) => { const f = FIG[r]; return f ? { x: f[0], y: f[1], head: { x: f[0], y: f[1] - 232 }, chest: { x: f[0], y: f[1] - 118 } } : null; };
+  const services = { figOf: fig, anchor: (r, part) => { const f = fig(r); return f ? f[part || 'chest'] || { x: f.x, y: f.y } : null; }, hitTest: () => null, toDesign: (x, y) => ({ x, y }) };
+  let cards = null;
+  const bus = {};
+  const AOE_PV = { e2: { dmg: 4, blocked: 0, hpLoss: 4, lethal: false, blockGain: 0, det: 0, markGain: 0 }, e3: { dmg: 6, blocked: 0, hpLoss: 6, lethal: false, blockGain: 0, det: 0, markGain: 0, calc: '4 + 易伤 2 = 6' } };
+  const ctx = { dom: { stage: dom.stage, world: dom.world, ui: dom.ui }, rules: R2, data: D2, services, vm: () => vm,
+    on: (t, f) => { (bus[t] || (bus[t] = [])).push(f); return () => {}; },
+    emit: (t, p) => {
+      for (const f of (bus[t] || []).slice()) f(p);
+      if (t === UI.SELECT) { vm.prep[p.pid] = p.uid ? { uid: p.uid, id: findInst(st, p.pid, p.uid).id, target: null } : null; if (!p.uid) vm.aim = null; }
+      if (t === UI.AIM) { const c = p.uid ? findInst(st, p.pid, p.uid) : null; vm.aim = c ? { pid: p.pid, uid: p.uid, id: c.id, target: p.target, legal: [], preview: c.id === 'nova' ? AOE_PV : null } : null; }
+      vm.rev++; cards.update(vm);
+    },
+    dispatch: () => {} };
+  cards = createCards();
+  cards.mount(ctx);
+  cards.update(vm);
+  const layer = dom.ui.childNodes.find((c) => c.className === 'ts-cards');
+  const h1 = layer.all((c) => c.className === 'ts-card-hand').find((h) => h.getAttribute('data-pid') === 'p1');
+  const slot = (uid) => h1.childNodes.find((s) => s.getAttribute('data-uid') === uid);
+  const costTxt = (uid) => { const el = slot(uid).all((c) => (c.className || '') === 'ts-card-cost')[0]; return el ? el.textContent : null; };
+  ok(costTxt('c5') === '0', '免费伏星：开场卡面 0 费', costTxt('c5'));
+  st.players.p1.bc.freeTraps = 2; vm.rev++; cards.update(vm);
+  ok(costTxt('c5') === '1', '免费伏星用完：手里的伏星卡面刷新回 1 费（不等力量 / 虚弱变化）', costTxt('c5'));
+  // 群攻牌：选中后每个受影响的敌人胸口一枚预估
+  slot('c6').fire('pointerdown', { button: 0, clientX: 600, clientY: 800, preventDefault() {}, stopPropagation() {} });
+  dom.win.fire('pointerup', { clientX: 600, clientY: 800, buttons: 0 });
+  const vis = () => layer.all((c) => c.hasAttribute && c.hasAttribute('data-aoe') && c.style.display !== 'none');
+  const ts = vis();
+  ok(ts.length === 2 && ts.map((t) => t.getAttribute('data-ref')).join() === 'e2,e3', '群攻牌选中：e2 / e3 各一枚预估', ts.map((t) => t.getAttribute('data-ref')));
+  ok(ts[1] && /−6/.test(ts[1].textContent) && /易伤/.test(ts[1].textContent) && /translate\(1185px,/.test(ts[1].style.transform), '群攻预估：数字 / 算式来自 preview、贴在该敌人胸口', ts[1] && [ts[1].textContent, ts[1].style.transform]);
+  ctx.emit(UI.SELECT, { pid: 'p1', uid: null });
+  ok(vis().length === 0, '取消选中：群攻预估全部收起');
   cards.destroy();
 }
 

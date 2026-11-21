@@ -7,6 +7,9 @@
  *   推进视图里计划星丝贯穿各层，下一步要走的节点挂识别色环；走偏了自动改道接回（接不回就清空并提示）。
  * 功能对齐旧地图（不能丢）：两枚投票针（单人双控一起插、0.45 秒后出发；局域网由脚本扮演搭档，优先投她计划的下一步）、悬停 / 点选（鼠标：悬停看浮签、点了就投 / 钉；触屏：点一下钉住浮签，再点 = 投票 / 钉进计划）、
  *   卷动、分头行动（节点类型 D，图标 n-split）、存档（计划随 run 存）、牌组 / 遗物查看（头像徽章展开的小卡里）、设置（右上）。
+ * 当前位置（地图位置 v1，UI 2026-11-21，方案 A「双人立牌 + 足迹星丝」）：两人的胸像立牌直接站在当前节点上（1P 青环 / 2P 琥珀环，局域网本机在上层），
+ *   分头行动之后各站一边、各挂商店 / 营地小章（run.splitBy 记谁逛店）；走过的路 = 两色交织的实线星丝（和两人共有计划段同一语言），走过的节点盖瓷白印。
+ *   都是静态图形，没有环、没有循环动画（制作人：不要一圈一圈的涟漪感）；到站时立牌落下一次（t3 · impact）。
  * 线的层级（地图上唯一的线 = 路线；背景里不画任何线，制作人 2026-11-21）：两人计划（实线 + 光晕）＞ 推荐（瓷白虚线 = 未定）＞ 悬停 / 下一步（点线）＞ 将来可走（.30）＞ 走不到（.10）。
  * 背景：全局舞台 astro 场景（按幕的程序星球地表；静帧，只在参数变了 / 补间时画）；进战斗走跃迁（当前画面快照绕被点的节点旋入虫洞）。没有全局舞台时 CSS 兜底深靛渐变。
  * 性能：只在事件与补间里写 DOM（值没变不写）；补间期间才有 rAF，播完即停；待机零 rAF、零计时器。只动 transform / opacity（SVG 节点用 transform 属性）。 */
@@ -16,8 +19,8 @@ import * as PL from '../../plan.js';
 import * as flow from '../../flow.js';
 import { guardName, guardHint } from '../../finale.js';
 import { actInfo, actOf as actRow } from '../../acts.js';
-import { esc, charName, mixOf, KINDS, teamCstRow } from '../widgets.js';
-import { bustHTML } from '../portraits.js';
+import { esc, charName, mixOf, KINDS, teamCstRow, bagBtn } from '../widgets.js';
+import { bustHTML, PORTRAIT } from '../portraits.js';
 import { svg as isvg, inner as iinner } from '../../../ui/icons.js';
 import { getGlobalStage } from '../../../render/stage.js';
 import { MO, EASE4 } from '../../../battle/shared.js';
@@ -116,8 +119,8 @@ export const mapScreen = {
     const dk = actRow(run.act || 1).dark;   // 暗域（第三幕）：顶栏写明规则
     const top = `<div class="sm-top ui-p2" data-lit="b"><span class="act ui-p3">${I.r}</span><span class="nm">${esc(I.n)}</span><span class="fl">第 <b>${run.floor}</b> / ${run.map.cols + 1} 层${run.asc ? ` · 进阶 ${run.asc}` : ''}</span>${dk ? `<span class="dk" title="更远的节点只看得见位置；宝箱、营地、首领始终可见">暗域 · 只看得见前方 ${dk} 层</span>` : ''}</div>`;
     return `<div class="sm-map${U.planMode ? ' is-plan' : ''}" data-ts="runMap">
-<svg class="sm-svg" viewBox="0 0 1600 900" aria-label="星图">${DEFS}<g class="sm-cols"></g><g class="sm-edges"></g><g class="sm-rec"></g><g class="sm-plans"></g><g class="sm-hov"><path class="sr case"/><path class="sr hov"/></g><g class="sm-nodes" id="rn-nodes"></g><g class="sm-pins"></g></svg>
-${top}<button type="button" class="ui-b2 ui-on-dark sm-ovbtn" data-act="mapOv">${isvg('overview', { size: 24 })}<span>星图总览</span><kbd>M</kbd></button>
+<svg class="sm-svg" viewBox="0 0 1600 900" aria-label="星图">${DEFS}<g class="sm-cols"></g><g class="sm-edges"></g><g class="sm-rec"></g><g class="sm-plans"></g><g class="sm-hov"><path class="sr case"/><path class="sr hov"/></g><g class="sm-nodes" id="rn-nodes"></g><g class="sm-here" data-ts="mapHere"></g><g class="sm-pins"></g></svg>
+${top}<button type="button" class="ui-b2 ui-on-dark sm-ovbtn" data-act="mapOv">${isvg('overview', { size: 24 })}<span>星图总览</span><kbd>M</kbd></button>${bagBtn('me', 'sm-bag')}
 <button type="button" class="ui-b4 ui-on-dark sm-set" data-act="settings" title="设置（Esc 关闭）">${isvg('settings', { size: 24 })}</button>
 <div class="sm-chips" role="toolbar" aria-label="路线推荐"></div><div class="sm-panel ui-p1"></div>
 <div class="sm-tip" id="sm-tip"></div><div class="sm-badges"></div></div>`;
@@ -158,14 +161,14 @@ class MapCtl {
     this.sweep = { r: 0, k: 0 };
     this.gen = A.gen;
     const q = (s) => root.querySelector(s);
-    this.svg = q('.sm-svg'); this.gCols = q('.sm-cols'); this.gEdges = q('.sm-edges'); this.gRec = q('.sm-rec'); this.gPlans = q('.sm-plans'); this.gNodes = q('.sm-nodes'); this.gPins = q('.sm-pins');
+    this.svg = q('.sm-svg'); this.gCols = q('.sm-cols'); this.gEdges = q('.sm-edges'); this.gRec = q('.sm-rec'); this.gPlans = q('.sm-plans'); this.gNodes = q('.sm-nodes'); this.gHere = q('.sm-here'); this.gPins = q('.sm-pins');
     this.hovEls = q('.sm-hov').querySelectorAll('path'); this.tip = q('.sm-tip'); this.chipEl = q('.sm-chips'); this.panelEl = q('.sm-panel'); this.badgeEl = q('.sm-badges');
   }
   get alive() { return this.A.gen === this.gen && this.root.isConnected; }
   mount() {
     const self = this, run = this.run, U = this.U;
     this.recs = PL.recommendAll(this.m, run.pos, team(run));
-    this.buildMap(); this.paintState(); this.renderChips(); this.renderPanel(); this.rebuildRoutes(false); this.renderBadges();
+    this.buildMap(); this.paintState(); this.renderChips(); this.renderPanel(); this.rebuildRoutes(false); this.renderBadges(); this.buildHere();
     this.update();
     // 指针：节点悬停 / 点选；空白处拖动卷动（只用 Pointer Events；拖动结束挂 window 捕获阶段，UI 坑 #34）
     this.svg.addEventListener('pointerover', (e) => { const n = e.target.closest && e.target.closest('[data-node]'); if (n && e.pointerType === 'mouse') self.onHover(n.getAttribute('data-node')); });
@@ -181,6 +184,7 @@ class MapCtl {
       const fromF = this.v.f;
       this.tween(MO.t5, (e) => { self.v.f = fromF + (toF - fromF) * e; self.sweep.r = e * 900; self.sweep.k = 0.6 * Math.sin(Math.PI * e); }, () => {
         self.sweep.k = 0; const el = self.nodeEls[run.pos]; if (el) anim(el.inn, [{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: MO.t2, easing: EASE4.impact });
+        self.hereEls.forEach((t, i) => anim(t, [{ transform: 'translateY(-26px)', opacity: 0.2, offset: 0 }], { duration: MO.t3, delay: i * MO.stagger, easing: EASE4.impact }));   // 立牌落下（终点 = 静止样式）
       }, easeEnter, true);
     } else { if (!U.planMode) this.v.f = toF; if (U.lastPos == null) this.appear(); }
     if (U.moved && U.moved.length) { this.toast(U.moved[0], 800, 772); U.moved = []; }
@@ -228,7 +232,7 @@ class MapCtl {
       html += `<g class="sn is-${t}" data-node="${k}"><g class="sn-in"><circle class="glow" r="${big ? 62 : 40}" style="fill:url(#${glow})"/>`
         + (big ? '<circle class="gate" r="52"/><circle class="gate2" r="60"/>' : '')
         + `<path class="spk" d="${spark(big ? 74 : 38)}"/><circle class="ring" r="${big ? 46 : 27}"/><circle class="goal goal1" r="${big ? 50 : 29}"/><circle class="goal goal2" r="${big ? 56 : 34}"/>`
-        + '<path class="two1" d="M-30,0A30,30 0 0 1 30,0" style="display:none"/><path class="two2" d="M30,0A30,30 0 0 1 -30,0" style="display:none"/><circle class="core" r="3.6"/>'
+        + `<circle class="stamp" r="${big ? 30 : 17}"/><circle class="core" r="3.6"/>`
         + `<g class="ico"><g class="si" data-s="${big ? 48 : 32}" transform="translate(${big ? -28 : -16},${big ? -28 : -16}) scale(${big ? 2.333 : 1.333})">${ICON[t] ? iinner(ICON[t]) : ''}</g></g>`
         + `<circle class="hit" r="${big ? 56 : 32}"/></g></g>`;
     }
@@ -236,7 +240,7 @@ class MapCtl {
     this.nodeEls = {};
     this.gNodes.querySelectorAll('[data-node]').forEach((g) => {
       const k = g.getAttribute('data-node');
-      this.nodeEls[k] = { g, inn: g.querySelector('.sn-in'), ico: g.querySelector('.ico'), core: g.querySelector('.core'), t1: g.querySelector('.two1'), t2: g.querySelector('.two2'), hit: g.querySelector('.hit'), hr: k === 'B' ? 56 : 32, last: '', lastI: '' };
+      this.nodeEls[k] = { g, inn: g.querySelector('.sn-in'), ico: g.querySelector('.ico'), core: g.querySelector('.core'), hit: g.querySelector('.hit'), hr: k === 'B' ? 56 : 32, last: '', lastI: '' };
     });
     const edges = this.edges = [];
     for (const a of Object.keys(m.kids)) for (const b of m.kids[a]) edges.push([a, b]);
@@ -256,13 +260,13 @@ class MapCtl {
       const cls = `sn is-${m.type[k]} ${st}${this.U.sel === k ? ' is-sel' : ''}${p1.includes(k) ? ' is-plan1' : ''}${p2.includes(k) ? ' is-plan2' : ''}${p1[0] === k ? ' is-goal1' : ''}${p2[0] === k ? ' is-goal2' : ''}${rec.includes(k) ? ' is-rec' : ''}`;
       const el = this.nodeEls[k];
       if (el.cls !== cls) { el.g.setAttribute('class', cls); el.cls = cls; }
-      el.t1.style.display = el.t2.style.display = k === pos ? '' : 'none';
     }
     const walked = new Set();
     for (let i = 1; i < run.path.length; i++) walked.add(run.path[i - 1] + '>' + run.path[i]);
+    this.walked = walked;
     this.edges.forEach((e, i) => {
       const [a, b] = e, el = this.edgeEls[i];
-      if (walked.has(a + '>' + b)) { el.c.setAttribute('class', 'se case'); el.a.setAttribute('class', 'se walk1'); el.b.style.display = ''; el.b.setAttribute('class', 'se walk2'); return; }
+      if (walked.has(a + '>' + b)) { el.c.setAttribute('class', 'se case is-walk'); el.a.setAttribute('class', 'se walk1'); el.b.style.display = ''; el.b.setAttribute('class', 'se walk2'); return; }
       const cls = a === pos && next.has(b) ? 'next' : colOf(m, a) < posC || (a !== pos && !reach.has(a)) ? 'dead' : reach.has(b) ? 'fut' : 'dead';
       el.a.setAttribute('class', 'se ' + cls); el.b.style.display = 'none';
       el.c.setAttribute('class', 'se case' + (cls === 'dead' ? ' is-dead' : ''));
@@ -289,10 +293,10 @@ class MapCtl {
     }
     this.edges.forEach((e, i) => {
       const el = this.edgeEls[i], pa = P[e[0]], pb = P[e[1]];
-      const d = pa.vis || pb.vis ? `M${r1(pa.x)},${r1(pa.y)}L${r1(pb.x)},${r1(pb.y)}` : 'M0,0';
+      const d = pa.vis || pb.vis ? `M${r1(pa.x)},${r1(pa.y)}L${r1(pb.x)},${r1(pb.y)}` : 'M0,0', walk = this.walked && this.walked.has(e[0] + '>' + e[1]);
       const op = Math.round(Math.min(pa.vis ? pa.a : 0.4, pb.vis ? pb.a : 0.4) * (pa.ico < 0.5 && pb.ico < 0.5 ? 0.5 : 1) * 100) / 100;
       if (op !== el.op) { el.op = op; el.c.style.strokeOpacity = el.a.style.strokeOpacity = el.b.style.strokeOpacity = op; }
-      if (d !== el.d) { el.d = d; el.c.setAttribute('d', d); el.a.setAttribute('d', d); el.b.setAttribute('d', d); }
+      if (d !== el.d) { el.d = d; el.c.setAttribute('d', d); el.a.setAttribute('d', walk && d !== 'M0,0' ? segD(pa, pb, 0) : d); el.b.setAttribute('d', walk && d !== 'M0,0' ? segD(pa, pb, Math.PI) : d); }
     });
     const e = v.plan;
     this.colEls.forEach((t, c) => {
@@ -300,7 +304,7 @@ class MapCtl {
       if (t._s === s) return; t._s = s;
       t.setAttribute('x', r1(o.x)); t.setAttribute('y', 720); t.style.opacity = Math.round(clamp((e - 0.6) / 0.4, 0, 1) * 75) / 100;
     });
-    this.drawRoutes(); this.drawHover(); this.drawPins();
+    this.drawRoutes(); this.drawHover(); this.drawPins(); this.placeHere();
     if (this.U.tipKey) this.placeTip(this.U.tipKey);
     const gs = getGlobalStage();
     if (gs && gs.ok && gs.scene === 'astro') gs.setParams(this.sceneParams());
@@ -348,6 +352,7 @@ class MapCtl {
   renderChips() {
     const sug = PL.suggest(team(this.run)).k, U = this.U;
     this.sug = sug;
+    if (this.m && this.m.line) { this.chipEl.innerHTML = ''; return; }   // 终幕单线地图：只有一条路，路线推荐没有意义（不画）
     this.chipEl.innerHTML = PL.CATS.map((c) => {
       const r = this.recs[c.k], warn = r.sim.warn ? '<em class="warn">血线紧</em>' : '';
       return `<button type="button" class="sm-chip${U.chip === c.k ? ' is-on' : ''}${sug === c.k ? ' is-sug' : ''}" data-act="mapChip" data-arg="${c.k}" data-ts="mapChip" title="${esc(c.why)}${sug === c.k ? '｜适合现在' : ''}">`
@@ -557,6 +562,29 @@ class MapCtl {
       else { self.toastAt('意见不一致 · 星盘裁决中', k); setTimeout(() => { const w = Math.random() < 0.5 ? k : other; self.toastAt('星盘选了这里', w); setTimeout(() => go(w), 600); }, 1300); }
     }, 1500);
   }
+  /** 当前位置立牌：两枚胸像（50px，识别色环）站在当前节点上；分头行动之后各站一边、各挂商店 / 营地小章。只在 mount 时建一次，update 只改 transform。 */
+  buildHere() {
+    const run = this.run, pos = run.pos, net = netOn(this.A), me = net ? this.A.net.pid : 'p1';
+    const shop = this.m.type[pos] === 'D' && run.splitBy && run.splitBy[pos];   // 分头行动：谁逛店（commands.js splitAssign 记下）
+    const off = (p) => (shop ? (p === shop ? [-34, -7] : [34, 7]) : p === 'p1' ? [-18, 0] : [18, 0]);
+    const tok = (p) => {
+      const P = run.P[p], img = PORTRAIT[P.ch] && PORTRAIT[P.ch].bust, [x, y] = off(p), name = flow.nameOf(run, p);
+      const face = img ? `<image href="${img}" x="-25" y="-25" width="50" height="50" clip-path="url(#sm-clip-bust)" preserveAspectRatio="xMidYMid slice"/>` : `<text class="tk-t" y="6">${esc(name.slice(0, 1))}</text>`;
+      const chip = shop ? `<g class="tk-c" transform="translate(21,20)"><circle r="11"/><g class="si" data-s="16" transform="translate(-8,-8) scale(.667)">${iinner(p === shop ? 'n-shop' : 'n-camp')}</g></g>` : '';
+      return `<g class="sm-tok ts-${p}" data-pid="${p}" transform="translate(${x},${y})"><g class="tk-in"><circle class="tk-b" r="29"/>${face}<circle class="tk-r" r="26"/>${chip}<title>${esc(name)}${shop ? (p === shop ? ' · 在商店' : ' · 在营地') : ' · 在这里'}</title></g></g>`;
+    };
+    const order = me === 'p1' ? ['p2', 'p1'] : ['p1', 'p2'];   // 本机在上层
+    this.gHere.innerHTML = `<g class="sm-here-g${shop ? ' is-split' : ''}">${order.map(tok).join('')}</g>`;
+    this.gHere.setAttribute('data-pos', pos); this.gHere.setAttribute('data-split', shop ? 1 : 0);
+    this.hereG = this.gHere.firstChild; this.hereEls = [...this.gHere.querySelectorAll('.tk-in')]; this.hereLast = '';
+  }
+  placeHere() {
+    const p = this.P && this.P[this.run.pos]; if (!this.hereG || !p) return;
+    const s = p.vis ? `translate(${r1(p.x)},${r1(p.y)}) scale(${Math.round(p.s * 100) / 100})` : 'hide';
+    if (s === this.hereLast) return;
+    this.hereLast = s;
+    if (!p.vis) this.hereG.style.display = 'none'; else { this.hereG.style.display = ''; this.hereG.setAttribute('transform', s); }
+  }
   drawPins() {
     const mv = this.run.mv, P = this.P || {}, V = this.A.mapVotes || (netOn(this.A) && mv && mv.at === this.run.pos ? mv : {});
     let html = '';
@@ -602,5 +630,6 @@ const DEFS = `<defs>
 <radialGradient id="sm-g-glow"><stop offset="0" style="stop-color:var(--indigo);stop-opacity:.62"/><stop offset=".5" style="stop-color:var(--indigo);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--indigo);stop-opacity:0"/></radialGradient>
 <radialGradient id="sm-g-glowE"><stop offset="0" style="stop-color:var(--indigo);stop-opacity:.66"/><stop offset=".45" style="stop-color:var(--indigo);stop-opacity:.4"/><stop offset=".7" style="stop-color:var(--debuff);stop-opacity:.20"/><stop offset="1" style="stop-color:var(--debuff);stop-opacity:0"/></radialGradient>
 <radialGradient id="sm-g-gate"><stop offset="0" style="stop-color:#404561;stop-opacity:.95"/><stop offset=".78" style="stop-color:#404561;stop-opacity:.85"/><stop offset="1" style="stop-color:#404561;stop-opacity:0"/></radialGradient>
+<clipPath id="sm-clip-bust" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
 <linearGradient id="sm-g-ind"><stop offset="0" style="stop-color:var(--indigo-2)"/><stop offset="1" style="stop-color:var(--indigo)"/></linearGradient>
 </defs>`;

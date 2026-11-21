@@ -147,6 +147,7 @@ export default async function (page, c) {
         check(`${T}：回放到孢囊出现全部被接受`, !bad0, bad0);
         S = await state(page);
         const pod = S.enemies.find((x) => x.alive && x.key === 'sporePod');
+        if (pod) await waitCond(page, (ref) => { const a = document.querySelector(`[data-ts="actor"][data-ref="${ref}"]`); return !!(a && a.getAttribute('data-skel')); }, pod.id, 6000);   // 战斗中途生成的部件按需加载：先灰盒、载完原地换成骨骼演员
         const ap = pod ? await actorOf(page, pod.id) : null;
         check(`${T}：回响·孢丝种下的孢囊是骨骼演员`, !!(ap && ap.skel), ap);
         await c.shot(`${T}_02_pod`);

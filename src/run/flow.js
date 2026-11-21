@@ -95,6 +95,23 @@ export function toMap(run) {
 export function addCard(run, p, id, up) { const it = { u: run.uid++, id, up: !!up }; run.P[p].deck.push(it); seeCards([id]); return it; }   // 星录：入组即录入
 export function addRelic(run, p, r, fx) {
   const o = Object.assign({}, r, { by: p });
+  // v1.7 一次性补给（卡牌与数值岗 2026-11-22）：core 遗物带 once = 拿到时立刻结算（回血 / 最大生命 / 随机升级 / 金币），然后碎裂——
+  //   遗物栏里只留一条 once 记录（同「备用护甲」物资），不进战斗。共鸣的一次性两人各结算一次。
+  const cid = coreRelicId(r), once = cid ? core.RELICS[cid].once : null;
+  if (once) {
+    const who = r.res || core.RELICS[cid].shared ? ['p1', 'p2'] : [p];
+    const got = [];
+    for (const q of who) {
+      const P = run.P[q];
+      if (once.maxHp) { P.maxHp += once.maxHp; P.hp += once.maxHp; }
+      if (once.heal) P.hp = Math.min(P.maxHp, P.hp + once.heal);
+      if (once.gold) P.gold += once.gold;
+      if (once.upRand) { const n = upgradeRandom(run, rngOf(run), q, once.upRand); if (n.length) got.push(`${nameOf(run, q)}的「${n.join('」「')}」升级了`); }
+    }
+    run.P[p].relics.push(Object.assign({}, o, { once: true, res: false }));
+    if (fx) fx.gain(p, '一次性补给', r.name, got.length ? got.join('；') : r.text, !!r.res, r);
+    return;
+  }
   if (r.res) { run.P.p1.relics.push(Object.assign({}, o)); run.P.p2.relics.push(Object.assign({}, o)); } else run.P[p].relics.push(o);
   if (fx) fx.gain(p, r.res ? '共鸣遗物' : '遗物', r.name, r.text, r.res, r);
 }
@@ -106,7 +123,13 @@ export function applySupply(run, p, s, fx) {
   const P = run.P[p];
   if (s.kind === 'relic') addRelic(run, p, { key: s.key, name: s.name, text: s.text, res: !!s.res, rarity: s.rarity, supply: true }, fx);
   else if (s.kind === 'gold') { P.gold += s.n; fx && fx.gain(p, '金币', '+' + s.n, s.text, false, s); }
-  else if (s.kind === 'maxhp') { P.maxHp += s.n; P.hp += s.n; fx && fx.gain(p, '物资', s.name, s.text, false, s); }
+  else if (s.kind === 'maxhp') {
+    // 「备用护甲」这类加最大生命的物资：效果当场生效（上限 +n、生命 +n），同时作为一件遗物留在遗物栏里（物资桌上画的就是遗物牌，拿走后不能"消失"）。
+    // 只是记录：core 没有这个 key，不进战斗（战斗里的上限由 core_adapter.battleConfig 按 P.maxHp 交给 core）；once = 效果已经结算过、不会再生效。
+    P.maxHp += s.n; P.hp += s.n;
+    P.relics.push({ key: s.key, name: s.name, text: s.text, rarity: s.rarity || 'common', res: false, supply: true, once: true, by: p });
+    fx && fx.gain(p, '物资', s.name, s.text, false, s);
+  }
   else if (s.kind === 'strike') {
     const i = P.deck.findIndex((c) => c.id === 'strike');
     if (i >= 0) P.deck.splice(i, 1);
@@ -239,7 +262,7 @@ export const relicW = (run, kind) => actOf(run.act).relicW[kind].slice();
 /* ---------- 战斗结果 ---------- */
 /**
  * 战斗胜利。res = { hp: {p1, p2}（战斗结束时的生命）, down: {p1, p2}（结束时是星魂）, passed: {p1, p2}（开战时交给 core 的生命） }。
- * 掉血按"交给 core 的生命 − 结束生命"折回局内生命（core 的最大生命是全局 75，局内可能 +8）；倒下的回 20% 最大生命。
+ * 掉血按"交给 core 的生命 − 结束生命"折回局内生命（CORE_REV 13 起 core 用每人的局内最大生命，交给 core 的就是局内生命）；倒下的回 20% 最大生命。
  */
 export function battleWon(run, res, fx) {
   const R = rngOf(run), st = run.step, k = st.kind;

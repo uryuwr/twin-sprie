@@ -1,0 +1,376 @@
+{
+ "_说明": "第三幕生图演员（work/act3_art/build.mjs 生成，重跑整份覆盖，勿手改）：一张生图 = 一张连续网格 body（39×34 格），顶点权重由程序按多边形 × 颜色规则 + 模糊 + 根部渐变算出（方法论 §20）；附加件 glow（发光 / 代码画 / 源图切出的熄灭罩）；动作模块 beast。",
+ "v": 1,
+ "id": "anchor7",
+ "name": "前人守望者「锚-7」",
+ "kind": "enemy",
+ "cls": "L",
+ "ref": "第三幕_v1/a3_elite_anchor7.png",
+ "refSize": [1536,1536],
+ "scale": 0.561,
+ "faceDrawn": -1,
+ "fit": {
+  "foot": [873,1356],
+  "top": 215,
+  "k": 1
+ },
+ "range": "ranged",
+ "motion": "beast",
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "x": 873,
+   "y": 1356,
+   "tx": 873,
+   "ty": 1150
+  },
+  {
+   "name": "legs",
+   "parent": "root",
+   "x": 800,
+   "y": 880,
+   "tx": 800,
+   "ty": 1356
+  },
+  {
+   "name": "body",
+   "parent": "root",
+   "x": 800,
+   "y": 900,
+   "tx": 800,
+   "ty": 420
+  },
+  {
+   "name": "head",
+   "parent": "body",
+   "x": 560,
+   "y": 700,
+   "tx": 380,
+   "ty": 690
+  },
+  {
+   "name": "turret",
+   "parent": "body",
+   "x": 800,
+   "y": 440,
+   "tx": 380,
+   "ty": 290
+  },
+  {
+   "name": "eye",
+   "parent": "head",
+   "x": 400,
+   "y": 685,
+   "tx": 400,
+   "ty": 650
+  }
+ ],
+ "parts": [
+  {
+   "name": "body",
+   "x": 101,
+   "y": 206,
+   "w": 1335,
+   "h": 1163,
+   "z": 10,
+   "bone": "body",
+   "mesh": {
+    "cols": 39,
+    "rows": 34,
+    "weights": {
+     "bones": ["legs","body","head","turret"],
+     "data": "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/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAPwDAAD+AAEA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD+AQAA/gABAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAA="
+    }
+   }
+  },
+  {
+   "name": "glow",
+   "x": 290,
+   "y": 630,
+   "w": 240,
+   "h": 100,
+   "z": 20,
+   "bone": "eye",
+   "afterimage": false
+  }
+ ],
+ "anchors": {
+  "foot": {
+   "bone": "root",
+   "x": 873,
+   "y": 1356
+  },
+  "chest": {
+   "bone": "body",
+   "x": 800,
+   "y": 640
+  },
+  "hit": {
+   "bone": "body",
+   "x": 780,
+   "y": 620
+  },
+  "head": {
+   "bone": "root",
+   "x": 873,
+   "y": 166
+  },
+  "hand": {
+   "bone": "turret",
+   "x": 380,
+   "y": 282
+  }
+ },
+ "faces": {
+  "part": "body",
+  "blink": null,
+  "items": {}
+ },
+ "shadow": {
+  "w": 828,
+  "a": 0.75
+ },
+ "actions": {
+  "idle": {
+   "dur": 3,
+   "p": {
+    "waves": [
+     {
+      "bone": "body",
+      "ch": "fy",
+      "amp": 4,
+      "period": 3,
+      "shape": "heave"
+     },
+     {
+      "bone": "head",
+      "ch": "rot",
+      "amp": 0.015,
+      "period": 3,
+      "phase": -0.7
+     },
+     {
+      "bone": "turret",
+      "ch": "rot",
+      "amp": 0.01,
+      "period": 6,
+      "phase": -0.4
+     },
+     {
+      "bone": "eye",
+      "ch": "sx",
+      "amp": 0.14,
+      "bias": -0.06,
+      "period": 3,
+      "shape": "heave",
+      "phase": -0.7
+     },
+     {
+      "bone": "eye",
+      "ch": "sy",
+      "amp": 0.14,
+      "bias": -0.06,
+      "period": 3,
+      "shape": "heave",
+      "phase": -0.7
+     }
+    ]
+   }
+  },
+  "attack": {
+   "dur": 0.95,
+   "hit": 0.44,
+   "stop": 0.08,
+   "p": {
+    "keys": {
+     "body": [
+      [0,0,0,0,1,1],
+      [0.24,0,0,-4,1,1,"io"],
+      [0.44,0.02,-10,8,1.02,0.97,"out3"],
+      [0.7,0,0,0,1,1,"io"],
+      [0.95,0,0,0,1,1,"io"]
+     ],
+     "turret": [
+      [0,0,0,0,1,1],
+      [0.24,-0.04,0,0,1,1,"io"],
+      [0.44,0.04,-24,4,1,1,"out3"],
+      [0.7,0.01,-4,0,1,1,"io"],
+      [0.95,0,0,0,1,1,"io"]
+     ],
+     "eye": [
+      [0,0,0,0,1,1],
+      [0.25,0,0,0,1,1],
+      [0.44,0,0,0,1.6,1.6,"out"],
+      [0.74,0,0,0,1,1,"io"],
+      [0.95,0,0,0,1,1]
+     ]
+    },
+    "osc": [
+     {
+      "bone": "body",
+      "ch": "sy",
+      "amp": 0.025,
+      "period": 0.26,
+      "decay": 7,
+      "t0": 0.44
+     }
+    ]
+   }
+  },
+  "hit": {
+   "dur": 0.42,
+   "p": {
+    "heavy": 1.5,
+    "blocked": 0.45,
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.05,-0.04,-22,0,1,1,"out"],
+      [0.42,0,0,0,1,1,"io"]
+     ]
+    },
+    "osc": [
+     {
+      "bone": "body",
+      "ch": "sx",
+      "amp": 0.04,
+      "period": 0.24,
+      "decay": 8,
+      "phase": 1.5707963267948966
+     },
+     {
+      "bone": "body",
+      "ch": "sy",
+      "amp": -0.06,
+      "period": 0.24,
+      "decay": 8,
+      "phase": 1.5707963267948966
+     },
+     {
+      "bone": "head",
+      "ch": "rot",
+      "amp": -0.05,
+      "period": 0.24,
+      "decay": 7
+     },
+     {
+      "bone": "turret",
+      "ch": "rot",
+      "amp": 0.03,
+      "period": 0.3,
+      "decay": 7
+     }
+    ],
+    "out": {
+     "flash": [
+      [0,0.75],
+      [0.05,0.75],
+      [0.12,0,"in"]
+     ]
+    }
+   }
+  },
+  "cast": {
+   "dur": 0.95,
+   "hit": 0.44,
+   "p": {
+    "keys": {
+     "body": [
+      [0,0,0,0,1,1],
+      [0.3,0,0,8,1.03,0.96,"io"],
+      [0.95,0,0,0,1,1,"io"]
+     ],
+     "eye": [
+      [0,0,0,0,1,1],
+      [0.2,0,0,0,1,1],
+      [0.44,0,0,0,1.8,1.8,"out"],
+      [0.8,0,0,0,1,1,"io"],
+      [0.95,0,0,0,1,1]
+     ]
+    }
+   }
+  },
+  "down": {
+   "dur": 0.6,
+   "end": "down",
+   "p": {
+    "out": {
+     "air": [
+      [0,0],
+      [0.6,60,"io"]
+     ],
+     "alpha": [
+      [0,1],
+      [0.6,0.55,"io"]
+     ]
+    }
+   }
+  },
+  "revive": {
+   "dur": 0.5,
+   "p": {
+    "out": {
+     "air": [
+      [0,60],
+      [0.5,0,"io"]
+     ],
+     "alpha": [
+      [0,0.55],
+      [0.5,1,"io"]
+     ]
+    }
+   }
+  },
+  "death": {
+   "dur": 1,
+   "end": "dead",
+   "p": {
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.12,0,0,0,1.06,0.94,"out"],
+      [1,0,0,0,0.55,0.25,"in"]
+     ],
+     "head": [
+      [0,0,0,0,1,1],
+      [0.5,0.08,0,14,1,1,"io"],
+      [1,0,0,0,1,1,"io"]
+     ]
+    },
+    "out": {
+     "flash": [
+      [0,0.9],
+      [0.1,0.9],
+      [0.3,0,"in"]
+     ],
+     "alpha": [
+      [0,1],
+      [0.35,1],
+      [1,0,"in"]
+     ]
+    }
+   }
+  },
+  "move": {
+   "dur": 0.5,
+   "p": {
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.1,0,0,0,0.96,1.04,"out"],
+      [0.42,0,0,0,1.04,0.96,"in"],
+      [0.5,0,0,0,1,1,"out"]
+     ]
+    },
+    "out": {
+     "air": [
+      [0,0],
+      [0.22,22,"out"],
+      [0.5,0,"in"]
+     ]
+    }
+   }
+  }
+ }
+}

@@ -79,6 +79,7 @@ export function createActor(host, tpl, opts = {}) {
   const SS = new Float64Array(Math.max(1, ns) * 8);
   const VIEW = new Float32Array(6);
   const inst = tpl.parts.map((p) => createInstance(p.mesh));
+  const binst = tpl.batches ? tpl.batches.map((b) => createInstance(b.mesh)) : null;
   const finst = tpl.faces.mesh.map((m, f) => (m === tpl.parts[tpl.faces.part[f]].mesh ? null : createInstance(m)));
   const ginst = [tpl.parts.map((p) => (p.after ? createInstance(p.mesh) : null)), tpl.parts.map((p) => (p.after ? createInstance(p.mesh) : null))];
   const shInst = host.shadowMesh ? createInstance(host.shadowMesh) : null;
@@ -543,8 +544,20 @@ export function createActor(host, tpl, opts = {}) {
     const fp = f >= 0 ? tpl.faces.part[f] : -1;
     const lowQ = !!(VAR.tv && host.quality && host.quality() === 'low');   // 低画质：不画变体花纹与装饰
     const vOff = globalThis.__tsVariantOff === true;                        // 性能拆账开关（同一帧画 / 不画变体，场景 enemy_variants 用）
+    const bOn = binst && !VAR.U && globalThis.__tsPartBatchOff !== true;   // 有变体着色（遮罩逐件不同）时逐件画；A/B 开关 __tsPartBatchOff
     for (let j = 0; j < np; j++) {
       const p = tpl.parts[j];
+      if (bOn && j === tpl.batches[0].j0) {
+        const b = tpl.batches[0], I = binst[0];
+        for (let k = j; k < b.j1; k++) {
+          const part = skinMesh(inst[k], W, VIEW);
+          I.pos.set(part.pos, (k - j) * 8);
+          grow(part.box);
+        }
+        R.draw(I, b.img, alpha * p.alpha, p.flash ? fl : 0, tr, tg, tb, ta);
+        j = b.j1 - 1;
+        continue;
+      }
       if (p.deco && (vOff || (lowQ && !p.keepLow))) continue;   // 低画质不画装饰（强化亚种的头顶光环 keepLow 照画）
       let I = inst[j], img = p.img;
       if (j === fp) { img = tpl.faces.img[f]; if (finst[f]) I = finst[f]; }
@@ -647,6 +660,7 @@ export function createActor(host, tpl, opts = {}) {
   const api = {
     id: tpl.id, ref,
     place, playAction, setState, getAnchor, restAnchor, bounds, whenIdle, destroy,
+    get restTop() { return S.fy + (tpl.partTop - tpl.footY) * S.u; },
     setFacing(f) { if (f !== 1 && f !== -1) return; S.face = f; S.flip = f * tpl.faceDrawn; host.kick(); },
     /** 敌人变体（小样调参 / 单测）：换一套模板级参数（compile.js compileLook 的结果）和 / 或个体微差，立即生效（体型、整体缩放、节奏、着色）。 */
     setVariant(compiled, jit) {
@@ -712,7 +726,7 @@ export function createActor(host, tpl, opts = {}) {
       get x() { return S.fx + S.offX; }, get y() { return S.fy + S.offY; }, get s() { return S.s; }, get figH() { return S.figH; },
       get downK() { return S.downK; }, get acting() { return !!S.act; }, get lean() { return S.lean; }, get breath() { return S.breath; },
     },
-    _gpu: { inst, finst, ginst, shInst },
+    _gpu: { inst, finst, ginst, shInst, binst },
     _alive() { return S.placed && S.visible && !S.broken && !S.destroyed && S.state !== 'dead'; },
     _busy() {
       if (S.destroyed || S.broken) return false;

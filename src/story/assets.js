@@ -26,7 +26,9 @@ export const CHAR_DEFAULT_FACE = Object.freeze({ lutia: 'calm', gunner: 'calm', 
 /** 烘焙出来的文件（tools/story_bake.mjs 的产物清单；单测核对文件都在）。 */
 export const BAKED = Object.freeze(['lutia_happy', 'lutia_resolute', 'lutia_surprised', 'lutia_hurt', 'gunner_smug', 'gunner_tsundere', 'gunner_surprised', 'gunner_hurt', 'nova_calm', 'chubi', 'npc_windChild',
   'npc_soren', 'npc_soren_happy', 'npc_soren_worried', 'npc_mahe', 'npc_merchant2', 'npc_lampbearer',   // 第二幕 NPC（第二幕技术美术 2026-11-21）
-  'lutia_calm', 'lutia_worried', 'gunner_happy', 'gunner_resolute', 'gunner_worried', 'npc_windElder', 'npc_windTrader']);   // 第一幕剧情美术（2026-11-21）
+  'lutia_calm', 'lutia_worried', 'gunner_happy', 'gunner_resolute', 'gunner_worried', 'npc_windElder', 'npc_windTrader',   // 第一幕剧情美术（2026-11-21）
+  'npc_lan', 'npc_lan_happy', 'npc_lan_surprised', 'npc_ige', 'npc_trader3', 'npc_vegaRec', 'npc_hawk', 'npc_frostHunter',   // 第三幕 NPC（第三幕技术美术接入 2026-11-22）
+  'npc_vega', 'npc_vega_smile', 'npc_vega_surprised']);   // 终幕维迦（终幕技术美术接入 2026-11-22）
 const URLS = Object.freeze(Object.fromEntries(BAKED.map((k) => [k, u(k)])));
 export { cut as cutUrl };
 
@@ -58,16 +60,16 @@ export const NPC = Object.freeze({
   huanmu: { name: '守门者·环暮', sil: 'voice', boss: true },
   qiandeng: { name: '守门者·千灯', sil: 'voice', boss: true },
   // 第三幕
-  lan: { name: '澜', img: null, sil: 'girl', art: 'a3_npc_lan' },
-  ige: { name: '长老·伊格', img: null, sil: 'elder', art: 'a3_npc_ige' },
-  vegaRec: { name: '维迦（录音）', img: null, sil: 'captain', art: 'a3_npc_vega_holo', holo: true },
-  trader3: { name: '拾冰人', img: null, sil: 'merchant', art: 'a3_npc_trader' },
-  frostHunter: { name: '霜裔猎手', img: null, sil: 'hood', art: 'a3_enemy_hunter' },
-  hawk: { name: '霍克', img: null, sil: 'captain', art: 'a3_boss_hawk' },
+  lan: { name: '澜', img: 'npc_lan', faces: { calm: 'npc_lan', happy: 'npc_lan_happy', surprised: 'npc_lan_surprised' }, sil: 'girl', art: 'a3_npc_lan' },
+  ige: { name: '长老·伊格', img: 'npc_ige', sil: 'elder', art: 'a3_npc_ige' },
+  vegaRec: { name: '维迦（录音）', img: 'npc_vegaRec', sil: 'captain', art: 'a3_npc_vega_holo', holo: true },
+  trader3: { name: '拾冰人', img: 'npc_trader3', sil: 'merchant', art: 'a3_npc_trader' },
+  frostHunter: { name: '霜裔猎手', img: 'npc_frostHunter', sil: 'hood', art: 'a3_enemy_hunter' },
+  hawk: { name: '霍克', img: 'npc_hawk', sil: 'captain', art: 'a3_npc_hawk_bust' },
   jian: { name: '守门者·缄', sil: 'voice', boss: true },
   qianxu: { name: '守门者·千须', sil: 'voice', boss: true },
   // 终幕
-  vega: { name: '维迦', img: null, sil: 'captain', art: 'a4_npc_vega' },
+  vega: { name: '维迦', img: 'npc_vega', faces: { calm: 'npc_vega', happy: 'npc_vega_smile', smile: 'npc_vega_smile', surprised: 'npc_vega_surprised' }, sil: 'captain', art: 'a4_npc_vega' },
   oldChubi: { name: '老啾', img: 'chubi', sil: 'machine', big: true },
   loom: { name: '织机', sil: 'voice' },
 });
@@ -103,16 +105,16 @@ export const ART = Object.freeze({
   a2_cut_landing: { src: cut('a2_cut_landing'), set: 'city2', fit: 'cover', node: 'node_cvaqebv4h8' },   // tools/cut_bake.mjs
   a2_cut_gateOpen: { src: cut('a2_cut_gateOpen'), set: 'gate2', fit: 'cover', node: 'node_6k7nbz96h4' },   // tools/cut_bake.mjs
   a2_vault: { src: null, set: 'vault2' },
-  a3_cut_landing: { src: null, set: 'ice3', node: 'node_ybq4spttkk' },
-  a3_cut_breakIce: { src: null, set: 'gate3', node: 'node_xb404e2284' },
-  a3_vegaRecording: { src: null, set: 'tower3', node: 'node_z8qgxpbm6t' },
-  a4_event_pathEnd: { src: null, set: 'void4', node: 'node_f59bx9a4kd' },
-  a4_event_legacyVault: { src: null, set: 'vault4', node: 'node_gqwsjqnsp2' },
-  a4_event_lastNight: { src: null, set: 'camp4', node: 'node_hdmzp1bajx' },
+  a3_cut_landing: { src: cut('a3_cut_landing'), set: 'ice3', fit: 'cover', node: 'node_ybq4spttkk' },   // tools/cut_bake.mjs（第三幕技术美术接入 2026-11-22）
+  a3_cut_breakIce: { src: cut('a3_cut_breakIce'), set: 'gate3', fit: 'cover', node: 'node_xb404e2284' },   // tools/cut_bake.mjs
+  a3_vegaRecording: { src: ev('vegaRecording'), set: 'tower3', fit: 'subject', node: 'node_z8qgxpbm6t' },   // 事件插画（tools/events_bake.mjs）当剧情插画
+  a4_event_pathEnd: { src: ev('pathEnd'), set: 'void4', fit: 'subject', node: 'node_f59bx9a4kd' },   // 终幕技术美术接入 2026-11-22：事件插画烘焙图，subject 取景
+  a4_event_legacyVault: { src: ev('legacyVault'), set: 'vault4', fit: 'subject', node: 'node_gqwsjqnsp2' },
+  a4_event_lastNight: { src: ev('lastNight'), set: 'camp4', fit: 'subject', node: 'node_hdmzp1bajx' },
   a4_loom: { src: null, set: 'loom4' },
-  a4_end_homeward: { src: null, set: 'home', node: 'node_ate7y5s5d0' },
-  a4_end_twinThread: { src: null, set: 'loom4', node: 'node_d8szcdrb8w' },
-  a4_end_promise: { src: null, set: 'promise', node: 'node_99dpv0yzgp' },
+  a4_end_homeward: { src: cut('a4_end_homeward'), set: 'home', fit: 'cover', node: 'node_ate7y5s5d0' },   // tools/cut_bake.mjs（生图天空透明，垫了程序晨空；建议重出）
+  a4_end_twinThread: { src: cut('a4_end_twinThread'), set: 'loom4', fit: 'cover', node: 'node_d8szcdrb8w' },
+  a4_end_promise: { src: cut('a4_end_promise'), set: 'promise', fit: 'cover', node: 'node_99dpv0yzgp' },
   a4_end_ensemble: { src: null, set: 'ensemble', node: 'node_xqf61wd545' },
 });
 export const artOf = (k) => ART[k] || null;

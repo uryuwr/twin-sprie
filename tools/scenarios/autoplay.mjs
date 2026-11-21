@@ -362,8 +362,14 @@ async function doBattle(R, side, S, d, mem) {
     await page.mouse.move(a.x, a.y, { steps: 4 });
     await page.mouse.down();
     await page.mouse.move(a.x, a.y - 60, { steps: 4 });
-    const t = await U.targetPoint(page, target);
-    if (!t) { await page.mouse.up(); await page.keyboard.press('Escape'); return { ok: false, err: `拖拽目标 ${target} 点不到` }; }
+    // 和点目标一样给 3 次机会（局域网里搭档的出招演出会短暂盖住目标；第二幕验收联机种子 1 第一场出现过一次）；还点不到就记下是谁挡的
+    let t = null;
+    for (let i = 0; i < 3 && !t; i++) { t = await U.targetPoint(page, target); if (!t) await sleep(200); }
+    if (!t) {
+      const cov = /#t\d$/.test(target) ? null : await U.pointOf(page, `[data-hit="${target}"]`);
+      await page.mouse.up(); await page.keyboard.press('Escape');
+      return { ok: false, err: `拖拽目标 ${target} 点不到`, by: cov && (cov.by || cov.err) ? `${cov.err || ''} ← ${cov.by || ''} ${JSON.stringify(cov.rect || {})}` : undefined };
+    }
     await page.mouse.move(t.x, t.y, { steps: 10 });
     await sleep(60);
     await page.mouse.up();
@@ -477,7 +483,7 @@ async function battle(R, sides) {
         const S3 = await s.page.evaluate(() => window.__ts.state());
         const gone = !!S3 && ((d.cmd.target && /^e/.test(d.cmd.target) && !(S3.enemies.find((x) => x.id === d.cmd.target) || {}).alive) || (d.cmd.uid != null && !S3.players[d.cmd.pid].hand.some((h) => h.uid === d.cmd.uid)) || S3.phase !== 'player');
         if (gone) { stepLog(R, s.name, 'battle', '局面已经变了（目标倒下 / 牌已打出 / 回合结束），重新决定', 0); fails = 0; await settle(R, s, 8000); continue; }
-        if (r.err && /挡|点不到/.test(r.err)) fail(R, `战斗 · 目标被挡 / 点不到：${line}`, r.by || r.err);
+        if (r.err && /挡|点不到/.test(r.err)) { fail(R, `战斗 · 目标被挡 / 点不到：${line}`, r.by || r.err); await dump(R, sides, 'battle_block'); }
         if (fails >= 3) { fail(R, `战斗 · 连续 3 次操作没生效：${line}`); await dump(R, [s], 'battle_cmd'); return 'stuck'; }
         await settle(R, s, 8000);
         continue;

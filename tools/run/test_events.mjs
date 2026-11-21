@@ -365,13 +365,17 @@ check('结算组合数 > 120', combos > 120, combos);
   const fs = await import('node:fs');
   const { EVENT_ART_KEY, eventArt } = await import('../../src/run/ui/event_art.js');
   const { EVENTS_2 } = await import('../../src/run/events_act2.js');
-  const ids = new Set([...EVENTS, ...EVENTS_2, AMBUSH].map((e) => e && e.id));
+  const { EVENTS_3 } = await import('../../src/run/events_act3.js');   // 第三幕（第三幕技术美术接入 2026-11-22）
+  const { EVENTS_4 } = await import('../../src/run/events_act4.js');   // 终幕
+  const ids = new Set([...EVENTS, ...EVENTS_2, ...EVENTS_3, ...EVENTS_4, AMBUSH].map((e) => e && e.id));
   for (const [id, k] of Object.entries(EVENT_ART_KEY)) {
     check(`插画 ${k} 的事件 ${id} 存在`, ids.has(+id));
     const f = decodeURIComponent(new URL(eventArt(+id)).pathname).replace(/^\/([A-Za-z]:)/, '$1');
     check(`插画 ${k} 已烘焙`, fs.existsSync(f), f);
   }
   for (const id of [201, 203, 204, 206, 207, 210]) check(`第二幕事件 ${id} 有插画`, !!eventArt(id));
+  for (const id of [301, 302, 304, 305, 307, 309]) check(`第三幕事件 ${id} 有插画`, !!eventArt(id));
+  for (const id of [401, 404, 409, 410]) check(`终幕事件 ${id} 有插画`, !!eventArt(id));
 }
 
 console.log(`${fails ? 'FAIL' : 'PASS'} test_events：${passes} 项通过，${fails} 项失败`);

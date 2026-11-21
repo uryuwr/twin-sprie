@@ -10,8 +10,36 @@
  *     prev 只在同一场战斗里传（stage 在 battleStart 时清掉；敌人编号会跨战斗复用），且 key 相同才认。（测试岗 2026-11-20）
  * 原型界面只开放第一幕普通遭遇（最多 3 只，全在前排）；大型 / 首领 / 溢出分支给模拟和以后用，保证不崩。
  */
-import { ECLS, fig, enemyFig } from '../layout.js';
+import { ECLS, fig, enemyFig, UNIT, HUD } from '../layout.js';
+import { FAN } from '../cards/fan.js';
 import { ENEMIES } from '../../core/index.js';
+
+/* —— 敌人整体上移（战斗视觉岗 2026-11-21，制作人反馈 #5"名字被手牌 / HUD 挡"）——
+ * 敌人脚下的一整块（名字牌在血条上方、血条、状态 / 被动行，底边 = 脚底 + UNIT.stDy + UNIT.stH）要整块露在手牌上面：
+ * 手牌最高的顶边 = 静止牌底边（900 − bottomPad）− 牌高 − 最外侧旋转抬起的角（牌宽 / 2 · sin rotMax）− 瞄准时被选中那张抬高的 raise。
+ * 所有敌人位（前 / 后排、大型位、首领位、部件悬浮位）一起上移同一个量（保持编队的前后关系），量从这些常量现算，不写死；
+ * 头顶（意图牌）按演员实际锚点另由 stage 避让顶栏 / 星位盘面板（index.js placeIntent）。断言见 tools/scenarios/enemy_layout.mjs。 */
+export const HAND_TOP = 900 - FAN.bottomPad - HUD.card.h - (HUD.card.w / 2) * Math.sin((FAN.rotMax * Math.PI) / 180) - FAN.raise;
+export const HUD_CLEAR = 8;
+const liftCache = new WeakMap();
+/** 这一套站位（PLANS.x）要整体上移多少（设计 px，≥ 0）：最低的那一排敌人脚下一整块的底边 ≤ HAND_TOP − HUD_CLEAR。 */
+export function enemyLift(sc) {
+  const P = sc.P || sc;
+  if (P && liftCache.has(P)) return liftCache.get(P);
+  const ys = (sc.eslots || []).map((s) => s.y).concat(sc.boss ? [sc.boss.y] : [], ((sc.P && sc.P.lpos) || []).map((q) => q.y));
+  const lift = ys.length ? Math.max(0, Math.ceil(Math.max(...ys) + UNIT.stDy + UNIT.stH - (HAND_TOP - HUD_CLEAR))) : 0;
+  if (P && typeof P === 'object') liftCache.set(P, lift);
+  return lift;
+}
+function liftScene(sc) {
+  const k = enemyLift(sc);
+  if (!k) return sc;
+  const up = (q) => Object.assign({}, q, { y: q.y - k });
+  return Object.assign({}, sc, {
+    eslots: (sc.eslots || []).map(up), boss: sc.boss ? up(sc.boss) : sc.boss, limbs: (sc.limbs || []).map(up),
+    P: sc.P ? Object.assign({}, sc.P, { lpos: (sc.P.lpos || []).map(up) }) : sc.P,
+  });
+}
 
 /** 敌人外观表：cls = 体型（layout.ECLS 的键），shape = 灰盒形状（shapes.js）。之后换 Q 版 / 代码敌人时，在这里加资源键。 */
 export const ENEMY_LOOK = Object.freeze({
@@ -95,6 +123,7 @@ export function lookOf(key) {
  * 返回 Map：eid → { slot: 'E1'…|'L0'|'L1'|'BOSS'|'LIMB0'…|'X', cls, look, fig }。fig 是 layout.fig 结果（敌人一律朝左）。
  */
 export function formation(enemies, sc, prev) {
+  sc = liftScene(sc);
   const out = new Map();
   const alive = (e) => e.alive !== false;
   // 长在玩家身前的部件（孢冠的寄生孢囊，敌人状态 host = 'p1'|'p2'）：站在宿主身前（朝敌方一侧、伏星位旁边），随宿主的站位走（星位盘岗 2026-11-21）
@@ -216,9 +245,29 @@ export function formation(enemies, sc, prev) {
       }
     }
     if (!slot && look.cls === 'S') slot = back.find(free);
-    if (slot) put(e, look, slot); else if (!ghost(e, look)) overflow(e, look);
+    if (slot) put(e, look, slot);
+    else if (alive(e) && look.cls === 'S' && putAir(e, look)) continue;
+    else if (!ghost(e, look)) overflow(e, look);
   }
   return out;
+
+  // 地面槽满了的小型（渊幕的第 4 个光点：大型占掉 E1–E3 后只剩 E4–E6）：悬到没有首领时空着的部件悬浮位（limbs），挑和已摆好的单位框重叠最少的那个；
+  // 原来是叠在最后一个槽上、整个命中区被盖住（拖牌点不到它，战斗视觉岗 2026-11-21 enemy_layout 拖拽断言发现）
+  function putAir(e, look) {
+    const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    let best = -1, bestA = Infinity, bestF = null;
+    for (let k = 0; k < (sc.limbs || []).length; k++) {
+      if (used.has('LIMB' + k)) continue;
+      const l = sc.limbs[k], f = fig(l, ECLS.S, l.s || 1, -1);
+      let a = 0;
+      for (const o of out.values()) a += area(o.fig.box, f.box);
+      if (a < bestA) { bestA = a; best = k; bestF = f; }
+    }
+    if (best < 0) return false;
+    used.set('LIMB' + best, e.id);
+    out.set(e.id, { slot: 'LIMB' + best, key: e.key, cls: 'S', look, fig: bestF });
+    return true;
+  }
 
   // 放不下（第一幕不会发生）：叠在最后一个槽上，提示一下，绝不崩
   function overflow(e, look) {

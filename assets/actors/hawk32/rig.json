@@ -1,154 +1,612 @@
 {
-  "_说明": "程序占位（work/act3_boss_art/build_actors.mjs 生成，重跑整份覆盖本目录；说明 doc/twin-spire/dev/第三幕首领_程序演员_v1.md）。阶段二「冰冠解冻」：冰冠碎成三块漂在头边，面甲裂开一角（露出暗影，仍不画脸），下半身的冰团化去一截、两块碎冰掉落，枪杆上的冰壳剥落大半。 分离肢体档（同 ise）：每个部件挂自己的骨骼、各自漂浮，动作模块 beast，坐标 = ref 像素；阶段二辉光由 stage_adapter setPhase 给。生图到位后按第一幕敌人接入流程（图层分离件 → 演员）替换。",
-  "v": 1,
-  "id": "hawk32",
-  "name": "霜冠·霍克（冰冠解冻）",
-  "kind": "enemy",
-  "cls": "B",
-  "ref": "work/act3_boss_art/build_actors.mjs#hawk32",
-  "refSize": [1536,1536],
-  "scale": 0.65,
-  "faceDrawn": -1,
-  "fit": {"foot":[760,1500],"top":82,"k":0.9},
-  "range": "ranged",
-  "motion": "beast",
-  "bones": [
-    {"name":"root","parent":null,"x":760,"y":1500,"tx":760,"ty":1240},
-    {"name":"body","parent":"root","x":760,"y":1000,"tx":760,"ty":400},
-    {"name":"coat","parent":"body","x":790,"y":940,"tx":860,"ty":1400},
-    {"name":"iceBase","parent":"body","x":760,"y":1240,"tx":760,"ty":1110},
-    {"name":"torso","parent":"body","x":760,"y":980,"tx":760,"ty":580},
-    {"name":"head","parent":"torso","x":760,"y":560,"tx":740,"ty":400},
-    {"name":"armB","parent":"torso","x":880,"y":612,"tx":920,"ty":1000},
-    {"name":"armF","parent":"torso","x":652,"y":620,"tx":506,"ty":738},
-    {"name":"spear","parent":"armF","x":502,"y":740,"tx":446,"ty":300},
-    {"name":"crown0","parent":"head","x":682,"y":300,"tx":682,"ty":200},
-    {"name":"crown1","parent":"head","x":762,"y":250,"tx":762,"ty":150},
-    {"name":"crown2","parent":"head","x":832,"y":310,"tx":832,"ty":210},
-    {"name":"chunk0","parent":"body","x":470,"y":1080,"tx":470,"ty":1020},
-    {"name":"chunk1","parent":"body","x":1050,"y":1100,"tx":1050,"ty":1040}
-  ],
-  "parts": [
-    {"name":"coat","x":671,"y":925,"w":296,"h":501,"z":0,"bone":"coat"},
-    {"name":"armB","x":830,"y":562,"w":150,"h":528,"z":1,"bone":"armB"},
-    {"name":"iceBase","x":384,"y":1040,"w":792,"h":498,"z":2,"bone":"iceBase"},
-    {"name":"chunk0","x":338,"y":1002,"w":160,"h":121,"z":3,"bone":"chunk0"},
-    {"name":"chunk1","x":1022,"y":1022,"w":160,"h":121,"z":4,"bone":"chunk1"},
-    {"name":"torso","x":602,"y":537,"w":327,"h":457,"z":5,"bone":"torso"},
-    {"name":"head","x":656,"y":378,"w":192,"h":192,"z":6,"bone":"head"},
-    {"name":"crown0","x":531,"y":198,"w":160,"h":184,"z":7,"bone":"crown0"},
-    {"name":"crown1","x":713,"y":102,"w":98,"h":202,"z":8,"bone":"crown1"},
-    {"name":"crown2","x":825,"y":216,"w":152,"h":181,"z":9,"bone":"crown2"},
-    {"name":"spear","x":362,"y":50,"w":236,"h":1386,"z":10,"bone":"spear"},
-    {"name":"armF","x":461,"y":512,"w":264,"h":330,"z":11,"bone":"armF"}
-  ],
-  "anchors": {
-    "foot": {"bone":"root","x":760,"y":1500},
-    "chest": {"bone":"torso","x":770,"y":740},
-    "head": {"bone":"root","x":750,"y":40},
-    "hit": {"bone":"torso","x":770,"y":740},
-    "hand": {"bone":"spear","x":448,"y":120}
+ "_说明": "第三幕生图演员（work/act3_art/build.mjs 生成，重跑整份覆盖，勿手改）：一张生图 = 一张连续网格 body（44×46 格），顶点权重由程序按多边形 × 颜色规则 + 模糊 + 根部渐变算出（方法论 §20）；附加件 glow / crownL / crownM / crownR（发光 / 代码画 / 源图切出的熄灭罩）；动作模块 beast。",
+ "v": 1,
+ "id": "hawk32",
+ "name": "霜冠·霍克",
+ "kind": "enemy",
+ "cls": "B",
+ "ref": "第三幕_v1/a3_boss_hawk.png",
+ "refSize": [1536,1536],
+ "scale": 0.642,
+ "faceDrawn": -1,
+ "fit": {
+  "foot": [830,1462],
+  "top": 27,
+  "k": 0.9
+ },
+ "range": "ranged",
+ "motion": "beast",
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "x": 830,
+   "y": 1460,
+   "tx": 830,
+   "ty": 1250
   },
-  "faces": {"part":"torso","blink":null,"items":{}},
-  "shadow": {"w":520,"a":0.5},
-  "actions": {
-    "idle": {
-      "dur": 3.6,
-      "p": {
-        "waves": [
-          {"bone":"torso","ch":"sy","amp":0.008,"bias":-0.004,"period":3.6,"shape":"heave"},
-          {"bone":"head","ch":"rot","amp":0.02,"period":4.4,"phase":0.6},
-          {"bone":"coat","ch":"rot","amp":0.02,"period":3.2},
-          {"bone":"armF","ch":"rot","amp":0.015,"period":3.6,"phase":1},
-          {"bone":"armB","ch":"rot","amp":-0.02,"period":3.6,"phase":2},
-          {"bone":"spear","ch":"rot","amp":0.015,"period":3.6,"phase":1.3},
-          {"bone":"crown0","ch":"fy","amp":12,"period":2.4,"phase":0},
-          {"bone":"crown0","ch":"rot","amp":0.08,"period":3,"phase":0},
-          {"bone":"crown1","ch":"fy","amp":12,"period":2.6999999999999997,"phase":1.6},
-          {"bone":"crown1","ch":"rot","amp":0.08,"period":3.4,"phase":1},
-          {"bone":"crown2","ch":"fy","amp":12,"period":3,"phase":3.2},
-          {"bone":"crown2","ch":"rot","amp":0.08,"period":3.8,"phase":2},
-          {"bone":"chunk0","ch":"fy","amp":14,"period":2.7},
-          {"bone":"chunk1","ch":"fy","amp":14,"period":3.1,"phase":1.4}
-        ]
-      }
-    },
-    "attack": {
-      "dur": 1,
-      "hit": 0.5,
-      "stop": 0.1,
-      "p": {
-        "keys": {
-          "armF": [
-            [0,0,0,0,1,1],
-            [0.3,-0.25,-30,-20,1,1,"io"],
-            [0.5,0.35,90,20,1,1,"in3"],
-            [0.64,0.3,80,18,1,1,"out"],
-            [1,0,0,0,1,1,"io"]
-          ],
-          "spear": [
-            [0,0,0,0,1,1],
-            [0.3,-0.15,0,0,1,1,"io"],
-            [0.5,0.7,60,0,1,1,"in3"],
-            [0.64,0.62,50,0,1,1,"out"],
-            [1,0,0,0,1,1,"io"]
-          ],
-          "torso": [[0,0,0,0,1,1],[0.3,-0.06,-16,0,1,1,"io"],[0.5,0.09,30,6,1,1,"in3"],[1,0,0,0,1,1,"io"]],
-          "head": [[0,0,0,0,1,1],[0.5,0.06,0,0,1,1,"in3"],[1,0,0,0,1,1,"io"]]
-        },
-        "out": {"flash":[[0.45,0],[0.5,0.25,"out"],[0.66,0,"in"]]}
-      }
-    },
-    "hit": {
-      "dur": 0.45,
-      "p": {
-        "heavy": 1.5,
-        "blocked": 0.45,
-        "keys": {
-          "torso": [[0,0,0,0,1,1],[0.06,-0.07,-20,0,1,1,"out"],[0.45,0,0,0,1,1,"io"]],
-          "head": [[0,0,0,0,1,1],[0.07,-0.1,0,0,1,1,"out"],[0.45,0,0,0,1,1,"io"]]
-        },
-        "osc": [
-          {"bone":"coat","ch":"rot","amp":0.05,"period":0.3,"decay":7},
-          {"bone":"crown0","ch":"rot","amp":-0.06,"period":0.22,"decay":9},
-          {"bone":"crown1","ch":"rot","amp":0.06,"period":0.22,"decay":9},
-          {"bone":"crown2","ch":"rot","amp":-0.06,"period":0.22,"decay":9}
-        ],
-        "out": {"flash":[[0,0.7],[0.05,0.7],[0.14,0,"in"]]}
-      }
-    },
-    "cast": {
-      "dur": 0.9,
-      "hit": 0.45,
-      "p": {
-        "keys": {
-          "spear": [[0,0,0,0,1,1],[0.35,-0.12,0,0,1,1,"io"],[0.45,-0.06,0,-20,1,1,"out3"],[0.9,0,0,0,1,1,"io"]],
-          "torso": [[0,0,0,0,1,1],[0.35,0,0,6,1,1,"io"],[0.45,0,0,-16,1,1,"out3"],[0.9,0,0,0,1,1,"io"]],
-          "crown0": [[0,0,0,0,1,1],[0.45,0,0,-10,1.12,1.16,"out3"],[0.9,0,0,0,1,1,"io"]],
-          "crown1": [[0,0,0,0,1,1],[0.45,0,0,-10,1.12,1.16,"out3"],[0.9,0,0,0,1,1,"io"]],
-          "crown2": [[0,0,0,0,1,1],[0.45,0,0,-10,1.12,1.16,"out3"],[0.9,0,0,0,1,1,"io"]]
-        },
-        "out": {"flash":[[0.35,0],[0.45,0.4,"out"],[0.7,0,"in"]]}
-      }
-    },
-    "down": {"dur":0.6,"end":"down","p":{"out":{"air":[[0,0],[0.6,60,"io"]],"alpha":[[0,1],[0.6,0.55,"io"]]}}},
-    "revive": {"dur":0.5,"p":{"out":{"air":[[0,60],[0.5,0,"io"]],"alpha":[[0,0.55],[0.5,1,"io"]]}}},
-    "move": {"dur":0.4,"p":{}},
-    "death": {
-      "dur": 1.6,
-      "end": "dead",
-      "p": {
-        "keys": {
-          "torso": [[0,0,0,0,1,1],[0.25,-0.06,0,0,1,1,"out"],[1.6,0.45,40,120,1,1,"in"]],
-          "head": [[0,0,0,0,1,1],[1.6,0.4,0,0,1,1,"in"]],
-          "spear": [[0,0,0,0,1,1],[1.6,-0.6,-40,80,1,1,"in"]],
-          "coat": [[0,0,0,0,1,1],[1.6,0.1,0,40,1,1,"in"]],
-          "crown0": [[0,0,0,0,1,1],[1.6,-0.8,-60,320,1,1,"in"]],
-          "crown1": [[0,0,0,0,1,1],[1.6,0.8,0,320,1,1,"in"]],
-          "crown2": [[0,0,0,0,1,1],[1.6,-0.8,60,320,1,1,"in"]]
-        },
-        "out": {"flash":[[0,0.9],[0.12,0.9],[0.4,0,"in"]],"alpha":[[0,1],[0.5599999999999999,1],[1.6,0,"in"]]}
-      }
-    }
+  {
+   "name": "legs",
+   "parent": "root",
+   "x": 830,
+   "y": 1100,
+   "tx": 830,
+   "ty": 1460
+  },
+  {
+   "name": "body",
+   "parent": "root",
+   "x": 830,
+   "y": 1060,
+   "tx": 820,
+   "ty": 680
+  },
+  {
+   "name": "head",
+   "parent": "body",
+   "x": 800,
+   "y": 640,
+   "tx": 800,
+   "ty": 280
+  },
+  {
+   "name": "crownG",
+   "parent": "head",
+   "x": 820,
+   "y": 240,
+   "tx": 820,
+   "ty": 200
+  },
+  {
+   "name": "armF",
+   "parent": "body",
+   "x": 690,
+   "y": 740,
+   "tx": 470,
+   "ty": 810
+  },
+  {
+   "name": "spear",
+   "parent": "armF",
+   "x": 470,
+   "y": 810,
+   "tx": 90,
+   "ty": 668
+  },
+  {
+   "name": "spearG",
+   "parent": "spear",
+   "x": 240,
+   "y": 730,
+   "tx": 240,
+   "ty": 700
+  },
+  {
+   "name": "armB",
+   "parent": "body",
+   "x": 960,
+   "y": 700,
+   "tx": 1000,
+   "ty": 1020
+  },
+  {
+   "name": "cL",
+   "parent": "head",
+   "x": 660,
+   "y": 200,
+   "tx": 660,
+   "ty": 120
+  },
+  {
+   "name": "cM",
+   "parent": "head",
+   "x": 820,
+   "y": 150,
+   "tx": 820,
+   "ty": 60
+  },
+  {
+   "name": "cR",
+   "parent": "head",
+   "x": 980,
+   "y": 200,
+   "tx": 980,
+   "ty": 120
   }
+ ],
+ "parts": [
+  {
+   "name": "body",
+   "x": 63,
+   "y": 20,
+   "w": 1421,
+   "h": 1472,
+   "z": 10,
+   "bone": "body",
+   "mesh": {
+    "cols": 44,
+    "rows": 46,
+    "weights": {
+     "bones": ["legs","body","head","armF","spear","armB"],
+     "data": "AADGADkAAADJADYAAADLADQAAADPADAAAADSAC0AAADYACcAAADcACMAAADiAB0AAADmABkAAADrABQAAADvABAAAADzAAwAAAD2AAkAAAD4AAcAAAD6AAUAAAD8AAMAAAD9AAIAAAD+AAEAAAD+AAEAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD+AAABAAD+AAABAAD9AAACAAD8AAADAAD7AAAEAAD5AAAGAAD3AAAIAAD0AAALAADxAAAOAADuAAARAADrAAAUAADoAAAXAADlAAAaAADiAAAdAADgAAAfAADeAAAhAADdAAAiAADFADoAAADGADkAAADJADYAAADMADMAAADRAC4AAADVACoAAADbACQAAADgAB8AAADlABoAAADqABUAAADuABEAAADyAA0AAAD1AAoAAAD4AAcAAAD6AAUAAAD8AAMAAAD9AAIAAAD+AAEAAAD+AAEAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD+AAABAAD+AAABAAD9AAACAAD8AAADAAD7AAAEAAD5AAAGAAD2AAAJAAD0AAALAADxAAAOAADtAAASAADqAAAVAADnAAAYAADjAAAcAADgAAAfAADeAAAhAADcAAAjAADbAAAkAAC/AEAAAADBAD4AAADDADwAAADIADcAAADMADMAAADSAC0AAADXACgAAADdACIAAADiAB0AAADoABcAAADsABMAAADxAA4AAAD0AAsAAAD3AAgAAAD5AAYAAAD7AAQAAAD9AAIAAAD+AAEAAAD+AAEAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD+AAABAAD+AAABAAD9AAACAAD8AAADAAD6AAAFAAD4AAAHAAD1AAAKAADyAAANAADuAAARAADrAAAUAADnAAAYAADjAAAcAADgAAAfAADdAAAiAADaAAAlAADYAAAnAADXAAAoAAC4AEcAAAC5AEYAAAC9AEIAAADAAD8AAADGADkAAADLADQAAADSAC0AAADYACcAAADeACEAAADkABsAAADpABYAAADuABEAAADyAA0AAAD2AAkAAAD5AAYAAAD7AAQAAAD9AAIAAAD+AAEAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD+AAABAAD9AAACAAD8AAADAAD6AAAFAAD3AAAIAADzAAAMAADvAAAQAADrAAAUAADnAAAYAADiAAAdAADeAAAhAADaAAAlAADWAAApAADUAAArAADRAAAuAADQAAAvAACuAFEAAACwAE8AAACyAE0AAAC3AEgAAAC8AEMAAADDADwAAADKADUAAADRAC4AAADYACcAAADfACAAAADlABoAAADqABUAAADvABAAAAD0AAsAAAD3AAgAAAD7AAQAAAD9AAIAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD+AAABAAD+AAABAAD9AAACAAD5AAAGAAD1AAAKAADwAAAPAADsAAATAADnAAAYAADhAAAeAADcAAAjAADXAAAoAADTAAAsAADPAAAwAADLAAA0AADJAAA2AADHAAA4AACjAFwAAACkAFsAAACoAFcAAACsAFMAAACyAE0AAAC5AEYAAADBAD4AAADJADYAAADRAC4AAADYACcAAADfACAAAADmABkAAADsABMAAADxAA4AAAD2AAkAAAD6AAUAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD5AAAGAADzAAAMAADtAAASAADnAAAYAADhAAAeAADbAAAkAADVAAAqAADPAAAwAADJAAA2AADFAAA6AADBAAA+AAC+AABBAAC9AABCAACVAGoAAACXAGgAAACaAGUAAACgAF8AAACmAFkAAACuAFEAAAC2AEkAAAC/AEAAAADIADcAAADRAC4AAADZACYAAADgAB8AAADnABgAAADuABEAAAD0AAsAAAD5AAYAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD4AAAHAADwAAAPAADpAAAWAADhAAAeAADaAAAlAADTAAAsAADLAAA0AADFAAA6AAC+AABBAAC5AABGAAC1AABKAACyAABNAACxAABOAACIAHcAAACIAHcAAACNAHIAAACSAG0AAACZAGYAAAChAF4AAACrAFQAAAC0AEsAAAC+AEEAAADIADcAAADRAC4AAADaACUAAADiAB0AAADqABUAAADxAA4AAAD4AAcAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD2AAAJAADtAAASAADkAAAbAADbAAAkAADSAAAtAADJAAA2AADBAAA+AAC5AABGAAGyAABMAAGsAABSAAGnAABXAAGkAABaAAGjAABbAAB4AIcAAAB7AIQAAAB+AIEAAACEAHsAAACLAHQAAACVAGoAAACeAGEAAACpAFYAAACyAUwAAAC+AUAAAADIATYAAADSASwAAADcASIAAADlARkAAADuABEAAAD3AAgAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD0AAALAADpAAAWAADeAAAhAADTAAAsAADJAAA2AAC/AABAAAG1AABJAAGsAABSAAGkAABaAAGeAABgAAGZAABlAAGWAABoAAGUAABqAABqAJUAAABrAJQAAABwAI8AAAB1AIoAAAB9AIIAAACGAHkAAACQAW4AAACbAWMAAACnAVcAAACzAUsAAAC/AT8AAADKATQAAADWASgAAADgAR4AAADqARQAAAD1AAoAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAADyAAANAADkAAAbAADYAAAnAADLAAA0AAG+AABAAAGzAABLAAGpAABVAAGfAABfAAGXAABnAAKPAABuAAKKAABzAAKGAAB3AAKFAAB4AABbAKQAAABeAKEAAABhAJ4AAABnAJgAAABvAJAAAAB5AYUAAACDAXsAAACPAW8AAACbAWMAAACoAlUAAAC0AkkAAADBAjwAAADOAi8AAADaAiMAAADnARcAAADyAQwAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAADvAAAQAADfAAAgAAHPAAAvAAHBAAA9AAG0AABKAAGnAABXAAKbAABiAAKRAABsAAKIAAB1AAKBAAB8AAN7AACBAAN3AACFAAN2AACGAABOALEAAABPALAAAABUAKsAAABZAKYAAABiAZwAAABrAZMAAAB2AYgAAACCAXwAAACPAm4AAACcAmEAAACpA1MAAAC3A0UAAADFAzcAAADUAikAAADiAhsAAADxAQ0AAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAADsAAATAAHYAAAmAAHHAAA3AAG3AABHAAKnAABWAAKaAABjAAKOAABvAAOCAAB6AAN5AACDAARxAACKAARsAACPAARoAACTAAVnAACTAABBAL4AAABDALwAAABGALkAAABNALIAAABUAaoAAABeAaAAAABoAZYAAAB1AogAAACBA3sAAACQA2wAAACeBF0AAACtBE4AAAC9BD4AAADMBC8AAADdAx8AAADtAhAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAADoAAAXAAHRAAAtAAG+AABAAAKrAABSAAKbAABiAAOMAABwAAR/AAB8AAR0AACHAAVqAACQAAZjAACWAAZdAACcAAdZAACfAAdYAACgAAA2AMkAAAA3AMgAAAA7AMQAAABAAb4AAABIAbYAAABRAa0AAABcAqEAAABnA5UAAAB1A4cAAACDBHgAAACSBWgAAAChBlgAAACzBkYAAADEBjUAAADWBSQAAADqAxIAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAHiAAAcAAHJAAA1AAKyAABLAAOeAABeAAONAABvAAR+AAB9AAVxAACJAAZmAACTAAdcAACcAAhVAACiAAlPAACnAAlMAACqAApKAACrAAArANQAAAAtANIAAAAwAM8AAAA1AckAAAA8AcIAAABFArgAAABOAq8AAABaA6IAAABnBJQAAAB1BoQAAACFB3MAAACVCGIAAACnCU8AAAC6CTwAAADQBygAAADnBBQAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAHbAAAjAAK8AABBAAOjAABZAASPAABsAAV+AAB8AAZvAACKAAdiAACWAAlYAACeAApPAACmAAtHAACtAAxCAACxAA0/AACzAA4+AACzAAAiAN0AAAAjANwAAAAmAdgAAAAqAdQAAAAxAc0AAAA5AsQAAABCA7oAAABNBK4AAABZBqAAAABnB5EAAAB2Cn8AAAGGDGwAAAGZDVgAAAGuDUMAAAHFCy4AAADhBxcAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAHPAAAvAAKsAABRAASRAABqAAV9AAB9AAdtAACLAAlfAACXAApUAAChAAxKAACpAA5CAACvABA7AAC0ABE2AAC4ABIzAAC6ABMyAAC6AAAZAOYAAAAaAOUAAAAdAeEAAAAhAd0AAAAmAdgAAAAuAs8AAAA2A8YAAABABboAAABLB60AAABYCZ4AAAFmDIwAAAF3EHcAAAGKEmIAAAGfFEsAAAG4EjQAAAHXDBsAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD6AAAFAAG4AABGAAOSAABqAAV6AACAAAdpAACPAAlbAACbAAxQAACjAA5GAACrABE9AACxABM2AAC2ABUwAAC6ABcsAAC8ABgpAAC+ABkoAAC+AAARAO4AAAASAO0AAAAUAOsAAAAYAeYAAAAdAeEAAAAiAtsAAAAqA9IAAAAyBcgAAAA9B7sAAABICq0AAAFWD5kAAAFlFIUAAAF3Gm0AAAKLHlQAAAKkHjsAAALDGCIAAAHkDQ0AAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD5AAAGAADPAAAwAAGDAAB7AANqAACSAAZdAACcAAlSAACkAAxJAACqAA9AAACwABM4AAC0ABYxAAC4ABkrAAC7ABwmAAC9AB4jAAC+ACAgAAC/ACEgAAC+AAAIAPcAAAAJAPYAAAAMAPMAAAAPAe8AAAATAesAAAAXAuYAAAAdA98AAAAlBdUAAAAuB8oAAAA4C7wAAAFDEaoAAAFRGZQAAAJhI3kAAAJ2K1wAAAONL0AAAASqKicAAATPGxEAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAADvEAAAAAGSbAAAAABrlAAAAAAD/AAAAAAD+AAABAAD8AAADAAH0AAAKAAHlAAAZAADDAAA8AABrAACUAAAcAADjAAQ4AADDAAg9AAC6AAw8AAC3ABA3AAC4ABQyAAC5ABgsAAC7AB0mAAC8ACAiAAC9ACQeAAC9ACcbAAC9ACkZAAC9ACoYAAC9AAAAAP8AAAAAAP8AAAAFAPoAAAAHAPgAAAAJAfUAAAAMAfIAAAAQAu0AAAAXA+UAAAAeBtsAAAAmCs8AAAEvEb4AAAE6HKgAAAJJLYcAAANaPmQAAARvSUMAAAaKSCcAAAmyMxEAAAj1AgAAAA7xAAAAABLtAAAAABfoAAAAACvUAAAAAMg3AAAAAP0CAAAAAI1yAAAAABjkAAADABLZAAAUABy+AAAlADCYAAA3AC5wAABhABBIAACnAAAYAADnAAACAAD9AAUcAADeAAkmAADQAA4pAADIABQoAADDABklAADBAB8hAAC/ACQdAAC+ACkaAAC8AC0WAAC8ADEUAAC6ADMTAAC5ADQSAAC5AAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAJAvQAAAAPA+0AAAATBuYAAAAZDNoAAAEgGcUAAAEuN5kAAAM8WGgAAAVLcD8AAAlddyIAABJ3aQ0AACyuJQAAAFCmCQAAAGGYBgAAAHGJBQAAAIJ7AgAAANQrAAAAAPQLAAAAALZJAAAAAHV8AAAOAG5fAAAyAKM6AAAiAMcfAAAZAKkOAABIAFAFAACqAAUBAAD5AAAAAAD/AAUPAADrAAsYAADcABIbAADSABgcAADLACAbAADEACcYAADAAC0WAAC8ADMTAAC5ADgRAAC2ADwPAAC0AD8OAACyAEANAACyAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAABfoAAAEUPa0AAAIdemYAAAMkqDAAAAYovRQAAAwf1AAAAEIskQAAAJwmPQAAAMUdHQAAAM8VGwAAANoSEwAAAO4QAQAAAPEOAAAAAO4RAAAAANwQAAATAMgJAAAuAPkDAAADAP8AAAAAAOQAAAAbAHcAAACIABEAAADuAAAAAAD/AAYIAADxAA0OAADkABUSAADYAB4TAADOACYSAADHAC8RAAC/ADcPAAC5AD4OAACzAEQMAACvAEkLAACrAEwKAACpAE0KAACoAAEAAP4AAAEAAP4AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAA/wAAAAFPrwAAAAArVIAAAAA+QYAAAAA/wAAAAQB+gAAADwBwgAAAMIAPQAAAP8AAAAAAP0AAgAAAOYAGQAAAPwAAwAAAP8AAAAAAP8AAAAAAOsAAAAUAMgAAAA3APEAAAAOAP0AAAACANMAAAAsAGoAAACVAAwAAADzAAAAAAD/AAYFAAD0AA0JAADpABcLAADdACMMAADQAC4MAADFADkMAAC6AEILAACyAEsJAACrAFIIAAClAFYHAACiAFoHAACeAFsHAACdAAIAAfwAAAIAAfwAAAIAAfwAAAEAAf0AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAC/QAAAAATbIAAAAAyzQAAAAA/AMAAAAA/wAAACsA1AAAALYASQAAAP8AAAAAAP0AAgAAAOIAHQAAAPwAAwAAAP8AAAAAAP8AAAAAAOgAAAAXAKIAAABdAKgAAABXALIAAABNAIUAAAB6ADQAAADLAAAAAAD/AAAAAAD/AAQCAAD5AAsEAADwABkGAADgACkIAADOADcIAADAAEQIAACzAE8HAACpAFgGAAChAGAGAACZAGUFAACVAGkFAACRAGsFAACPAAQAAvkAAAQAAvkAAAMAAvoAAAMAAfsAAAIAAfwAAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAf4AAAAAE+wAAAAAYZ4AAAAA2iUAAAAA/wAAAAgA9wAAAGIAnQAAALAATwAAALoARQAAAMsANAAAAPsABAAAAP8AAAAAAP8AAAAAAOcAAAAYAHkAAACGAEIAAAC9AD0AAADCACQAAADbAAMAAAD8AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/ABoDAADiAC8FAADLAEEFAAC5AFAFAACqAF0FAACdAGcEAACUAG8EAACMAHUDAACHAHkDAACDAHoDAACCAAYAA/YAAAYAA/YAAAYAA/YAAAYAA/YAAAUAAvgAAAQAAvkAAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAA/wAAAAANcoAAAAAwzwAAAAA/wAAAAEA/gAAAAoA9QAAACsA1AAAAFIArQAAALQASwAAAPsABAAAAP8AAAAAAP8AAAAAAOcAAAAYAHAAAACPABQAAADrAAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/ACECAADcADoDAADCAE4DAACuAF4DAACeAGwDAACQAHcDAACFAH8CAAB+AIUCAAB4AIkCAAB0AIsCAAByAAkABPIAAAkABPIAAAkABPIAAAoABPEAAAoABPEAAAoABPEAAAoABPEAAQsABO8AAQwABe0AAQwABuwAAAoABfAAAAAAAP8AAAAAAf4AAAAAEe4AAAAAX6AAAAAA4R4AAAMA/AAAABMA7AAAACoA1QAAADgAxwAAAGAAnwAAAMMAPAAAAPwAAwAAAP8AAAAAAP8AAAAAAOcAAAAYAHAAAACPABQAAADrAAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/ABQAAADrAC8BAADPAEkCAAC0AF4CAACfAG8CAACOAHwCAACBAIcCAAB2AI8CAABuAJYBAABoAJoBAABkAJsBAABjAA0ABuwAAA0ABuwAAA4ABusAAQ8ABukAARAAB+cAARIAB+UAARQACOIAARYACOAAARkACtsAARsADNcAARsAD9QAARoAFc8AARoAJr4AARYAUpYAAAEAxTkAAAcA9QMAAB0A4gAAAFYAqQAAAJkAZgAAALEATgAAAMQAOwAAAOsAFAAAAP4AAQAAAP8AAAAAAP8AAAAAAOcAAAAYAHAAAACPABQAAADrAAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/ACEAAADeAEABAAC+AFsBAACjAHEBAACNAIIBAAB8AI8BAABvAJkBAABlAKEBAABdAKYBAABYAKkBAABVAKsBAABTAREAB+YAARIACOQAARMACOMAARUACOEAARcACd4AARoACtoAAh4ACtUAAiIADM8AAiYADskAAisAEcEAAi8AFrgAAjMAH6sAAjgAMJUAAT0AT3IAAUMAe0AAAFUAjxsAAHgAfQoAAK4ATwIAAPIADQAAAPsABAAAAPwAAwAAAP4AAQAAAP8AAAAAAP8AAAAAAP8AAAAAAOcAAAAYAHAAAACPABQAAADrAAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AC4AAADRAFUAAACqAHIBAACMAIcBAAB3AJcBAABnAKMBAABbAKsBAABTALIBAABMALYBAABIALoAAABFALsAAABEARcACd4AARgACd0AARkACtsAARwACtgAAh8AC9MAAiMADM4AAygADccAAy4AD78ABDQAEbYABDsAFKwABEMAGZ8ABEwAIY4AA1cALXgAAmQAPVwAAncATDoAAZMATR4AAMAANQoAAPcACAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAOcAAAAYAHAAAACPABQAAADrAAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/ABcAAADoAEQAAAC7AHIAAACNAJIAAABtAKQAAABbALAAAABPALkAAABGAL8AAABAAMMAAAA8AMcAAAA4AMkAAAA2AMkAAAA2Ah4AC9QAAh8AC9MAAiEAC9EAAiQADM0AAygADccAAy0ADsEABDMAD7kABToAEa8ABUIAE6UABkwAFpcABlYAGYoABmMAHngABXIAJWMABIUAK0sAAqAALTAAAcUAIhcAAP4AAQAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAOcAAAAYAHAAAACPABQAAADrAAAAAAD/AAAAAAD/AAAAAAD/AAAAAAD/AAIAAAD9ABYAAADpAFgAAACnAJ8AAABgAL0AAABCAMYAAAA5AMsAAAA0ANAAAAAvANIAAAAtANQAAAArANYAAAApANcAAAAoANcAAAAoAiYADcoAAicADckAAykADsUAAywADsIABDEAD7sABTcAELMABj4AEaoAB0YAEqAACFAAFJMACVsAFYYACWcAGHcACXYAGmYAB4oAHFIABaEAHTwAA74AGSUAAeAADw8AAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAOcAAAAYAHAAAACPABQAAADrAAAAAAD/AAAAAAD/AAAAAAD/AAEAAAD+AAkAAAD2AD4AAADBAK0AAABSAPQAAAALAP8AAAAAAOsAAAAUAOcAAAAYAOcAAAAYAOUAAAAaAOQAAAAbAOQAAAAbAOQAAAAbAOMAAAAcAy8AD74AAzAAD70ABDIAD7oABTYAELQABjsAEK4AB0IAEaUACUkAEpsAClIAE5AADFwAE4QADWgAFXUADXcAFWYADYcAFlUAC5wAFUMACLYAEy4ABNYADRgAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAOgAAAAXAHkAAACGACQAAADbABMAAADsABMAAADsABMAAADsABgAAADnAC8AAADQAHcAAACIAN4AAAAhAP4AAAABAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAPUAAAAKAPMAAAAMAPEAAAAOAO8AAAAQAO4AAAARBDkAEbEABToAELAABTwAEa0AB0AAEacACEUAEqAACkwAEpcADFQAE4wAD10AE4AAEWcAE3QAE3IAE2cAE4IAE1cAE5MAEkcAEKoAEDUAC8YADCIABOYABg8AAf4AAAAACPcAAAAAE+wAAAAAF+gAAAAAF+gAAAAAF+gAAAAAF+gAAAAAF+gAAAAAF+gAAAAAF+gAAAAAGNkAAAAOF5cAAABRF2EAAACHF1gAAACQF1gAAACQF1gAAACQE2QAAACICZAAAABmAssAAAAyAPYAAAAJAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAPkAAAAGAPgAAAAHBkQAEqMAB0UAEqEAB0cAEp8ACUsAE5gAC1AAEpIADlYAE4gAEV4AE30AFGYAE3IAF3AAEmYAGnsAElgAHIkAEEoAHJoADzoAGbAADCoAEdAABxcAAf4AAAAAEO8AAAAAOsUAAAAAZ5gAAAAAd4gAAAAAeIcAAAAAeIcAAAAAeIcAAAAAeIcAAAAAeIcAAAAAeIcAAAAAeYQAAAACe3YAAAAOfWoAAAAYfWgAAAAafWgAAAAafGkAAAAabXsAAAAXP7QAAAAMEuoAAAADAv0AAAAABPsAAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAACE8AE5UACVAAE5MAClIAFI8ADFYAE4oAD1sAE4IAEmAAE3oAFmcAE28AG24AEmQAH3YAElgAI4AAEEwAJ4sADz4AKJsADDAAJrAACSAAIMoABRAAEO8AAAAARLsAAAAAl2gAAAAA0C8AAAAA3yAAAAAA4B8AAAAA4B8AAAAA4B8AAAAA4B8AAAAA4B8AAAAA4B8AAAAA4B8AAAAA4R4AAAAA4R4AAAAA4R4AAAAA4R4AAAAA4B8AAAAA0ywAAAAAm2QAAAAASLcAAAAAEe4AAAAADvEAAAAAEe4AAAAAEO8AAAAADPMAAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAC1sAFIUAC1wAFIQADV4AFIAAEGEAFHoAE2UAE3QAF2kAE2wAHW4AEmIAInQAElcAKHsAEEwAL4EAD0AANIsADTMAOJcACiYAOacABxgAOLoAAwoAQ7wAAAAAmmUAAAAA4B8AAAAA+gUAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA/gEAAAAA+wQAAAAA4h0AAAAAn2AAAAAAR7gAAAAAEe4AAAAAJNsAAAAAJtkAAAAAH+AAAAAAEu0AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAAAP8AAAAADmcAFXUADmgAFHUAEGkAFXEAFGwAFGsAGG4AFGUAHXIAE10AJHUAElQAK3kAEUoAM30AD0AAPIEADTUARIYACyoATI0ACB4AT5oABREAQ7wAAAAAmWYAAAAA3yAAAAAA+wQAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA+wQAAAAA4h0AAAAAnmEAAAAAR7gAAAAASrUAAAAAQ7wAAAAAN8gAAAAAKtUAAAAAHuEAAAAAF+gAAAAAFOsAAAAAEu0AAAAAEe4AAAAAEXMAFGcAEnMAFWUAFHUAFGIAGHYAFF0AHXgAE1cAJHoAEk8AK3sAEUgANH0AED4APn0ADjYASX4ADCwAVn0ACiIAZHwABxgAd3cABA0AmGcAAAAA3yAAAAAA+gUAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA+wQAAAAA4h0AAAAAnWIAAAAAfIMAAAAAZJsAAAAAUa4AAAAAQr0AAAAANcoAAAAALdIAAAAAJ9gAAAAAI9wAAAAAIt0AAAAAFH4AFVgAFX8AFFcAGH8AFFQAHX8AE1AAI38AE0oAKoEAEUMAM4AAEDwAPn8ADjQASnwADSwAV3kACyQAZnQACRwAeGwABxQAj2AABAwAr0kAAgUA2iIAAQIA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA+gUAAAAA+wQAAAAA4R4AAAAAo1wAAAAAgH8AAAAAaZYAAAAAV6gAAAAASbYAAAAAP8AAAAAAOMcAAAAANMsAAAAAMs0AAAAAGIgAFEsAGYkAFEkAHYgAE0cAIocAE0MAKYcAET4AMYYAEDgAO4MADzIAR4AADSsAVHsADCQAY3UACh0AdGwACBcAiGEABhAAnlIABAsAuzwAAgYA3R8AAQIA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA9AsAAAAA6BcAAAAA0S4AAAAArlEAAAAAkW4AAAAAe4QAAAAAaJcAAAAAWqUAAAAAT7AAAAAAR7gAAAAAQr0AAAAAQL8AAAAAHJEAEz8AHZEAEz4AIZEAEjsAJpAAETgALo0AETMAN4sADy4AQ4YADigAT4EADCMAXnkACx0AbXEACRgAf2cABxIAk1oABQ0AqEoABAkAwzUAAgUA3h0AAQMA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA8A8AAAAA4B8AAAAAzDMAAAAAtEsAAAAAnGMAAAAAiHcAAAAAdokAAAAAaJcAAAAAXaIAAAAAVaoAAAAAT7AAAAAATbIAAAAAH5kAEjUAIZkAEjMAJZgAETEAK5YAEC4AM5MADyoAPY8ADiUASYkADCEAV4EACxwAZnkACRcAdm4ACBMAiGIABg8AmlUABQsArkUABAgAxTMAAgUA2iEAAQMA7g8AAQEA+AcAAAAA/QIAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA+AcAAAAA6xQAAAAA3SIAAAAAyzQAAAAAt0gAAAAApFsAAAAAkW4AAAAAgX4AAAAAc4wAAAAAaJcAAAAAYJ8AAAAAWqUAAAAAV6gAAAAAIqAAESwAJJ8AESsAKJ8AECgAL5sADyYAOJcADiIAQpEADR8AT4kADBsAXYEAChcAbHcACRMAfWwABw8Ajl8ABgwAoVEABAkAtEIAAwYAxjMAAgQA2SMAAQIA6BUAAQEA9AoAAAEA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA9QoAAAAA6RYAAAAA2yQAAAAAzDMAAAAAu0QAAAAAqVYAAAAAmWYAAAAAinUAAAAAfIMAAAAAcY4AAAAAaZYAAAAAY5wAAAAAYZ4AAAAAJaQAECYAJ6QAECQAK6IADyMAMp4ADyAAO5oADR0ARpMADBoAU4sACxYAYoEACRMAcXYACBAAg2oABgwAk10ABQoApU8ABAcAtkEAAwUAyDIAAgMA2CQAAQIA5hcAAQEA8gwAAAEA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA9AsAAAAA6BcAAAAA2yQAAAAAzTIAAAAAvUIAAAAArVIAAAAAnmEAAAAAkG8AAAAAg3wAAAAAeIcAAAAAcI8AAAAAapUAAAAAZ5gAAAAAJ6cAECEAKacADyAALqQADx4ANaAADhwAPpsADRkASZQACxcAVowAChMAZYEACRAAdXYABw0AhWkABgsAllwABQgAp04ABAYAuEAAAwQAyDIAAgMA1yUAAQIA5BkAAQEA7w8AAAEA+AcAAAAA/AMAAAAA/QIAAAAA/gEAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA9AsAAAAA6BcAAAAA2yQAAAAAzTIAAAAAv0AAAAAAsE8AAAAAoV4AAAAAlGsAAAAAh3gAAAAAfYIAAAAAdYoAAAAAb5AAAAAAbJMAAAAAKKgADyAAKqgADx4AL6UADh0ANqEADhoAP5wADBgAS5QACxUAWIsAChIAZoEACQ8AdnUABw0AhmkABgoAl1sABQgAp04ABAYAuEAAAwQAyDIAAgMA1iYAAQIA4hsAAQEA7BEAAQEA9QoAAAAA+gUAAAAA/AMAAAAA/gEAAAAA/gEAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA/wAAAAAA9AsAAAAA6BcAAAAA2yQAAAAAzjEAAAAAwD8AAAAAsU4AAAAAo1wAAAAAlmkAAAAAiXYAAAAAf4AAAAAAd4gAAAAAco0AAAAAb5AAAAAA"
+    }
+   }
+  },
+  {
+   "name": "glow",
+   "x": 60,
+   "y": 640,
+   "w": 340,
+   "h": 180,
+   "z": 20,
+   "bone": "spearG",
+   "afterimage": false
+  },
+  {
+   "name": "crownL",
+   "x": 545,
+   "y": -35,
+   "w": 175,
+   "h": 310,
+   "z": 22,
+   "bone": "cL",
+   "afterimage": false
+  },
+  {
+   "name": "crownM",
+   "x": 760,
+   "y": -55,
+   "w": 140,
+   "h": 310,
+   "z": 22,
+   "bone": "cM",
+   "afterimage": false
+  },
+  {
+   "name": "crownR",
+   "x": 940,
+   "y": -35,
+   "w": 160,
+   "h": 310,
+   "z": 22,
+   "bone": "cR",
+   "afterimage": false
+  }
+ ],
+ "anchors": {
+  "foot": {
+   "bone": "root",
+   "x": 830,
+   "y": 1462
+  },
+  "chest": {
+   "bone": "body",
+   "x": 830,
+   "y": 820
+  },
+  "hit": {
+   "bone": "body",
+   "x": 820,
+   "y": 800
+  },
+  "head": {
+   "bone": "root",
+   "x": 830,
+   "y": -16
+  },
+  "hand": {
+   "bone": "spear",
+   "x": 100,
+   "y": 672
+  }
+ },
+ "faces": {
+  "part": "body",
+  "blink": null,
+  "items": {}
+ },
+ "shadow": {
+  "w": 640,
+  "a": 0.7
+ },
+ "actions": {
+  "idle": {
+   "dur": 3.2,
+   "p": {
+    "waves": [
+     {
+      "bone": "body",
+      "ch": "sy",
+      "amp": 0.01,
+      "period": 3.2
+     },
+     {
+      "bone": "head",
+      "ch": "rot",
+      "amp": 0.015,
+      "period": 3.2,
+      "phase": -0.9
+     },
+     {
+      "bone": "armF",
+      "ch": "rot",
+      "amp": 0.008,
+      "period": 3.2,
+      "phase": -0.7
+     },
+     {
+      "bone": "spear",
+      "ch": "rot",
+      "amp": 0.01,
+      "period": 3.2,
+      "phase": -1.1
+     },
+     {
+      "bone": "armB",
+      "ch": "fy",
+      "amp": 3,
+      "period": 3.2,
+      "phase": -0.8
+     },
+     {
+      "bone": "spearG",
+      "ch": "sx",
+      "amp": 0.12,
+      "bias": -0.05,
+      "period": 3.2,
+      "shape": "heave",
+      "phase": -1.1
+     },
+     {
+      "bone": "spearG",
+      "ch": "sy",
+      "amp": 0.12,
+      "bias": -0.05,
+      "period": 3.2,
+      "shape": "heave",
+      "phase": -1.1
+     },
+     {
+      "bone": "cL",
+      "ch": "fy",
+      "amp": 8,
+      "period": 2.6,
+      "phase": 0
+     },
+     {
+      "bone": "cL",
+      "ch": "rot",
+      "amp": 0.05,
+      "period": 5.2,
+      "phase": 0
+     },
+     {
+      "bone": "cM",
+      "ch": "fy",
+      "amp": 8,
+      "period": 2.6,
+      "phase": -2.1
+     },
+     {
+      "bone": "cM",
+      "ch": "rot",
+      "amp": 0.05,
+      "period": 5.2,
+      "phase": -2.1
+     },
+     {
+      "bone": "cR",
+      "ch": "fy",
+      "amp": 8,
+      "period": 2.6,
+      "phase": -4.2
+     },
+     {
+      "bone": "cR",
+      "ch": "rot",
+      "amp": 0.05,
+      "period": 5.2,
+      "phase": -4.2
+     }
+    ],
+    "levels": [
+     {
+      "bone": "spearG",
+      "a": 0,
+      "b": 3,
+      "pose": [0,0,0,1.7,1.7]
+     }
+    ],
+    "levelRange": [0,1.5,3]
+   }
+  },
+  "attack": {
+   "dur": 0.95,
+   "hit": 0.44,
+   "stop": 0.08,
+   "p": {
+    "keys": {
+     "body": [
+      [0,0,0,0,1,1],
+      [0.22,-0.03,-8,0,1,1.01,"io"],
+      [0.44,0.04,14,4,1.02,0.98,"out3"],
+      [0.66,0.01,2,0,1,1,"out"],
+      [0.95,0,0,0,1,1,"io"]
+     ],
+     "head": [
+      [0,0,0,0,1,1],
+      [0.22,-0.03,0,0,1,1,"io"],
+      [0.46,0.04,0,0,1,1,"out"],
+      [0.95,0,0,0,1,1,"io"]
+     ],
+     "armF": [
+      [0,0,0,0,1,1],
+      [0.22,-0.05,-14,-6,1,1,"io"],
+      [0.44,0.04,30,4,1,1,"out3"],
+      [0.66,0.01,4,0,1,1,"out"],
+      [0.95,0,0,0,1,1,"io"]
+     ],
+     "spear": [
+      [0,0,0,0,1,1],
+      [0.22,-0.05,-6,0,1,1,"io"],
+      [0.44,0.035,20,0,1,1,"out3"],
+      [0.95,0,0,0,1,1,"io"]
+     ],
+     "spearG": [
+      [0,0,0,0,1,1],
+      [0.25,0,0,0,1,1],
+      [0.44,0,0,0,1.6,1.6,"out"],
+      [0.74,0,0,0,1,1,"io"],
+      [0.95,0,0,0,1,1]
+     ]
+    }
+   }
+  },
+  "hit": {
+   "dur": 0.42,
+   "p": {
+    "heavy": 1.5,
+    "blocked": 0.45,
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.05,-0.04,-20,0,1,1,"out"],
+      [0.42,0,0,0,1,1,"io"]
+     ]
+    },
+    "osc": [
+     {
+      "bone": "body",
+      "ch": "sx",
+      "amp": 0.04,
+      "period": 0.24,
+      "decay": 8,
+      "phase": 1.5707963267948966
+     },
+     {
+      "bone": "body",
+      "ch": "sy",
+      "amp": -0.05,
+      "period": 0.24,
+      "decay": 8,
+      "phase": 1.5707963267948966
+     },
+     {
+      "bone": "head",
+      "ch": "rot",
+      "amp": -0.06,
+      "period": 0.24,
+      "decay": 7
+     },
+     {
+      "bone": "cL",
+      "ch": "fy",
+      "amp": 14,
+      "period": 0.4,
+      "decay": 5
+     },
+     {
+      "bone": "cM",
+      "ch": "fy",
+      "amp": 14,
+      "period": 0.4,
+      "decay": 5
+     },
+     {
+      "bone": "cR",
+      "ch": "fy",
+      "amp": 14,
+      "period": 0.4,
+      "decay": 5
+     }
+    ],
+    "out": {
+     "flash": [
+      [0,0.75],
+      [0.05,0.75],
+      [0.12,0,"in"]
+     ]
+    }
+   }
+  },
+  "cast": {
+   "dur": 1,
+   "hit": 0.46,
+   "p": {
+    "keys": {
+     "body": [
+      [0,0,0,0,1,1],
+      [0.3,0,0,6,1.02,0.97,"io"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "head": [
+      [0,0,0,0,1,1],
+      [0.3,-0.04,0,0,1,1,"io"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "spear": [
+      [0,0,0,0,1,1],
+      [0.3,-0.05,-10,-14,1,1,"io"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "spearG": [
+      [0,0,0,0,1,1],
+      [0.2,0,0,0,1,1],
+      [0.46,0,0,0,1.8,1.8,"out"],
+      [0.8,0,0,0,1,1,"io"],
+      [1,0,0,0,1,1]
+     ],
+     "cL": [
+      [0,0,0,0,1,1],
+      [0.46,0,0,-30,1.1,1.1,"out"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "cM": [
+      [0,0,0,0,1,1],
+      [0.46,0,0,-30,1.1,1.1,"out"],
+      [1,0,0,0,1,1,"io"]
+     ],
+     "cR": [
+      [0,0,0,0,1,1],
+      [0.46,0,0,-30,1.1,1.1,"out"],
+      [1,0,0,0,1,1,"io"]
+     ]
+    }
+   }
+  },
+  "transform": {
+   "dur": 1.2,
+   "hit": 0.5,
+   "p": {
+    "keys": {
+     "cL": [
+      [0,0,-50,40,1,1],
+      [0.5,-0.1,10,-20,1,1,"out3"],
+      [1.2,0,0,0,1,1,"io"]
+     ],
+     "cM": [
+      [0,0,0,70,1,1],
+      [0.5,0.05,0,-30,1,1,"out3"],
+      [1.2,0,0,0,1,1,"io"]
+     ],
+     "cR": [
+      [0,0,50,40,1,1],
+      [0.5,0.1,-10,-20,1,1,"out3"],
+      [1.2,0,0,0,1,1,"io"]
+     ],
+     "body": [
+      [0,0,0,0,1,1],
+      [0.5,0,0,0,1.03,0.97,"out"],
+      [1.2,0,0,0,1,1,"io"]
+     ]
+    },
+    "out": {
+     "flash": [
+      [0,0],
+      [0.42,0],
+      [0.5,0.6,"out"],
+      [0.8,0,"in"]
+     ]
+    }
+   }
+  },
+  "down": {
+   "dur": 0.6,
+   "end": "down",
+   "p": {
+    "out": {
+     "air": [
+      [0,0],
+      [0.6,60,"io"]
+     ],
+     "alpha": [
+      [0,1],
+      [0.6,0.55,"io"]
+     ]
+    }
+   }
+  },
+  "revive": {
+   "dur": 0.5,
+   "p": {
+    "out": {
+     "air": [
+      [0,60],
+      [0.5,0,"io"]
+     ],
+     "alpha": [
+      [0,0.55],
+      [0.5,1,"io"]
+     ]
+    }
+   }
+  },
+  "death": {
+   "dur": 1.1,
+   "end": "dead",
+   "p": {
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.12,0,0,0,1.06,0.94,"out"],
+      [1.1,0,0,0,0.55,0.25,"in"]
+     ],
+     "head": [
+      [0,0,0,0,1,1],
+      [0.5,0.1,0,10,1,1,"io"],
+      [1.1,0,0,0,1,1,"io"]
+     ],
+     "spearG": [
+      [0,0,0,0,1,1],
+      [0.5,0,0,0,0.3,0.3,"in"],
+      [1.1,0,0,0,0.2,0.2]
+     ],
+     "cL": [
+      [0,0,0,0,1,1],
+      [1.1,0.3,0,140,1,1,"in"]
+     ],
+     "cM": [
+      [0,0,0,0,1,1],
+      [1.1,0.3,0,140,1,1,"in"]
+     ],
+     "cR": [
+      [0,0,0,0,1,1],
+      [1.1,0.3,0,140,1,1,"in"]
+     ]
+    },
+    "out": {
+     "flash": [
+      [0,0.9],
+      [0.1,0.9],
+      [0.3,0,"in"]
+     ],
+     "alpha": [
+      [0,1],
+      [0.385,1],
+      [1.1,0,"in"]
+     ]
+    }
+   }
+  },
+  "move": {
+   "dur": 0.5,
+   "p": {
+    "keys": {
+     "root": [
+      [0,0,0,0,1,1],
+      [0.1,0,0,0,0.96,1.04,"out"],
+      [0.42,0,0,0,1.04,0.96,"in"],
+      [0.5,0,0,0,1,1,"out"]
+     ]
+    },
+    "out": {
+     "air": [
+      [0,0],
+      [0.22,24,"out"],
+      [0.5,0,"in"]
+     ]
+    }
+   }
+  }
+ }
 }

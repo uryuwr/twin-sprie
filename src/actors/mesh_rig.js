@@ -292,12 +292,32 @@ function strokeMesh(ctx, inst) {
 
 // ───────────────────────── 渲染器（WebGL2） ─────────────────────────
 
+import { uploadBatchAtlas } from './batch.js';
+
 const VS = `#version 300 es
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec4 aTop;
+layout(location = 3) in vec4 aBottom;
+layout(location = 4) in vec4 aCell;
+uniform bool uLamps;
 uniform vec4 uXf;
 out highp vec2 vUv;
-void main() { vUv = aUv; gl_Position = vec4(aPos * uXf.xy + uXf.zw, 0.0, 1.0); }`;
+flat out highp vec4 vCell;
+flat out highp vec2 vMip;
+void main() {
+  vec2 pos = aPos;
+  vUv = aUv;
+  vCell = aCell;
+  vMip = vec2(0.0);
+  if (uLamps) {
+    vec4 row = gl_VertexID < 2 ? aTop : aBottom;
+    pos = (gl_VertexID & 1) == 0 ? row.xy : row.zw;
+    float levels = log2(max(aCell.z, aCell.w));
+    vMip = vec2(exp2(ceil(levels)), floor(levels));
+  }
+  gl_Position = vec4(pos * uXf.xy + uXf.zw, 0.0, 1.0);
+}`;
 // 纹理预乘 alpha；uTint = 往某色混（残影），uFlash = 往白混（受击闪白），uAlpha = 部件整体不透明度。
 // vUv 用 highp：移动 GPU 的 mediump 是 fp16（精度约 1/2048），1024–2048px 的怪物图会取样抖动。
 // 敌人变体（技术美术 · 敌人变体 v1，2026-11-21；src/actors/variant/）：uVar = 1 时按区域遮罩（单元 3，RGBA = 主色 / 次色 / 晶体发光 / 眼睛）
@@ -312,6 +332,7 @@ uniform float uAlpha;
 uniform float uFlash;
 uniform float uBias;
 uniform float uVar;
+uniform bool uLamps;
 uniform vec4 uTint;
 uniform vec4 uRA[4];
 uniform vec4 uRB[4];
@@ -320,6 +341,8 @@ uniform vec4 uPB;
 uniform vec4 uPC;
 uniform vec4 uPD;
 in highp vec2 vUv;
+flat in highp vec4 vCell;
+flat in highp vec2 vMip;
 out vec4 outColor;
 const vec3 KY = vec3(0.299, 0.587, 0.114);
 const vec3 KI = vec3(0.596, -0.274, -0.322);
@@ -350,8 +373,21 @@ float pattern(highp vec2 uv, float Y) {
   float rid = 1.0 - abs(2.0 * t.a - 1.0); float aa = fwidth(rid) * 1.5 + 0.02;                                                       // 荧光纹（脊线噪声）
   return smoothstep(1.0 - uPD.w - aa, 1.0 - uPD.w * 0.35, rid);
 }
+vec4 lampMip(highp float level) {
+  highp float scale = exp2(-level);
+  highp vec2 size = max(vec2(1.0), floor(vCell.zw * scale));
+  highp vec2 origin = vCell.xy + vec2(0.0, 2.0 * vMip.x * (1.0 - scale));
+  highp vec2 pixel = origin + clamp(vUv * size, vec2(0.5), size - 0.5);
+  return textureLod(uTex, pixel / vec2(textureSize(uTex, 0)), 0.0);
+}
+vec4 lampColor() {
+  highp vec2 texel = vUv * vCell.zw;
+  highp vec2 dx = dFdx(texel), dy = dFdy(texel);
+  highp float lod = clamp(0.5 * log2(max(dot(dx, dx), dot(dy, dy))) + uBias, 0.0, vMip.y);
+  return mix(lampMip(floor(lod)), lampMip(ceil(lod)), fract(lod));
+}
 void main() {
-  vec4 c = texture(uTex, vUv, uBias);
+  vec4 c = uLamps ? lampColor() : texture(uTex, vUv, uBias);
   if (uVar > 0.5) {
     vec4 m = texture(uMask, vUv);
     float a = max(c.a, 0.0001);
@@ -407,7 +443,7 @@ function createRenderer(opt = {}) {
   if (!gl) { R.error = R.error || '浏览器不支持 WebGL2'; return R; }
   R.gl = gl;
 
-  let prog = null, uXf, uAlpha, uFlash, uBias, uTint, uTex, uVar, uMask, uPat, uRA, uRB, uPA, uPB, uPC, uPD;
+  let prog = null, uXf, uAlpha, uFlash, uBias, uTint, uTex, uVar, uMask, uPat, uRA, uRB, uPA, uPB, uPC, uPD, uLamps;
   // 变体状态（程序的 uniform 跟着程序走：只在变了时写；上下文重建后清零）
   let varOn = false, lastU = null, lastVer = -1, lastPatOff = -1;
   const defMask = { width: 1, height: 1, data: new Uint8Array([255, 0, 0, 0]), kind: 'defaultMask' };   // 没有遮罩 = 整张图都算主色
@@ -427,6 +463,7 @@ function createRenderer(opt = {}) {
     gl.detachShader(p, vs); gl.detachShader(p, fs); gl.deleteShader(vs); gl.deleteShader(fs);   // 链接完着色器就可以删
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && live()) { const log = gl.getProgramInfoLog(p); gl.deleteProgram(p); throw new Error('着色器链接失败：' + log); }
     prog = p;
+    uLamps = gl.getUniformLocation(p, 'uLamps');
     uXf = gl.getUniformLocation(p, 'uXf'); uAlpha = gl.getUniformLocation(p, 'uAlpha'); uFlash = gl.getUniformLocation(p, 'uFlash');
     uBias = gl.getUniformLocation(p, 'uBias'); uTint = gl.getUniformLocation(p, 'uTint'); uTex = gl.getUniformLocation(p, 'uTex');
     uVar = gl.getUniformLocation(p, 'uVar'); uMask = gl.getUniformLocation(p, 'uMask'); uPat = gl.getUniformLocation(p, 'uPat');
@@ -457,6 +494,11 @@ function createRenderer(opt = {}) {
     t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
     try {
+      if (img && img.mipCopies) {
+        uploadBatchAtlas(gl, t, img, texture);
+        texMap.set(img, t);
+        return t;
+      }
       if (img && img.data && !(typeof img.getContext === 'function')) {   // 原始像素（已预乘 / 遮罩直通值）：9 参数形式，不再预乘
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, img.width, img.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
@@ -485,9 +527,13 @@ function createRenderer(opt = {}) {
     let g = meshMap.get(m);
     if (g) return g;
     const ub = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ub); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
+    let cells = null;
+    if (m.cells) {
+      cells = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cells); gl.bufferData(gl.ARRAY_BUFFER, m.cells, gl.STATIC_DRAW);
+    }
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
-    g = { ub, ib, n: m.idx.length, insts: new Set() }; meshMap.set(m, g);
+    g = { ub, ib, cells, n: m.idx.length, insts: new Set() }; meshMap.set(m, g);
     return g;
   }
   function instBufs(inst) {
@@ -496,7 +542,16 @@ function createRenderer(opt = {}) {
     const mb = meshBufs(inst.mesh);
     const v = gl.createVertexArray(); gl.bindVertexArray(v);
     const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, inst.pos.byteLength, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    if (mb.cells) {
+      for (const attr of [2, 3]) {
+        gl.enableVertexAttribArray(attr); gl.vertexAttribPointer(attr, 4, gl.FLOAT, false, 32, (attr - 2) * 16);
+        gl.vertexAttribDivisor(attr, 1);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, mb.cells);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(4, 1);
+    } else {
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, mb.ub); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mb.ib);
     gl.bindVertexArray(null);
@@ -516,7 +571,7 @@ function createRenderer(opt = {}) {
   function releaseMesh(m) {
     const g = meshMap.get(m); if (!g) return;
     for (const inst of Array.from(g.insts)) releaseInstance(inst);
-    if (live()) { gl.deleteBuffer(g.ub); gl.deleteBuffer(g.ib); }
+    if (live()) { gl.deleteBuffer(g.ub); gl.deleteBuffer(g.ib); if (g.cells) gl.deleteBuffer(g.cells); }
     meshMap.delete(m);
   }
   /** 当前占用：{ textures, meshes, instances }（查泄漏用）。 */
@@ -568,7 +623,11 @@ function createRenderer(opt = {}) {
     } else if (varOn) { gl.uniform1f(uVar, 0); varOn = false; }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture(img));
     gl.uniform1f(uAlpha, alpha); gl.uniform1f(uFlash, flash); gl.uniform4f(uTint, tr, tg, tb, ta);
-    gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
+    if (inst.mesh.cells) {
+      gl.uniform1i(uLamps, 1);
+      gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0, inst.mesh.count);
+      gl.uniform1i(uLamps, 0);
+    } else gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
     gl.bindVertexArray(null);
     R.draws++;
   }

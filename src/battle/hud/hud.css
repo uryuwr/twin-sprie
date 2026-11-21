@@ -100,6 +100,9 @@
   text-shadow: var(--hv-halo);
 }
 .ts-hud-inc[data-zero] { color: var(--text-on-indigo-dim); }
+/* "将受 N"后面的伏星说明（必定给的格挡已算进 N；可能给的单独写）：小一号、淡色 */
+.ts-hud-inc-trap { margin-left: 4px; font-size: var(--fs-xs); font-weight: normal; color: var(--text-on-indigo-dim); }
+.ts-hud-pt-trap { margin-left: 4px; font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
 /* 敌人：名字（指着它或它出手时）——P3 平涂小牌 */
 .ts-hud-ename {
   position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); white-space: nowrap;

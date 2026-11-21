@@ -65,6 +65,9 @@ svg.cst { display: inline-block; flex: none; vertical-align: middle; overflow: v
 .rn-tip > .cst-pan-p { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: var(--line-w) solid var(--line); }
 .cst-pan-p b { font-weight: var(--fw-em); }
 .cst-pan-r { color: var(--text-dim); font-size: var(--fs-xs); }
+/* v1.7 星座加护：成型 / 圆满的加护（亮起 = 已生效） */
+.cst-pan-b { color: var(--text-dim); font-size: var(--fs-xs); margin-top: 2px; }
+.cst-pan-b.is-on { color: var(--text); }
 .cst-pan-r b { font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); color: var(--text); margin: 0 2px; }
 .cst-pan-pair { display: flex; align-items: center; gap: var(--sp-2); }
 .cst-pan-pair .cst-pg { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-s); background: var(--indigo); }

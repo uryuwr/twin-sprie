@@ -4,7 +4,7 @@
 import { actOf } from '../acts.js';
 import { buildCard } from '../../battle/cards/card.js';
 import { artFlush } from '../../battle/cards/art/index.js';
-import { relicIcon, svg as isvg } from '../../ui/icons.js';
+import { relicIcon, relicMedal, relicFrame, tierStars, rarityTier, svg as isvg } from '../../ui/icons.js';
 import { bustHTML } from './portraits.js';
 import * as core from '../../core/index.js';
 import {
@@ -83,7 +83,18 @@ export function cardHTML(id, up, o) {
   artFlush();   // 局内卡面（星录 / 商店 / 奖励 / 牌组…）要全量卡图：空闲烘焙还没烘完的先一次补完（已烘完时是空操作）
   const s = o.s || 1, w = Math.round(168 * s), h = Math.round(236 * s);
   const chips = o.cst && o.for ? cstChipsHTML(id, o.for) : '';   // 选卡提醒（流派星座）：只在"选新卡"的界面开（奖励 / 商店 / 事件给卡）
-  return `<div class="rn-cw ts-card-pv ${o.cls || ''}" style="width:${w}px;height:${h}px" data-tipc="${esc(id)}${up ? '+' : ''}"${o.for ? ` data-for="${o.for}"` : ''}><div class="rn-cw-in" style="transform:scale(${s})">${cardNodeHTML(id, up, o.ch || (o.for && ownerChar ? ownerChar(o.for) : null))}</div>${chips}</div>`;
+  // "已有 ×N"（局内查看岗 2026-11-21，制作人 #7）：选新卡的界面（和星座徽章同一批：o.cst；也可 o.own 单独开）在卡底骑缝标出"拿卡的人"牌组里已有几张同名卡（升级版算同一张），没有就不标
+  const n = (o.own != null ? o.own : o.cst) && o.for ? ownCount(id, o.for) : 0;
+  const own = n ? `<span class="pv-own" data-ts="ownCount" data-n="${n}" title="${esc(cardName(id))}：牌组里已有 ${n} 张">已有 <b>×${n}</b></span>` : '';
+  return `<div class="rn-cw ts-card-pv ${o.cls || ''}${n ? ' has-own' : ''}" style="width:${w}px;height:${h}px" data-tipc="${esc(id)}${up ? '+' : ''}"${o.for ? ` data-for="${o.for}"` : ''}><div class="rn-cw-in" style="transform:scale(${s})">${cardNodeHTML(id, up, o.ch || (o.for && ownerChar ? ownerChar(o.for) : null))}</div>${chips}${own}</div>`;
+}
+/** 某人牌组里同名卡（含升级版）的张数；没有局时 0。 */
+export function ownCount(id, pid) {
+  const deck = deckOf(pid);
+  if (!deck) return 0;
+  let n = 0;
+  for (const c of deck) if (c.id === id) n++;
+  return n;
 }
 
 /* ---------- 流派星座（流派星座 v1，2026-11-21；数据 src/run/constellation.js，图形 src/ui/constellations.js）---------- */
@@ -112,11 +123,20 @@ export function cstPanelHTML(run, pid, code, cardId) {
   const P = run && run.P && run.P[pid];
   if (!P) return '';
   const G = cstProgress(P.deck, code), pv = cardId ? pickPreview(P.deck, cardId).find((x) => x.code === code) : null;
-  const st = G.formed ? '已成型' : G.near ? `再点亮 1 颗就成型` : `点亮 ${FORM_AT} 颗成型`;
+  const st = G.formed ? '已成型' : G.near && !G.hasKey ? '再点亮 1 张质变件可成型' : G.near ? `再点亮 1 颗就成型` : `点亮 ${FORM_AT} 颗且含质变件时成型`;
   let h = `<div class="cst-pan-h"><span class="cst-pan-g">${cstSVG(code, { size: 104, lit: G.lit, pv: pv && !pv.already ? pv.star : null, formed: G.formed })}</span>`
     + `<span class="cst-pan-id"><b>${esc(G.name)}</b><span class="cst-k">${esc(charName(P.ch))}的星座</span><span class="cst-pan-n">${G.have}<i> / ${G.total}</i></span><span class="cst-pan-s${G.formed || G.near ? ' is-on' : ''}">${st}</span></span></div>`;
   if (pv) h += `<div class="cst-pan-p">${pv.already ? '这颗星已经亮了（牌组里有这张）' : `选这张：点亮${ROLE_NAME[pv.role]}「${esc(cardName(cardId))}」${pv.formsNow ? '，星座成型' : ''}`}</div>`;
   h += `<div class="cst-pan-r">${['core', 'fin', 'sup'].filter((r) => G.roles[r].total).map((r) => `${ROLE_NAME[r]}<b>${G.roles[r].have}/${G.roles[r].total}</b>`).join(' · ')}</div>`;
+  // v1.7 星座加护（卡牌与数值岗）：成型 / 圆满时开战自动带上的加护，文字由 core.selectors.relicView 现取
+  const CB = core.CST_BONUS && core.CST_BONUS[code];
+  if (CB) {
+    const bt = (id) => esc(String(core.selectors.relicView(id).text || '').replace(/。$/, ''));
+    const full = core.REWARD.fullAt;
+    const ks = (core.KEYSTONES[code] || []), nk = ks.filter((id) => (P.deck || []).some((c) => (c && c.id) === id || c === id)).length;
+    const on = core.cstBonusOf(P.deck, P.ch);
+    h += `<div class="cst-pan-b${on.includes(CB[0]) ? ' is-on' : ''}" data-ts="cstBonus">成型加护（${FORM_AT} 颗，含 1 张质变件）：${bt(CB[0])}</div><div class="cst-pan-b${on.includes(CB[1]) ? ' is-on' : ''}">圆满（${full} 颗，含 2 张质变件）另加：${bt(CB[1])}</div><div class="cst-pan-b">每人只启用一个星座，圆满优先，其次看亮星数、质变件数。成型后首手优先一张已升级质变件。<br>质变件 ${nk} 张：${ks.map((id) => esc(core.CARDS[id].name)).join('、')}</div>`;
+  }
   const pc = cstPartner(code), o = pid === 'p1' ? 'p2' : 'p1', Q = run.P[o];
   if (pc && Q && cstCodesOf(Q.ch).includes(pc)) {
     const H = cstProgress(Q.deck, pc);
@@ -141,15 +161,16 @@ export function teamCstRow(run, p) {
 }
 
 /* ---------- 遗物 ---------- */
-/** 遗物牌（奖励 / 星匣 / 商店 / 牌组查看）：瓷面 + 品级口沿 + 靛釉图标章。r = {id|key, name, text, rarity, res, boss, start, supply}。
- *  图标 = 一件一图 relicIcon（src/ui/icons.js）；o.icon = 图标尺寸（默认 32；大卡由版式传）。 */
+/** 遗物牌（奖励 / 星匣 / 商店 / 牌组查看）：瓷面 + 分档外框（relicFrame）+ 分档遗物章（relicMedal）。r = {id|key, name, text, rarity, res, boss, start, supply}。
+ *  品级档位语言同卡框三档（遗物品级 v1，2026-11-21）：0 素瓷细线 / 1 珍珠釉双线 + 角花 / 2 描金浮雕 + 星芒角花 + 顶钮 + 金色外光；品级字前加档位星（罕见 1、稀有 2）。
+ *  o.icon = 图标尺寸（默认 32；章 = 图标 × 1.85）；o.noFrame = 外框由宿主画（星匣的 .bx-card）。 */
 export function relicHTML(r, o) {
   o = o || {};
-  const rar = r.rarity || 'common';
+  const rar = r.rarity || 'common', t = rarityTier(rar);
   const src = r.boss ? '首领' : r.start ? '起始' : r.supply ? '开局物资' : '';
-  return `<div class="rn-relic ts-r-${rar}${r.res ? ' is-res' : ''} ${o.cls || ''}" style="${o.style || ''}" data-tipr="${esc(r.id || r.key || r.name)}">
-<div class="rn-relic-ic">${relicIcon(r, { size: o.icon || 32 })}</div><b class="rn-relic-n">${esc(r.name)}</b>
-<span class="rn-relic-r">${rarityName(rar)}${src ? ' · ' + src : ''}</span>${r.res ? '<span class="rn-relic-res">共鸣：两人都生效</span>' : ''}
+  return `<div class="rn-relic ts-r-${rar}${r.res ? ' is-res' : ''}${o.noFrame ? '' : ' rf-host'} ${o.cls || ''}" data-tier="${t}" style="${o.style || ''}" data-tipr="${esc(r.id || r.key || r.name)}">${o.noFrame ? '' : relicFrame(t, rar)}
+<div class="rn-relic-ic is-medal">${relicMedal(r, { size: Math.round((o.icon || 32) * 1.85) })}</div><b class="rn-relic-n">${esc(r.name)}</b>
+<span class="rn-relic-r">${tierStars(rar)}<em class="rn-rar">${rarityName(rar)}</em>${src ? ' · ' + src : ''}</span>${r.res ? '<span class="rn-relic-res">共鸣：两人都生效</span>' : ''}
 <p class="rn-relic-t">${esc(r.text)}</p></div>`;
 }
 
@@ -164,9 +185,16 @@ export function cardTipHTML(id, up, hint) {
     + (ut ? `<div class="rn-tip-u">升级后：${esc(ut)}</div>` : '')
     + kws + (hint ? `<div class="rn-tip-h">构筑：${esc(hint)}</div>` : '');
 }
+// 已结算的拾取记录保留当时的说明，仍在生效的遗物从规则表读取当前文案。
+export function inventoryRelicText(r) {
+  const id = coreRelicId(r);
+  if (!id || r.once || core.RELICS[id].once) return r.text;
+  return core.selectors.relicView(id).text;
+}
 export function relicTipHTML(r) {
-  return `<span class="rn-tip-ic">${relicIcon(r, { size: 24 })}</span><b>${esc(r.name)}</b> <span class="rn-tip-s">${rarityName(r.rarity || 'common')}${r.res ? ' · 共鸣（两人都生效）' : ''}</span><div>${esc(r.text)}</div>`
-    + (r.core || coreRelicId(r) ? '' : '<div class="rn-tip-u">战斗效果待接入（规则岗）：这一版只在局内显示</div>');   // v1.3：第一幕遗物全部已进 core
+  const rar = r.rarity || 'common', t = rarityTier(rar);   // 浮签也带分档外框 + 分档章（遗物品级 v1）；.rn-tip:has(> .rf) 自成叠放上下文
+  return `${relicFrame(t, rar)}<div class="rn-tip-rh ts-r-${rar}" data-tier="${t}">${relicMedal(r, { size: 44 })}<span><b>${esc(r.name)}</b><span class="rn-tip-s">${tierStars(rar)}<em class="rn-rar">${rarityName(rar)}</em>${r.res ? ' · 共鸣（两人都生效）' : ''}</span></span></div><div>${esc(inventoryRelicText(r))}</div>`
+    + (r.once ? '<div class="rn-tip-u">拾取时已生效</div>' : r.core || coreRelicId(r) || r.kind ? '' : '<div class="rn-tip-u">战斗效果待接入（规则岗）：这一版只在局内显示</div>');
 }
 
 /* ---------- 构筑概览（刻 / 爆 / 伏 / 防） ---------- */
@@ -190,8 +218,25 @@ export function mixHint(run, id, p) {
 export function topBar(run, center, o) {
   o = o || {};
   const fl = run ? `第 <b>${run.floor}</b> / ${run.map.cols + 1} 层${run.asc ? ` · 进阶 ${run.asc}` : ''}` : '';   // 进阶（局外成长岗 2026-11-21）
-  return `<div class="sm-top ui-p2 pg-top"><span class="act ui-p3">${esc(actOf(run && run.act).roman)}</span><span class="nm">${esc(actOf(run && run.act).name)}</span><span class="fl">${fl}${center ? ' · ' + esc(center) : ''}</span></div>${o.right ? `<div class="pg-top-r">${o.right}</div>` : ''}
-<button type="button" class="ui-b4 ui-on-dark pg-deck" data-act="deck" data-arg="p1" title="牌组">${isvg('deck', { size: 24 })}</button><button type="button" class="ui-b4 ui-on-dark sm-set" data-act="settings" title="设置（Esc 关闭）">${isvg('settings', { size: 24 })}</button>`;
+  // 右上一组（局内查看岗 2026-11-21）：[页面自己的按钮] [行囊（带字的次按钮，原来的 B4 图标钮在场景上几乎看不见）] [设置]，同一个 flex 容器贴右 24，互不压
+  return `<div class="sm-top ui-p2 pg-top"><span class="act ui-p3">${esc(actOf(run && run.act).roman)}</span><span class="nm">${esc(actOf(run && run.act).name)}</span><span class="fl">${fl}${center ? ' · ' + esc(center) : ''}</span></div>`
+    + `<div class="pg-top-r">${o.right || ''}${bagBtn('me', 'pg-deck')}<button type="button" class="ui-b4 ui-on-dark sm-set" data-act="settings" title="设置（Esc 关闭）">${isvg('settings', { size: 24 })}</button></div>`;
+}
+/** "行囊"按钮（牌组 / 遗物 / 物资；两人都能看、可切换）：地图、局内各页、战斗右上同一个样子。arg = 'me'（本机座位）/ 'p1' / 'p2'，可带 ':relic' / ':sup'。 */
+export function bagBtn(arg, cls) {
+  return `<button type="button" class="ui-b2 ui-on-dark pv-bag ${cls || ''}" data-act="deck" data-arg="${esc(arg || 'me')}" data-ts="bagOpen" title="行囊：两人的牌组、遗物、物资（Esc 关闭）">${isvg('deck', { size: 24 })}<span>行囊</span></button>`;
+}
+/**
+ * 翻页条（局内查看岗 2026-11-21，制作人 #24"上一页 / 下一页看不清"）：一枚实底胶囊（瓷面上 = --surf-2 凹槽；场景上 = 靛底 + 发丝边），
+ * 两颗按钮 + 页码；到头的那颗换淡字但底不变（不再整颗 0.45 透明，深底上读不出）；只有 1 页时整条不画。
+ * act / arg：上一页发 arg(-1)、下一页发 arg(1)（arg 可带前缀，如共修第二栏 '1:'）。o.dark = 放在场景上；o.cls 额外类。
+ */
+export function pagerHTML(page, pages, act, o) {
+  o = o || {};
+  if (pages <= 1) return '';
+  const pre = o.pre || '';
+  const b = (d, lab, icon, off) => `<button type="button" class="pv-pg-b${off ? ' is-end' : ''}" data-act="${act}" data-arg="${esc(pre + d)}"${off ? ` data-off="${esc(off)}"` : ''}>${d < 0 ? ic(icon, 18) : ''}<span>${lab}</span>${d > 0 ? ic(icon, 18) : ''}</button>`;
+  return `<div class="pv-pager${o.dark ? ' is-dark' : ''} ${o.cls || ''}" data-ts="${o.ts || 'pager'}">${b(-1, '上一页', 'arrowL', page > 0 ? '' : '已经是第一页')}<span class="pv-pg-n"><b>${page + 1}</b> / ${pages}</span>${b(1, '下一页', 'arrowR', page < pages - 1 ? '' : '已经是最后一页')}</div>`;
 }
 /** 队伍条。o.payer = 'p1' / 'p2'：商店里头像可点（data-act="op"）切换"柜台付钱的人"，当前付钱的人头像亮聚焦环（商店与经济 §6）。 */
 export function teamBar(run, o) {

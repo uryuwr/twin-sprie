@@ -19,6 +19,11 @@ const JOBS = [
   { out: "a2_cut_gateOpen", file: "第二幕_v1/a2_cut_gateOpen.png" },  // 幕末开门（剧本 a2.worm）
   { out: "a1_cut_pathCrash", file: "第一幕_v1/a1_cut_pathCrash.png" },   // 第一幕开场坠落（剧本 a1.open 的 a1_crash；剧情美术接入岗 2026-11-21）
   { out: "a1_cut_skyEyeOpen", file: "第一幕_v1/a1_cut_skyEyeOpen.png" }, // 幕末天眼睁开（剧本 a1.worm 的 a1_skyEye）
+  { out: "a3_cut_landing", file: "第三幕_v1/a3_cut_landing.png" },    // 第三幕着陆：冰面上的信标（剧本 a3.land；第三幕技术美术接入 2026-11-22）
+  { out: "a3_cut_breakIce", file: "第三幕_v1/a3_cut_breakIce.png" },  // 合体技破冰、光照进暗海（剧本 a3.worm）
+  { out: "a4_end_homeward", file: "终幕_v1/a4_end_homeward_skyfill.png" },   // 结局「归途」（生图天空是透明的，work/final_art/skyfill.mjs 垫了程序晨空；终幕技术美术接入 2026-11-22）
+  { out: "a4_end_twinThread", file: "终幕_v1/a4_end_twinThread.png" },        // 结局「双股」
+  { out: "a4_end_promise", file: "终幕_v1/a4_end_promise.png" },              // 结局「约定」
 ];
 const want = process.argv.slice(2);
 const jobs = want.length ? JOBS.filter((j) => want.includes(j.out)) : JOBS;

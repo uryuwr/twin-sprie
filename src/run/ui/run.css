@@ -424,7 +424,7 @@
 .rn-pk-cmp h3 { margin: 0; font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
 .rn-pk-two { display: flex; align-items: center; justify-content: center; gap: 26px; flex: 1; }
 .rn-pk-two > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.rn-pk-two span { font: var(--fs-s-ui)/1 var(--font-ui); color: var(--text-dim); }
+.rn-pk-two > div > span { font: var(--fs-s-ui)/1 var(--font-ui); color: var(--text-dim); }   /* 只管"升级前 / 升级后"标签；原写 .rn-pk-two span 会改掉卡面里的卡名字色和字号（升级比较的卡名看不清，局内查看岗 2026-11-21） */
 .rn-pk-two > .rn-ico { color: var(--gold-deep); }
 .rn-pk-ph { flex: 1; display: grid; place-items: center; font: var(--fs-m)/1 var(--font-ui); color: var(--text-dim); border-radius: 6px; border: 1.5px dashed rgba(29, 34, 69, 0.3); }
 .rn-pk-cmp .rn-row { justify-content: center; }
@@ -604,3 +604,22 @@
 /* 战斗里的"设置"（battle_bridge：右上角 HUD.sysbtn 处，y 8–48；星位盘 / 搭档面板从 y 58 起）。防 SL v1 · 回到主页 2026-11-21 */
 .rn-bmenu { position: absolute; right: 24px; top: 8px; z-index: 13; pointer-events: auto; }
 .rn-bmenu[hidden] { display: none; }
+
+
+/* ===================== 遗物品级档位（遗物品级 v1，UI 2026-11-21；组件样式在 src/ui/components.css「遗物品级档位」）===================== */
+.rn-relic.rf-host { box-shadow: var(--elev-2); }   /* 外圈品级线交给 .rf（分档） */
+.rn-relic .rn-relic-ic.is-medal.is-medal { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }
+.rn-relic.is-box .rn-relic-ic.is-medal.is-medal { margin-bottom: var(--sp-1); }
+.rn-relic-r { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.rn-rar { font-style: normal; font-weight: var(--fw-em); color: var(--rc4); }
+.rn-relic[data-tier="0"] .rn-rar { color: var(--text-dim); font-weight: var(--fw-body); }
+.rn-tip:has(> .rf) { isolation: isolate; }
+.rn-tip > .rf .rf-c { width: 22px; height: 22px; }
+.rn-tip-rh { display: flex; align-items: center; gap: var(--sp-3); margin: 0 !important; }
+.rn-tip-rh > span:not(.si-medal) { display: flex; flex-direction: column; gap: 2px; }
+.rn-tip-rh b { font: var(--fw-em) var(--fs-m)/1.2 var(--font-ui); }
+.rn-tip-rh .rn-tip-s { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-xs); }
+.rn-tip-rh[data-tier="0"] .rn-rar { color: var(--text-dim); font-weight: var(--fw-body); }
+.bx-card.rf-host.is-taken { box-shadow: 0 0 0 6px var(--pc), 0 0 0 8px var(--indigo), 0 0 26px 2px var(--pc-soft), var(--elev-3); }   /* 归属环让到分档外框外侧 */
+.pv-bag-ic.is-medal, .rn-thing-ic.is-medal { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }   /* 行囊遗物行 / 商店柜台遗物格：分档章自带靛釉底 */
+.rn-gain-ic .si-medal, .rn-ev-got .si-medal { flex: none; }

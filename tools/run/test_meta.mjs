@@ -129,7 +129,7 @@ const resetMeta = (m) => localStorage.setItem('ts_run_meta_v1', JSON.stringify(m
   check('解锁的开局物资会出现', sup.has('rescueLine') && sup.has('trapKit'));
   { resetMeta({}); const r = flow.newRun(2100, CH, 'single', { unl: EMPTY }); check('没结识同伴：4 件、不出新物资', r.step.items.length === 4 && r.step.items.every((it) => !['rescueLine', 'trapKit'].includes(it.supply))); }
   { const d = flow.supplyDef('trapKit'); const r = mk(2200, EMPTY, 1); flow.applySupply(r, 'p1', d, null); check('新物资是 core 遗物、进战斗', battleConfig(r, 'E1', 1).relics.p1.includes('trapKit')); }
-  { const d = flow.supplyDef('rescueLine'); const r = mk(2201, EMPTY, 1); flow.applySupply(r, 'p2', d, null); check('救生索是共鸣遗物（两人都有、进 shared）', battleConfig(r, 'E1', 1).relics.shared.includes('rescueLine') && r.P.p1.relics.some((x) => x.key === 'rescueLine')); }
+  { const d = flow.supplyDef('rescueLine'); const r = mk(2201, EMPTY, 1); const m1 = r.P.p1.maxHp, m2 = r.P.p2.maxHp; flow.applySupply(r, 'p2', d, null); const n = core.RELICS.rescueLine.once.maxHp; check('救生索（v1.7 一次性补给）：两人最大生命各 +' + n + '、碎裂不进战斗', r.P.p1.maxHp === m1 + n && r.P.p2.maxHp === m2 + n && !battleConfig(r, 'E1', 1).relics.shared.includes('rescueLine')); }
   // 着陆：第二幕结识索伦 → 5 件
   { const r = mk(2300, Object.assign({}, EMPTY, { comp: [1, 2] }), 2); const r2 = flow.newRun(2300, CH, 'single', { unl: Object.assign({}, EMPTY, { comp: [1, 2] }) }); r2.steps = []; r2.step = null; flow.nextAct(r2); check('第二幕结识索伦：着陆物资 5 件', r2.step && r2.step.items && r2.step.items.length === 5, r2.step && r2.step.items); }
   // 事件：只在解锁后进池；能结算

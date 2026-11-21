@@ -19,6 +19,19 @@ export const PANEL = Object.freeze({ x: 1296, y: 58, w: 280, h: 128 });
 const RING_R = 175;
 /** 文案：机制名唯一一处（主策划 2026-11-21 定名：星位盘 / 连星 / 合体技）。 */
 export const TERM = Object.freeze({ board: '星位盘', form: '连星', combo: '合体技' });
+/** 星位盘三步图示（悬停盘名时的浮签第一行；靛嵌片里画识别色，瓷面上不放语义色）：① 出牌点亮 → ② 两色连满一组 = 连星 → ③ 两人都按 = 合体技。
+ *  只用类名上色（.ts-const-hg-*，constellation.css），字号 15，宽 268（浮签内宽）。 */
+const star4 = (x, y, r) => { const k = r * 0.3; return `M${x} ${y - r}L${x + k} ${y - k}L${x + r} ${y}L${x + k} ${y + k}L${x} ${y + r}L${x - k} ${y + k}L${x - r} ${y}L${x - k} ${y - k}Z`; };
+const chev = (x, y) => `M${x} ${y - 6}L${x + 6} ${y}L${x} ${y + 6}`;
+export const HELP_SVG = `<svg class="ts-const-help" viewBox="0 0 268 84" width="268" height="84" role="img" aria-label="出牌点星，两色连满一组，攒够连星按合体技">`
+  + `<rect class="ts-const-hg-bg" x="0" y="0" width="268" height="84" rx="10"/>`
+  + `<path class="ts-const-hg-p1" d="${star4(24, 30, 10)}"/><path class="ts-const-hg-off" d="${star4(52, 30, 8)}"/>`
+  + `<path class="ts-const-hg-arr" d="${chev(80, 30)}"/>`
+  + `<path class="ts-const-hg-ln" d="M108 38L130 20L152 38"/><path class="ts-const-hg-p1" d="${star4(108, 38, 9)}"/><path class="ts-const-hg-p2" d="${star4(130, 20, 9)}"/><path class="ts-const-hg-p1" d="${star4(152, 38, 9)}"/>`
+  + `<path class="ts-const-hg-arr" d="${chev(176, 30)}"/>`
+  + `<rect class="ts-const-hg-btn" x="194" y="16" width="66" height="26" rx="6"/><text class="ts-const-hg-bt" x="227" y="34" text-anchor="middle">合体技</text>`
+  + `<circle class="ts-const-hg-d1" cx="212" cy="50" r="4"/><circle class="ts-const-hg-d2" cx="242" cy="50" r="4"/>`
+  + `<text class="ts-const-hg-t" x="38" y="76" text-anchor="middle">出牌点亮</text><text class="ts-const-hg-t" x="130" y="76" text-anchor="middle">两色连满</text><text class="ts-const-hg-t" x="227" y="76" text-anchor="middle">按合体技</text></svg>`;
 
 function hexRgb(s, d) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(s || '').trim());
@@ -68,7 +81,8 @@ export function createConstView(opts) {
     pBtn.setAttribute('data-ts', 'comboBtn');
     pSub = el('div', 'ts-const-sub', panel);
     pBtn.addEventListener('click', onCombo);
-    head.addEventListener('pointerenter', () => { const t = ctx.services && ctx.services.tip; if (t) t.show({ x: PANEL.x, y: PANEL.y, w: PANEL.w, h: 30 }, ['constBoard', 'combo']); });
+    // 悬停盘名：先一张三步图示（出牌点亮 → 连成连星 → 两人都按），再两条关键词（局内查看岗 2026-11-21，制作人 #16）
+    head.addEventListener('pointerenter', () => { const t = ctx.services && ctx.services.tip; if (t) t.show({ x: PANEL.x, y: PANEL.y, w: PANEL.w, h: 30 }, null, { lines: helpLines() }); });
     head.addEventListener('pointerleave', () => { const t = ctx.services && ctx.services.tip; if (t) t.hide(); });
     try { gs = getGlobalStage ? getGlobalStage() : null; } catch (e) { gs = null; }
     if (gs && gs.addLayer) {
@@ -76,6 +90,11 @@ export function createConstView(opts) {
     }
   }
   function report(e) { if (ctx && ctx.report) ctx.report('constellation', e); }
+  /** 星位盘的悬停说明：图示一行 + 星位盘 / 合体技两条关键词（文案只来自 core 的关键词表）。 */
+  function helpLines() {
+    const kw = (k) => { const f = ctx.rules && ctx.rules.keyword; const r = typeof f === 'function' ? f(k) : null; return { name: r && r.name ? r.name : TERM.board, text: r && r.text ? r.text : '' }; };
+    return [{ name: '', text: HELP_SVG }, kw('constBoard'), kw('combo')];
+  }
 
   /** 合体按钮：热座替两人按下（另一人已倒下 / 已按下的跳过）；局域网只按本机。再点 = 取消（只取消本机）。 */
   function onCombo() {
@@ -210,17 +229,23 @@ export function createConstView(opts) {
       setAttr(rows[i], 'data-done', sh.done ? '' : null);
     });
     const cv = ctx.rules.comboView(vm.state, vm.local);
-    let mode = 'locked', label = `${TERM.combo} · ${v.combo ? v.combo.name : ''}`, sub = `连成 ${v.comboAt} 个${TERM.form}后解锁`;
+    // 按钮下一句话（局内查看岗 2026-11-21）：先说"还差什么 / 现在该做什么"，再给具体伤害数；面板 280 宽、15px 一行约 16 字，不写长句
+    const dmgTx = cv && cv.dmg != null && !cv.note ? ` · 伤害 ${cv.dmg}` : '';
+    let mode = 'locked', label = `${TERM.combo} · ${v.combo ? v.combo.name : ''}`, sub = `再连 ${Math.max(1, v.comboAt - v.formed)} 个${TERM.form}解锁${dmgTx}`;
     if (cv) {
       if (cv.used) { mode = 'used'; sub = '本场已发动'; }
       else if (!cv.unlocked) { mode = 'locked'; }
-      else if (cv.on) { mode = 'on'; sub = cv.partnerOn ? '发动中…' : '已按下，等搭档也按下（再点取消）'; }
-      else if (cv.partnerOn) { mode = 'partner'; sub = vm.mode === 'lan' ? '搭档已按下！按下就发动' : '搭档已按下'; }
+      else if (cv.on) { mode = 'on'; sub = cv.partnerOn ? '发动中…' : '已按下，等搭档按（再点取消）'; }
       else if (!cv.ok) { mode = 'off'; sub = REJECT_TEXT[cv.reason] || '现在不能发动'; }
-      else { mode = 'ready'; sub = cv.cost ? `两人都按下才发动（各付 ${cv.cost} 能量）` : '两人都按下才发动'; }
-      // 两档合体技（归途星径）：按钮下写清"现在放 N、等第 4 段放 M"（解锁后、发动前）
-      if (cv.note && cv.unlocked && !cv.used) sub = cv.note + (mode === 'ready' && cv.cost ? `（各付 ${cv.cost} 能量）` : '');
-      else if (cv.dmgFull != null && !cv.unlocked) sub = `第 ${cv.need} 段解锁：放 ${cv.dmg}，四段全亮放 ${cv.dmgFull}`;
+      else if (cv.partnerOn) { mode = 'partner'; sub = `点此发动${cv.cost ? ` · 付 ${cv.cost} 能量` : ''}${dmgTx}`; }
+      else {
+        mode = 'ready';
+        const action = vm.mode === 'lan' ? '两人各按' : '点此合体';
+        sub = action + (cv.cost ? ` · 各付 ${cv.cost} 能量` : '') + dmgTx;
+      }
+      // 归途星径：伤害预告和当前按钮状态各占一行。
+      if (cv.note && cv.unlocked && !cv.used) sub = `${cv.note}\n${sub}`;
+      else if (cv.dmgFull != null && !cv.unlocked) sub = `第 ${cv.need} 段解锁 · 伤害 ${cv.dmg}\n四段全亮 · 伤害 ${cv.dmgFull}`;
     }
     setAttr(pBtn, 'data-mode', mode);
     setText(pBtn, label);

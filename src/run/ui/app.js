@@ -12,7 +12,7 @@ import { SUPPLIES } from '../data/run_data.js';
 import { FAWN_RELIC } from '../events.js';
 import { esc, cardTipHTML, relicTipHTML, mixHint, KINDS, setCardOwner, setCardDeck, cstPanelHTML, cstTipLine } from './widgets.js';
 import { applyCstAttr } from '../constellation.js';
-import { relicIcon, relicIconKey } from '../../ui/icons.js';
+import { relicIcon, relicIconKey, relicMedal } from '../../ui/icons.js';
 import { defsSVG } from '../../battle/cards/card.js';
 import * as core from '../../core/index.js';
 import { renderOverlay, overlayAct } from './overlays.js';
@@ -181,6 +181,8 @@ export function createRunApp(o) {
   let battleOn = false;
   // 战斗右上角"设置"：打开设置浮层的"本局"页签（回到主页 / 重打本局 …），盖在战斗上
   if (A.battle && A.battle.onMenu) A.battle.onMenu(() => { if (!battleOn || !A.run) return; A.ov = { t: 'set', tab: 'run' }; renderOv(); });
+  // 战斗右上"行囊"（局内查看岗 2026-11-21，制作人 #3）：同一个行囊浮层盖在战斗上，先看当前操作的角色（pid 由战斗桥给）
+  if (A.battle && A.battle.onBag) A.battle.onBag((pid) => { if (!battleOn || !A.run) return; A.ov = { t: 'deck', pid: pid === 'p2' ? 'p2' : 'p1', tab: 'cards', page: 0, sort: 'get' }; renderOv(); });
   /**
    * 回到主页（设置 → 本局；防 SL v1 · 2026-11-21）：每一步都已存档，直接回主菜单，"继续旅程"接着这一步（战斗按指令日志重放回原处）。
    * 局域网：主机 = 双方都回主页、房间保留（主机"继续上一局局域网存档"恢复，搭档自动回来）；客户端 = 自己退出房间回主页，主机按断线处理。
@@ -269,7 +271,7 @@ export function createRunApp(o) {
     gainEl.className = 'rn-gain is-on ts-' + g.p + (gic ? ' has-ic' : '');
     gainEl.style.left = (g.p === 'p2' ? 960 : 160) + 'px';
     const who = A.run ? flow.nameOf(A.run, g.p) : '';
-    gainEl.innerHTML = (gic ? `<span class="rn-gain-ic">${relicIcon(g.item, { size: 40 })}</span>` : '') + `<h4><i class="rn-dot"></i>${g.res ? '两人' : esc(who)} 获得${esc(g.kind)}</h4><b>${esc(g.name)}</b><p>${esc(g.text || '')}</p>`;
+    gainEl.innerHTML = (gic ? `<span class="rn-gain-ic">${relicMedal(g.item, { size: 48 })}</span>` : '') + `<h4><i class="rn-dot"></i>${g.res ? '两人' : esc(who)} 获得${esc(g.kind)}</h4><b>${esc(g.name)}</b><p>${esc(g.text || '')}</p>`;
     gainEl.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: MO.t2, easing: EASE4.enter });   // 动效统一：t2 · enter
     setTimeout(() => {
       const a = gainEl.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(90px) scale(.3)', opacity: 0 }], { duration: MO.t3, easing: EASE4.exit });   // t3 · exit
@@ -358,7 +360,8 @@ export function createRunApp(o) {
     if (f) { try { f(A, arg, el, e); } catch (err) { report('act ' + act, err); } }
   }
   const GLOBAL_ACT = {
-    deck(A2, arg) { if (!A2.run) return; const [p, tab] = String(arg || 'p1').split(':'); A2.ov = { t: 'deck', pid: p, tab: tab || 'cards', page: 0, sort: 'get' }; renderOv(); },
+    // 行囊（局内查看岗 2026-11-21）：arg = 'p1' / 'p2' / 'me'（= 本机座位；单人双控 = 1P），可带 ':relic' / ':sup' 直接开到那一页
+    deck(A2, arg) { if (!A2.run) return; let [p, tab] = String(arg || 'me').split(':'); if (p === 'me') p = (A2.net && A2.net.active() && A2.run.mode === 'net' && A2.net.pid) || 'p1'; A2.ov = { t: 'deck', pid: p, tab: tab || 'cards', page: 0, sort: 'get' }; renderOv(); },
     settings(A2) { A2.ov = { t: 'set', tab: A2.run ? 'run' : 'show' }; renderOv(); },
     // 头像徽章（widgets.teamBadges）：点开 / 收起小卡，只切类名（不重写页面，选择状态不丢）
     team(A2, p) {

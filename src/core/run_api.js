@@ -28,6 +28,7 @@ export const REWARD = Object.freeze({
   bias: 0.25, biasFrom: 4,             // 隐性偏置：第 4 场战斗结算起，每格独立 25% 换成缺的核心件（Q4 A）
   wordBudget: 1,                       // 每屏最多 1 张带新关键词的牌（审查 #32）
   formedAt: 4,                         // 某流派已拿到 ≥ 4 张不同核心件 = 已成型，不再偏置
+  fullAt: 6,                           // v1.7：≥ 6 张不同核心件 = 星座圆满（星座加护第二档）
 });
 /** 玩家熟悉的爬塔词：不算"新词"（卡池 §5.1；格挡 / 易伤 / 虚弱 / 力量 / 消耗）。 */
 export const BASE_WORDS = Object.freeze(['block', 'vuln', 'weak', 'str', 'exhaust']);
@@ -35,19 +36,51 @@ export const BASE_WORDS = Object.freeze(['block', 'vuln', 'weak', 'str', 'exhaus
 /** 流派核心件（卡池与构筑 §2.1、卡池_火枪少女 §3；只列本角色卡池里的牌）。隐性偏置按它找缺件。 */
 export const CORE_PIECES = Object.freeze({
   lutia: Object.freeze({
-    L1: Object.freeze(['meteorSlash', 'starDance', 'multiply', 'galaxyArray', 'fullMoon', 'starRing', 'starChase', 'starGrant', 'starKeep']),   // v1.3 +星芒追刺（普通堆层件）；v1.5 +星辉授予、星河不息（T3）
+    L1: Object.freeze(['meteorSlash', 'starDance', 'multiply', 'galaxyArray', 'fullMoon', 'starRing', 'starChase', 'starGrant', 'starKeep', 'starBrand', 'starSea']),   // v1.3 +星芒追刺（普通堆层件）；v1.5 +星辉授予、星河不息（T3）；v1.7 +星辰烙印（普通破限）、星海无垠（质变件）
     L2: Object.freeze(['stepUp', 'haloCounter', 'watchOath', 'morningOath', 'oathHalo', 'starThorn', 'shieldBash', 'thornAura', 'thornSigil', 'oathCrown']),   // v1.5 +星棘光纹、万星守誓
     L3: Object.freeze(['riftPierce', 'fallingStar', 'dawnStrike', 'meteorRain', 'auroraPierce', 'swordMomentum', 'gatherStar', 'dawnCombo', 'heavenFall']),   // v1.5 +破晓连锋、回天星陨
   }),
   gunner: Object.freeze({
-    G1: Object.freeze(['twinBurst', 'roseRapid', 'sparkSpray', 'heatWave', 'burnOut', 'wildfire', 'ember', 'flameRounds', 'eternalFlame', 'sunWind']),   // v1.5 +永燃星核、烈阳焚风（T3）
+    G1: Object.freeze(['twinBurst', 'roseRapid', 'sparkSpray', 'heatWave', 'burnOut', 'wildfire', 'ember', 'flameRounds', 'eternalFlame', 'sunWind', 'stoke', 'furnaceHeart']),   // v1.5 +永燃星核、烈阳焚风（T3）；v1.7 +添薪（普通破限）、焚天炉心（质变件）
     G2: Object.freeze(['reloadCover', 'fireLine', 'openingShot', 'ammoBelt', 'coBurn', 'volley', 'fullBarrage', 'roseBloom', 'starShells', 'ammoNest', 'crossFire']),   // v1.5 +连环弹巢、交叉火力
-    G3: Object.freeze(['ignite', 'blastShell', 'flowBarrage', 'heartBlast', 'starSpark', 'steadyAim', 'beaconShell', 'fuseShell', 'flareEcho']),   // v1.3 +标定弹（给搭档喂 2 层）；v1.5 +星火引信、星火回响
+    G3: Object.freeze(['ignite', 'blastShell', 'flowBarrage', 'heartBlast', 'starSpark', 'steadyAim', 'beaconShell', 'fuseShell', 'flareEcho', 'chainFuse']),   // v1.3 +标定弹（给搭档喂 2 层）；v1.5 +星火引信、星火回响；v1.7 +连锁引信（质变件）
   }),
   nova: Object.freeze({}),
 });
 
 const idOf = (it) => (it && typeof it === 'object' ? it.id : it);
+
+/** v1.7 星座加护（卡牌与数值岗 2026-11-22）：流派星座点亮 formedAt 颗 = 成型（加护 a）、fullAt 颗 = 圆满（再加 b）。遗物 id 在 data/relics.js（source 'cst'）。 */
+export const CST_BONUS = Object.freeze({
+  L1: Object.freeze(['cstL1a', 'cstL1b']), L2: Object.freeze(['cstL2a', 'cstL2b']), L3: Object.freeze(['cstL3a', 'cstL3b']),
+  G1: Object.freeze(['cstG1a', 'cstG1b']), G2: Object.freeze(['cstG2a', 'cstG2b']), G3: Object.freeze(['cstG3a', 'cstG3b']),
+});
+/** 每个流派的质变件（规则改写 / 缩放类核心件）：星座加护要求成型时至少有 1 张、圆满时至少 2 张——只堆面板数字凑满的星座不给加护（「数值派」拿不到）。 */
+export const KEYSTONES = Object.freeze({
+  L1: Object.freeze(['starSea', 'galaxyArray', 'multiply', 'starKeep', 'fullMoon', 'starGrant']),
+  L2: Object.freeze(['watchOath', 'morningOath', 'thornAura', 'thornSigil']),
+  L3: Object.freeze(['swordMomentum', 'auroraPierce', 'heavenFall']),
+  G1: Object.freeze(['furnaceHeart', 'ember', 'wildfire', 'flameRounds', 'eternalFlame']),
+  G2: Object.freeze(['ammoBelt', 'coBurn', 'starShells', 'ammoNest']),
+  G3: Object.freeze(['chainFuse', 'fuseShell', 'flareEcho']),
+});
+/** 这副牌组现在生效的星座加护（遗物 id 列表）。只认本角色的星座（送来的别人角色的牌不算本角色的星）。
+ *  成型 = 点亮 formedAt 颗且其中有 ≥ 1 张质变件；圆满 = 点亮 fullAt 颗且有 ≥ 2 张质变件。 */
+export function cstBonusOf(deck, charKey) {
+  const have = new Set((deck || []).map(idOf));
+  let active = [], best = -1;
+  for (const [code, list] of Object.entries(CORE_PIECES[charKey] || {})) {
+    const count = list.filter(id => have.has(id)).length;
+    const keys = KEYSTONES[code].filter(id => have.has(id)).length;
+    if (!keys || count < REWARD.formedAt) continue;
+    const full = count >= REWARD.fullAt && keys >= 2;
+    const priority = Number(full) * 10000 + count * 100 + keys;
+    if (priority <= best) continue;
+    best = priority;
+    active = CST_BONUS[code].slice(0, full ? 2 : 1);
+  }
+  return active;
+}
 
 /** 起始配置（选角页、开局用）。 */
 export function starterConfig(charKey) {
@@ -78,6 +111,17 @@ export function battleConfig(o) {
     names: { p1: c1.name, p2: c2.name },
     relics: { p1: (rl.p1 || [c1.relic]).slice(), p2: (rl.p2 || [c2.relic]).slice(), shared: (rl.shared || []).slice() },
   };
+  // v1.7 星座加护：按当前牌组现算，开战时附在个人遗物后面（不进局内遗物栏、不进存档；o.noCst 关掉 = 对照组）
+  for (const pid of ['p1', 'p2']) {
+    if (o.noCst) continue;
+    const deck = cfg.decks[pid], ids = cstBonusOf(deck, o.chars[pid]);
+    for (const id of ids) if (!cfg.relics[pid].includes(id)) cfg.relics[pid].push(id);
+    if (ids.length && !o.firstBattle) {
+      const code = Object.keys(CST_BONUS).find(k => CST_BONUS[k][0] === ids[0]);
+      const key = deck.find(card => card.up && KEYSTONES[code].includes(idOf(card)));
+      if (key) (cfg.firstHand ||= {})[pid] = { id: key.id, up: true };
+    }
+  }
   if (o.hp) cfg.hp = { ...o.hp };
   if (o.firstBattle) cfg.firstHand = { p1: c1.firstDet, p2: c2.firstDet };
   if (o.rules) cfg.rules = o.rules;

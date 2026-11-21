@@ -12,7 +12,9 @@ import {
   createBattle, apply, applyEvent, clone, serialize, load, checksum, selectors,
   STARTER_DECK, ENCOUNTERS, PROTO_ENCOUNTERS, CARDS, ENEMIES, RULES, RARITY, KEYWORDS, VERSION,
   CARDS_UP, CHARACTERS, RELICS, RELIC_ICONS, battleConfig, starterConfig, rollCardReward, missingCore, canTransfer, isNewWordCard, relicPoolIds, cardPool, openTiers,
+  CORE_PIECES, CST_BONUS, cstBonusOf,
 } from "../src/core/index.js";
+import { markCapOf } from "../src/core/engine.js";
 import { intentView, incomingRule, defOf, redirectPlan, mkCtx } from "../src/core/engine.js";
 import { touch, rngNext, hurtEnemy } from "../src/core/simapi.js";
 import { TRAP } from "../src/battle/layout.js";
@@ -688,7 +690,7 @@ section("红线上限：单回合单人受伤 ≤ 上限（与模拟基线一致
     V1: 14, V2: 14, V3: 14, V4: 12, V5: 12,
     // 终幕（终幕首领规则程序岗 2026-11-21；上限首领 28、蓄力 36）：G4a 28 = ✦ 断经（伊瑟 / 苍翼回响），孢冠回响 31 = ✦ 断经 20 + 4 × 2 孢囊 + 孢囊敌方回合开始 3；
     // 阶段二各 24 = 双梭 / 漩涡 (10 + 2) × 2；G4b 26 = ✦ 吞没；G4c 28 = ✦ 断线；B4 30 = ✦ 断经、阶段二 26 = 归途之斩 21 + 孤立 5、阶段三 27 = 织命 24 + 力量 3
-    G4a: 28, "G4a·阶段二": 24, "G4a·回响B1b": 28, "G4a·回响B1c": 31, G4b: 26, "G4b·阶段二": 24, G4c: 28, "G4c·阶段二": 24, B4: 30, "B4·阶段二": 26, "B4·阶段三": 27 };   // 第一幕异变遭遇（星蚀强化亚种只加生命：峰值 = 对应的 H3 / H4 / H1 / E3 / E1 组合；亚种分布岗 2026-11-21）   // 第三幕（上限 RULES.actCaps[3]：普通 17 / 精英 24，蓄力 28；玩法系统 2026-11-21，work/act3_tune/check.mjs；超额塞状态牌的 3 伤计入）   // 第二幕（上限 RULES.actCaps[2]：普通 17 / 精英 23，蓄力 27；玩法系统 2026-11-21，work/act2_tune/check.mjs）   // v1.4 重标（= tools/sim/run.mjs --check）；v1.3 是 9 / 9 / 11 / 14 / 14 / 12 / 12 / 22 / 18 / 18 / 26 / 20
+    G4a: 34, "G4a·阶段二": 28, "G4a·回响B1b": 34, "G4a·回响B1c": 35, G4b: 28, "G4b·阶段二": 28, G4c: 34, "G4c·阶段二": 28, B4: 30, "B4·阶段二": 26, "B4·阶段三": 27 };   // 第一幕异变遭遇（星蚀强化亚种只加生命：峰值 = 对应的 H3 / H4 / H1 / E3 / E1 组合；亚种分布岗 2026-11-21）   // 第三幕（上限 RULES.actCaps[3]：普通 17 / 精英 24，蓄力 28；玩法系统 2026-11-21，work/act3_tune/check.mjs；超额塞状态牌的 3 伤计入）   // 第二幕（上限 RULES.actCaps[2]：普通 17 / 精英 23，蓄力 27；玩法系统 2026-11-21，work/act2_tune/check.mjs）   // v1.4 重标（= tools/sim/run.mjs --check）；v1.3 是 9 / 9 / 11 / 14 / 14 / 12 / 12 / 22 / 18 / 18 / 26 / 20
   // 终幕：经纬第三段（phase3List）另开一场"阶段三"；织机守卫的回响变体（echoes）阶段一逐个扫
   const cases = Object.keys(ENCOUNTERS).flatMap((id) => {
     const E0 = ENCOUNTERS[id];
@@ -777,10 +779,10 @@ section("闭环 v1.2：数据表对账");
 {
   const byChar = (ch) => Object.values(CARDS).filter((c) => c.char === ch && !c.starter && !c.eventOnly);   // eventOnly：事件放进牌组的本局临时牌（灯烬），不进池
   const cnt = (list) => ["common", "uncommon", "rare"].map((r) => list.filter((c) => c.rarity === r).length).join("/");
-  ok(byChar("lutia").length === 38 && cnt(byChar("lutia")) === "17/13/8", "露缇亚卡池 38 张（v1.5 扩充：普通 17 / 罕见 13 / 稀有 8）", cnt(byChar("lutia")));
-  ok(byChar("gunner").length === 36 && cnt(byChar("gunner")) === "15/13/8", "菲尔卡池 36 张（v1.5 扩充：普通 15 / 罕见 13 / 稀有 8）", cnt(byChar("gunner")));
-  ok(byChar("colorless").length === 8, "通用 8 张（v1.5 +拂尘）", byChar("colorless").length);
-  ok(byChar("duo").length === 11, "双人 11 张（v1.5 +同缆星链、双星加冕）", byChar("duo").length);
+  ok(byChar("lutia").length === 39 && cnt(byChar("lutia")) === "17/13/9", "露缇亚卡池 39 张（v1.7 +星海无垠：普通 17 / 罕见 13 / 稀有 9）", cnt(byChar("lutia")));
+  ok(byChar("gunner").length === 39 && cnt(byChar("gunner")) === "16/14/9", "菲尔卡池 39 张（v1.7 +添薪 / 连锁引信 / 焚天炉心：普通 16 / 罕见 14 / 稀有 9）", cnt(byChar("gunner")));
+  ok(byChar("colorless").length === 9, "通用 9 张（v1.5 +拂尘、v1.7 +星潮共鸣）", byChar("colorless").length);
+  ok(byChar("duo").length === 12, "双人 12 张（v1.5 +同缆星链、双星加冕；v1.7 +星引双轨）", byChar("duo").length);
   // v1.5：扩充卡全部在 T3（第二幕起进池）；T3 只在 act ≥ 2 时开放
   const t3 = Object.values(CARDS).filter((c) => c.pool === "T3").map((c) => c.id);
   ok(t3.length === 23, "v1.5 扩充 23 张都在 T3", t3.length);
@@ -987,7 +989,7 @@ section("闭环 v1.2：输送上限（P3）与替代效果、保留、X 费、�
   ex.block = 0;
   const rx = apply(X, { type: "playCard", pid: "p1", uid: fm, target: ex.id });
   const dm = rx.events.filter((x) => x.type === "damage" && x.target === ex.id);
-  ok(X.players.p1.energy === 0 && dm.length === 4 && dm[3].amount === 12 && ex.marks.p1 >= 4, "满月斩：实付 X=4 → 4 段、每段刻印、末段 +5", dm.map((x) => x.amount));
+  ok(X.players.p1.energy === 0 && dm.length === 4 && dm[3].amount === CARDS.fullMoon.dmg + CARDS.fullMoon.xBigLast && ex.marks.p1 >= 4, "满月斩：实付 X=4，4 段刻印，末段叠加大额支付奖励", dm.map((x) => x.amount));
   // 引燃弹 / 爆燃弹 / 星辉蓄势
   const { state: D } = mkLoop("E2", 3);
   const [e1, e2, e3] = D.enemies;
@@ -1004,11 +1006,11 @@ section("闭环 v1.2：输送上限（P3）与替代效果、保留、X 费、�
   apply(D, { type: "playCard", pid: "p1", uid: gs, target: null });
   ok(D.players.p1.detBoost === 2, "星辉蓄势：下一次引爆每层 +2");
   e3.marks.p2 = 2; e3.block = 0;
-  const [rp] = giveHand(D, "p1", ["riftPierce"]);
+  const [rp] = giveHand(D, "p1", ["breakStar"]);   // v1.7：裂星突刺改成回响 +1，这里换用起始破星斩（伤害 + 引爆，数字从卡表读）
   D.players.p1.energy = 3;
   const hp3 = e3.hp;
   apply(D, { type: "playCard", pid: "p1", uid: rp, target: e3.id });
-  ok(hp3 - e3.hp === 7 + 2 * (4 + 2) && D.players.p1.detBoost === 0, "下一次引爆每层 +2，用后清零", hp3 - e3.hp);
+  ok(hp3 - e3.hp === CARDS.breakStar.dmg + 2 * (CARDS.breakStar.det + 2) && D.players.p1.detBoost === 0, "下一次引爆每层 +2，用后清零", hp3 - e3.hp);
   // 呼应：搭档引爆你的星痕时
   const { state: E } = mkLoop("E1", 4);
   const [ec] = giveHand(E, "p2", ["coBurn"]);
@@ -1147,11 +1149,12 @@ section("v1.3：星径跃迁（选弃牌指令）/ 回溯星光（重放）/ 星
   const { state: T } = mk("E1", 5);
   const f = T.enemies[0];
   f.marks.p2 = 2;
-  const [rw2, rp] = giveHand(T, "p1", ["rewind", "riftPierce"]);
+  const [rw2, rp] = giveHand(T, "p1", ["rewind", "breakStar"]);
   apply(T, { type: "playCard", pid: "p1", uid: rw2, target: null });
   const hp1 = f.hp;
   const r2 = apply(T, { type: "playCard", pid: "p1", uid: rp, target: f.id });
-  ok(r2.events.filter((x) => x.type === "detonate").length === 1 && hp1 - f.hp === 15 + 7, "裂星突刺：第一次引爆 2 层（7 + 8），重放只打 7、不引爆", { d: hp1 - f.hp });
+  const bk = CARDS.breakStar;
+  ok(r2.events.filter((x) => x.type === "detonate").length === 1 && hp1 - f.hp === (bk.dmg + 2 * bk.det) + bk.dmg, `破星斩：第一次引爆 2 层（${bk.dmg} + ${2 * bk.det}），重放只打 ${bk.dmg}、不引爆`, { d: hp1 - f.hp });
   const { state: M } = mk("E1", 5);
   const g = M.enemies[0];
   const [rw3, sm] = giveHand(M, "p1", ["rewind", "starMark"]);
@@ -1206,7 +1209,7 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
     ok(v && v.text.length > 2 && !/undefined|NaN/.test(v.text), `relicView 文案：${id}`, v && v.text);
   }
   const pool = relicPoolIds(["lutia", "gunner"]), boss = relicPoolIds(["lutia", "gunner"], { boss: true });
-  ok(pool.length === 23 && !pool.some((id) => RELICS[id].starter || RELICS[id].source !== "pool"), "星匣 / 商店池 23 件（v1.4；不含起始、首领、物资、事件、商店专属）", pool.length);
+  ok(pool.length === 24 && !pool.some((id) => RELICS[id].starter || RELICS[id].source !== "pool"), "第一幕星匣 / 商店池 24 件（v1.4 23 件 + v1.7 引线星盘；爆燃火种第二幕起；不含起始、首领、物资、事件、商店专属）", pool.length);
   ok(boss.length === 5 && boss.every((id) => RELICS[id].source === "boss" && RELICS[id].rarity === "rare"), "首领遗物池 5 件（稀有）", boss);
   ok(!relicPoolIds(["lutia", "nova"]).includes("twinFlameOath") && !relicPoolIds(["lutia", "nova"]).includes("spareMag"), "火枪少女的遗物只在队伍里有她时进池");
 
@@ -1222,9 +1225,10 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   apply(S, { type: "setTrap", pid: "p1", uid: gs[0], owner: "p1" });
   apply(S, { type: "setTrap", pid: "p1", uid: gs[1], owner: "p2" });
   ok(S.players.p1.energy === e0 && selectors.cardView(S, "p1", gs[2]).cost === 1, "牧风人风铃：前 2 张不耗能量，第 3 张照常", S.players.p1.energy);
-  // 牧风人羽饰：第 1 回合两人各多抽 1
+  // 牧风人羽饰：第 1 回合两人各多抽 N（v1.7：1 → 2，数字读数据）
   S = R(["windFeather"]);
-  ok(S.players.p1.hand.length === 6 && S.players.p2.hand.length === 6 && S.players.p2.recvD === 1, "牧风人羽饰：第 1 回合两人各 6 张（搭档那份计入输送）");
+  { const k = RELICS.windFeather.firstTurnDrawBoth;
+    ok(S.players.p1.hand.length === RULES.handDraw + k && S.players.p2.hand.length === RULES.handDraw + k && S.players.p2.recvD === k, `牧风人羽饰：第 1 回合两人各 ${RULES.handDraw + k} 张（搭档那份计入输送）`); }
   // 荧光菌囊
   S = R(["sporeSac"]);
   const big = S.enemies.slice().sort((a, b) => b.hp - a.hp)[0];
@@ -1282,20 +1286,20 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   const [d1, d2] = giveHand(S, "p1", ["defend", "defend"]);
   apply(S, { type: "playCard", pid: "p1", uid: d1, target: null });
   apply(S, { type: "playCard", pid: "p1", uid: d2, target: null });
-  ok(S.players.p1.block === 5 + 3 + 5, "晶簇护腕：第一次获得格挡 +3，第二次不加", S.players.p1.block);
+  ok(S.players.p1.block === CARDS.defend.block * 2 + RELICS.crystalBracer.firstBlockPlus, "晶簇护腕：两次防御只触发一次额外格挡", S.players.p1.block);
   // 星芒戒指：每回合第一次单次刻印 ≥ 2 → 抽 1
   S = R(["glintRing"]);
   const [g1, g2] = giveHand(S, "p1", ["starMark", "starMark"]);
   const hn = S.players.p1.hand.length;
   apply(S, { type: "playCard", pid: "p1", uid: g1, target: "e1" });
   apply(S, { type: "playCard", pid: "p1", uid: g2, target: "e1" });
-  ok(S.players.p1.hand.length === hn - 2 + 1, "星芒戒指：每回合第一次刻 ≥ 2 层抽 1", S.players.p1.hand.length - hn);
+  ok(S.players.p1.hand.length === hn - 2 + RELICS.glintRing.bigMarkDraw.draw, "星芒戒指：每回合第一次刻 ≥ 2 层抽 N（只一次）", S.players.p1.hand.length - hn);
   // 星辉碎片：第 3 张攻击牌 → 所有敌人刻 1
   S = R(["starShard"]);
   S.players.p1.energy = 5;
   const sh = giveHand(S, "p1", ["strike", "strike", "strike"]);
   for (const x of sh) apply(S, { type: "playCard", pid: "p1", uid: x, target: S.enemies.find((e) => e.alive).id });
-  ok(S.enemies.filter((e) => e.alive).every((e) => e.marks.p1 === 1), "星辉碎片：第 3 张攻击牌后所有敌人刻 1", S.enemies.map((e) => e.marks));
+  ok(S.enemies.filter((e) => e.alive).every((e) => !e.marks.p1) && RELICS.starShard.once, "星辉碎片（v1.7 一次性补给）：战斗里不再刻印", S.enemies.map((e) => e.marks));
   // 护星徽记（共鸣）：每回合第一次把伏星盖给搭档 → 被盖者 +6
   S = R(null, null, ["guardCrest"]);
   const gc = giveHand(S, "p1", ["guardStar", "guardStar"]);
@@ -1303,12 +1307,12 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   apply(S, { type: "setTrap", pid: "p1", uid: gc[0], owner: "p2" });
   apply(S, { type: "setTrap", pid: "p1", uid: gc[1], owner: "p2" });
   ok(S.players.p2.block === b0 + 6, "护星徽记：每回合第一次盖给搭档 +6", S.players.p2.block - b0);
-  // 织星者棱镜：全体引爆按敌人各算一次
+  // 织星者棱镜（v1.7 规则改写换成「连锁」）：单体引爆牌引爆主目标的同时，其余有搭档星痕的敌人也各引爆一次
   S = R(["weaverPrism"]);
   for (const e of S.enemies) e.marks.p2 = 1;
-  const [mr] = giveHand(S, "p1", ["meteorRain"]);
-  apply(S, { type: "playCard", pid: "p1", uid: mr, target: null });
-  ok(S.players.p1.tc.dets === S.enemies.length, "织星者棱镜：流星雨引爆 2 个敌人 = 2 次引爆", S.players.p1.tc.dets);
+  const [mr] = giveHand(S, "p1", ["breakStar"]);
+  { const rp = apply(S, { type: "playCard", pid: "p1", uid: mr, target: S.enemies[0].id });
+    ok(rp.events.filter((e) => e.type === "detonate").length === S.enemies.length, "织星者棱镜：破星斩引爆 e1，e2 也被连锁引爆", rp.events.filter((e) => e.type === "detonate").length); }
   // 坠星剑穗：多段攻击最后一段改为引爆
   S = R(["fallingTassel"]);
   const ft = S.enemies[0];
@@ -1317,7 +1321,7 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   const fh = ft.hp;
   const rr = apply(S, { type: "playCard", pid: "p1", uid: ms, target: ft.id });
   const dt = rr.events.find((e) => e.type === "detonate");
-  ok(dt && dt.layers === 2 && fh - ft.hp === 3 + 3 + 6 && ft.marks.p2 === 0 && ft.marks.p1 === 2 + 1, "坠星剑穗：流星连斩第 2 段引爆 2 层（+6），留回响", { d: fh - ft.hp, m: ft.marks });
+  ok(dt && dt.layers === 2 && fh - ft.hp === 3 + 3 + 2 * RELICS.fallingTassel.lastHitDet && ft.marks.p2 === 0 && ft.marks.p1 === 2 + 1, "坠星剑穗：流星连斩第 2 段引爆 2 层（每层读数据），留回响", { d: fh - ft.hp, m: ft.marks });
   // 共鸣星核（共鸣）：本回合两人都引爆过 → 回合结束各 +4
   S = R(null, null, ["resonCore"]);
   const rc = S.enemies[0];
@@ -1367,24 +1371,23 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   const hr = apply(S, { type: "playCard", pid: "p2", uid: hx2, target: hm.id });
   ok(hr.events.find((e) => e.type === "detonate").layers === 3 && hm.marks.p1 === 2, "半月棱镜：5 层只爆 3 层，剩 2", hm.marks);
   ok(selectors.preview(R(null, ["halfMoon"]), { type: "playCard", pid: "p2", uid: "c1", target: "e1" }) !== null, "preview 可用");
-  // 星盘守望：每回合抽 4；回合结束自动保留费用最高的 2 张
+  // 星盘守望（v1.7：保留 3 张、不再少抽）
   S = R(["starWatch"]);
-  ok(S.players.p1.hand.length === 4, "星盘守望：每回合少抽 1（5 − 1 = 4，不低于 4）", S.players.p1.hand.length);
+  ok(S.players.p1.hand.length === RULES.handDraw - (RELICS.starWatch.drawMinus || 0), "星盘守望：每回合照常抽牌（v1.7 去掉了少抽）", S.players.p1.hand.length);
   S.players.p1.hand = [];
   const kw = giveHand(S, "p1", ["strike", "fallingStar", "defend", "starBrand", "pinShot"]);
   force(S, "e1", "drift"); force(S, "e2", "drift");
   endBoth(S);
-  ok(S.players.p1.hand.filter((c) => c.id === "fallingStar" || c.id === "starBrand").length === 2 && S.players.p1.hand.length === 2 + 4,
-    "星盘守望：回合结束自动保留费用最高的 2 张（坠星重斩、星辰烙印），新回合再抽 4", S.players.p1.hand.map((c) => c.id));
+  ok(S.players.p1.hand.filter((c) => c.id === "fallingStar" || c.id === "starBrand").length === 2 && S.players.p1.hand.length === RELICS.starWatch.keepHand + RULES.handDraw - (RELICS.starWatch.drawMinus || 0),
+    "星盘守望：回合结束自动保留费用最高的 N 张（含坠星重斩、星辰烙印），新回合照常抽", S.players.p1.hand.map((c) => c.id));
   // 开局物资与事件遗物
   S = R(["shieldCore", "energyJar"]);
   ok(S.players.p1.block === 8 && S.players.p1.energy === RULES.energy + 1, "应急护盾核 / 星辉储能瓶：第 1 回合 8 格挡、+1 能量");
-  S = R(null, null, ["beacon"]);
-  S.enemies[0].marks.p1 = 1;
-  const [bx] = giveHand(S, "p2", ["pinShot"]);
-  const n1 = S.players.p1.hand.length, n2 = S.players.p2.hand.length;
-  apply(S, { type: "playCard", pid: "p2", uid: bx, target: "e1" });
-  ok(S.players.p1.hand.length === n1 + 1 && S.players.p2.hand.length === n2 - 1 + 1, "双星信标：第一次引爆两人各抽 1");
+  // v1.7 一次性补给（双星信标 / 星舟救生索 / 双塔信灯 / 牧风人的信笛 / 澜的贝灯 / 星图拓本 / 织星者的梭）：拿到时结算后碎裂，战斗里没有任何字段生效（局内结算见 tools/run/test_flow 与 test_meta）
+  for (const id of ["beacon", "rescueLine", "twinBeacon", "windFlute", "lanLamp", "starAtlas", "weaverShuttle", "starShard"]) {
+    const r = RELICS[id], keys = Object.keys(r).filter((k) => !["id", "name", "rarity", "starter", "shared", "char", "onlyWith", "source", "fromAct", "once"].includes(k) && r[k] != null);
+    ok(r.once && keys.length === 0 && /一次性/.test(selectors.relicView(id).text), "一次性补给：" + r.name + " 只有 once、没有战斗字段", keys);
+  }
   S = R(null, null, ["fawnBell"]);
   force(S, "e1", "zap", "p1"); force(S, "e2", "drift");
   ev = endBoth(S);
@@ -1426,7 +1429,7 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   // 破晓剑镡：每回合第一次引爆 ≥ 3 层，每层 +3；< 3 层不触发、也不占掉本回合的那一次
   let S = R(["dawnHilt"]);
   S.enemies[0].marks.p2 = 2; S.enemies[1].marks.p2 = 4;
-  let [a1, a2, a3] = giveHand(S, "p1", ["riftPierce", "riftPierce", "riftPierce"]);
+  let [a1, a2, a3] = giveHand(S, "p1", ["breakStar", "breakStar", "breakStar"]);   // v1.7：裂星突刺改了，用起始破星斩（每层 4）
   S.players.p1.energy = 3;
   let r = apply(S, { type: "playCard", pid: "p1", uid: a1, target: "e1" });
   ok(detEv(r.events).bonus === 2 * 4, "破晓剑镡：2 层不触发（每层 4）", detEv(r.events));
@@ -1469,14 +1472,7 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   ok(S.enemies[0].marks.p2 === 4 && !S.enemies[0].marks.p1, "双子星轨：第一次对拍，回响 4 层（= 被引爆的层数）", S.enemies[0].marks);
   apply(S, { type: "playCard", pid: "p2", uid: p1b, target: "e2" });
   ok(S.enemies[1].marks.p2 === 1, "双子星轨：同回合第二次回响照常 1 层", S.enemies[1].marks);
-  // 牧风人的信笛：p1 盖给 p2 的护星被触发 → p2 下回合多抽 1
-  S = R(["windFlute"]);
-  let [g1] = giveHand(S, "p1", ["guardStar"]);
-  apply(S, { type: "setTrap", pid: "p1", uid: g1, owner: "p2" });
-  force(S, "e1", "zap", "p2"); force(S, "e2", "drift");
-  let ev = endBoth(S);
-  ok(ev.some((e) => e.type === "trapFlip" && e.cause === "trigger") && S.players.p2.hand.length === RULES.handDraw + 1 && S.players.p1.hand.length === RULES.handDraw,
-    "牧风人的信笛：伏星翻开 → 搭档下回合多抽 1", [S.players.p1.hand.length, S.players.p2.hand.length]);
+  let ev;   // 牧风人的信笛 v1.7 改成一次性补给（见上），这里不再测伏星翻开多抽
   // 潮汐月石：第 3 个己方回合两人各 +1 能量、各抽 1
   S = R(null, null, ["tideStone"]);
   for (const k of ["e1", "e2"]) force(S, k, "drift");
@@ -1486,17 +1482,11 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   endBoth(S);
   ok(S.turn === 3 && S.players.p1.energy === RULES.energy + 1 && S.players.p2.energy === RULES.energy + 1 && S.players.p1.hand.length === RULES.handDraw + 1 && S.players.p2.recvE === 0,
     "潮汐月石：第 3 回合两人各 +1 能量、各抽 1（不计输送）", [S.players.p1.energy, S.players.p1.hand.length]);
-  // 星图拓本：开战把费用最高的联动牌放顶上，第 1 回合 6 张；首手固定时排在固定牌后面
-  for (const seed of [1, 2, 3, 4]) {
-    S = R(["starAtlas"], null, null, "E1", seed);
-    ok(S.players.p1.hand.length === RULES.handDraw + 2 && S.players.p1.hand.some((c) => c.id === "guardStar" || c.id === "starMark"), `星图拓本：第 1 回合 7 张且有 1 费联动牌 seed${seed}`, S.players.p1.hand.map((c) => c.id));
-  }
+  // 星图拓本 v1.7 改成一次性补给（买下即随机升级），开战不再动牌堆：带着它开局 = 不带
   {
     const base = battleConfig({ enc: "E1", seed: 3, chars: { p1: "lutia", p2: "gunner" }, firstBattle: true, relics: { p1: ["starHairpin", "starAtlas"], p2: ["tracerWheel"] } });
-    const T = createBattle(base).state;
-    ok(T.players.p1.hand.some((c) => c.id === "breakStar") && T.players.p1.hand.filter((c) => CARDS[c.id].linked).length >= 2, "星图拓本 + 首手固定：两张都在手", T.players.p1.hand.map((c) => c.id));
-    const T2 = createBattle(base).state;
-    ok(checksum(T) === checksum(T2), "星图拓本：不耗随机数、结果确定");
+    const base0 = battleConfig({ enc: "E1", seed: 3, chars: { p1: "lutia", p2: "gunner" }, firstBattle: true, relics: { p1: ["starHairpin"], p2: ["tracerWheel"] } });
+    ok(J(createBattle(base).state.players.p1.hand) === J(createBattle(base0).state.players.p1.hand), "星图拓本（一次性）：开战手牌与不带时相同");
   }
   // 商店专属池 / 事件遗物不进随机池；会员证只是局内字段
   const shop = relicPoolIds(["lutia", "gunner"], { shop: true });
@@ -1532,14 +1522,17 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   S.enemies[0].marks.p1 = 1; S.enemies[0].block = 0;
   const [rz] = giveHand(S, "p2", ["roseRapid"]); S.players.p2.energy = 3;
   const pz = selectors.preview(S, { type: "playCard", pid: "p2", uid: rz, target: "e1" }).e1;
-  ok(pz.hpLoss === 17 && pz.calc === "3 × 5 段（目标有任意星痕 +1 段） + 曳光转轮 2 = 17" && pz.parts.reduce((s, x) => s + x.v, 0) === 17, "预览分解：玫瑰连发 = 3 × 5 段 + 曳光转轮 2 = 17", pz.calc);
+  const rose = CARDS.roseRapid, roseHits = rose.hits + rose.plusHitIfMarked;
+  const roseTotal = rose.dmg * roseHits + 2;
+  ok(pz.hpLoss === roseTotal && pz.calc === `${rose.dmg} × ${roseHits} 段（目标有任意星痕 +1 段） + 曳光转轮 2 = ${roseTotal}` && pz.parts.reduce((s, x) => s + x.v, 0) === roseTotal, "玫瑰连发预览分解与实际卡表的每段面板、标记加段和曳光转轮一致", pz.calc);
   S.players.p2.str = 2; S.players.p2.weak = 1; S.enemies[0].vuln = 1; S.enemies[0].block = 5;
   const pz2 = selectors.preview(S, { type: "playCard", pid: "p2", uid: rz, target: "e1" }).e1;
   ok(pz2.parts.reduce((s, x) => s + x.v, 0) === pz2.dmg && pz2.dmg - pz2.blocked - pz2.overkill === pz2.hpLoss && /力量/.test(pz2.calc) && /虚弱/.test(pz2.calc) && /易伤/.test(pz2.calc) && /格挡挡掉 5/.test(pz2.calc), "预览分解：力量 / 虚弱 / 易伤 / 格挡逐项列出且求和", pz2.calc);
   S = R(["crystalBracer"]);
   const [hg] = giveHand(S, "p1", ["haloGuard"]);
   const pb = selectors.preview(S, { type: "playCard", pid: "p1", uid: hg, target: "p1" }).p1;
-  ok(pb.blockGain === 11 && pb.blockCalc === "星盘光环 8 + 晶簇护腕 3 = 11 格挡", "预览分解：格挡来源（卡 + 晶簇护腕）", pb.blockCalc);
+  const hgB = CARDS.haloGuard.blockAny, brB = RELICS.crystalBracer.firstBlockPlus;   // v1.7：数字从卡表 / 遗物表读（身前没有伏星时不加）
+  ok(pb.blockGain === hgB + brB && pb.blockCalc === `星盘光环 ${hgB} + 晶簇护腕 ${brB} = ${hgB + brB} 格挡`, "预览分解：格挡来源（卡 + 晶簇护腕）", pb.blockCalc);
   // 遗物图标键：每件遗物都有，且都是页面重设计 icons.js 里已有的键（新键先写进图标需求清单，不在这里乱填）
   const ICON_KEYS = ["energy", "coin", "deck", "draw", "discard", "exhaust", "relic", "hp", "frag", "hand", "mark", "engrave", "det", "trap", "block", "burn", "echo", "soul", "revive",
     "ammo", "load", "fire", "retain", "transfer", "link", "taunt", "thorns", "fixedAim", "str", "weak", "vuln", "clog", "plating", "lock", "resonance"];
@@ -2215,9 +2208,10 @@ section("第三幕遗物 / 敌人机制：暖炉 / 暗星罗盘 / 冰棱护符 /
     const S = RL(["frostStove"]), p = S.players.p1, X = mkCtx(S);
     const h0 = p.hand.length, b0 = p.block;
     X.H.addStatusCard(p, "frostbite", "e1");
-    ok(p.hand.length === h0 + 1 && p.block === b0 + 3, "暖炉：第一次被塞 → 抽 1、+3 格挡", { h: p.hand.length - h0, b: p.block - b0 });
+    const W = RELICS.frostStove.statusWarm;
+    ok(p.hand.length === h0 + W.draw && p.block === b0 + W.block, "暖炉：第一次被塞 → 抽 N、+N 格挡（读数据）", { h: p.hand.length - h0, b: p.block - b0 });
     X.stc = { p1: 0, p2: 0 }; X.H.addStatusCard(p, "frostbite", "e1");
-    ok(p.hand.length === h0 + 1 && p.block === b0 + 3, "暖炉：每场只一次");
+    ok(p.hand.length === h0 + W.draw && p.block === b0 + W.block, "暖炉：每场只一次");
   }
   // 暗星罗盘：减半前两色都有 → 各至少留 1
   {
@@ -2249,16 +2243,16 @@ section("第三幕遗物 / 敌人机制：暖炉 / 暗星罗盘 / 冰棱护符 /
     endBoth(S);
     ok(hp0 - S.players.p1.hp === 10 - 2 - 5, "同温层：缺口 8，搭档 10 格挡的一半 5 补上 → 只掉 3", hp0 - S.players.p1.hp);
   }
-  // 澜的贝灯："？"揭晓时没被打的那位 +4 格挡、抽 1
+  // 澜的贝灯 v1.7 改成一次性补给（两人各回 15 生命），这里只留"诱光一击塞炫目"的检查
   {
-    const S = RL([], [], ["lanLamp"], "HB1", 4);
+    const S = RL([], [], [], "HB1", 4);
     for (const e of S.enemies) if (e.key !== "lampAngler") force(S, e.id, e.key === "glintFish" ? "school" : "rime");
     const ang = S.enemies.find((e) => e.key === "lampAngler"); force(S, ang.id, "lure");
     const hd = { p1: S.players.p1.hand.length, p2: S.players.p2.hand.length };
     const ev = endBoth(S);
     const rv = ev.find((x) => x.type === "targetReveal");
     const other = rv && (rv.target === "p1" ? "p2" : "p1");
-    ok(rv && ev.some((x) => x.type === "block" && x.target === other && x.delta === 4) && ev.some((x) => x.type === "draw" && x.pid === other), "澜的贝灯：揭晓后另一人 +4 格挡、抽 1", rv);
+    ok(rv && other, "凝视：？揭晓", rv);
     ok(ev.some((x) => x.type === "cardMove" && x.cause === "status" && x.id === "dazzle" && x.pid === rv.target), "诱光一击：给被揭晓者塞炫目");
   }
   // 冻结时刻：伏星触发后留在原位，再保留一个敌方回合（可再触发一次），到期离场不兜底
@@ -2282,7 +2276,7 @@ section("第三幕遗物 / 敌人机制：暖炉 / 暗星罗盘 / 冰棱护符 /
   // 缄之心：+1 能量；第 1 回合不能盖伏星（校验与 canPlay 同口径），第 2 回合可以
   {
     const S = RL(["jianHeart"]);
-    ok(S.players.p1.maxEnergy === RULES.energy + 1, "缄之心：每回合 +1 能量");
+    ok(S.players.p1.energy === RULES.energy + RELICS.jianHeart.firstTurnEnergy && S.players.p1.maxEnergy === RULES.energy, "缄之心：首回合获得额外能量，后续回合回到基础上限");
     const [g] = giveHand(S, "p1", ["guardStar"]);
     const r = apply(S, { type: "setTrap", pid: "p1", uid: g, owner: "p1" });
     ok(!r.ok && r.reason === "trapLocked" && selectors.canPlay(S, "p1", g).reason === "trapLocked", "缄之心：第 1 回合盖伏星被拒", r.reason);
@@ -2332,6 +2326,337 @@ section("第三幕遗物 / 敌人机制：暖炉 / 暗星罗盘 / 冰棱护符 /
     apply(S, { type: "playCard", pid: "p2", uid: u, target: a.id });
     endBoth(S);
     ok(a.mimic === 18 && a.lock === "p2", "镜像协议：30 × 60% = 18，锁定打出它的人", [a.mimic, a.lock]);
+  }
+}
+
+section("修 bug 岗 2026-11-21：攻击每段至少 1（鱼群·回旋）/ 每人最大生命 / 牧风人风铃用完后卡面费用 / 伏星格挡预估");
+{
+  // 荧鳞鱼群「回旋」1 × 条数：虚弱 ×0.75、有人倒下 ×0.7 曾把整招打成 0（意图也写 0 × 5）→ 每段至少 1
+  for (const [nm, setup] of [["虚弱", (S, e) => { e.weak = 1; }], ["搭档倒下", (S) => { S.players.p2.down = true; S.players.p2.hp = 0; }]]) {
+    const { state: S } = mk("EB1", 3);
+    const e = S.enemies[0];
+    for (const p of Object.values(S.players)) { p.hp = 999; p.maxHp = 999; }
+    S.enemies[1].intentId = null; S.enemies[1].intent = null;
+    setup(S, e);
+    force(S, e.id, "swirl");
+    const iv = intentView(S, e);
+    const evs = [];
+    for (const pid of PIDS) { const r = apply(S, { type: "endTurn", pid }); evs.push(...(r.events || [])); }
+    const hits = evs.filter((x) => x.type === "damage" && x.src === e.id && x.kind === "attack");
+    ok(iv.dmg === 1 && hits.length > 0 && hits.every((x) => x.amount === 1), `鱼群·回旋（${nm}）：意图 1 × 条数，实际每段 1`, [iv.dmg, iv.hits, hits.map((x) => x.amount)]);
+  }
+  // 全部敌人（含亚种）的伤害招式：虚弱 + 有人倒下时，意图写了伤害就一定结算出伤害（work/bugfix/scan_zero_dmg.mjs 的同一口径）
+  {
+    const bad = [];
+    for (const [encId, enc] of Object.entries(ENCOUNTERS)) enc.list.forEach(([key], idx) => {
+      const m0 = ENEMIES[key];
+      for (const [mid, m] of Object.entries(m0.moves)) {
+        if (!(m.dmg > 0)) continue;
+        let S;
+        try { S = createBattle({ seed: 1, enc: encId, decks: { p1: STARTER_DECK.p1, p2: STARTER_DECK.p1 } }).state; } catch (err) { continue; }
+        const e = S.enemies[idx];
+        if (!e || e.key !== key) continue;
+        for (const x of S.enemies) if (x !== e) { x.intentId = null; x.intent = null; }
+        e.weak = 1; e.str = 0;
+        const q = S.players.p2; q.down = true; q.hp = 0;
+        e.intentId = mid; e.tgt = "p1"; e.acted = false; e.chargeDmg = 0; e.lock = e.lock || "p1"; e.day = e.day || "p1";
+        touch(S);
+        const iv = intentView(S, e);
+        if (iv && iv.dmg === 0) bad.push(key + "." + mid);
+      }
+    });
+    ok(!bad.length, "所有敌人：虚弱 + 有人倒下时伤害招式的意图每段 ≥ 1", bad.slice(0, 8));
+  }
+  // 每人最大生命：config.maxHp 进战斗；生命不给时 = 最大生命；回复不超过它
+  {
+    const S = createBattle({ seed: 2, enc: "E1", decks: { p1: STARTER_DECK.p1, p2: STARTER_DECK.p2 }, maxHp: { p1: 83, p2: 75 } }).state;
+    ok(S.players.p1.maxHp === 83 && S.players.p1.hp === 83 && S.players.p2.maxHp === 75, "config.maxHp：1P 最大生命 83、生命满", [S.players.p1.hp, S.players.p1.maxHp]);
+    const S2 = createBattle({ seed: 2, enc: "E1", decks: { p1: STARTER_DECK.p1, p2: STARTER_DECK.p2 }, maxHp: { p1: 83, p2: 75 }, hp: { p1: 80, p2: 70 } }).state;
+    ok(S2.players.p1.hp === 80 && S2.players.p1.maxHp === 83, "config.hp 高于 75 不再被截断", S2.players.p1.hp);
+    ok(load(serialize(S2)) && checksum(load(serialize(S2))) === checksum(S2), "带每人最大生命的状态 load(serialize) 校验和不变");
+    const S3 = createBattle({ seed: 2, enc: "E1", decks: { p1: STARTER_DECK.p1, p2: STARTER_DECK.p2 }, maxHp: { p1: 0, p2: "x" } }).state;
+    ok(S3.players.p1.maxHp === RULES.maxHp && S3.players.p2.maxHp === RULES.maxHp, "maxHp 不是正整数时退回 RULES.maxHp");
+  }
+  // 牧风人风铃（前 2 张伏星 0 费）：用完以后，手里剩下的伏星卡面费用回到 1，和实际扣费一致
+  {
+    const { state: S } = mk("E1", 4, { relics: { p1: ["windBell"], p2: [], shared: [] } });
+    const us = giveHand(S, "p1", ["guardStar", "guardStar", "guardStar"]);
+    S.players.p1.energy = 3;
+    const cost = (u) => selectors.cardView(S, "p1", u).cost;
+    ok(cost(us[0]) === 0 && cost(us[2]) === 0, "风铃：开场伏星卡面 0 费", [cost(us[0]), cost(us[2])]);
+    const r1 = apply(S, { type: "setTrap", pid: "p1", uid: us[0], owner: "p1" });
+    const r2 = apply(S, { type: "setTrap", pid: "p1", uid: us[1], owner: "p2" });
+    const paid = [r1, r2].map((r) => r.events.find((x) => x.type === "cardPlay").cost);
+    ok(J(paid) === "[0,0]" && S.players.p1.energy === 3, "风铃：前 2 张实付 0", [paid, S.players.p1.energy]);
+    ok(cost(us[2]) === 1, "风铃用完：第 3 张卡面显示 1 费", cost(us[2]));
+    S.players.p1.traps[0] = null;
+    const r3 = apply(S, { type: "setTrap", pid: "p1", uid: us[2], owner: "p1" });
+    const c3 = r3.events.find((x) => x.type === "cardPlay");
+    ok(c3 && c3.cost === 1 && S.players.p1.energy === 2, "风铃用完：第 3 张实扣 1 费（与卡面一致）", [c3 && c3.cost, S.players.p1.energy]);
+  }
+  // 伏星格挡预估（HUD"将受 N"）：点名到持有者 → 必定；"？" → 可能；不在己方回合 → 0
+  {
+    const { state: S } = mk("E1", 5);
+    for (const p of Object.values(S.players)) { p.hp = 999; p.maxHp = 999; }
+    S.players.p1.traps[0] = { uid: "c" + S.nextUid++, id: "guardStar", by: "p2", age: 0 };
+    const e = S.enemies[0];
+    for (const x of S.enemies) if (x !== e) { x.intentId = null; x.intent = null; }
+    const atk = Object.keys(ENEMIES[e.key].moves).find((k) => ENEMIES[e.key].moves[k].dmg > 0 && ENEMIES[e.key].moves[k].target === "one");
+    force(S, e.id, atk, "p1");
+    const blk = CARDS.guardStar.trap.block;
+    ok(J(selectors.trapGuard(S, "p1")) === J({ sure: blk, maybe: 0 }) && J(selectors.trapGuard(S, "p2")) === J({ sure: 0, maybe: 0 }), "伏星：点名到持有者 → 必定 +" + blk, [selectors.trapGuard(S, "p1"), selectors.trapGuard(S, "p2")]);
+    force(S, e.id, atk, "p2");
+    ok(selectors.trapGuard(S, "p1").sure === 0, "伏星：没人打持有者 → 0");
+    e.intent = Object.assign({}, e.intent, { target: "?", cands: ["p1", "p2"] });
+    ok(J(selectors.trapGuard(S, "p1")) === J({ sure: 0, maybe: blk }), "伏星：凝视：？ → 可能 +" + blk, selectors.trapGuard(S, "p1"));
+    S.phase = "enemy";
+    ok(J(selectors.trapGuard(S, "p1")) === J({ sure: 0, maybe: 0 }), "伏星：敌方回合里不预估");
+  }
+}
+
+section("v1.7 构筑成长：破限（星痕 / 灼烧 / 转轮上限）、满溢、转刻、连锁、大爆返还、回响 +N、格挡翻倍、伏星反击、爆燃火种、星座加护");
+{
+  const big = (S) => { for (const e of S.enemies) { e.hp = 999; e.maxHp = 999; e.block = 0; } };
+  const spillDmg = (evs, t) => evs.filter((x) => x.type === "damage" && x.cause === "spill" && (!t || x.target === t)).reduce((s, x) => s + x.amount, 0);
+  // 星辰烙印：本场你的星痕上限 +1（累计），这张牌自己的刻印就按新上限算
+  {
+    const { state: S } = mk("E2", 3); big(S);
+    const e = S.enemies[0]; e.marks.p1 = RULES.markCap;
+    const [b1, b2] = giveHand(S, "p1", ["starBrand", "starBrand"]); S.players.p1.energy = 9;
+    apply(S, { type: "playCard", pid: "p1", uid: b1, target: e.id });
+    ok(e.marks.p1 === RULES.markCap + CARDS.starBrand.markCapUp, "星辰烙印：星痕上限 +1，这张自己的刻印叠到 7", e.marks.p1);
+    apply(S, { type: "playCard", pid: "p1", uid: b2, target: e.id });
+    ok(e.marks.p1 === RULES.markCap + 2 * CARDS.starBrand.markCapUp && S.players.p1.bc.markCapUp === 2, "星辰烙印：两张累计 +2", [e.marks.p1, S.players.p1.bc.markCapUp]);
+    ok(S.enemies[1].marks.p2 === 0 && e.marks.p2 === 0, "星辰烙印：只提高你自己颜色的上限");
+    // 搭档引爆超过 6 层：按实际层数兑现
+    e.marks.p1 = 8;
+    const [bk] = giveHand(S, "p2", ["breakStar"]); S.players.p2.energy = 3;
+    const r = apply(S, { type: "playCard", pid: "p2", uid: bk, target: e.id });
+    const d = r.events.find((x) => x.type === "detonate");
+    ok(d && d.layers === 8 && d.bonus === 8 * CARDS.breakStar.det, "破限后引爆 8 层：按 8 层兑现", d);
+  }
+  // 星辉乱舞：满溢——叠满后每段多刻的每层改为 3 伤害（直接伤害，无视格挡）
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0]; e.marks.p1 = RULES.markCap - 1; e.block = 50;
+    const [sd] = giveHand(S, "p1", ["starDance"]); S.players.p1.energy = 3;
+    const r = apply(S, { type: "playCard", pid: "p1", uid: sd, target: e.id });
+    ok(spillDmg(r.events, e.id) === 2 * CARDS.starDance.spill && e.marks.p1 === RULES.markCap, "星辉乱舞：3 段刻印、只差 1 层 → 满溢 2 层 × 3", spillDmg(r.events, e.id));
+    S.players.p1.energy = 3;
+    const p = selectors.preview(S, { type: "playCard", pid: "p1", uid: giveHand(S, "p1", ["starDance"])[0], target: e.id });
+    ok(p && p[e.id] && p[e.id].parts.some((x) => x.k === "spill"), "预览分解：满溢单独列一项", p && p[e.id] && p[e.id].parts);
+  }
+  // 星海无垠（能力）：你的星痕上限 +4、满溢 2；只管你自己的颜色
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0];
+    const [ss, mk2] = giveHand(S, "p1", ["starSea", "starBrand"]); S.players.p1.energy = 9;
+    apply(S, { type: "playCard", pid: "p1", uid: ss, target: null });
+    e.marks.p1 = RULES.markCap + CARDS.starSea.markCapPlus;
+    const r = apply(S, { type: "playCard", pid: "p1", uid: mk2, target: e.id });
+    const capNow = RULES.markCap + CARDS.starSea.markCapPlus + CARDS.starBrand.markCapUp;
+    ok(e.marks.p1 === capNow && spillDmg(r.events, e.id) === (CARDS.starBrand.mark - CARDS.starBrand.markCapUp) * CARDS.starSea.markSpill, "星海无垠：上限 6 + 4（+ 烙印 1），多刻的每层满溢 2", [e.marks.p1, spillDmg(r.events, e.id)]);
+  }
+  // 灼烧：焚天炉心（灼烧上限 +4、满溢 2）、添薪（本场 +2，两人共享）
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0];
+    const [fh, st] = giveHand(S, "p2", ["furnaceHeart", "stoke"]); S.players.p2.energy = 9;
+    apply(S, { type: "playCard", pid: "p2", uid: fh, target: null });
+    e.burn = RULES.burnCap + CARDS.furnaceHeart.burnCapPlus - 1;
+    const r = apply(S, { type: "playCard", pid: "p2", uid: st, target: null });
+    const cap = RULES.burnCap + CARDS.furnaceHeart.burnCapPlus + CARDS.stoke.burnCapUp;
+    ok(e.burn === RULES.burnCap + CARDS.furnaceHeart.burnCapPlus - 1 + CARDS.stoke.burnAll && spillDmg(r.events, e.id) === 0, "添薪：先 +2 上限、再灼烧 2：不溢出", [e.burn, cap]);
+    e.burn = cap;
+    const [st2] = giveHand(S, "p2", ["stoke"]);
+    const r2 = apply(S, { type: "playCard", pid: "p2", uid: st2, target: null });
+    ok(e.burn === cap + CARDS.stoke.burnCapUp && spillDmg(r2.events, e.id) === 0, "第二张添薪：上限再 +2，刚好装下", e.burn);
+    const [tb] = giveHand(S, "p2", ["twinBurst"]); S.players.p2.energy = 3;
+    const r3 = apply(S, { type: "playCard", pid: "p2", uid: tb, target: e.id });
+    ok(spillDmg(r3.events, e.id) === 2 * CARDS.furnaceHeart.burnSpill, "焚天炉心：双枪连射每段灼烧 1 已满 → 满溢 2 × 2", spillDmg(r3.events, e.id));
+  }
+  // 全弹发射：打空转轮后本场转轮上限 +2；火线换弹：转轮满了多装的每发改为打同一目标 5
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0], p2 = S.players.p2;
+    p2.ammo = RULES.ammoCap;
+    const [fb] = giveHand(S, "p2", ["fullBarrage"]); p2.energy = 3;
+    apply(S, { type: "playCard", pid: "p2", uid: fb, target: e.id });
+    ok(p2.ammo === 0 && selectors.ammoView(S, "p2").cap === RULES.ammoCap + CARDS.fullBarrage.ammoCapUp, "全弹发射：射出后转轮上限 8", selectors.ammoView(S, "p2"));
+    const { state: T } = mk("E1", 3); big(T);
+    const f = T.enemies[0], q = T.players.p2;
+    q.ammo = RULES.ammoCap;
+    const [fl] = giveHand(T, "p2", ["fireLine"]); q.energy = 3;
+    apply(T, { type: "setTrap", pid: "p2", uid: fl, owner: "p1" });
+    const [sk] = giveHand(T, "p1", ["strike"]); T.players.p1.energy = 3;
+    const r = apply(T, { type: "playCard", pid: "p1", uid: sk, target: f.id });
+    ok(spillDmg(r.events, f.id) === CARDS.fireLine.trap.load * CARDS.fireLine.trap.spill && q.ammo === RULES.ammoCap, "火线换弹：搭档出手 → 装填 2 全溢出 → 同一目标 2 × 5", spillDmg(r.events, f.id));
+    ok(!r.events.some((x) => x.type === "damage" && x.kind === "thorns"), "火线换弹：不再有「同一目标伤害」（和火力掩护分开）");
+  }
+  // 连锁引信：主目标之外，身上有搭档星痕的敌人也各引爆一次（只算引爆加成）
+  {
+    const { state: S } = mk("E2", 3); big(S);
+    const [a, b, c] = S.enemies;
+    a.marks.p1 = 2; b.marks.p1 = 3; c.marks.p1 = 0;
+    const [cf] = giveHand(S, "p2", ["chainFuse"]); S.players.p2.energy = 3;
+    const hb = b.hp, hc = c.hp;
+    const r = apply(S, { type: "playCard", pid: "p2", uid: cf, target: a.id });
+    const dets = r.events.filter((x) => x.type === "detonate");
+    ok(dets.length === 2 && hb - b.hp === 3 * CARDS.chainFuse.det && hc === c.hp && b.marks.p1 === 0 && b.marks.p2 === RULES.echo, "连锁引信：e1 引爆 2 层、e2 也引爆 3 层（只算加成）、e3 没星痕不动", [dets.length, hb - b.hp, hc - c.hp]);
+  }
+  // 坠星重斩：引爆并击杀 → 被引爆的层数转刻到生命最低的敌人（仍是搭档颜色）
+  {
+    const { state: S } = mk("E2", 3); big(S);
+    const [a, b, c] = S.enemies;
+    a.hp = 5; a.marks.p2 = 3; b.hp = 40; c.hp = 60;
+    const [fs] = giveHand(S, "p1", ["fallingStar"]); S.players.p1.energy = 3;
+    apply(S, { type: "playCard", pid: "p1", uid: fs, target: a.id });
+    ok(!a.alive && b.marks.p2 === 3 && c.marks.p2 === 0, "坠星重斩：击杀后 3 层搭档星痕转刻到生命最低的 e2", [a.alive, b.marks, c.marks]);
+    const { state: T } = mk("E2", 3); big(T);
+    T.enemies[0].marks.p2 = 3;
+    const [fs2] = giveHand(T, "p1", ["fallingStar"]); T.players.p1.energy = 3;
+    apply(T, { type: "playCard", pid: "p1", uid: fs2, target: T.enemies[0].id });
+    ok(T.enemies[1].marks.p2 === 0 && T.enemies[2].marks.p2 === 0, "坠星重斩：没击杀不转刻");
+  }
+  // 破晓连锋：引爆 ≥ 4 层 → +1 能量、抽 1；3 层不返
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0], p = S.players.p1;
+    e.marks.p2 = 4;
+    const [dc] = giveHand(S, "p1", ["dawnCombo"]); p.energy = 3;
+    const h0 = p.hand.length;
+    apply(S, { type: "playCard", pid: "p1", uid: dc, target: e.id });
+    ok(p.energy === 3 - 2 + CARDS.dawnCombo.detRefund.energy && p.hand.length === h0 - 1 + CARDS.dawnCombo.detRefund.draw, "破晓连锋：4 层 → 返 1 能量、抽 1", [p.energy, p.hand.length - h0]);
+    e.marks.p2 = 3;
+    const [dc2] = giveHand(S, "p1", ["dawnCombo"]); p.energy = 3;
+    apply(S, { type: "playCard", pid: "p1", uid: dc2, target: e.id });
+    ok(p.energy === 1, "破晓连锋：3 层不返", p.energy);
+  }
+  // 裂星突刺：回响 +1（共 2 层）
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0]; e.marks.p2 = 2;
+    const [rp] = giveHand(S, "p1", ["riftPierce"]); S.players.p1.energy = 3;
+    apply(S, { type: "playCard", pid: "p1", uid: rp, target: e.id });
+    ok(e.marks.p1 === RULES.echo + CARDS.riftPierce.echoUp, "裂星突刺：回响 1 + 1 = 2 层", e.marks.p1);
+  }
+  // 挺身：格挡翻倍（至多 +12）；星盘光环：身前每张伏星 +3
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const p = S.players.p1; p.block = 5;
+    const [su] = giveHand(S, "p1", ["stepUp"]); p.energy = 3;
+    apply(S, { type: "playCard", pid: "p1", uid: su, target: null });
+    ok(p.block === 10 && p.taunt === 1, "挺身：5 格挡翻倍成 10，挺身 1", [p.block, p.taunt]);
+    p.block = 20;
+    const [su2] = giveHand(S, "p1", ["stepUp"]);
+    apply(S, { type: "playCard", pid: "p1", uid: su2, target: null });
+    ok(p.block === 20 + CARDS.stepUp.blockDouble, "挺身：翻倍至多 +12", p.block);
+    S.players.p2.traps[0] = { uid: "c" + S.nextUid++, id: "guardStar", by: "p1", age: 0 };
+    const b0 = S.players.p2.block;
+    const [hg] = giveHand(S, "p1", ["haloGuard"]);
+    apply(S, { type: "playCard", pid: "p1", uid: hg, target: "p2" });
+    ok(S.players.p2.block - b0 === CARDS.haloGuard.blockAny + CARDS.haloGuard.blockPerTrap, "星盘光环：身前 1 张伏星 → 7 + 3", S.players.p2.block - b0);
+  }
+  // 守誓光环：被攻击时 +11 格挡、本回合反击 +4（这次攻击就反击）
+  {
+    const { state: S } = mk("E1", 5);
+    for (const p of Object.values(S.players)) { p.hp = 999; p.maxHp = 999; }
+    const e = S.enemies[0]; e.hp = 500;
+    for (const x of S.enemies) if (x !== e) { x.intentId = null; x.intent = null; x.alive = false; }
+    const [oh] = giveHand(S, "p1", ["oathHalo"]); S.players.p1.energy = 3;
+    apply(S, { type: "setTrap", pid: "p1", uid: oh, owner: "p1" });
+    const atk = Object.keys(ENEMIES[e.key].moves).find((k) => ENEMIES[e.key].moves[k].dmg > 0 && ENEMIES[e.key].moves[k].target === "one");
+    force(S, e.id, atk, "p1");
+    const evs = endBoth(S);
+    ok(evs.some((x) => x.type === "damage" && x.kind === "thorns" && x.target === e.id && x.amount === CARDS.oathHalo.trap.thorns), "守誓光环：翻开当场反击 4", evs.filter((x) => x.type === "damage" && x.target === e.id));
+  }
+  // 爆燃火种（第二幕起、有菲尔时进池）：你施加的灼烧溢出每层 2；星座加护：成型 / 圆满时开战自动带上（run_api.battleConfig 按牌组现算）
+  {
+    const R = (p1, p2, shared) => mk("E1", 3, { relics: { p1: p1 || [], p2: p2 || [], shared: shared || [] } }).state;
+    const S = R([], ["blastSeed"]); big(S);
+    const e = S.enemies[0]; e.burn = RULES.burnCap;
+    const [m] = giveHand(S, "p2", ["tracer"]); S.players.p2.energy = 3;
+    const r = apply(S, { type: "playCard", pid: "p2", uid: m, target: e.id });
+    ok(e.burn === RULES.burnCap && spillDmg(r.events, e.id) === CARDS.tracer.burn * RELICS.blastSeed.burnSpill, "爆燃火种：灼烧已满，曳光弹的 1 层溢出成 2 伤害", [e.burn, spillDmg(r.events, e.id)]);
+    ok(relicPoolIds(["lutia", "gunner"], { act: 2 }).includes("blastSeed") && !relicPoolIds(["lutia", "gunner"]).includes("blastSeed") && !relicPoolIds(["lutia", "nova"], { act: 3 }).includes("blastSeed"), "爆燃火种：第二幕起、队伍里有菲尔才进池");
+    ok(relicPoolIds(["lutia", "gunner"]).includes("markTutor"), "引线星盘：第一幕就在池里（对轴从第一幕起就要有解）");
+    // 星座加护：L1 凑齐 4 张不同核心件 = 成型（cstL1a），6 张 = 圆满（再加 cstL1b）；不进任何遗物池
+    const L1 = CORE_PIECES.lutia.L1;
+    const deck4 = ["strike", "defend", ...L1.slice(0, 4)], deck6 = ["strike", ...L1.slice(0, 6)];
+    const cfg4 = battleConfig({ enc: "E1", seed: 1, chars: { p1: "lutia", p2: "gunner" }, decks: { p1: deck4 } });
+    const cfg6 = battleConfig({ enc: "E1", seed: 1, chars: { p1: "lutia", p2: "gunner" }, decks: { p1: deck6 } });
+    const cfg3 = battleConfig({ enc: "E1", seed: 1, chars: { p1: "lutia", p2: "gunner" }, decks: { p1: ["strike", ...L1.slice(0, 3)] } });
+    ok(cfg4.relics.p1.includes(CST_BONUS.L1[0]) && !cfg4.relics.p1.includes(CST_BONUS.L1[1]) && cfg6.relics.p1.includes(CST_BONUS.L1[1]) && !cfg3.relics.p1.some((x) => x.startsWith("cst")), "星座加护：4 张成型、6 张圆满、3 张没有", [cfg3.relics.p1, cfg4.relics.p1, cfg6.relics.p1]);
+    ok(!cstBonusOf(["meteorSlash", "starDance", "multiply", "galaxyArray"], "gunner").length, "星座加护：只认本角色的星座");
+    ok(!cstBonusOf(["meteorSlash", "starDance", "starChase", "starRing", "starBrand"], "lutia").length && cstBonusOf(["meteorSlash", "starDance", "starChase", "starSea"], "lutia").length === 1, "星座加护：没有质变件不给（数值派凑满星座拿不到）");
+    ok(Object.values(CST_BONUS).flat().every((id) => RELICS[id] && RELICS[id].source === "cst" && !relicPoolIds(["lutia", "gunner"], { act: 4 }).includes(id) && !relicPoolIds(["lutia", "gunner"], { act: 4, boss: true }).includes(id)), "星座加护：不进任何遗物池");
+    const T = createBattle(cfg6).state;
+    const mixed = [...deck6, ...CORE_PIECES.lutia.L2.slice(0, 5)];
+    ok(cstBonusOf(mixed, "lutia").join() === CST_BONUS.L1.join(), "圆满流派压过成型流派，同角色只开启一个星座");
+    const sameCard = [...deck4, ...Array(10).fill("strike"), { id: "multiply", up: 1 }];
+    for (const seed of [1, 4, 7, 11]) {
+      const opts = { enc: "E1", seed, chars: { p1: "lutia", p2: "gunner" }, decks: { p1: sameCard }, relics: { p1: ["starAtlas"] } };
+      const hand = createBattle(battleConfig(opts)).state.players.p1.hand;
+      ok(hand[0].id === "multiply" && hand[0].up === 1, "已成型时锁定升级副本，未升级同名牌和拓本均不挤占首位", seed);
+      ok(!battleConfig({ ...opts, noCst: true }).firstHand, "关闭加护的对照组无首手奖励", seed);
+    }
+    ok(markCapOf(T, "p1") === RULES.markCap + RELICS[CST_BONUS.L1[0]].markCapPlus + RELICS[CST_BONUS.L1[1]].markCapPlus, "星座圆满·流星连斩：你的星痕上限 6 + 2 + 2", markCapOf(T, "p1"));
+    const G3 = CORE_PIECES.gunner.G3, cg = battleConfig({ enc: "E1", seed: 1, chars: { p1: "lutia", p2: "gunner" }, decks: { p2: ["strike", ...G3.slice(0, 3), "chainFuse"] } });
+    const U = createBattle(cg).state; big(U);
+    const t = U.enemies[0]; t.marks.p1 = 3;
+    const [bs] = giveHand(U, "p2", ["twinShot"]); U.players.p2.energy = 3;
+    apply(U, { type: "playCard", pid: "p2", uid: bs, target: t.id });
+    ok(t.burn === 3 * RELICS.cstG3a.detBurnPer, "星座加护·引爆火：引爆 3 层 → 目标灼烧 3", t.burn);
+  }
+
+  // —— 对轴（制作人：有引爆时没刻印 / 有刻印时没引爆）——
+  {
+    // 引信：破星斩+ 打在没有搭档星痕的目标上 → 留引信；搭档本回合刻印后立刻替你引爆
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0];
+    const inst = { uid: "c" + S.nextUid++, id: "breakStar", up: 1 };
+    S.players.p1.hand.push(inst); S.players.p1.energy = 3;
+    apply(S, { type: "playCard", pid: "p1", uid: inst.uid, target: e.id });
+    ok(S.players.p1.tc.fuse && S.players.p1.tc.fuse.e === e.id, "引信：没球 → 留引信", S.players.p1.tc.fuse);
+    const [fl] = giveHand(S, "p2", ["flare"]); S.players.p2.energy = 3;
+    const r = apply(S, { type: "playCard", pid: "p2", uid: fl, target: e.id });
+    const d = r.events.find((x) => x.type === "detonate");
+    ok(d && d.by === "p1" && d.layers === CARDS.flare.mark && d.bonus === CARDS.flare.mark * CARDS_UP.breakStar.det && !S.players.p1.tc.fuse, "引信：搭档刻印 1 层 → 立刻替破星斩引爆（1 × 4）", d);
+    const { state: T } = mk("E1", 3); big(T);
+    const i2 = { uid: "c" + T.nextUid++, id: "breakStar", up: 1 };
+    T.players.p1.hand.push(i2); T.players.p1.energy = 3;
+    apply(T, { type: "playCard", pid: "p1", uid: i2.uid, target: T.enemies[0].id });
+    endBoth(T);
+    ok(!T.players.p1.tc.fuse, "引信：敌方回合开始前没用掉就熄灭");
+  }
+  {
+    // 星引双轨：你检索刻印牌、搭档检索引爆牌（从抽牌堆顶往下找）
+    const { state: S } = mk("E1", 3); big(S);
+    const p1 = S.players.p1, p2 = S.players.p2;
+    p1.draw.push({ uid: "c" + S.nextUid++, id: "starMark" }, { uid: "c" + S.nextUid++, id: "strike" });
+    p2.draw.push({ uid: "c" + S.nextUid++, id: "twinShot" }, { uid: "c" + S.nextUid++, id: "defend" });
+    const h1 = p1.hand.length, h2 = p2.hand.length;
+    const [ss] = giveHand(S, "p1", ["syncStar"]); p1.energy = 3;
+    apply(S, { type: "playCard", pid: "p1", uid: ss, target: null });
+    ok(p1.hand.length === h1 + 1 && p1.hand.some((c) => c.id === "starMark") && p2.hand.length === h2 + 1 && p2.hand[p2.hand.length - 1].id === "twinShot" && p2.recvD === 1, "星引双轨：你抽到星落斩、搭档抽到双枪点射（计输送抽牌）", [p1.hand.map((c) => c.id), p2.hand.map((c) => c.id)]);
+  }
+  {
+    // 引线星盘：你刻印后，搭档手里没有引爆牌 → 检索 1 张
+    const { state: S } = mk("E1", 3, { relics: { p1: ["markTutor"], p2: [], shared: [] } }); big(S);
+    const p2 = S.players.p2;
+    p2.hand = p2.hand.filter((c) => !["pinShot", "twinShot", "breakStar"].includes(c.id));
+    p2.draw.unshift({ uid: "c" + S.nextUid++, id: "twinShot" });
+    const [m] = giveHand(S, "p1", ["starMark"]); S.players.p1.energy = 3;
+    apply(S, { type: "playCard", pid: "p1", uid: m, target: S.enemies[0].id });
+    ok(p2.hand.some((c) => ["pinShot", "twinShot"].includes(c.id)) && p2.recvD === 1, "引线星盘：搭档从抽牌堆检索到一张引爆牌（算输送抽牌）", p2.hand.map((c) => c.id));
+  }
+  // 没有破限 / 满溢时一切照旧（上限 6、多出的作废、不发 spill 伤害）
+  {
+    const { state: S } = mk("E1", 3); big(S);
+    const e = S.enemies[0]; e.marks.p1 = RULES.markCap; e.burn = RULES.burnCap;
+    const [m, t] = giveHand(S, "p1", ["starMark", "strike"]); S.players.p1.energy = 3;
+    const r = apply(S, { type: "playCard", pid: "p1", uid: m, target: e.id });
+    ok(e.marks.p1 === RULES.markCap && spillDmg(r.events) === 0, "无破限：星痕停在 6、不满溢");
   }
 }
 

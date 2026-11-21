@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   other, frac, previewSeg, pageInfo, endTurnView, readyView, pipAngles, star4, stripStep, placeTip, bannerOf, pileBumps,
-  denyAnchor, resultView, encName, statusSig, statusValue, refName, findEnemy, soulDesc, phaseLabel, fallbackPile, reviveText, ENC_GROUPS,
+  denyAnchor, resultView, encName, statusSig, statusValue, refName, findEnemy, soulDesc, phaseLabel, fallbackPile, reviveText, ENC_GROUPS, incomingLeft, trapNote,
 } from '../logic.js';
 import { ICON_KEYS } from '../icons.js';
 import { ENEMIES } from '../../../core/data/enemies.js';
@@ -203,4 +203,19 @@ t('图标覆盖：全部敌人招式的意图附带（extra）都有图标（玩
   assert.deepEqual(miss, []);
 });
 
+t('将受 N：伏星必定给的格挡算进去，可能给的单独标出（修 bug 岗 2026-11-21）', () => {
+  const st = { phase: 'player', players: { p1: { block: 2, down: false }, p2: { block: 0, down: false } } };
+  const g = { p1: { sure: 8, maybe: 5 }, p2: { sure: 0, maybe: 0 } };
+  const R = { incoming: (s, pid, unk = true) => (pid === 'p1' ? (unk ? 20 : 12) : 6), trapGuard: (s, pid) => g[pid] };
+  assert.equal(incomingLeft(R, st, 'p1'), '2–10');            // 12 − 2 − 8 … 20 − 2 − 8
+  assert.equal(trapNote(R, st, 'p1'), '伏星 +8 已计 · +5 可能');
+  assert.equal(trapNote(R, st, 'p1', true), '+8+5? 伏星');
+  assert.equal(incomingLeft(R, st, 'p2'), 6);
+  assert.equal(trapNote(R, st, 'p2'), '');
+  g.p1 = { sure: 0, maybe: 4 };
+  assert.equal(trapNote(R, st, 'p1'), '伏星 +4 可能');
+  assert.equal(incomingLeft({ incoming: R.incoming }, st, 'p1'), '10–18');   // 没有 trapGuard（旧桩）= 旧口径
+  g.p1 = { sure: 30, maybe: 0 };
+  assert.equal(incomingLeft(R, st, 'p1'), 0);
+});
 console.log(`\nlogic: ${n} 组全部通过`);

@@ -137,11 +137,31 @@ export function lonerOn(S, p) {
   if (p.tc && p.tc.helped) return false;
   return !(relicNum(S, S.players.p1, 'noLoner') || relicNum(S, S.players.p2, 'noLoner'));
 }
-/** 星痕每色上限（恒星余烬：该玩家颜色的上限改为 4）。 */
+/** 星痕每色上限：基础 = RULES.markCap（恒星余烬：该玩家颜色的基础改为 4）；
+ *  v1.7 构筑成长（卡牌与数值岗 2026-11-21）：再加上这名玩家的遗物 / 能力 markCapPlus 与本场卡牌累计的 markCapUp（星辰烙印）。 */
 export function markCapOf(S, color) {
   const p = S.players[color];
   const k = p ? relicNum(S, p, 'ownMarkCap') : 0;
-  return k ? Math.min(k, S.rules.markCap) : S.rules.markCap;
+  const base = k ? Math.min(k, S.rules.markCap) : S.rules.markCap;
+  return p ? base + relicNum(S, p, 'markCapPlus') + powerSum(S, p, 'markCapPlus') + ((p.bc && p.bc.markCapUp) || 0) : base;
+}
+/** 灼烧每敌上限（v1.7）：RULES.burnCap + 两人的遗物 / 能力 burnCapPlus + 两人本场卡牌累计的 burnCapUp（添薪）。灼烧不分颜色，上限对所有敌人一样。 */
+export function burnCapOf(S) {
+  let n = S.rules.burnCap;
+  for (const p of playersOf(S)) n += relicNum(S, p, 'burnCapPlus') + powerSum(S, p, 'burnCapPlus') + ((p.bc && p.bc.burnCapUp) || 0);
+  return n;
+}
+/** 转轮上限（v1.7）：RULES.ammoCap + 遗物 / 能力 ammoCapPlus + 本场卡牌累计的 ammoCapUp（全弹发射）。 */
+export function ammoCapOf(S, p) {
+  if (!p) return S.rules.ammoCap;
+  return S.rules.ammoCap + relicNum(S, p, 'ammoCapPlus') + powerSum(S, p, 'ammoCapPlus') + ((p.bc && p.bc.ammoCapUp) || 0);
+}
+/** 满溢（v1.7）：星痕 / 灼烧 / 装填超过上限的部分，每层（发）改为 N 点直接伤害。
+ *  N = 正在结算的那张牌 / 伏星的 spill（X.spill，只认它的主人）+ 这名玩家遗物与能力的 markSpill / burnSpill / loadSpill。 */
+function spillRate(X, p, key) {
+  if (!p) return 0;
+  const S = X.S;
+  return (X.spill && X.spillBy === p.id ? X.spill : 0) + relicNum(S, p, key) + powerSum(S, p, key);
 }
 /** 实付费用：X 费 = 当前能量；伏星在牧风人风铃的免费次数内为 0。selectors（卡面费用、canPlay）与结算共用。 */
 export function costOf(S, p, c) {
@@ -191,6 +211,8 @@ export function targetsOf(S, e, m, acting) {
     case 'unlocked': { const u = alive.filter((p) => p.id !== e.lock); return [u[0] || alive[0]]; }
     case 'unmarked': { const u = alive.filter((p) => p.id !== S.marked); return [u.length ? u[e.step % u.length] : alive[0]]; }
     case 'other': {   // 打"搭档敌人（pairWith）这回合点名的"另一人（衡·夜衡的影缚）；搭档敌人不在 / 没点名时按自己的公平点名
+      // 定意图时已锁定（e.otherTo，lockOther）：之后搭档那一下被援护 / 挺身改向也不换人，意图显示 = 结算；锁定的人已经不在场才按下面现算
+      if (e.otherTo) { const lk = byId(e.otherTo); if (lk) return [lk]; }
       const pw = ENEMIES[e.key].pairWith, sib = pw ? S.enemies.find((x) => x.alive && x.key === pw && x.tgt) : null;
       if (sib) { const o = alive.find((p) => p.id !== sib.tgt); if (o) return [o]; }
       if (e.tgt == null) return [];
@@ -203,12 +225,15 @@ export function targetsOf(S, e, m, acting) {
   return [];
 }
 
-/** 意图每段伤害（已计力量、虚弱、星盾 / 星座减半、倒地 ×0.7；不含目标易伤）。乘法顺序与模拟一致（浮点结果逐位相同）。 */
+/** 意图每段伤害（已计力量、虚弱、星盾 / 星座减半、倒地 ×0.7；不含目标易伤）。乘法顺序与模拟一致（浮点结果逐位相同）。
+ *  每段至少 1（CORE_REV 13）：虚弱 / 倒地 / 减半这类乘法不会把攻击打成 0（荧鳞鱼群「回旋」1 × 条数，虚弱或有人倒下时曾经整招 0 伤害）；
+ *  只有力量等加减把每段压到 ≤ 0 时才是 0。 */
 export function intentHit(S, e, m) {
   let d = m.dmgFn ? m.dmgFn(e, S) : m.dmg || 0;
   if (!d) return 0;
   d += e.str;
   if (e.nextPlus) d += e.nextPlus;   // 下一次出招 +N（持灯学徒点灯 / 衡的倾斜；第二幕 2026-11-21）：每段都加，出手后清零
+  if (d <= 0) return 0;
   if (e.weak > 0) d *= 0.75;
   if (m.halveIfShieldBroken && e.shieldBroken) d *= 0.5;
   if (m.halveIfSuppressed) for (let i = 0; i < (e.suppressed || 0); i++) d *= 0.5;   // 星座压制：每层减半（第二幕"摆平"可到 2 层）
@@ -216,7 +241,7 @@ export function intentHit(S, e, m) {
   if (m.halveIfFlag && e[m.halveIfFlag]) d *= 0.5;   // 条件减半（环暮·日落之咬：上一个玩家回合夜面的人打出 ≥ 3 层引爆 → e.nightDet）
   if (m.halveIfAtLeast && (e[m.halveIfAtLeast.key] || 0) >= m.halveIfAtLeast.n) d *= 0.5;   // 终幕·星潮吞没：这一涨潮回合引爆层数合计 ≥ n
   if (S.players.p1.down || S.players.p2.down) d *= S.rules.downMult;
-  return Math.max(0, Math.floor(d));
+  return Math.max(1, Math.floor(d));
 }
 
 /** 苍翼·落羽：这招打到身前有伏星的人时减半（伏星照常先翻开）。p = 目标玩家。 */
@@ -348,9 +373,9 @@ export function detLayers(S, p, c, e) {
   if (!isDetCard(c) || S.rules.noCoop || !e) return 0;
   const q = otherOf(S, p);
   if (!q || (e.detCount || 0) >= S.rules.detPerTurn) return 0;
-  let n = Math.min(e.marks[q.id] || 0, S.rules.markCap);
+  let n = Math.min(e.marks[q.id] || 0, markCapOf(S, q.id));   // v1.7：上限可被提高（星海无垠 / 星辰烙印），引爆按实际层数
   if (n && relicNum(S, p, 'halfDet')) n = Math.ceil(n / 2);   // 半月棱镜：只消耗一半（向上取整），按消耗的层数兑现
-  if (c.detBoth) n += Math.min(e.marks[p.id] || 0, S.rules.markCap);
+  if (c.detBoth) n += Math.min(e.marks[p.id] || 0, markCapOf(S, p.id));
   return n;
 }
 
@@ -359,7 +384,7 @@ export function detExtra(S, p, c, e) {
   const n = detLayers(S, p, c, e);
   if (!n) return 0;
   const hilt = relicObj(S, p, 'bigDetPlus');
-  const per = (c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + (hilt && n >= hilt.min && !(p.tc && p.tc.hilt) ? hilt.per : 0);
+  const per = (c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + (hilt && n >= hilt.min && !(p.tc && p.tc.hilt) ? hilt.per : 0) + relicNum(S, p, 'detPer');   // v1.7 星座加护：引爆每层 +N
   return n * per;
 }
 
@@ -571,7 +596,10 @@ function addBlock(X, u, n, src, cause, parts) {
     const k = relicNum(X.S, u, 'firstBlockPlus');
     if (k) {
       u.tc.bracer = 1; u.block += k; emit(X, EV.BLOCK, { target: u.id, delta: k, value: u.block, src: u.id, cause: 'passive' });
-      if (X.bd) X.bd.push({ t: 'block', target: u.id, v: k, parts: [{ k: 'relic', label: '晶簇护腕', v: k }] });
+      if (X.bd) {
+        const parts = relicsOf(X.S, u).filter(r => r.firstBlockPlus).map(r => ({ k: 'relic', label: r.name, v: r.firstBlockPlus }));
+        X.bd.push({ t: 'block', target: u.id, v: k, parts });
+      }
     }
   }
   // 首领钩子 onPlayerBlock（千须"拉回来"：搭档给被拖拽者格挡 → 拖拽 −1）：只在有这个钩子的敌人在场时调用
@@ -584,7 +612,7 @@ function addBlock(X, u, n, src, cause, parts) {
 function addMark(X, e, color, n, by, cause) {
   const S = X.S, R = S.rules;
   if (!e.alive || n <= 0) return;
-  if (by && (by === 'p1' || by === 'p2') && cause !== 'echo' && cause !== 'soul' && S.phase === 'player') {
+  if (by && (by === 'p1' || by === 'p2') && cause !== 'echo' && cause !== 'soul' && cause !== 'carry' && S.phase === 'player') {
     const p = S.players[by];
     if (p.tc && !p.tc.galaxy) { const k = powerSum(S, p, 'firstMarkPlus'); if (k) { n += k; p.tc.galaxy = 1; } }
   }
@@ -595,16 +623,40 @@ function addMark(X, e, color, n, by, cause) {
   if (v > old && cause === 'card') X.marked = true;
   if (v > old && ENEMIES[e.key].onMark) ENEMIES[e.key].onMark(e, color, v - old, cause, X.H);   // 终幕·经：本回合两色刻印
   // 星芒戒指：每回合你第一次单次刻印 ≥ min 层时抽牌（敌方回合里触发 = 下回合多抽）
-  if ((by === 'p1' || by === 'p2') && cause !== 'echo' && cause !== 'soul') {
+  if ((by === 'p1' || by === 'p2') && cause !== 'echo' && cause !== 'soul' && cause !== 'carry') {
     const p = S.players[by], h = relicObj(S, p, 'bigMarkDraw');
     if (h && n >= h.min && !p.down && !p.tc.glint) {
       p.tc.glint = 1;
       if (S.phase === 'player') drawN(X, p, h.draw); else p.nextDraw = (p.nextDraw || 0) + h.draw;
     }
   }
+  // v1.7 对轴：搭档本回合留在这个敌人身上的引信（引爆牌打在没星痕的目标上留下）→ 你刻下星痕后立即替他引爆；
+  //           引线星盘：每回合你第一次刻下星痕后，搭档手里没有引爆牌 → 他从抽牌堆检索 1 张（计入输送抽牌上限）
+  if ((by === 'p1' || by === 'p2') && color === by && v > old && e.alive && S.phase === 'player' && cause !== 'echo' && cause !== 'soul' && cause !== 'carry') {
+    const o = otherOf(S, S.players[by]);
+    if (o && !o.down && o.tc && o.tc.fuse && o.tc.fuse.e === e.id && (e.detCount || 0) < S.rules.detPerTurn && !S.rules.noCoop) {
+      const per = o.tc.fuse.per, n = Math.min(e.marks[color], markCapOf(S, color));
+      o.tc.fuse = null;
+      detonate(X, o, e, n * per, null);
+      const fp = X.bd ? vulnParts(e, { d: n * per, parts: [{ k: 'det', label: `引信 ${n} 层 × ${per}`, v: n * per }] }) : null;
+      dealDamage(X, e, Math.floor(n * per * (e.vuln > 0 ? 1.5 : 1)), o.id, 1, 1, undefined, fp && fp.parts);
+      afterDetonate(X, o, n, true);
+    }
+    const me = S.players[by];
+    if (o && !o.down && !me.tc.tutor && relicNum(S, me, 'markTutor')) {
+      me.tc.tutor = 1;
+      const room = Math.max(0, S.rules.recvDrawCap - (o.recvD || 0));
+      if (room > 0 && !o.hand.some((c) => isDetCard(cardOf(S, c))) && drawMatch(X, o, isDetCard)) { o.recvD = (o.recvD || 0) + 1; noteHelp(X, me, o, HELP.feed); }
+    }
+  }
+  // v1.7 满溢：你刻下的你的星痕超过上限 → 超出的每层改为 N 点直接伤害（回响 / 星魂 / 转移来的不算）
+  if ((by === 'p1' || by === 'p2') && color === by && cause !== 'echo' && cause !== 'soul' && cause !== 'carry' && old + n > v && e.alive) {
+    const r = spillRate(X, S.players[by], 'markSpill');
+    if (r > 0) hurtEnemy(X, e, (old + n - v) * r, 'spill');
+  }
 }
 
-/** 灼烧（P14 / P16 / P17）：最多 burnCap 层；by = 施加者（焰心发饰、统计用）。 */
+/** 灼烧（P14 / P16 / P17）：最多 burnCapOf 层（v1.7 可被提高）；by = 施加者（焰心发饰、统计用）。超出上限的部分按满溢结算（burnSpill / 牌的 spill）。 */
 function addBurn(X, e, n, by) {
   const S = X.S;
   if (!e || !e.alive || n <= 0) return;
@@ -615,17 +667,25 @@ function addBurn(X, e, n, by) {
       if (h && (e.marks[q.id] || 0) > 0 && (by.tc.hairpin || 0) < h.cap) { n += h.n; by.tc.hairpin = (by.tc.hairpin || 0) + 1; }
     }
   }
-  const old = e.burn || 0, v = Math.min(S.rules.burnCap, old + n);
-  if (v === old) return;
-  if (by) { e.burnBy = e.burnBy || { p1: 0, p2: 0 }; e.burnBy[by.id] += v - old; }
-  setStatus(X, e, 'burn', v, by ? by.id : null);
+  const old = e.burn || 0, v = Math.min(burnCapOf(S), old + n);
+  const over = by ? old + n - v : 0;
+  if (v !== old) {
+    if (by) { e.burnBy = e.burnBy || { p1: 0, p2: 0 }; e.burnBy[by.id] += v - old; }
+    setStatus(X, e, 'burn', v, by ? by.id : null);
+  }
+  if (over > 0) { const r = spillRate(X, by, 'burnSpill'); if (r > 0 && e.alive) hurtEnemy(X, e, over * r, 'spill'); }
 }
 
-/** 装填（溢出舍弃，Q10 A）。 */
+/** 装填（溢出舍弃，Q10 A；v1.7：上限 ammoCapOf，有满溢加成时超出的每发改为对目标 / 生命最低的敌人 N 点直接伤害）。 */
 function loadAmmo(X, p, n) {
   if (!p || p.down || n <= 0) return;
-  const v = Math.min(X.S.rules.ammoCap, (p.ammo || 0) + n);
-  if (v !== (p.ammo || 0)) setStatus(X, p, 'ammo', v, p.id);
+  const old = p.ammo || 0, v = Math.min(ammoCapOf(X.S, p), old + n);
+  if (v !== old) setStatus(X, p, 'ammo', v, p.id);
+  if (old + n > v) {
+    const r = spillRate(X, p, 'loadSpill');
+    const t = r > 0 ? (X.spillTgt && X.spillTgt.alive ? X.spillTgt : lowestEnemy(X.S)) : null;
+    if (t) hurtEnemy(X, t, (old + n - v) * r, 'spill');
+  }
 }
 
 /** 输送能量（P3）：from 给 to。to ≠ from 时计入接收方每回合上限；超额部分按 over（替代效果）结算给接收方。返回实际给到的能量。 */
@@ -663,8 +723,8 @@ function detonate(X, p, e, extra, opt) {
   const S = X.S, R = S.rules, q = otherOf(S, p);
   const o = opt || {};
   const half = relicNum(S, p, 'halfDet') > 0;
-  const lq0 = Math.min(e.marks[q.id] || 0, R.markCap), lq = half ? Math.ceil(lq0 / 2) : lq0;
-  const lp = o.both ? Math.min(e.marks[p.id] || 0, R.markCap) : 0;
+  const lq0 = Math.min(e.marks[q.id] || 0, markCapOf(S, q.id)), lq = half ? Math.ceil(lq0 / 2) : lq0;   // v1.7：上限可被提高
+  const lp = o.both ? Math.min(e.marks[p.id] || 0, markCapOf(S, p.id)) : 0;
   emit(X, EV.DETONATE, { by: p.id, target: e.id, color: q.id, layers: lq + lp, bonus: extra });
   const old = e.marks[q.id] || 0;
   e.marks[q.id] = o.keepHalf ? Math.floor(old / 2) : half ? old - lq : 0;
@@ -679,7 +739,7 @@ function detonate(X, p, e, extra, opt) {
   } else {
     const fork = relicObj(S, p, 'echoPlus');   // 回响音叉：每场前 cap 张引爆牌回响 +n（按牌计数在 afterDetonate）
     const ep = fork && (p.bc.fork || 0) < fork.cap ? fork.n : 0;
-    let echo = R.echo + ep;
+    let echo = R.echo + ep + (o.echoUp || 0);   // v1.7 裂星突刺：这张牌的回响 +N
     if (o.echoAll && lq > 0) echo = Math.max(echo, lq);   // 回天星陨 / 星火回响（v1.5）：这次引爆的回响 = 被引爆的层数（上限照常）
     // 双子星轨（共鸣，v1.4）：每个己方回合第一次有人引爆搭档星痕，回响 = 被引爆的层数（上限照常）
     if (lq > 0 && sharedRelic(S, 'mirrorEcho') && rcOf(S).orbitTurn !== S.turn) { rcOf(S).orbitTurn = S.turn; echo = Math.max(echo, lq); }
@@ -771,6 +831,23 @@ function drawN(X, p, n) {
   flush();
 }
 
+/** 检索（v1.7 对轴，卡牌与数值岗 2026-11-21）：从抽牌堆（从顶往下）找第一张满足 pred 的牌放进手牌；没有就不抽（不洗牌、不耗随机数）。返回是否抽到。 */
+function drawMatch(X, p, pred) {
+  const S = X.S;
+  if (!p || p.down || p.hand.length >= S.rules.handMax) return false;
+  for (let i = p.draw.length - 1; i >= 0; i--) {
+    const d = cardOf(S, p.draw[i]);
+    if (!d || !pred(d)) continue;
+    const c = p.draw.splice(i, 1)[0];
+    p.hand.push(c);
+    emit(X, EV.DRAW, { pid: p.id, cards: [instOut(c)], drawN: p.draw.length, discardN: p.discard.length });
+    return true;
+  }
+  return false;
+}
+/** 刻印牌（检索用）：带刻印 / 每段刻印 / 全体刻印的非伏星牌。 */
+export const isMarkCard = (d) => !!(d && !d.trap && (d.mark || d.markHit || d.markAll));
+
 /* ---------- 敌人受伤 / 死亡 / 生成 ---------- */
 /** 打敌人一段（kind：'attack' 牌面攻击 | 'thorns' 反击 / 伏星伤害，后者不触发"受到攻击"类被动）。 */
 function dealDamage(X, e, d, src, hit, hits, kind, parts) {
@@ -827,7 +904,7 @@ function hurtEnemy(X, e, n, cause) {
     hp: Math.max(e.hp, 0), block: e.block, hit: 1, hits: 1, kind: 'direct' };
   if (cause) ev.cause = cause;   // 'combo'：合体技（只在有来源时带，旧事件流不变）
   emit(X, EV.DAMAGE, ev);
-  if (X.bd) { const hl = Math.min(n, Math.max(hp0, 0)); X.bd.push({ t: 'dmg', target: e.id, amount: n, blocked: 0, hpLoss: hl, overkill: n - hl, blockPre: e.block, parts: [{ k: 'direct', label: '直接伤害', v: n }] }); }
+  if (X.bd) { const hl = Math.min(n, Math.max(hp0, 0)); X.bd.push({ t: 'dmg', target: e.id, amount: n, blocked: 0, hpLoss: hl, overkill: n - hl, blockPre: e.block, parts: [{ k: cause === 'spill' ? 'spill' : 'direct', label: cause === 'spill' ? '满溢' : '直接伤害', v: n }] }); }
   if (e.hp <= 0) zeroed(X, e);
 }
 
@@ -924,8 +1001,21 @@ function planIntents(X) {
     const tk = ENEMIES[e.key].moves[id].target;
     if (tk === 'one' || tk === 'other') e.tgt = pickFair(S, e);
   }
+  lockOther(S);
   for (const e of S.enemies) e.acted = false;
   refreshIntents(X);
+}
+/** 影缚类意图（target 'other'）在宣告时锁定目标 = 搭档敌人此刻点名的另一人（测试岗 2026-11-22，规则 bug 岗报）：
+ *  以前出手时现算，日芒被援护 / 挺身改向后（出手时 e.tgt = 改向后的人）影缚就换去打"另一个"人，还可能再吃一次援护，
+ *  意图上写的目标和实际不一致。只给本回合是 'other' 招的敌人写字段（别的敌人状态不多出键，不改其它首领的校验和）；不耗随机数。 */
+function lockOther(S) {
+  for (const e of aliveEnemies(S)) {
+    const m = moveOf(e);
+    if (!m || m.target !== 'other') { if (e.otherTo) e.otherTo = null; continue; }
+    e.otherTo = null;
+    const t = targetsOf(S, e, m, false);
+    e.otherTo = t.length ? t[0].id : null;
+  }
 }
 /** 进阶版定意图（只在 rules.asc 时走；局外成长岗 2026-11-21）：先按原口径定招式与公平点名（与缺省同序），再挑改写——
  *  横扫（sweep）：第一个"改了之后两人本回合预计受伤都不超过本场上限（R2）"的单体攻击改成横扫两人（每人 pct%）；
@@ -952,6 +1042,7 @@ function planIntentsAsc(X, A) {
   if (A.reveal && (S.turn + 1) % (A.reveal.every || 2) === 0 && !alive.some((x) => { const m = base(x); return m && m.target === 'reveal'; })) {
     tryOvr((e) => ascOk(S, e, base(e)) && intentHit(S, e, base(e)) * (base(e).hits || 1) <= (A.reveal.max || 10), 'reveal');
   }
+  lockOther(S);
   for (const e of S.enemies) e.acted = false;
   refreshIntents(X);
 }
@@ -992,6 +1083,8 @@ function lowestEnemy(S) {
  *  "你"= 盖牌人（by：星痕颜色、装填）；ctx.attacker = 触发它的敌人，ctx.target = 出手后那张牌的目标。 */
 function flipTrap(X, owner, slot, cause, src, ctx) {
   const S = X.S, t = owner.traps[slot], d = cardOf(S, t), T = d.trap, by = S.players[t.by];
+  const sp0 = [X.spill, X.spillBy, X.spillTgt];   // v1.7 满溢：伏星的 spill 只管它自己翻开时的装填 / 刻印 / 灼烧（目标 = 同一目标或攻击者）
+  X.spill = cause !== 'fallback' ? T.spill || 0 : 0; X.spillBy = t.by; X.spillTgt = (ctx && (ctx.target || ctx.attacker)) || null;
   emit(X, EV.TRAP_FLIP, { owner: owner.id, slot, uid: t.uid, id: t.id, by: t.by, cause, src: src || null });
   // 牧风人的信笛（v1.4）：你盖的伏星翻开时，搭档下次抽牌多抽（每回合 1 次、每场 cap 次；己方回合里翻开就当场抽）
   const fl = by && !by.down ? relicObj(S, by, 'flipAllyDraw') : null;
@@ -1033,7 +1126,9 @@ function flipTrap(X, owner, slot, cause, src, ctx) {
     if (T.markTarget && ctx && ctx.target && ctx.target.alive) addMark(X, ctx.target, t.by, T.markTarget, t.by, 'trap');
     if (T.energy) giveEnergy(X, by, owner, T.energy, T.over);
     if (T.draw) giveDraw(X, by, owner, T.draw);
+    if (T.thorns && !owner.down) setStatus(X, owner, 'thorns', (owner.thorns || 0) + T.thorns, t.by);   // 守誓光环（v1.7）：身前角色本回合反击 +N（这次攻击就生效）
   }
+  X.spill = sp0[0]; X.spillBy = sp0[1]; X.spillTgt = sp0[2];
   // 冻结时刻（第三幕首领遗物）：每场前 N 次，你盖的伏星被触发（不含兜底）后留在原位，再保留一个敌方回合（可再触发一次）。
   // 停留记在盖牌人 bc.stay[uid] = 保留到第几回合的敌方回合（规则内部；伏星位里的实例不变，显示字段不用改）
   const ts = cause !== 'fallback' && by && !by.down && owner.traps[slot] === t ? relicNum(S, by, 'trapStay') : 0;
@@ -1517,7 +1612,7 @@ function runEnemyTurn(X) {
     const both = dualKeep && e.marks.p1 > 0 && e.marks.p2 > 0;
     for (const k of PIDS) {
       if (relicNum(S, S.players[k], 'noDecay')) continue;   // 恒星余烬：你的星痕不减半
-      let v = Math.floor(e.marks[k] / 2);
+      let v = relicNum(S, S.players[k], 'decayOne') ? Math.max(0, e.marks[k] - relicNum(S, S.players[k], 'decayOne')) : Math.floor(e.marks[k] / 2);   // v1.7 凝星砂：你的星痕只减 1 层
       if (both) v = Math.max(v, Math.min(dualKeep, e.marks[k]));
       if (v !== e.marks[k]) { const d = v - e.marks[k]; e.marks[k] = v; emit(X, EV.MARK, { target: e.id, color: k, delta: d, value: v, by: null, cause: 'decay' }); }
     }
@@ -1591,8 +1686,15 @@ function resolveCard(X, p, c, target, paid) {
   const tgtE = enemyById(S, target);
   const link = !!(q && q.attacks > 0);
   const card0 = X.card; X.card = c;   // 预览分解：格挡来源写卡名
+  // v1.7 构筑成长：这张牌的满溢（spill：它造成的星痕 / 灼烧 / 装填超过上限的部分每层改为 N 伤害）与本场上限累计（星辉烙印 / 添薪 / 全弹发射；重放不重复累计）
+  const sp0 = [X.spill, X.spillBy, X.spillTgt]; X.spill = c.spill || 0; X.spillBy = p.id; X.spillTgt = tgtE;
+  if (!X.replaying) for (const k of ['markCapUp', 'burnCapUp', 'ammoCapUp']) if (c[k]) p.bc[k] = (p.bc[k] || 0) + c[k];
   if (c.block) addBlock(X, p, c.block, p.id, 'card');
-  if (c.blockAny) addBlock(X, S.players[target], c.blockAny, p.id, 'card');
+  if (c.blockDouble) { const n = Math.min(p.block, c.blockDouble); if (n > 0) addBlock(X, p, n, p.id, 'card', X.bd ? [{ k: 'double', label: '格挡翻倍', v: n }] : null); }   // 挺身（v1.7）：你的格挡翻倍（至多 +N）
+  if (c.blockAny) {
+    const u = S.players[target], nt = c.blockPerTrap && u ? u.traps.filter(Boolean).length : 0;   // 星盘光环（v1.7）：该角色身前每张伏星再 +N
+    addBlock(X, u, c.blockAny + nt * (c.blockPerTrap || 0), p.id, 'card', X.bd && nt ? [{ k: 'card', label: c.name, v: c.blockAny }, { k: 'trap', label: `身前伏星 ${nt} 张 × ${c.blockPerTrap}`, v: nt * c.blockPerTrap }] : null);
+  }
   if (c.blockAlly && q) {
     const hi = isSingleTarget(S, q) && c.blockAllyHi != null ? c.blockAllyHi : c.blockAlly;
     addBlock(X, q, hi, p.id, 'card', X.bd && hi !== c.blockAlly ? [{ k: 'card', label: c.name, v: c.blockAlly }, { k: 'hi', label: '搭档被点名', v: hi - c.blockAlly }] : null);
@@ -1632,6 +1734,11 @@ function resolveCard(X, p, c, target, paid) {
   if (c.burnMarked) for (const e of aliveEnemies(S)) if (hasMarks(e)) addBurn(X, e, c.burnMarked, p);
   if (c.dmg) resolveAttack(X, p, c, target, paid, link);
   if (c.draw) drawN(X, p, c.draw);
+  if (c.drawDet) for (let i = 0; i < c.drawDet; i++) drawMatch(X, p, isDetCard);    // v1.7 对轴 · 检索：从抽牌堆抽引爆牌 / 刻印牌（没有就不抽）
+  if (c.drawMark) for (let i = 0; i < c.drawMark; i++) drawMatch(X, p, isMarkCard);
+  if (c.allyDrawDet && q && !q.down) for (let i = 0; i < c.allyDrawDet; i++) {   // 星引双轨：搭档检索引爆牌（算输送抽牌，受 recvDrawCap 约束）
+    if (Math.max(0, R.recvDrawCap - (q.recvD || 0)) > 0 && drawMatch(X, q, isDetCard)) { q.recvD = (q.recvD || 0) + 1; noteHelp(X, p, q, HELP.feed); }
+  }
   if (c.purge) purgeHand(X, p, c.purge, c.purgeDraw || 0);   // v1.5 拂除（第三幕状态牌的解法）
   if (c.allyDetBoost && q && !q.down) q.detBoost = (q.detBoost || 0) + c.allyDetBoost;   // v1.5：搭档本回合下一次引爆每层 +N
   if (c.drawTarget) { const u = S.players[target]; if (u) giveDraw(X, p, u, c.drawTarget); }
@@ -1650,6 +1757,7 @@ function resolveCard(X, p, c, target, paid) {
   // 回溯星光：本回合你下一张 ≤ cost 费的攻击牌再结算一次（doPlayCard 里兑现）
   if (c.replay) { p.tc.replay = (p.tc.replay || 0) + 1; p.tc.replayCost = c.replay.cost; }
   X.card = card0;
+  X.spill = sp0[0]; X.spillBy = sp0[1]; X.spillTgt = sp0[2];
 }
 
 /** 拂除（v1.5）：消耗你手牌中至多 n 张状态牌或诅咒（从右往左找），每拂除一张抽 per。
@@ -1705,7 +1813,7 @@ function resolveAttack(X, p, c, target, paid, link) {
   const ph = perHitOf(S, p, c);
   const list = c.aoe ? aliveEnemies(S) : [enemyById(S, target)];
   const single = !c.aoe;
-  const shells = c.fire ? Math.min(p.ammo || 0, R.ammoCap) : 0;
+  const shells = c.fire ? Math.min(p.ammo || 0, ammoCapOf(S, p)) : 0;   // v1.7：转轮上限可被提高（满膛加成仍按 RULES.ammoCap 判）
   let detAny = 0, detMax = 0, consumedPartner = false, boostUsed = false;
   const detList = [];   // 每个被引爆的目标 {layers, consumed}（织星者棱镜按目标各算一次）
   const segEffects = (e) => {
@@ -1723,12 +1831,18 @@ function resolveAttack(X, p, c, target, paid, link) {
       if (extraHit) why.push(`目标有任意星痕 +${extraHit} 段`);
       X.bd.push({ t: 'hits', target: e.id, card: c.name, per: c.dmg, n: hits, why });
     }
+    // v1.7 对轴 · 同步星针（搭档持有）：你对没有搭档星痕的敌人打出引爆牌时，搭档先给它刻印 N（每回合 1 次）
+    if (!replay && isDetCard(c) && mate && !mate.down && !R.noCoop && !(e.marks[mate.id] > 0) && !mate.tc.syncPin && relicNum(S, mate, 'autoMark')) {
+      mate.tc.syncPin = 1;
+      addMark(X, e, mate.id, relicNum(S, mate, 'autoMark'), mate.id, 'relic');
+    }
     const hadOwn = (e.marks[p.id] || 0) > 0;   // 星芒追刺：出牌前目标身上已有你的星痕
     const layers = replay ? 0 : detLayers(S, p, c, e);
     const hilt = layers ? relicObj(S, p, 'bigDetPlus') : null;   // 破晓剑镡（v1.4）：每回合第一次引爆 ≥ min 层，每层再 +per
     const hiltPer = hilt && layers >= hilt.min && !p.tc.hilt ? hilt.per : 0;
     if (hiltPer) p.tc.hilt = 1;
-    const detPart0 = layers * ((c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + hiltPer);
+    const cstPer = layers ? relicNum(S, p, 'detPer') : 0;   // v1.7 星座加护（引爆流成型）：引爆每层 +N
+    const detPart0 = layers * ((c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + hiltPer + cstPer);
     // 终幕·星潮（敌人定义 detPct）：涨潮回合对它的引爆每层加成 ×1.5（整次引爆加成取整一次，向下）；没配置时 = 原值
     const dpct = layers && ENEMIES[e.key].detPct ? ENEMIES[e.key].detPct(e) : 100;
     const detPart = dpct === 100 ? detPart0 : Math.floor(detPart0 * dpct / 100);
@@ -1738,6 +1852,9 @@ function resolveAttack(X, p, c, target, paid, link) {
       if (layers && (c.det || c.detBoth)) xl.push({ k: 'det', label: `引爆 ${layers} 层 × ${(c.det || 0) + (c.detBoth || 0)}`, v: layers * ((c.det || 0) + (c.detBoth || 0)) });
       if (layers && p.detBoost) xl.push({ k: 'detBoost', label: `下次引爆加成 ${layers} 层 × ${p.detBoost}`, v: layers * p.detBoost });
       if (layers && hiltPer) xl.push({ k: 'relic', label: `破晓剑镡 ${layers} 层 × ${hiltPer}`, v: layers * hiltPer });
+      if (layers && cstPer) for (const r of relicsOf(S, p)) {
+        if (r.detPer) xl.push({ k: 'relic', label: `${r.name} ${layers} 层 × ${r.detPer}`, v: layers * r.detPer });
+      }
       if (detPart !== detPart0) xl.push({ k: 'detPct', label: `${ENEMIES[e.key].detPctLabel || '引爆加成'} ×${dpct / 100}`, v: detPart - detPart0 });
       if (firstBonus) xl.push({ k: 'relic', label: firstNames.join('、'), v: firstBonus });
       if (atkPlus) xl.push({ k: 'atkPlus', label: '搭档给的加成', v: atkPlus });
@@ -1748,9 +1865,11 @@ function resolveAttack(X, p, c, target, paid, link) {
     if (iceN && !iceUsed && e.block > 0 && baseHits > 0) { iceUsed = true; extra += iceN; if (xl) xl.push({ k: 'relic', label: '冰棱护符', v: iceN }); }
     const ph0 = perHitOf(S, p, c, extra);
     let echoEv = null;
+    // v1.7 对轴 · 引信：目标身上没有搭档星痕 → 留下引信，本回合搭档给它刻印后立即引爆（每层 +det）；同时只留一枚（后放的顶掉先放的）
+    if (c.fuse && c.det && !replay && !R.noCoop && layers === 0 && mate && !mate.down && !(e.marks[mate.id] > 0) && (e.detCount || 0) < R.detPerTurn) p.tc.fuse = { e: e.id, per: c.det + (p.detBoost || 0) + relicNum(S, p, 'detPer') };
     if (layers > 0) {
       const hadPartner = (e.marks[mate.id] || 0) > 0;
-      echoEv = detonate(X, p, e, detPart, { keepHalf: !!c.detKeepHalf, both: !!c.detBoth, echoAll: !!c.echoAll });
+      echoEv = detonate(X, p, e, detPart, { keepHalf: !!c.detKeepHalf, both: !!c.detBoth, echoAll: !!c.echoAll, echoUp: c.echoUp || 0 });
       detAny++; if (layers > detMax) detMax = layers; if (hadPartner) consumedPartner = true;
       detList.push({ layers, consumed: hadPartner });
       if (p.detBoost) boostUsed = true;
@@ -1762,7 +1881,7 @@ function resolveAttack(X, p, c, target, paid, link) {
       if (xBig && h === hits - 1) d = perHitOf(S, p, c, (h === 0 ? extra : 0) + xBig);
       // 坠星剑穗：多段攻击的最后一段改为引爆（目标身上有搭档星痕时；算一次引爆、留回响）
       if (tassel && hits >= 2 && h === hits - 1 && (e.detCount || 0) < R.detPerTurn && (e.marks[mate.id] || 0) > 0) {
-        let n = Math.min(e.marks[mate.id], R.markCap);
+        let n = Math.min(e.marks[mate.id], markCapOf(S, mate.id));
         if (relicNum(S, p, 'halfDet')) n = Math.ceil(n / 2);
         const ev2 = detonate(X, p, e, n * tassel, null);
         d = perHitOf(S, p, c, n * tassel + xBig);
@@ -1786,7 +1905,10 @@ function resolveAttack(X, p, c, target, paid, link) {
     }
     // 引爆把目标打死：回响那条事件补 lethal（回响已随死亡清零；视图不放"回响飞向搭档"、不亮连线）
     if (echoEv && !e.alive) echoEv.lethal = true;
+    // 坠星重斩（v1.7）：引爆并打死目标时，被引爆的层数改刻到生命最低的敌人身上（仍是搭档的颜色，你可以接着引爆）
+    if (layers > 0 && c.killCarry && !e.alive && !R.noCoop) { const o = lowestEnemy(S); if (o) addMark(X, o, mate.id, layers, p.id, 'carry'); }
     if (layers > 0 && c.detBurn && e.alive) addBurn(X, e, layers * c.detBurn, p);
+    if (layers > 0 && e.alive && relicNum(S, p, 'detBurnPer')) addBurn(X, e, layers * relicNum(S, p, 'detBurnPer'), p);   // v1.7 星座加护（引爆火成型）：引爆每层再灼烧 N
     if (layers > 0 && c.detAoe) for (const o of aliveEnemies(S)) {
       const ab = X.bd ? vulnParts(o, { d: layers * c.detAoe, parts: [{ k: 'detAoe', label: `引爆 ${layers} 层 × ${c.detAoe}（全体）`, v: layers * c.detAoe }] }) : null;
       dealDamage(X, o, Math.floor(layers * c.detAoe * (o.vuln > 0 ? 1.5 : 1)), p.id, 1, 1, undefined, ab && ab.parts);
@@ -1830,6 +1952,21 @@ function resolveAttack(X, p, c, target, paid, link) {
     }
     if (shells >= R.ammoCap && c.fire.full) for (const o of aliveEnemies(S)) dealDamage(X, o, Math.floor(segDmg(p, c.fire.full) * (o.vuln > 0 ? 1.5 : 1)), p.id, 1, 1, undefined, X.bd ? vulnParts(o, segParts(p, c.fire.full, '满膛')).parts : undefined);
   }
+  // 连锁引信（v1.7）：主目标之外，每个身上有搭档星痕的敌人也各引爆一次（每层 det 伤害；各计一次引爆次数）
+  if ((c.detEach || (isDetCard(c) && c.det && relicNum(S, p, 'detEachAll'))) && !replay && !R.noCoop) for (const o of aliveEnemies(S)) {   // v1.7 织星者棱镜：你的引爆都连锁
+    if (list.includes(o)) continue;
+    const n = detLayers(S, p, c, o);
+    if (!n) continue;
+    const per = (c.det || 0) + (p.detBoost || 0) + relicNum(S, p, 'detPer');
+    const hadPartner = (o.marks[mate.id] || 0) > 0;
+    const ev = detonate(X, p, o, n * per, { echoUp: c.echoUp || 0 });
+    const ab = X.bd ? vulnParts(o, { d: n * per, parts: [{ k: 'det', label: `连锁引爆 ${n} 层 × ${per}`, v: n * per }] }) : null;
+    dealDamage(X, o, Math.floor(n * per * (o.vuln > 0 ? 1.5 : 1)), p.id, 1, 1, undefined, ab && ab.parts);
+    if (!o.alive) ev.lethal = true;
+    detAny++; if (n > detMax) detMax = n; if (hadPartner) consumedPartner = true;
+    detList.push({ layers: n, consumed: hadPartner });
+    if (p.detBoost) boostUsed = true;
+  }
   if (boostUsed) p.detBoost = 0;
   if (shard && !R.noCoop) for (const o of aliveEnemies(S)) addMark(X, o, p.id, shard, p.id, 'relic');
   if (detAny) {
@@ -1837,6 +1974,9 @@ function resolveAttack(X, p, c, target, paid, link) {
     const each = c.aoe ? relicNum(S, p, 'aoeDetEach') : 0;
     if (each && detList.length > 1) for (const d of detList.slice(0, each)) afterDetonate(X, p, d.layers, d.consumed);
     else afterDetonate(X, p, detMax, consumedPartner);
+    // 破晓连锋（v1.7）：这张牌引爆 ≥ min 层时，你 +能量、抽牌（2 费返 1、要 min 层搭档星痕，不会循环；重放不引爆所以不返）
+    const rf = c.detRefund;
+    if (rf && detMax >= rf.min && !p.down) { if (rf.energy) giveEnergy(X, p, p, rf.energy, null); if (rf.draw) drawN(X, p, rf.draw); }
   }
 }
 
@@ -2078,9 +2218,9 @@ export function validate(S, cmd) {
  * 对外接口
  * ====================================================================== */
 
-function newPlayer(pid, name, hp, R) {
+function newPlayer(pid, name, hp, R, maxHp) {
   return {
-    id: pid, name, hp, maxHp: R.maxHp, block: 0, energy: 0, maxEnergy: R.energy,
+    id: pid, name, hp, maxHp: maxHp || R.maxHp, block: 0, energy: 0, maxEnergy: R.energy,
     hand: [], draw: [], discard: [], exhaust: [], powers: [],
     traps: new Array(R.trapSlots).fill(null),
     down: hp <= 0, ready: false, revealed: false, soulAidUsed: false,
@@ -2122,7 +2262,7 @@ function battleStartRelics(X) {
 /**
  * 开一场战斗。config 见 contracts.js BattleConfig；闭环 v1.2 另有：
  *   relics: {p1?: string[], p2?: string[], shared?: string[]}   个人遗物与共鸣遗物（data/relics.js 的 id）
- *   firstHand: {p1?: cardId, p2?: cardId}                      第一手固定的牌（P13：每局第一战的起始引爆牌；只调抽牌顺序，不耗随机数）
+ *   firstHand: {p1?, p2?}：每项是卡 id 或 {id, up}                      第一手固定的牌（P13：每局第一战的起始引爆牌；只调抽牌顺序，不耗随机数）
  *   names: {p1, p2}                                            角色名（局内流程按选角给）
  * 【仅模拟】字段：
  *   encDef: {tier, list}   不在 ENCOUNTERS 里的临时遭遇（--dummy 木桩）
@@ -2155,8 +2295,10 @@ export function createBattle(config) {
   if (R.trace) S.simTrace = [];
   const names = config.names || {};
   for (const pid of PIDS) {
-    const hp = config.hp && config.hp[pid] != null ? config.hp[pid] : R.maxHp;
-    S.players[pid] = newPlayer(pid, names[pid] || PLAYER_NAMES[pid], hp, R);
+    // 每人最大生命（局内 maxHp：开局物资「备用护甲」、事件 +N 等）：config.maxHp[pid] 是正整数时用它，否则用全局 RULES.maxHp（模拟 / 调试入口逐位不变）
+    const mx = config.maxHp && Number.isInteger(config.maxHp[pid]) && config.maxHp[pid] > 0 ? config.maxHp[pid] : 0;
+    const hp = config.hp && config.hp[pid] != null ? config.hp[pid] : mx || R.maxHp;
+    S.players[pid] = newPlayer(pid, names[pid] || PLAYER_NAMES[pid], hp, R, mx);
     const ep = relicNum(S, S.players[pid], 'energyPlus');   // 伊瑟之心：每回合 +1 能量
     if (ep) S.players[pid].maxEnergy = R.energy + ep;
   }
@@ -2173,17 +2315,18 @@ export function createBattle(config) {
     });
   }
   for (const pid of PIDS) S.players[pid].draw = shuffled(insts[pid], S.rng);
+  const matchesFirst = (c, fixed) => typeof fixed === "string" ? c.id === fixed : c.id === fixed.id && !!c.up === !!fixed.up;
   // 首手固定（P13）：把指定牌的第一张挪到抽牌堆顶（末尾先抽），不耗随机数
   if (config.firstHand) for (const pid of PIDS) {
-    const id = config.firstHand[pid];
-    if (!id) continue;
-    const d = S.players[pid].draw, i = d.findIndex((c) => c.id === id);
+    const fixed = config.firstHand[pid];
+    if (!fixed) continue;
+    const d = S.players[pid].draw, i = d.findIndex((c) => matchesFirst(c, fixed));
     if (i >= 0 && i !== d.length - 1) d.push(d.splice(i, 1)[0]);
   }
   // 星图拓本（v1.4）：抽牌堆里费用最高的联动牌（同费取更靠近顶的）放到顶上；首手固定的那张仍在最顶，它放在第二张。不耗随机数
   for (const pid of PIDS) {
     if (!relicObj(S, S.players[pid], 'atlasTop')) continue;
-    const d = S.players[pid].draw, fixed = config.firstHand && config.firstHand[pid] && d.length && d[d.length - 1].id === config.firstHand[pid] ? 1 : 0;
+    const d = S.players[pid].draw, fixed = config.firstHand && config.firstHand[pid] && d.length && matchesFirst(d[d.length - 1], config.firstHand[pid]) ? 1 : 0;
     let bi = -1, bc = -1;
     for (let i = 0; i < d.length - fixed; i++) { const c = defOf(S, d[i].id); const k = c && c.linked ? (c.x ? 3 : c.cost) : -1; if (k >= 0 && k >= bc) { bc = k; bi = i; } }
     const to = d.length - 1 - fixed;

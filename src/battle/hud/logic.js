@@ -236,14 +236,29 @@ export function pileTitle(name, which, n) {
   return (name ? name + '的' : '') + (PILE_NAME[which] || '') + '（' + n + ' 张）';
 }
 
-/** 预计受伤（扣除已生效的格挡）。已点名的意图决定下界，加上可能点名该角色的意图得到上界。 */
+/** 预计受伤（扣除已生效的格挡 + 伏星必定给的格挡）。已点名的意图决定下界，加上可能点名该角色的意图得到上界。
+ *  伏星"可能"给的格挡（只有"？"点到才翻开的）不算进数字，由 trapNote 单独标出（selectors.trapGuard）。 */
 export function incomingLeft(rules, state, pid) {
   if (!rules?.incoming || state.phase !== 'player' || state.players[pid].down) return null;
   const most = rules.incoming(state, pid);
   if (!most) return null;
-  const block = state.players[pid].block;
+  const g = rules.trapGuard ? rules.trapGuard(state, pid) : null;
+  const block = state.players[pid].block + (g ? g.sure : 0);
   const hi = Math.max(0, most - block);
   if (hi === 0) return 0;
   const lo = Math.max(0, rules.incoming(state, pid, false) - block);
   return hi === lo ? hi : lo + '–' + hi;
+}
+
+/** "将受 N"旁边的伏星说明：必定翻开的格挡（已算进 N）与可能翻开的格挡（没算进去）分开写；都没有返回 ''。
+ *  short：搭档面板那一行很窄，只写"+8 伏星" / "+4? 伏星"（"?" = 可能）。 */
+export function trapNote(rules, state, pid, short) {
+  if (!rules?.trapGuard || state.phase !== 'player' || state.players[pid].down) return '';
+  const g = rules.trapGuard(state, pid);
+  if (!g || (!g.sure && !g.maybe)) return '';
+  if (short) return (g.sure ? '+' + g.sure : '') + (g.maybe ? '+' + g.maybe + '?' : '') + ' 伏星';
+  const a = [];
+  if (g.sure) a.push('伏星 +' + g.sure + ' 已计');
+  if (g.maybe) a.push((g.sure ? '' : '伏星 ') + '+' + g.maybe + ' 可能');
+  return a.join(' · ');
 }

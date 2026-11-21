@@ -130,6 +130,44 @@ export const SPECS = Object.freeze({
     shape: { bulk: 'body', head: 'head', tail: { bone: 'spear', axis: 'y' } },
     pat: { angle: 0, center: [0.45, 0.4] },
   },
+  // —— 第三幕生图敌人（第三幕技术美术接入 2026-11-22；work/act3_art/build.mjs，入库前青 → 冷蓝）。挂点名沿用通用的 top / mid / low / side（第三幕 LOOKS 按这几个名字挂）。
+  // 霜裔猎手（a3_enemy_hunter，部件 body 1241×1513）：灰蓝冰鳞斗篷与兜帽 = 主色 / 白毛皮与白布衣 = 次色 / 冷光贝与冰鳞亮光 = 点缀；皮肤和皮带不换色
+  frostHarpooner: {
+    mask: { k: 7, rules: [{ region: 'none', L: [0, 20] }, { region: 'accent', L: [72, 100], C: [18, 99], h: [215, 300] }, { region: 'none', h: [15, 95], C: [10, 99], L: [25, 92] },
+      { region: 'second', L: [70, 100], C: [0, 10] }],
+      eyes: [{ u: 0.491, v: 0.289, ru: 0.018, rv: 0.015, minL: 30 }, { u: 0.559, v: 0.289, ru: 0.018, rv: 0.015, minL: 30 }] },
+    sock: { top: [0.5, 0.067], mid: [0.53, 0.45], low: [0.574, 0.836], side: [0.852, 0.62] },
+    crown: { at: 'top', dv: -0.06 },
+    shape: { bulk: 'body', head: 'head', tail: { bone: 'cape2', axis: 'y' } },
+    pat: { angle: 90, center: [0.53, 0.45] },
+  },
+  // 渊鳗（a3_enemy_eel，部件 body 1492×809）：深靛鳞身 = 主色 / 半透明鳍 = 次色 / 背上冷蓝光孔 = 点缀
+  abyssEel: {
+    mask: { k: 9, rules: [{ region: 'none', L: [0, 16] }, { region: 'accent', L: [76, 100], C: [18, 99] }, { region: 'second', L: [58, 100] }],
+      eyes: [{ u: 0.145, v: 0.545, ru: 0.012, rv: 0.02, minL: 30 }] },
+    sock: { top: [0.42, 0.08], mid: [0.5, 0.51], low: [0.333, 0.676], side: [0.778, 0.614] },
+    crown: { at: 'top', dv: -0.08 },
+    shape: { bulk: 'body', head: 'head', tail: { bone: 'tail1', axis: 'x' } },
+    pat: { angle: 0, center: [0.5, 0.51] },
+  },
+  // 渊灯鮟鱇（a3_enemy_angler，部件 body 1344×1130）：圆胖的身体 = 主色 / 透明的牙与鳍 = 次色 / 诱光灯 = 点缀
+  lampAngler: {
+    mask: { k: 6, rules: [{ region: 'none', L: [0, 18] }, { region: 'accent', L: [78, 100], C: [18, 99], h: [215, 300] }, { region: 'second', L: [80, 100], C: [0, 14] }],
+      eyes: [{ u: 0.455, v: 0.39, ru: 0.017, rv: 0.02, minL: 30 }] },
+    sock: { top: [0.367, 0.284], mid: [0.577, 0.595], low: [0.444, 0.925], side: [0.911, 0.581] },
+    crown: { at: 'top', dv: -0.1 },
+    shape: { bulk: 'body', head: 'stalk', tail: { bone: 'tail', axis: 'x' } },
+    pat: { angle: 0, center: [0.577, 0.595] },
+  },
+  // 冰棱蛛蟹（a3_enemy_crab，部件 body 1410×1059）：灰蓝甲壳与腿 = 主色 / 背上冰晶簇 = 次色 / 晶簇里的冷蓝光 = 点缀
+  spikeCrab: {
+    mask: { k: 9, rules: [{ region: 'none', L: [0, 18] }, { region: 'accent', L: [86, 100], C: [14, 99], h: [215, 300] }, { region: 'second', L: [66, 100] }],
+      eyes: [{ u: 0.258, v: 0.363, ru: 0.011, rv: 0.015, minL: 30 }, { u: 0.378, v: 0.393, ru: 0.011, rv: 0.015, minL: 30 }] },
+    sock: { top: [0.523, 0.296], mid: [0.578, 0.444], low: [0.578, 0.74], side: [0.778, 0.488] },
+    crown: { at: 'top', dv: -0.12 },
+    shape: { bulk: 'body', head: 'crys', tail: { bone: 'clawU', axis: 'y' } },
+    pat: { angle: 0, center: [0.578, 0.444] },
+  },
 });
 
 /** 没登记的演员：通用规则（极暗 = 线稿；高饱和 = 点缀；很亮且低饱和 = 次色；其余主色）。 */

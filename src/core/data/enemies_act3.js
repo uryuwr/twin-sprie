@@ -38,7 +38,7 @@ export function spikeOnHit(e, d, u, H, src, hit) {
 export const ENEMIES_3 = {
   // —— 普通 ——
   iceWisp: E({
-    key: 'iceWisp', name: '冰魄', hp: [50, 54],   /* v1.6 配合差收敛：56–60 × 0.9 */
+    key: 'iceWisp', name: '冰魄', hp: [56, 60],
     // 设计包初稿 寒触 8 / 冰雾 / 凝霜 三拍：EB2 两只冰魄 + 渊鳗时横扫占比 11 / 25、同回合两次寒触落同一人时 8 + 8 + 3（超额塞牌）= 19。
     // 改四拍 寒触 7 / 凝霜 / 寒触 / 冰雾（横扫 1 / 3），EB2 两只同相位、冰雾对齐渊鳗下潜（work/act3_tune/check.mjs：最坏 17）
     loop: ['touch', 'rime', 'touch', 'mist'],
@@ -49,7 +49,7 @@ export const ENEMIES_3 = {
     },
   }),
   glintFish: E({
-    key: 'glintFish', name: '荧鳞鱼群', hp: [92, 92], passives: ['fishSwarm'],   /* v1.6 配合差收敛：102–102 × 0.9 */
+    key: 'glintFish', name: '荧鳞鱼群', hp: [102, 102], passives: ['fishSwarm'],
     loop: ['peck', 'school', 'peck2', 'swirl'],
     moves: {
       peck:   { label: '群啄', dmg: 2, target: 'one', hitsFn: (e) => fishLeft(e) },
@@ -59,7 +59,7 @@ export const ENEMIES_3 = {
     },
   }),
   frostHarpooner: E({
-    key: 'frostHarpooner', name: '霜裔猎手', hp: [68, 74],   // 模拟链校准 −5%（第三幕_落地 §5）   /* v1.6 配合差收敛：76–82 × 0.9 */
+    key: 'frostHarpooner', name: '霜裔猎手', hp: [76, 82],   // 模拟链校准 −5%（第三幕_落地 §5）
     huntPlus: M.huntPlus, passives: ['hunt3'],
     // 标记猎物：开场锁定一名玩家（按生成位置轮换：两只猎手各盯一人），整场不换；被锁定者倒下时改打存活者
     init(e, H) { const ps = H.players(); e.lock = ps[e.slot % ps.length].id; },
@@ -71,7 +71,7 @@ export const ENEMIES_3 = {
     },
   }),
   colonyBot: E({
-    key: 'colonyBot', name: '冰封殖民机兵', hp: [78, 83], passives: ['frozenShell', 'protoLock'],   /* v1.6 配合差收敛：87–92 × 0.9 */
+    key: 'colonyBot', name: '冰封殖民机兵', hp: [87, 92], passives: ['frozenShell', 'protoLock'],
     // 冰封：开场 24 格挡（只撑第一个玩家回合）；第一轮"解冻"不攻击，锁定一名玩家（之后校准光束直取他）
     init(e) { e.block = M.frozenBlock; e.thawed = 0; },
     pickMove(e) { return e.thawed ? null : 'thaw'; },
@@ -84,7 +84,7 @@ export const ENEMIES_3 = {
     },
   }),
   abyssEel: E({
-    key: 'abyssEel', name: '渊鳗', hp: [77, 81],   // −5%   /* v1.6 配合差收敛：86–90 × 0.9 */
+    key: 'abyssEel', name: '渊鳗', hp: [86, 90],   // −5%
     passives: ['coil'],
     loop: ['strangle', 'dive', 'lash', 'strangle2'],
     moves: {
@@ -95,7 +95,7 @@ export const ENEMIES_3 = {
     },
   }),
   lampAngler: E({
-    key: 'lampAngler', name: '渊灯鮟鱇', hp: [85, 89],   // −5%   /* v1.6 配合差收敛：94–99 × 0.9 */
+    key: 'lampAngler', name: '渊灯鮟鱇', hp: [94, 99],   // −5%
     init(e) { e.biteUp = 0; },
     loop: ['lure', 'bite', 'glow', 'bite'],   // 四拍：沉光之后那一口带 +2（初稿三拍）
     moves: {
@@ -105,7 +105,7 @@ export const ENEMIES_3 = {
     },
   }),
   spikeCrab: E({
-    key: 'spikeCrab', name: '冰棱蛛蟹', hp: [87, 94],   // −5%   /* v1.6 配合差收敛：97–104 × 0.9 */
+    key: 'spikeCrab', name: '冰棱蛛蟹', hp: [97, 104],   // −5%
     passives: ['iceSpikes'],
     loop: ['pinch', 'shell', 'sweep', 'pinch2'],
     moves: {
@@ -119,7 +119,7 @@ export const ENEMIES_3 = {
 
   // —— 精英 ——
   songWhale: E({
-    key: 'songWhale', name: '沉歌巨鲸', hp: [384, 398],   // 模拟链校准 +6%（精英死因偏低）   /* v1.6 配合差收敛：404–419 × 0.95 */
+    key: 'songWhale', name: '沉歌巨鲸', hp: [404, 419],   // 模拟链校准 +6%（精英死因偏低）
     elite: true, passives: ['breakIce'],
     loop: ['song', 'dive', 'fall', 'tail'],
     moves: {
@@ -134,7 +134,7 @@ export const ENEMIES_3 = {
     },
   }),
   anchor7: E({
-    key: 'anchor7', name: '前人守望者「锚-7」', hp: [398, 412],   // +6%   /* v1.6 配合差收敛：419–434 × 0.95 */
+    key: 'anchor7', name: '前人守望者「锚-7」', hp: [419, 434],   // +6%
     elite: true, passives: ['mirrorProto'],
     // 镜像协议：每个玩家回合记下两人各自打它的最高单次伤害；敌方回合末取较高者 × 60%（至少 10、封顶 20）定下一轮仿击的数值与目标（直取）
     init(e) { e.rec = { p1: 0, p2: 0 }; e.mimic = M.mimicMin; e.lock = null; },
@@ -159,7 +159,7 @@ export const ENEMIES_3 = {
     },
   }),
   abyssVeil: E({
-    key: 'abyssVeil', name: '渊幕', hp: [288, 302],   // +6%   /* v1.6 配合差收敛：303–318 × 0.95 */
+    key: 'abyssVeil', name: '渊幕', hp: [303, 318],   // +6%
     elite: true, passives: ['motes'],
     init(e, H) { e.regen = 0; for (let i = 0; i < M.moteMax; i++) H.spawn('veilMote', { owner: e.id }); },
     loop: ['spear', 'rain', 'snare', 'gather', 'thorn'],

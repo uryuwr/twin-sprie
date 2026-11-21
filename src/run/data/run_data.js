@@ -4,7 +4,7 @@
  * 角色名、起始牌组、起始遗物的唯一来源是 core（CHARACTERS / starterConfig）；本表只放选角页的介绍文案（tag / tend / flows）与锁定说明。
  * actor = assets/actors 的演员 id。 */
 
-import { STRONG } from '../../core/index.js';   // 星蚀强化亚种的生命倍率（节点说明现算）
+import { selectors, STRONG } from '../../core/index.js';   // 星蚀强化亚种的生命倍率（节点说明现算）
 
 export const CHARS = Object.freeze({
   lutia: Object.freeze({
@@ -35,7 +35,7 @@ export const CHAR_ORDER = Object.freeze(['lutia', 'gunner', 'nova', 'wind']);
 export const SUPPLIES = Object.freeze([
   { key: 'shieldCore', name: '应急护盾核', kind: 'relic', rarity: 'common', text: '每场战斗第一回合获得 8 格挡' },
   { key: 'energyJar', name: '星辉储能瓶', kind: 'relic', rarity: 'common', text: '每场战斗第一回合 +1 能量' },
-  { key: 'beacon', name: '双星信标', kind: 'relic', rarity: 'common', res: true, text: '每场战斗第一次有人引爆时，两人各抽 1 张' },
+  { key: 'beacon', name: '双星信标', kind: 'relic', rarity: 'common', res: true, text: selectors.relicView('beacon').text },
   { key: 'crate', name: '补给箱', kind: 'gold', n: 60, rarity: 'common', text: '立即获得 60 金币' },
   { key: 'log', name: '星舟日志', kind: 'strike', rarity: 'common', text: '从牌组删除 1 张打击' },
   { key: 'armor', name: '备用护甲', kind: 'maxhp', n: 8, rarity: 'common', text: '最大生命 +8' },

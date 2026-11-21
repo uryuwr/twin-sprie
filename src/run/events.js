@@ -320,7 +320,7 @@ function applyOps(run, R, ops, ctx, out, fx) {
       }
       case 'relicPick': {
         const excl = ownedRelicIds(run, 'p1').concat(ownedRelicIds(run, 'p2'));
-        const per = {}; ps.forEach((p) => { per[p] = rollRelics(run, R, o.n || 3, o.w, 0, excl); });
+        const per = {}; ps.forEach((p) => { per[p] = rollRelics(run, R, o.n || 3, o.w, 0, excl); excl.push(...per[p]); });   // 两人各三选一：两人的选项互不重复（否则两人能各拿一件同名遗物）
         out.after.push(flow.mkReward(`${who2(run, ps).replace('两人各', '两人')} · 遗物三选一`, 'relic', 0, per));
         out.res.push(`${who2(run, ps).replace('两人各', '两人各')}得到遗物三选一`);
         break;

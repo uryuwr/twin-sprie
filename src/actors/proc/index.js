@@ -3,9 +3,10 @@
  *   所以待机 / 受击 / 出手 / 倒下 / 死亡的动作参数都是已经调好的那一套；渲染照常走统一渲染世界层（描边、轮廓光、环境染色、闪白）。
  * 两类：
  *   代码画（正式形象）：浮游水母、织星者维护机、木桩（第一幕）；灯烬蛾、灯笼精、沙脊鳐、机关弩车、执灯使的灯笼（第二幕）
- *   程序剪影（生图到位前顶上，造型按设计包外形一句做）：第三幕的六个（act3.js）
- *     ——生图到位后：资产放进 assets/actors/<id>/，把 src/battle/stage/cast.js 的 ENEMY_ACTORS 指过去，这里的条目删掉即可
- *       （第二幕的六个已于 2026-11-21 换成生图演员：持灯学徒、砂阶蜥、巡卫偶、拂晓会执灯使、鸣钟机楼、拽阶巨偶）。
+ *     第三幕：冰魄、荧鳞鱼群、冰封殖民机兵、渊幕、光点（act3.js）
+ *   程序剪影（生图到位前顶上）：现在没有了——第二幕的六个（2026-11-21：持灯学徒、砂阶蜥、巡卫偶、拂晓会执灯使、鸣钟机楼、拽阶巨偶）
+ *     和第三幕的六个（2026-11-22：霜裔猎手、渊鳗、渊灯鮟鱇、冰棱蛛蟹、沉歌巨鲸、锚-7）都换成了生图演员（assets/actors/<同名 id>/）。
+ *     以后再有剪影：生图到位后资产放进 assets/actors/<id>/，这里的条目删掉即可（cast.js 的 ENEMY_ACTORS 本来就指同名 id）。
  * 朝向：一律朝左（faceDrawn -1，和生图敌人一致）。颜色只用本幕色板（第一幕 天青 / 荧光青 / 织星者白与淡金；
  *   第二幕 暖砂岩 / 暖白纸灯 / 褪色灰蓝布 / 淡金几何光纹；禁红橙布条与灯、禁黄铜齿轮——美术主基调 §3）。
  * 性能：纹理只在加载时画一次（≤ 800×700），之后是普通纹理；不加任何循环。 */
@@ -161,7 +162,7 @@ export const PROC_ACTORS = Object.freeze({
   heraldLantern: { tpl: 'hawk',     name: '执灯使的灯笼', cls: 'S', range: 'ranged', draw: heraldLantern },
   sandRay:       { tpl: 'hawk',     name: '沙脊鳐',       cls: 'M', range: 'melee',  draw: sandRay },
   ballista:      { tpl: 'crystal',  name: '机关弩车',     cls: 'M', range: 'ranged', draw: ballista },
-  ...ACT3_PROC,   // 第三幕：冰魄 / 荧鳞鱼群 / 冰封殖民机兵 / 渊幕 / 光点（代码画）+ 6 个程序剪影（act3.js）
+  ...ACT3_PROC,   // 第三幕：冰魄 / 荧鳞鱼群 / 冰封殖民机兵 / 渊幕 / 光点（代码画，act3.js）
 });
 export const isProcActor = (id) => Object.prototype.hasOwnProperty.call(PROC_ACTORS, id);
 

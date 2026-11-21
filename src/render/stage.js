@@ -100,17 +100,6 @@ function tex2D(gl, w, h, data, o) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
   return t;
 }
-function texImg(gl, img, mip) {
-  const t = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-  if (mip) gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  return t;
-}
 function makeTarget(gl, w, h, mip) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
@@ -183,8 +172,7 @@ export function createGlobalStage(o) {
   const warp = { on: false, w: 1, dur: 1.8, map: null, xf: [0, 0, 1, 1], gate: { x: 0, y: 0 }, pending: null };
   const layers = [];
   const decals = new Map();
-  let tokens = o.tokens || null, rig = null, lutTex = null, noiseTex = null, winTex = null, dummyTex = null, mapTex = null;
-  let winTexK = 0, winTexAct = null;
+  let tokens = o.tokens || null, rig = null, lutTex = null, noiseTex = null, dummyTex = null, mapTex = null;
   let followEl = null, followSel = null;
   const P = {};                                                                // 程序
   let vao = null, envT = null, sceneT = null, scratchT = null;
@@ -312,7 +300,7 @@ export function createGlobalStage(o) {
       gl.bindVertexArray(vao);
       gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER, scratchT.fbo); gl.viewport(0, 0, 1, 1);
-      gl.useProgram(P.env.p); gl.uniform1i(P.env.u.uNoise, 0); gl.uniform1i(P.env.u.uWin, 1); gl.uniform1i(P.env.u.uMap, 2); gl.uniform1i(P.env.u.uPlat0, 3); gl.uniform1i(P.env.u.uPlat1, 4);
+      gl.useProgram(P.env.p); gl.uniform1i(P.env.u.uNoise, 0); gl.uniform1i(P.env.u.uMap, 2); gl.uniform1i(P.env.u.uPlat0, 3); gl.uniform1i(P.env.u.uPlat1, 4);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.activeTexture(gl.TEXTURE0);
       gl.useProgram(P.post.p); gl.uniform1i(P.post.u.uScene, 0); gl.uniform1i(P.post.u.uLut, 1);   // 2D / 3D 采样器不能同一单元
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, lutTex); gl.activeTexture(gl.TEXTURE0);
@@ -397,7 +385,7 @@ export function createGlobalStage(o) {
     gl.uniform3fv(u.cVoid, rig.light.outCol);
     gl.uniform4f(u.uFold, rig.fold.bleed, rig.fold.wallAlpha, rig.fold.threadAlpha, rig.runtime.handDark);
     gl.uniform2f(u.uFL, rig.runtime.fogAlpha, rig.runtime.lightAlpha);
-    gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uWin, 1); gl.uniform1i(u.uMap, 2); gl.uniform1i(u.uPlat0, 3); gl.uniform1i(u.uPlat1, 4);
+    gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uMap, 2); gl.uniform1i(u.uPlat0, 3); gl.uniform1i(u.uPlat1, 4);
     platKey = '';   // 换幕：台面缓存重建
     const pl = PLANS[PLAN];
     const nearY = Math.max(...pl.platform.poly.map((p) => p[1]));
@@ -411,7 +399,6 @@ export function createGlobalStage(o) {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);   // mesh_rig 传图后会留着"预乘"，3D 纹理不许
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, makeLut(k, 32));
     S.envDirty = true;
-    if (winTexAct !== null && winTexAct !== k) { winTexK = 0; }
   }
 
   /* —— 帧 —— */
@@ -484,7 +471,37 @@ export function createGlobalStage(o) {
     if (st) { gl.uniform4f(u.uStat, st.burn, st.ignite, st.vuln, st.weak); gl.uniform1f(u.uStatT, st.t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.activeTexture(gl.TEXTURE0); }
     else gl.uniform4f(u.uStat, 0, 0, 0, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (probeQ.size && probeQ.has(a)) probeNow(a, x0, y0, x1, y1, st, kp);
     SC.x = x0; SC.y = scratchT.h - y1; SC.w = x1 - x0; SC.h = y1 - y0;   // 记下这块，下一个演员（或下一帧）开画前清
+  }
+
+  /* 自检（tools/scenarios/burn_edges.mjs，战斗视觉岗 2026-11-21）：probeActor(a, cb) 登记后，下一次画这个演员时把同一套整体着色单独画进透明 FBO 读回——
+   * on = 带常驻附着（灼烧边缘火）、off = 同一帧不带附着、sil = scratch 剪影 α；外加着色矩形（设备像素）、火舌高度。只在自检时建 / 删一块 FBO，平时零开销。 */
+  const probeQ = new Map();
+  function probeNow(a, x0, y0, x1, y1, st, kp) {
+    const cb = probeQ.get(a); probeQ.delete(a);
+    let T = null;
+    try {
+      const w = x1 - x0, h = y1 - y0, u = P.actor.u, ry = sceneT.h - y1;
+      T = makeTarget(gl, sceneT.w, sceneT.h, false);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scratchT.tex);   // makeTarget 把新纹理绑在了 0 号单元上：换回 scratch（否则自己读自己）
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
+      gl.viewport(0, 0, sceneT.w, sceneT.h);
+      gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      const read = () => { const b = new Uint8Array(w * h * 4); gl.readPixels(x0, ry, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const on = read();
+      gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform4f(u.uStat, 0, 0, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const off = read();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, scratchT.fbo);
+      const sil = read();
+      const fire = st && (st.burn > 0 || st.ignite > 0) ? Math.max(st.burn, 0.35 * st.ignite) : 0;
+      cb({ rect: [x0, y0, x1, y1], w, h, kp, fireH: (16 + 46 * fire + 30 * ((st && st.ignite) || 0)) * kp, burn: st ? st.burn : 0, ignite: st ? st.ignite : 0, on, off, sil });
+    } catch (e) { try { cb(null, e); } catch (e2) { /* */ } }
+    if (T) dropTarget(gl, T);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.fbo);
+    gl.viewport(0, 0, sceneT.w, sceneT.h);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   /* 量演员实际轮廓（主页排版用，src/menu/home_actors.js）：measureActor(a, cb) 登记后，下一次画这个演员时从 scratch 读一次这块的 α，
@@ -583,7 +600,6 @@ export function createGlobalStage(o) {
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
     gl.useProgram(E.p); gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, winTexK > 0 && winTex ? winTex : dummyTex);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mapTex || dummyTex);
     const sc = envT.w / sceneT.w;
     gl.uniform2f(u.uRes, envT.w, envT.h);
@@ -602,7 +618,6 @@ export function createGlobalStage(o) {
     gl.uniform1f(u.uSuck, suck); gl.uniform1f(u.uMapA, mapA);
     gl.uniform4f(u.uMapXf, warp.xf[0], warp.xf[1], warp.xf[2], warp.xf[3]);
     gl.uniform2f(u.uGateMap, warp.gate.x, warp.gate.y);
-    gl.uniform1f(u.uWinTex, winTexK);
     const fill1 = c.fill1 == null ? 1 : +c.fill1;
     if (u.uFill1) gl.uniform1f(u.uFill1, fill1);   // 战斗填充 ①（缺省开；setParams({ fill1: 0 }) = 原来的细金环线，对照 / 量代价）
     const useCache = !DBG.noPlatCache && platA > 0;
@@ -837,7 +852,7 @@ export function createGlobalStage(o) {
     if (on) root.setAttribute('data-gstage', S.scene); else root.removeAttribute('data-gstage');
   }
   /**
-   * 切场景。params 覆盖场景缺省（act 等）；opts.transition：'cut'（缺省）| 'fade'（数值参数补间 opts.dur 秒）| 'warp'（地图卷进虫洞，opts.from = { src, xf, gate }）。
+   * 切场景。params 覆盖场景缺省（act 等）；opts.transition：'cut'（缺省）| 'fade'（数值参数补间 opts.dur 秒）| 'warp'（以舞台快照起跃，opts.from 可提供 gate）。
    */
   function setScene(id, params, opts) {
     const def = SCENES.get(id);
@@ -875,7 +890,6 @@ export function createGlobalStage(o) {
       for (const k of NUM) { tw.from[k] = S.cur[k]; tw.to[k] = p[k] != null ? +p[k] : S.cur[k]; }
     } else for (const k of NUM) if (p[k] != null) S.cur[k] = +p[k];
     for (const k in p) if (NUM.indexOf(k) < 0 && k !== 'act' && k !== 'winTex') S.cur[k] = p[k];   // 页面场景的非数值参数（pan / zoom / curP / dial …）原样保存
-    if (p.winTex !== undefined) loadWinTex(p.winTex);
     S.envDirty = true;
     kick();
   }
@@ -885,28 +899,16 @@ export function createGlobalStage(o) {
     const f = opts.from || {};
     warp.dur = opts.dur > 0 ? +opts.dur : 1.8;
     warp.gate = f.gate && Number.isFinite(f.gate.x) ? { x: +f.gate.x, y: +f.gate.y } : { x: FOLD.gate.x, y: FOLD.gate.y };
-    warp.xf = Array.isArray(f.xf) && f.xf.length === 4 ? f.xf.map(Number) : [0, 0, 1 / DW, 1 / DH];
-    warp.w = 0; warp.on = !!f.src;
-    if (f.snapshot) { snapshotWarp(); return; }
-    if (!f.src) return;
-    if (warp.map === f.src && mapTex) { kick(); return; }
-    warp.map = f.src;
-    const im = new win.Image();
-    im.decoding = 'async';
-    im.src = f.src;
-    const t0 = perfNow();
-    im.decode().then(() => {
-      if (api.disposed || S.lost || warp.map !== f.src) return;
-      if (mapTex) gl.deleteTexture(mapTex);
-      mapTex = texImg(gl, im, true);
-      if (perfNow() - t0 > 120) warp.w = 0;   // 解码慢：从头放
-      kick();
-    }, (e) => { report(new Error('跃迁地图读不到：' + ((e && e.message) || e))); warp.on = false; });
+    warp.xf = [0, 0, 1 / DW, 1 / DH];
+    warp.w = 0; warp.on = true;
+    // 起始画面一律取全局舞台的当前画面（地图 A 的程序星球地表，页面落地 v1）；不再接受图片 url（旧：assets/maps/act1.webp 生图地表，
+    // 制作人 2026-11-21"入场背景像 AI 图"，战斗视觉岗）。拍不到（舞台还没画过）就只放程序的虫洞（吸入 + 星丝 + 闪光），没有起始画面层。
+    if (!snapshotWarp()) { if (mapTex) { gl.deleteTexture(mapTex); mapTex = null; } warp.map = null; kick(); }
   }
 
   /** 跃迁起点用"当前画面"（地图 A 的星球地表，页面落地 v1）：把环境 FBO 拷成地图贴图；uv 直接按画布像素换算（FBO 的行序自下而上，所以 y 取反）。 */
   function snapshotWarp() {
-    if (!envT || !S.ready) { warp.on = false; return; }
+    if (!envT || !S.ready) return false;
     try {
       if (mapTex) gl.deleteTexture(mapTex);
       mapTex = gl.createTexture();
@@ -921,28 +923,16 @@ export function createGlobalStage(o) {
       warp.xf = [VW.ox / cw, 1 - VW.oy / ch, VW.kpx / cw, -VW.kpx / ch];
       warp.map = 'snapshot:' + (++snapN); warp.on = true; warp.w = 0;
       kick();
-    } catch (e) { report(e); warp.on = false; }
+      return true;
+    } catch (e) { report(e); return false; }
   }
   let snapN = 0;
-
-  /* —— 可选：窗里用本幕 L0 远景（缺省程序生成）。url = null 关掉 —— */
-  function loadWinTex(url) {
-    if (!url) { winTexK = 0; S.envDirty = true; kick(); return; }
-    const im = new win.Image(); im.src = url;
-    im.decode().then(() => win.createImageBitmap(im, 230, 60, 1460, 580, { resizeWidth: 640, resizeHeight: 254, resizeQuality: 'high' }))
-      .then((bm) => {
-        if (api.disposed) return;
-        if (winTex) gl.deleteTexture(winTex);
-        winTex = texImg(gl, bm, true); if (bm.close) bm.close();
-        winTexK = 1; winTexAct = actKey(S.act); S.envDirty = true; kick();
-      }, (e) => report(new Error('远景贴图读不到：' + ((e && e.message) || e))));
-  }
 
   /* —— 上下文丢失 / 恢复 —— */
   const onLost = (e) => { e.preventDefault(); S.lost = true; S.ready = false; loop.stop(); wuiSync(); };
   const onRestored = () => {
     if (api.disposed) return;
-    S.lost = false; sceneT = scratchT = envT = null; platT0 = platT1 = null; platKey = ''; mapTex = winTex = null; winTexK = 0; rig = null; R = null; pass.R = null; vfxGL = null; vfxTokK = '';
+    S.lost = false; sceneT = scratchT = envT = null; platT0 = platT1 = null; platKey = ''; mapTex = null; rig = null; R = null; pass.R = null; vfxGL = null; vfxTokK = '';
     wuiGL = null; wui.atlas.lost();
     buildPrograms(); waitPrograms();
   };
@@ -1086,6 +1076,8 @@ export function createGlobalStage(o) {
     setScene, setParams, registerScene,
     /** 量演员实际不透明轮廓（主页排版）：下一次画到它时回调 [x0, y0, x1, y1]（设备像素）或 null。 */
     measureActor(a, cb) { measureQ.set(a, cb); kick(); },
+    /** 自检：下一次画到它时回调 { rect, w, h, kp, fireH, on, off, sil }（整体着色带 / 不带常驻附着、scratch 剪影，RGBA 自下而上的行序）；见 tools/scenarios/burn_edges.mjs。 */
+    probeActor(a, cb) { probeQ.set(a, cb); kick(); },
     addLayer, removeLayer,
     actorHost: () => actorHost,
     /** 世界贴花（设计坐标）：{ kind: 'ring' | 'glow', x, y, rx, ry, color: [r,g,b] | css, a, line, scenes }；d = null 删掉。值没变不重画。 */
@@ -1136,7 +1128,7 @@ export function createGlobalStage(o) {
     debug(d) {
       d = d || {};
       if (d.t != null) { S.t = +d.t; tide.t = +d.t; tide.advance(0, !S.still && S.cur.tide > 0.01); }
-      if (d.warp != null) { const w = +d.warp; warp.on = w < 1 && !!mapTex; warp.w = w; }
+      if (d.warp != null) { const w = +d.warp; warp.on = w < 1; warp.w = w; }
       if (d.layers != null) { for (const L of layers) L.hiddenForDebug = !d.layers; }
       if (d.still != null) S.still = !!d.still;
       S.envDirty = true;
@@ -1162,7 +1154,7 @@ export function createGlobalStage(o) {
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
       try {
         for (const k in P) gl.deleteProgram(P[k].p);
-        for (const t of [noiseTex, dummyTex, mapTex, winTex]) if (t) gl.deleteTexture(t);
+        for (const t of [noiseTex, dummyTex, mapTex]) if (t) gl.deleteTexture(t);
         if (lutTex) gl.deleteTexture(lutTex);
         dropTarget(gl, envT); dropTarget(gl, sceneT); dropTarget(gl, scratchT); dropTarget(gl, platT0); dropTarget(gl, platT1);
         if (R) R.dispose();

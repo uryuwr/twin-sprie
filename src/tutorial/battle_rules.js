@@ -3,7 +3,7 @@
  * stateFacts(S, vm)：空闲时按当前局面 → 候选提示（伏星牌在手、同时出牌、亮牌、星魂之助、唤醒）。
  * guideStep(S, vm)：第一局第一场的引导下一步（先刻印、再让搭档引爆），不改规则数值，只决定高亮哪张牌。 */
 import { EV } from '../battle/contracts.js';
-import { EV_EXTRA, CARDS } from '../core/index.js';
+import { EV_EXTRA, CARDS, RULES } from '../core/index.js';
 
 const other = (p) => (p === 'p1' ? 'p2' : 'p1');
 const cardOf = (c) => (c && CARDS[c.id]) || null;
@@ -20,10 +20,13 @@ export function factsOf(ev, S) {
   if (!ev || !ev.type) return [];
   switch (ev.type) {
     case EV.MARK:
+      if (ev.delta > 0 && ev.value > RULES.markCap) return [{ id: 'b.capUp', at: { kind: 'marks', ref: ev.target }, who: ev.color }];   // v1.7 破限：第一次叠过 6 层
       if (ev.delta > 0 && ev.cause !== 'echo' && ev.cause !== 'consume' && ev.cause !== 'decay') return [{ id: 'b.mark', at: { kind: 'marks', ref: ev.target }, who: ev.color }];
       if (ev.cause === 'echo' && ev.delta > 0 && !ev.lethal) return [{ id: 'b.echo', at: { kind: 'marks', ref: ev.target }, who: ev.color }];
       return [];
     case EV.DETONATE: return [{ id: 'b.det', at: { kind: 'actor', ref: ev.target }, who: ev.by }];
+    case EV.DAMAGE: return ev.cause === 'spill' ? [{ id: 'b.spill', at: { kind: 'actor', ref: ev.target } }] : [];   // v1.7 满溢：第一次溢出成伤害
+    case EV.STATUS: return ev.key === 'burn' && ev.value > RULES.burnCap ? [{ id: 'b.capUp', at: { kind: 'actor', ref: ev.target } }] : [];   // v1.7 破限：灼烧第一次超过 6 层
     case EV.TRAP_SET: return [{ id: 'b.trap', at: { kind: 'trap', ref: `${ev.owner}#t${ev.slot}` }, who: ev.by }];
     case EV.INTENT: {
       const it = ev.intent;

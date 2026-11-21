@@ -418,6 +418,39 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
   ok(!app.querySelector('[data-ts="constPanel"]'), tag + '：destroy 撤掉星位盘面板');
 }
 
+// 归途星图同时有两档伤害和按钮状态，搭档确认与能量不足都要在面板上可见。
+{
+  const { doc } = makeDom({ tokens: TOKENS });
+  const { state } = core.createBattle({ seed: 3, decks: core.STARTER_DECK, encDef: { tier: 'boss', act: 4, list: [['loomHeart', 0]] } });
+  state.const.segs = core.ENEMIES.loomHeart.constellation.shapes.slice(0, 3).map((shape) => shape.id);
+  state.const.formed = state.const.segs.length;
+  state.const.unlocked = true;
+  const vm = { state, local: 'p1', mode: 'hotseat' };
+  const view = createConstView();
+  view.mount({ dom: { stage: doc.body, ui: doc.body, world: doc.body }, rules: R });
+  const forecast = R.comboView(state, vm.local).note;
+  function checkHint(action) {
+    view.update(vm);
+    const hint = doc.body.querySelector('.ts-const-sub').textContent;
+    ok(hint.includes(forecast) && hint.includes(action), '归途星径同时显示两档伤害和' + action, hint);
+  }
+  checkHint('点此合体');
+  vm.mode = 'lan';
+  checkHint('两人各按');
+  const energy = state.players.p1.energy;
+  state.players.p1.energy = 0;
+  checkHint('能量不足');
+  state.players.p1.energy = energy;
+  core.apply(state, { type: 'combo', pid: 'p1', on: true });
+  checkHint('等搭档按');
+  vm.local = 'p2';
+  checkHint('点此发动');
+  const writes = view.stats.writes;
+  view.update(vm);
+  ok(view.stats.writes === writes, '归途星径提示静止时零写入');
+  view.destroy();
+}
+
 /* ======================= ⑤ 页面隐藏：控制器整体暂停（fx 开 / 关都成立），可见后接着播 ======================= */
 for (const fxOn of [true, false]) {
   const T = boot({ enc: 'E1', seed: 2, speed: 1, fx: fxOn });

@@ -162,4 +162,53 @@ export const GUNNER = {
     put(true);
     for (let i = 0; i < 10 + tier * 6; i++) { const a = R() * TAU; const [px, py] = orbit(a); spark(x, px + (R() - 0.5) * 10, py + (R() - 0.5) * 8, 1.1 + R() * 1.4, i % 3 ? EM : TH, 0.9, i % 3 ? 'ember' : undefined); }
   },
+  // 焚天炉心（稀有 · 能力，v1.7 破限）：黄铜坩埚炉的炉口是一圈刻度环（上限），炉里火焰高过环口，越界的火舌往外喷成一团团爆燃（满溢）
+  furnaceHeart(x, R, tier) {
+    const cx = 86, cy = 78;
+    shade(x, cx, 62, 74, 0.6);
+    bloom(x, cx, 58, 62, F, 0.4, 0.75, 0.75);
+    cel(x, shape(cx, cy, 38, 0, (p) => { p.moveTo(-1, -0.3); p.bezierCurveTo(-0.96, 0.5, -0.5, 0.82, 0, 0.84); p.bezierCurveTo(0.5, 0.82, 0.96, 0.5, 1, -0.3); p.quadraticCurveTo(0, -0.18, -1, -0.3); p.closePath(); }), GD, { t: [0.18, 0.34, 0.6], d: 1.2, h: 0.5 });
+    cel(x, shape(cx, cy - 10, 38, 0, (p) => ringBand(p, 1, 0.06, 8, 0.26, 0.08)), GD, { d: 0.5, h: 0.4 });
+    flameAt(x, cx, cy - 34, 34, { rot: 0 });
+    flameAt(x, cx - 18, cy - 26, 20, { k: 'flame0', rot: -0.35 });
+    flameAt(x, cx + 18, cy - 26, 20, { k: 'flame0', rot: 0.35 });
+    [[cx - 40, 34, -0.9], [cx + 40, 32, 0.9], [cx, 14, 0]].forEach(([bx, by, rot]) => cel(x, shape(bx, by, 11, -Math.PI / 2 + rot, named('burstDir')), F, { d: 0.6, h: 0.4, core: shape(bx, by, 5, -Math.PI / 2 + rot, named('burstDir')) }));
+    for (let i = 0; i < 12 + tier * 6; i++) spark(x, 46 + R() * 80, 14 + R() * 60, 1.2 + R() * 1.6, EM, 0.9, 'ember');
+    dust(x, R, 16, (r) => [48 + r * 76, 16 + R() * 60], F, 0.3, 0.9, 0.3, 0.8);
+  },
+  // 添薪（技能 · 普通，v1.7 破限）：左边一道格挡护壁，三根焰弹化成的"柴"投进中间的火堆，火堆窜高一截；火堆旁一圈刻度往上抬（上限 +2）
+  stoke(x, R, tier) {
+    const cx = 92, cy = 84;
+    shade(x, 88, 62, 70, 0.5);
+    bloom(x, cx, 66, 52, F, 0.36, 0.75, 0.7);
+    bloom(x, 46, 64, 34, B, 0.24, 0.8, 1.3);
+    cel(x, shape(44, 64, 30, Math.PI, (p) => crescent(p, 0.16)), B, { d: 1, h: 0.6 });
+    groundSigil(x, cx, cy + 10, 34, 0.24, GD, 0.85);
+    flameAt(x, cx, cy - 24, 32, { rot: 0.05 });
+    flameAt(x, cx - 14, cy - 12, 16, { k: 'flame0', rot: -0.3 });
+    [[60, 30, 0.7], [70, 22, 0.9], [118, 26, 2.3]].forEach(([sx, syy, ang]) => shell(x, sx, syy, ang, 5, 18, 0.9));
+    flat(x, shape(cx + 34, cy - 14, 22, 0, (p) => ticks(p, 1, 9, 1, 0.12, 3)), GD, 0.8, 0.85, { layer: 'main' });
+    cel(x, shape(cx + 34, cy - 42, 7, -Math.PI / 2, (p) => blade(p, 0, -0.2, 0.9, 0.5, 0.25)), GD, { d: 0.5, h: 0.4 });
+    for (let i = 0; i < 10 + tier * 5; i++) spark(x, 64 + R() * 64, 24 + R() * 62, 1.2 + R() * 1.5, EM, 0.9, 'ember');
+    dust(x, R, 14, (r) => [60 + r * 70, 24 + R() * 66], F, 0.3, 0.9, 0.3, 0.8);
+  },
+  // 连锁引信（攻击 · 罕见，v1.7 质变件）：一发焰弹打中中间的敌人、它身上的星芒炸开；引信火线从爆点窜向左右两个同样带星芒的敌人，一起炸
+  chainFuse(x, R, tier) {
+    shade(x, 92, 62, 72, 0.5);
+    bloom(x, 96, 60, 50, F, 0.34, 0.75, 0.6);
+    const T = [[96, 56, 1], [136, 40, 0.8], [130, 90, 0.85]];
+    T.forEach(([tx, ty, k], i) => cel(x, shape(tx + 8 * k, ty + 2, 22 * k, Math.PI + 0.2, named(i ? 'shard1' : 'shard0')), ROW.vuln, { tl: 0, t: [0.1, 0.2, 0.34], d: 1.1, layer: i ? 'bg' : undefined }));
+    const ang = Math.atan2(56 - 84, 96 - 40);
+    streak(x, [[40, 84], [60, 74], [80, 64], [92, 58]], F, 1, 0.8);
+    shell(x, 86, 60, ang, 6.5, 30);
+    [[96, 56, 136, 40], [96, 56, 130, 90]].forEach(([a, b, c, d]) => streak(x, quad([a, b], [(a + c) / 2 + 6, (b + d) / 2 - 10], [c, d], 14), F, 0.8, 0.85));
+    T.forEach(([tx, ty, k]) => {
+      bloom(x, tx, ty, 16 * k, F, 0.42);
+      cel(x, shape(tx, ty, 15 * k, 0.2, named('burst8')), F, { d: 0.6, h: 0.4, core: shape(tx, ty, 6 * k, 0.2, named('burst8')) });
+      glintAt(x, tx, ty, 8 * k, TH);
+    });
+    for (let i = 0; i < 10 + tier * 5; i++) { const t = T[i % 3]; spark(x, t[0] - 12 + R() * 24, t[1] - 14 + R() * 26, 1.1 + R() * 1.5, EM, 0.9, 'ember'); }
+    dust(x, R, 12, (r) => [70 + r * 80, 26 + R() * 76], F, 0.3, 0.9, 0.3, 0.75);
+  },
+
 };

@@ -246,6 +246,23 @@ export default async function (page, c) {
   await page.waitForTimeout(150);
   check('Esc 关掉牌堆查看', !(await visible(page, '[data-ts="pileView"]')));
 
+  // 消耗堆（局内查看岗 2026-11-21，制作人 #18）：和抽牌堆 / 弃牌堆同一个入口样式（同尺寸、带"消耗堆"字），点开同一个牌堆查看
+  {
+    const sz = await page.evaluate(() => {
+      const r = (w) => { const e = document.querySelector(`[data-ts="pile"][data-pile="${w}"]`); if (!e) return null; const b = e.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), t: e.textContent }; };
+      return { ex: r('exhaust'), dis: r('discard'), draw: r('draw') };
+    });
+    check('消耗堆入口和弃牌堆同尺寸、写着"消耗堆"', sz.ex && sz.dis && sz.ex.w === sz.dis.w && sz.ex.h === sz.dis.h && /消耗堆/.test(sz.ex.t), sz);
+    await clickSel(page, '[data-ts="pile"][data-pile="exhaust"]');
+    await page.waitForTimeout(200);
+    const pvx = Object.assign({ on: await visible(page, '[data-ts="pileView"]') }, await page.evaluate(() => { const v = document.querySelector('[data-ts="pileView"]'); return { pile: v && v.getAttribute('data-pile'), text: v ? v.textContent.slice(0, 40) : '' }; }));
+    check('点消耗堆 → 牌堆查看（消耗堆）', pvx.on && pvx.pile === 'exhaust' && /消耗堆/.test(pvx.text), pvx);
+    await c.shot('14b_exhaust_view');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    check('Esc 关掉消耗堆查看', !(await visible(page, '[data-ts="pileView"]')));
+  }
+
   // 右键别的牌不取消选择；右键空白取消
   await clickSel(page, cardSel('p2', h2[0].uid));
   await page.waitForTimeout(100);

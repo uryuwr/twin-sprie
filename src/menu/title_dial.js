@@ -16,6 +16,7 @@ import { codexSummary } from '../run/codex.js';
 import { toggleFs, fsSupported } from '../ui/session_guard.js';   // 主菜单"全屏游玩"入口（进度保护批 2026-11-21）
 import { homeSky } from './meta_screen.js';
 import { enterHomeCast, leaveHomeCast, homeHover, homeLayout, spotOf, standOf, feetOf } from './home_actors.js';   // 局外外观：主页星空
+import { logoTitleHTML, logoVariant } from './title_logo.js';   // 游戏名「星途」Logo（制作人 2026-11-21 定名；方案 a / b / c，localStorage ts.home.logo）
 
 const r1 = (v) => Math.round(v * 10) / 10;
 // 主页人物只用骨骼演员（home_actors.js）；旧的 Q 版静图占位已去掉（制作人：先闪出 4.4 头身静图再变成 3.3 头身演员）
@@ -26,7 +27,7 @@ const MENU0 = [
   { k: 'codex', t: '星录', act: 'go', arg: 'codex' },   // 角色信息与卡牌图鉴（src/menu/codex.js；星录岗 2026-11-21）
   { k: 'set', t: '设置', s: '显示 · 声音 · 操作', act: 'settings' },
 ];
-let CX = 660, CY = 470, RO = 360, ANG = [-30, -15, 0, 15, 30];   // 五项：相邻 15°（r 404 处竖向约 97–105，菜单项高 88）；首项顶边 228 不碰标题（底约 198）
+let CX = 660, CY = 470, RO = 360, ANG = [-30, -15, 0, 15, 30];   // 五项：相邻 15°（r 404 处竖向约 97–105，菜单项高 88）；首项顶边 228 不碰标题（星途 Logo B 底约 212）
 // 织星台碎片与两位的站位：home_actors.js 的 HOME_BASE（按演员实际包围盒排版，离星盘仪外圈 ≥ 24px；台面跟着人走）
 function pol(r, a) { let t = a * Math.PI / 180; return [r1(CX + r * Math.cos(t)), r1(CY + r * Math.sin(t))]; }
 function P(pt) { return pt[0] + ',' + pt[1]; }
@@ -157,11 +158,6 @@ s += '<circle class="tideRim" cx="' + CX + '" cy="' + CY + '" r="339"/>';
 
   return s;
 }
-function strand() {   // 双股星丝：青 / 琥珀两股正弦交织，两端各一颗金点
-  let a = '', b = '';
-  for (let i = 0; i <= 72; i++) { let x = 6 + i * 4.8, t = i / 72, y1 = 7 + 4.5 * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI), y2 = 7 - 4.5 * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI); a += (i ? 'L' : 'M') + r1(x) + ',' + r1(y1); b += (i ? 'L' : 'M') + r1(x) + ',' + r1(y2); }
-  return '<path class="a" d="' + a + '"/><path class="b" d="' + b + '"/><circle class="d" cx="4" cy="7" r="2.4"/><circle class="d" cx="352" cy="7" r="2.4"/>';
-}
 
 function menuOf() {
   const sv = flow.loadSave(), mt = flow.loadMeta();
@@ -186,8 +182,7 @@ export const title = {
       const at = pol(404, ANG[j]);
       return `<button type="button" class="hv-item" data-ts="runMenu" data-k="${m.k}" data-j="${j}" data-act="${m.act}"${m.arg ? ` data-arg="${m.arg}"` : ''}${m.off ? ` data-off="${esc(m.off)}"` : ''} style="left:${at[0]}px;top:${r1(at[1] - 40)}px"><span class="mk"></span><b>${m.t}</b><i>${esc(m.s || '')}</i><span class="ul"></span></button>`;
     }).join('');
-    const ttl = `<div class="hv-title"><div class="hv-logo">twin<span class="hv-twin"><i class="s1"></i><i class="s2"></i></span>spire</div>
-<svg class="hv-strand" viewBox="0 0 360 14" aria-hidden="true">${strand()}</svg><div class="hv-sub">双人合作 · 爬塔卡牌<small>代号</small></div></div>`;
+    const ttl = `<div class="hv-title">${logoTitleHTML(logoVariant(), { id: 'hv-lg' })}</div>`;
     // 人物：全局舞台的骨骼演员（home_actors.js），资源就绪后才上台（入场 = 一次性落下 + 淡入）；加载期间只有台面。.hv-hot = 悬停热区（无 data-act，点了没有副作用）
     const HL = homeLayout(), S1 = spotOf('p1', HL), S2 = spotOf('p2', HL);
     const sd = charsOn() ? `<span class="hv-hot" data-who="p1" style="left:${S1.x - 62}px;top:${S1.y - 222}px"></span><span class="hv-hot" data-who="p2" style="left:${S2.x - 62}px;top:${S2.y - 232}px;height:232px"></span>` : '';
@@ -265,8 +260,7 @@ function intro(page) {
   an(q('.ali-in'), [{ transform: 'rotate(-70deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: MO.t4, delay: 520, easing: im });
   an(q('.hv-jw.is-on .jwOn'), [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], { duration: MO.t2, delay: 520 + MO.t4, easing: im });
   an(q('.hv-title'), [{ opacity: 0 }, { opacity: 1 }], { duration: MO.t4, delay: 160, easing: en });
-  an(q('.hv-twin .s1'), [{ transform: 'translateX(-14px)' }, { transform: 'none' }], { duration: MO.t4, delay: 360, easing: en });
-  an(q('.hv-twin .s2'), [{ transform: 'translateX(14px)' }, { transform: 'none' }], { duration: MO.t4, delay: 360, easing: en });
+  page.querySelectorAll('.hv-logo .lg-tw').forEach((g, i) => an(g, [{ opacity: 0, transform: 'scale(.3) rotate(-45deg)' }, { opacity: 1, transform: 'none' }], { duration: MO.t4, delay: 360 + i * MO.stagger, easing: im }));   // Logo 里的星一颗颗亮起
   an(q('.hv-strand'), [{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: MO.t4, delay: 420, easing: en });
   // 菜单逐项只淡入（不平移）：转场期间可点元素的位置必须稳定（app.js 同一口径：按坐标点击不落空）
   page.querySelectorAll('.hv-item').forEach((b, i) => an(b, [{ opacity: 0 }, { opacity: 1 }], { duration: MO.t3, delay: 600 + i * MO.stagger, easing: en }));

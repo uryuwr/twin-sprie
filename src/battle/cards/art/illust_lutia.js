@@ -233,4 +233,23 @@ export const LUTIA = {
     sw(true);
     for (let i = 0; i < 10 + tier * 6; i++) { const a = R() * TAU, r = 44 + R() * 22; spark(x, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.6, 1 + R() * 2, i % 3 ? S : TH, 0.9); }
   },
+  // 星海无垠（稀有 · 能力，v1.7 破限）：一圈金色刻度环是"上限"，环里星芒层层叠满，最上面几颗越过环口往上溢出、拖着星辉，溢出的地方迸成小爆点（满溢）
+  starSea(x, R, tier) {
+    const cx = 84, cy = 70, sy = 0.5;
+    shade(x, cx, 62, 74, 0.6);
+    bloom(x, cx, cy, 60, M, 0.32, 0.75, 0.7);
+    groundSigil(x, cx, cy + 22, 44, 0.24, GD, 0.85);
+    cel(x, shape(cx, cy, 40, 0, (p) => ringBand(p, 1, 0.06, 10, sy, 0.08)), GD, { d: 0.6, h: 0.4 });
+    flat(x, shape(cx, cy, 40, 0, (p) => ticks(p, 1.1, 40, sy, 0.07, 4)), GD, 0.8, 0.85, { layer: 'main' });
+    const rows = [[cy + 6, 4, 9], [cy - 4, 5, 8.5], [cy - 14, 4, 8]];
+    rows.forEach(([yy, n, s], k) => { for (let i = 0; i < n; i++) { const xx = cx - (n - 1) * 9 + i * 18 + (k % 2) * 4; glintAt(x, xx, yy, s, i % 2 ? S : TH); } });
+    [[cx - 14, 34, -0.3], [cx + 6, 26, 0.1], [cx + 24, 32, 0.4]].forEach(([sx, syy, rot], i) => {
+      streak(x, quad([sx, cy - 16], [sx + rot * 10, (cy - 16 + syy) / 2], [sx + rot * 18, syy], 10), S, 0.9, 0.75);
+      glintAt(x, sx + rot * 18, syy, 10 - i, TH, { rot });
+      if (tier >= 1) cel(x, shape(sx + rot * 18, syy - 2, 9, -Math.PI / 2 + rot, named('burstDir')), M, { d: 0.5, h: 0.4, a: 0.8 });
+    });
+    for (let i = 0; i < 12 + tier * 6; i++) spark(x, 40 + R() * 92, 18 + R() * 40, 1 + R() * 1.8, i % 3 ? S : TH, 0.9);
+    dust(x, R, 18, (r) => [44 + r * 84, 20 + R() * 70], S, 0.3, 0.8, 0.25, 0.7);
+  },
+
 };

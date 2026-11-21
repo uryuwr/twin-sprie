@@ -26,6 +26,7 @@
  *   同日换成生图演员（work/act2_art/build.mjs，id 不变；占位脚本遇到生图资产会跳过）；
  *   ENEMY_ACTORS_P2 = 首领阶段二换造型的演员（一起预载），stage 在 e.phase 变成 2 的那一次用 replaceActor 原地换（cast.p2Of(key)）。
  *   说明 doc/twin-spire/dev/第二幕首领_程序演员_v1.md；第三幕（jian / iceArmor / qianxu / hawk3 / snowfang，阶段二 jian2 / qianxu2 / hawk32）同法，见 dev/第三幕首领_程序演员_v1.md；
+ *   第三幕除冰甲（代码部件）外 2026-11-22 换成生图演员（work/act3_art/build.mjs，id 不变；见 dev/第三幕美术_接入_v1.md）；
  *   终幕（loomGuard / starTide / shuttleLord，阶段二 loomGuard2 / starTide2 / shuttleLord2；经纬三段 warpLoom / vegaWeft / loomHeart）见 dev/终幕首领_程序演员_v1.md。
  */
 import { createActorRenderer, createSkeletalActorFactory, actorIdOf, urlSource, mapSource, DEFAULT_VIEW_RECT, ASSET_ROOT, procSource, isProcActor } from '../../actors/index.js';
@@ -69,7 +70,7 @@ const ENEMY_ACTORS_BASE = Object.freeze({
   sporeQueen: 'baoguan', // 第一幕首领 · 菌林之母·孢冠（闭伞；阶段二盛放见 ENEMY_ACTORS_P2，同一构建脚本）
   sporePod: 'spore',    //   └ 寄生孢囊（部件，长在玩家身前；占位同孢子菇）
   // —— 第二幕首领（生图 + 程序连续网格与权重：work/act2_art/build.mjs，第二幕技术美术 2026-11-21；dev/第二幕美术_接入_v1.md）——
-  hengSun: 'hengSun',   // 日衡（代码画半段秤杆；秤倾 = rig 的 idle.p.levels，stage bossLevel 按 nextPlus 给 ±1）
+  hengSun: 'hengSun',   // 日衡（身体升降表示秤倾：rig 的 idle.p.levels，stage bossLevel 按 nextPlus 给 ±1）
   hengMoon: 'hengMoon', //   └ 夜衡（同上）
   hengUnion: 'hengUnion', // └ 合衡（阶段二新敌人；代码画秤杆 / 秤盘 / 静日门扇；生成时 stage 补播 transform）
   huanmu: 'huanmu',     // 守门者·环暮（阶段一盘踞；阶段二衔尾环见 ENEMY_ACTORS_P2；昼面朝向 = stage dayFace 贴花）
@@ -93,7 +94,8 @@ const ENEMY_ACTORS_BASE = Object.freeze({
   //    生图 + 单图程序网格与权重（work/act2_art/build.mjs，2026-11-21；钟摆、缆绳是代码画的附加件；执灯使背后的灯笼擦掉了，由部件敌人 heraldLantern 演）——
   emberMoth: 'emberMoth', lanternSprite: 'lanternSprite', lampAcolyte: 'lampAcolyte', sandRay: 'sandRay', stepLizard: 'stepLizard',
   ballista: 'ballista', wardenPuppet: 'wardenPuppet', dawnHerald: 'dawnHerald', heraldLantern: 'heraldLantern', bellTower: 'bellTower', haulGolem: 'haulGolem',
-  // —— 第三幕（程序演员：冰魄 / 荧鳞鱼群 / 冰封殖民机兵 / 渊幕 / 光点 = 代码画；猎手 / 渊鳗 / 鮟鱇 / 蛛蟹 / 巨鲸 / 锚-7 = 生图到位前的程序剪影；src/actors/proc/act3.js）——
+  // —— 第三幕（程序演员：冰魄 / 荧鳞鱼群 / 冰封殖民机兵 / 渊幕 / 光点 = 代码画，src/actors/proc/act3.js；猎手 / 渊鳗 / 鮟鱇 / 蛛蟹 / 巨鲸 / 锚-7 =
+  //    生图 + 单图程序网格与权重（work/act3_art/build.mjs，2026-11-22，原先的程序剪影已删；首领 缄 / 千须 / 霜冠 与雪牙同批换成生图演员，冰甲仍是代码部件）——
   iceWisp: 'iceWisp', glintFish: 'glintFish', frostHarpooner: 'frostHarpooner', colonyBot: 'colonyBot', abyssEel: 'abyssEel', lampAngler: 'lampAngler', spikeCrab: 'spikeCrab',
   songWhale: 'songWhale', anchor7: 'anchor7', abyssVeil: 'abyssVeil', veilMote: 'veilMote',
 });/** 敌人亚种（敌人变体 v1，src/core/data/subspecies.js）：凡是带 base 的敌人定义 → '基础演员~外观名^强度档'

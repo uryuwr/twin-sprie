@@ -3,7 +3,7 @@
  *   import { ensureGlobalStage, registerScene } from '../render/index.js';
  *   const gs = ensureGlobalStage(document);        // 没有 WebGL2 / ?render=legacy → null（页面保持自己的底色）
  *   gs.setScene('fold');                            // 页面背景场景（通用折隙）；'none' = 不画、零循环
- *   gs.setScene('battle', { act: 2 }, { transition: 'warp', from: { src, xf, gate } });
+ *   gs.setScene('battle', { act: 2 }, { transition: 'warp', from: { gate } });   // 跃迁起点 = 舞台当前画面快照（不接受图片 url）
  *   gs.setParams({ dim: 0.3 }, { dur: 0.4 });       // 参数过渡（platA / winA / tide / post / dim）
  *   gs.light({ x, y, color, k, r, dur });           // 瞬时点光（设计坐标）
  *   gs.setDecal('ring', { kind: 'ring', x, y, rx, ry, color });   // 世界贴花

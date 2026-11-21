@@ -289,6 +289,17 @@ export default async function (page, c) {
   const ohBoss = await page.evaluate(() => ({ n: document.querySelectorAll('[data-ts="orderTag"]').length, t: window.__tutor.battle().tutorBattle }));
   check(`${TAG} 教学关卡之后（首领战）：没有出牌顺序提示`, ohBoss.n === 0 && ohBoss.t === false, ohBoss);
   check(`${TAG} 首领：星位盘 / 连星 / 合体技都讲到`, bossSeen.has('b.const') && bossSeen.has('b.link') && bossSeen.has('b.combo'), [...bossSeen]);
+  // 合体技说明（局内查看岗 2026-11-21，制作人 #16）：悬停盘名 = 三步图示 + 星位盘 / 合体技两条短说明；按钮下一句写具体伤害
+  {
+    await page.evaluate(() => { for (const b of document.querySelectorAll('[data-ts="tutor"] [data-ts="tutorClose"]')) b.click(); });   // 先收掉还开着的提示气泡（它会盖住盘名）
+    const hp = await hitPoint(page, '[data-ts="constPanel"] .ts-const-head');
+    if (hp) { await page.mouse.move(hp.x, hp.y, { steps: 3 }); await sleep(page, 300); }
+    const tip = await page.evaluate(() => { const t = document.querySelector('.ts-hud-tip'); const sub = document.querySelector('[data-ts="constPanel"] .ts-const-sub'); return { on: !!t && getComputedStyle(t).display !== 'none', svg: !!(t && t.querySelector('.ts-const-help')), text: t ? t.textContent : '', sub: sub ? sub.textContent : '' }; });
+    check(`${TAG} 星位盘：悬停盘名 = 三步图示 + 星位盘 / 合体技说明（不再出现"星座盘"）`, !!hp && tip.on && tip.svg && /星位盘/.test(tip.text) && /合体技/.test(tip.text) && !/星座盘|星座技/.test(tip.text), tip);
+    check(`${TAG} 合体技按钮下：写具体伤害`, /伤害 \d+/.test(tip.sub), tip.sub);
+    await c.shot('const_tip');
+    await page.mouse.move(2, 2);
+  }
   await checkErrors(page, `${TAG} 首领`);
 
   /* ===== E 星魂（热座：暂停 + 对话框） ===== */

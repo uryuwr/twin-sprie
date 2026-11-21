@@ -8,7 +8,7 @@ import { bindInspect } from '../inspect.js';
 import { UNIT, HUD } from '../layout.js';
 import { CMD, UI, PIDS } from '../contracts.js';
 import { h } from './dom.js';
-import { frac, previewSeg, statusSig, statusValue, reviveText, incomingLeft } from './logic.js';
+import { frac, previewSeg, statusSig, statusValue, reviveText, incomingLeft, trapNote } from './logic.js';
 import { statusIconKey, iconLw, ICON_COL, registerWorldHandler } from '../world_view.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -82,6 +82,7 @@ export function createUnits(env) {
     // 玩家：血条右侧"将受 N"（本回合预计受伤，格挡后；数值只来自 selectors.incoming）
     const inc = isPlayer ? h(doc, 'div', 'ts-hud-inc', root) : null;
     const incV = inc ? h(doc, 'span', null, inc) : null;
+    const incT = inc ? h(doc, 'span', 'ts-hud-inc-trap', inc) : null;   // 伏星：必定给的格挡（已算进 N）/ 可能给的（没算进去）分开写（selectors.trapGuard）
     // 敌人：名字在血条之上；意图牌的悬停浮窗里也有
     const nm = isPlayer ? null : h(doc, 'div', 'ts-hud-ename', root);
     const nmT = nm ? h(doc, 'span', null, nm) : null;
@@ -101,7 +102,7 @@ export function createUnits(env) {
       am = { el, pips, n };
       W.show(el, false);
     }
-    const u = { ref, isPlayer, root, bar, lag, fill, pv, tx, blk, bn, bpv, st, soul, inc, incV, nm, nmT, am, chips: new Map(), pchips: [], passives: null, sig: null, hp: NaN, max: NaN, tipOn: false };
+    const u = { ref, isPlayer, root, bar, lag, fill, pv, tx, blk, bn, bpv, st, soul, inc, incV, incT, nm, nmT, am, chips: new Map(), pchips: [], passives: null, sig: null, hp: NaN, max: NaN, tipOn: false };
     if (am) {
       bindInspect(am.el, () => { u.tipOn = true; env.over.tip.show(env.rectOf(am.el), ['ammo', 'load', 'fire']); }, () => { if (u.tipOn) { u.tipOn = false; env.over.tip.hide(); } });
     }
@@ -172,7 +173,7 @@ export function createUnits(env) {
   /** 敌人名单变了（换遭遇 / 重开）：删掉不在名单里的敌人条，缺的补上。 */
   function syncRoster(s) {
     const es = s.enemies || [];
-    let sig = '';
+    let sig = (s.echo || '') + '|';   // 带上织机守卫的回响（S.echo）：同一份名单换了回响也要重建被动小标
     for (const enemy of es) sig += enemy.id + ':' + enemy.key + ',';
     if (sig === roster) return;
     roster = sig;
@@ -190,7 +191,10 @@ export function createUnits(env) {
     const pf = ctx.rules && ctx.rules.passives;
     for (let i = 0; i < es.length; i++) {
       const u = units.get(es[i].id);
-      if (!u || u.passives) continue;
+      const pk = es[i].key + '|' + (s.echo || '');   // 织机守卫的被动按回响的首领给（S.echo）：同一个 id 换了敌人 / 回响（重开、调试换 echo）要重建
+      if (!u || (u.passives && u.pk === pk)) continue;
+      if (u.pchips) for (const pc of u.pchips) pc.el.remove();
+      u.pk = pk;
       u.passives = typeof pf === 'function' ? pf(s, es[i].id) || [] : [];
       u.pchips = u.passives.map((p) => passiveChip(u, p));
       u.sig = null;   // 下次 update 重排状态行（带上被动小标）
@@ -216,6 +220,9 @@ export function createUnits(env) {
       const left = incomingLeft(ctx.rules, s, u.ref);
       W.show(u.inc, left != null);
       if (left != null) { W.text(u.incV, '将受 ' + left); W.attr(u.inc, 'data-zero', left === 0 ? '' : null); }
+      const tn = left != null ? trapNote(ctx.rules, s, u.ref) : '';
+      W.show(u.incT, !!tn);
+      if (tn) W.text(u.incT, tn);
     }
     // 敌人名字：指着它（vm.hover）或它正在出手时显示
     if (u.nm) {

@@ -28,18 +28,29 @@
 .hv-sds > * { position: absolute; }
 .hv-sd { display: block; pointer-events: none; -webkit-user-drag: none; filter: drop-shadow(-1px -1px 0 rgba(248,240,220,.35)) drop-shadow(0 0 1.5px rgba(29,34,69,.9)); }
 .hv-sdsh { width: 120px; height: 18px; border-radius: 50%; background: radial-gradient(farthest-side, rgba(20,24,50,.55), rgba(20,24,50,0)); }
-.hv-title { left: 1086px; top: 62px; width: 460px; }
-.hv-logo { display: flex; align-items: center; gap: 12px; font: var(--fw-num, 600) 60px/1.2 var(--font-num); letter-spacing: .04em; color: var(--porcelain-hi); }
-.hv-twin { position: relative; width: 40px; height: 40px; flex: none; }
-.hv-twin i { position: absolute; top: 4px; width: 32px; height: 32px; clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%); }
-.hv-twin .s1 { left: -2px; background: var(--c-p1); }
-.hv-twin .s2 { left: 10px; background: var(--c-p2); opacity: .92; }
-.hv-strand { display: block; width: 360px; height: 14px; margin: 14px 0 0 2px; overflow: visible; transform-origin: 0 50%; }
+.hv-title { left: 1086px; top: 48px; width: 360px; }   /* 宽 360：不伸到右上角"全屏游玩"下面；底边须在菜单首项顶 228 之上 */
+/* 星途 Logo（src/menu/title_logo.js；草图 doc/twin-spire/ui/星途Logo_v1/）：字形 = 思源宋体 Bold 轮廓，瓷白渐变 + 一圈淡金描边；星只用识别色 / 金 */
+.hv-logo { display: block; line-height: 0; }
+.hv-logo .lg { display: block; overflow: visible; }
+.lg .lg-i0 { stop-color: var(--porcelain-hi); }
+.lg .lg-i1 { stop-color: var(--porcelain); }
+.lg .lg-i2 { stop-color: var(--porcelain-2); }
+.lg .lg-ink { stroke: var(--gold-bright); stroke-width: 16; stroke-opacity: .5; stroke-linejoin: round; paint-order: stroke; }
+.lg .lg-star.lg-p1 { fill: var(--c-p1); }
+.lg .lg-star.lg-p2 { fill: var(--c-p2); }
+.lg .lg-star.lg-au { fill: var(--gold-bright); }
+.lg .lg-gs.lg-p1 { stop-color: var(--c-p1); }
+.lg .lg-gs.lg-p2 { stop-color: var(--c-p2); }
+.lg .lg-tw { transform-box: fill-box; transform-origin: center; }
+.lg .lg-orb { fill: none; stroke-width: 12; stroke-linecap: round; }
+.lg .lg-orb.lg-o1 { stroke: var(--c-p1); }
+.lg .lg-orb.lg-o2 { stroke: var(--c-p2); }
+.lg .lg-orb.lg-back { opacity: .45; }
+.hv-strand { display: block; height: 14px; margin: 12px 0 0 2px; overflow: visible; transform-origin: 0 50%; }
 .hv-strand .a { fill: none; stroke: var(--c-p1); stroke-width: 1.4; opacity: .85; }
 .hv-strand .b { fill: none; stroke: var(--c-p2); stroke-width: 1.4; opacity: .85; }
 .hv-strand .d { fill: var(--gold-bright); }
-.hv-sub { margin-top: 16px; display: flex; align-items: baseline; gap: 12px; font: var(--fw-em, 500) var(--fs-m)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow, .12em); color: var(--porcelain-hi); opacity: .9; }
-.hv-sub small { font: var(--fw-body, 400) 15px/1 var(--font-ui); letter-spacing: 0; padding: 4px 8px; border-radius: var(--radius-s); background: var(--surf-on-dark); color: var(--text-on-indigo-dim); }
+.hv-sub { margin-top: 14px; font: var(--fw-em, 500) var(--fs-m)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow, .12em); color: var(--porcelain-hi); opacity: .9; white-space: nowrap; }
 .hv-ver { right: 28px; bottom: 22px; font-size: 15px; color: var(--text-on-indigo-dim); }
 .hv-dial { left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; pointer-events: none; }
 .hv-dial .rot { transform-box: view-box; transform-origin: 660px 470px; }
@@ -125,8 +136,18 @@
 .sn.is-sel .ring, .sn:hover .ring { opacity: 1; }
 .sn .ico { transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); transform-box: fill-box; transform-origin: center; }
 .sn:hover .ico, .sn.is-sel .ico { transform: scale(1.12); }
-.sn .two1 { fill: none; stroke: var(--c-p1); stroke-width: 2.2; }
-.sn .two2 { fill: none; stroke: var(--c-p2); stroke-width: 2.2; }
+/* 走过的节点 = 瓷白印 + 靛色图标（地图位置 v1）；当前节点由立牌盖住（.sm-here） */
+.sn .stamp { fill: var(--porcelain-hi); stroke: var(--gold-deep); stroke-width: 1.2; opacity: 0; }
+.sn.is-visited .stamp { opacity: .9; }
+.sn.is-visited .glow { opacity: .35; }
+.sn.is-visited .ico .si { color: var(--indigo); }
+/* 当前位置立牌：两枚胸像站在当前节点上（识别色环 + 靛底盘），分头之后各站一边、各挂商店 / 营地小章；静态，无环、无循环 */
+.sm-here { pointer-events: none; }
+.sm-tok .tk-b { fill: var(--indigo); stroke: var(--space-0); stroke-width: 2; }
+.sm-tok .tk-r { fill: none; stroke: var(--pc); stroke-width: 3.4; }
+.sm-tok .tk-t { font: var(--fw-em) 20px var(--font-ui); fill: var(--pc); text-anchor: middle; }
+.sm-tok .tk-c circle { fill: var(--indigo); stroke: var(--pc); stroke-width: 1.8; }
+.sm-tok .tk-c .si { color: var(--porcelain-hi); }
 .sn .gate { fill: none; stroke: #e4e7ef; stroke-width: 1.6; opacity: .85; }
 .sn .gate2 { fill: none; stroke: #e4e7ef; stroke-width: 1; opacity: .3; }
 .sn .goal { fill: none; stroke-width: 2.4; opacity: 0; }
@@ -135,8 +156,10 @@
 .sn-in { transform-box: fill-box; transform-origin: center; }
 /* 线（地图上唯一的线 = 路线）：两人计划 ＞ 推荐（瓷白虚线 = 未定）＞ 悬停 / 下一步点线 ＞ 将来 .30 ＞ 走不到 .10 */
 .se { fill: none; stroke-linecap: round; }
-.se.walk1 { stroke: var(--c-p1); stroke-width: 1.8; stroke-dasharray: 7 7; }
-.se.walk2 { stroke: var(--c-p2); stroke-width: 1.8; stroke-dasharray: 7 7; stroke-dashoffset: 7; }
+/* 走过的路（地图位置 v1，2026-11-21）：两色交织的实线星丝（map.js segD 两股相位相反），和两人共有计划段同一语言；外加一道较宽的深衬 */
+.se.walk1 { stroke: var(--c-p1); stroke-width: 2.4; }
+.se.walk2 { stroke: var(--c-p2); stroke-width: 2.4; }
+.se.case.is-walk { stroke-width: 9; opacity: .5; }
 .se.next { stroke: var(--porcelain-hi); stroke-width: 1.8; stroke-dasharray: 1 7; opacity: .95; }
 .se.fut { stroke: var(--porcelain); stroke-width: 1.1; opacity: .30; }
 .se.dead { stroke: var(--porcelain); stroke-width: 1; opacity: .10; }

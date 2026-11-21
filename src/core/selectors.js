@@ -1,9 +1,9 @@
 /* 只读查询（契约 contracts.js §5 Selectors）：纯函数，不改 state、不推进 rng。界面要"预览规则结果"一律调这里（UI设计/坑.md #44）。
  * 显示类（只读显示字段，任何时候都能对呈现状态 vm.state 调）：
- *   canPlay cardTargets cardView intentOf statusList incoming soulOptions canRevive pile keyword passives trapView
+ *   canPlay cardTargets cardView intentOf statusList incoming trapGuard soulOptions canRevive pile keyword passives trapView
  * 结算类（读规则内部数据，只在空闲时调，此时呈现状态 = 真状态）：check preview */
 import { PIDS, REJECT } from '../battle/contracts.js';
-import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum } from './engine.js';
+import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, ammoCapOf } from './engine.js';
 import { clone } from './serial.js';
 import { KEYWORDS } from './data/keywords.js';
 import { ENEMIES } from './data/enemies.js';
@@ -193,7 +193,8 @@ function trapText(T, cmp) {
   if (T.shot) fx.push((cmp ? `同一目标受${N(T.shot)}伤害` : `对同一目标造成 ${N(T.shot)} 伤害`) + (T.shotBurn ? (cmp ? `、灼烧${N(T.shotBurn)}` : `、灼烧 ${N(T.shotBurn)}`) : ''));
   else if (T.shotBurn) fx.push(`同一目标灼烧 ${N(T.shotBurn)}`);
   if (T.snipe) fx.push(cmp ? `意图伤害最高的敌人受${N(T.snipe)}伤害` : `对意图伤害最高的敌人造成 ${N(T.snipe)} 伤害`);
-  if (T.load) fx.push(`你装填 ${N(T.load)}`);
+  if (T.load) fx.push(`你装填 ${N(T.load)}` + (T.spill ? (cmp ? `，满溢每发对同一目标${N(T.spill)}伤害` : `（满溢的每发改为对同一目标造成 ${N(T.spill)} 伤害）`) : ''));
+  if (T.thorns) fx.push(cmp ? `反击+${N(T.thorns)}` : `身前角色本回合反击 +${N(T.thorns)}`);
   if (T.markTarget) fx.push(cmp ? `同一目标刻印${N(T.markTarget)}` : `对同一目标刻印 ${N(T.markTarget)}`);
   if (T.energy || T.draw) {
     const e = [];
@@ -218,8 +219,21 @@ function cardText(c, p, R, cmp) {
   if (c.endInHandHp && !st) parts.push(K(`回合结束时在手：失去 ${N(c.endInHandHp)} 生命`, `回合结束在手：失去${N(c.endInHandHp)}生命`));
   if (c.endInHandClog) parts.push(K(`回合结束时在手：下回合少抽 ${N(c.endInHandClog)}`, `回合结束在手：下回合少抽${N(c.endInHandClog)}`));
   if (c.trap) parts.push(trapText(c.trap, cmp));
+  // v1.7 破限：本场累计（先写，这张牌自己的刻印 / 灼烧 / 装填已按新上限算）与常驻（能力）
+  if (c.markCapUp) parts.push(`${TERM('破限：')}` + K(`本场你的星痕上限 +${N(c.markCapUp)}`, `本场你的星痕上限+${N(c.markCapUp)}`));
+  if (c.burnCapUp) parts.push(`${TERM('破限：')}` + K(`本场灼烧上限 +${N(c.burnCapUp)}`, `本场灼烧上限+${N(c.burnCapUp)}`));
+  if (c.ammoCapUp) parts.push(`${TERM('破限：')}` + K(`本场你的转轮上限 +${N(c.ammoCapUp)}`, `本场你的转轮上限+${N(c.ammoCapUp)}`));
+  if (c.markCapPlus || c.burnCapPlus || c.ammoCapPlus) {
+    const cp = [];
+    if (c.markCapPlus) cp.push(K(`你的星痕上限 +${N(c.markCapPlus)}`, `你的星痕上限+${N(c.markCapPlus)}`));
+    if (c.burnCapPlus) cp.push(K(`灼烧上限 +${N(c.burnCapPlus)}`, `灼烧上限+${N(c.burnCapPlus)}`));
+    if (c.ammoCapPlus) cp.push(K(`你的转轮上限 +${N(c.ammoCapPlus)}`, `你的转轮上限+${N(c.ammoCapPlus)}`));
+    parts.push(`${TERM('破限：')}` + cp.join('、'));
+  }
   if (c.block) parts.push(`获得 ${N(c.block)} 格挡`);
-  if (c.blockAny) parts.push(K(`任选一名角色获得 ${N(c.blockAny)} 格挡`, `任选一名角色+${N(c.blockAny)}格挡`));
+  if (c.blockDouble) parts.push(K(`格挡翻倍（至多 +${N(c.blockDouble)}）`, `格挡翻倍（至多+${N(c.blockDouble)}）`));
+  if (c.blockAny) parts.push(K(`任选一名角色获得 ${N(c.blockAny)} 格挡`, `任选一名角色+${N(c.blockAny)}格挡`)
+    + (c.blockPerTrap ? K(`，该角色身前每张伏星再 +${N(c.blockPerTrap)}`, `，其身前每张伏星再+${N(c.blockPerTrap)}`) : ''));
   if (c.blockAlly) parts.push(c.blockAllyHi && c.blockAllyHi !== c.blockAlly
     ? `搭档获得 ${N(c.blockAlly)} 格挡（搭档本回合被点名时改为 ${N(c.blockAllyHi)}）` : `搭档获得 ${N(c.blockAlly)} 格挡`);
   if (c.blockBoth) parts.push(K(`你和搭档各获得 ${N(c.blockBoth)} 格挡`, `你和搭档各+${N(c.blockBoth)}格挡`));
@@ -260,12 +274,20 @@ function cardText(c, p, R, cmp) {
   if (c.detAoe) parts.push(`${TERM('引爆：')}` + K(`每层搭档星痕对所有敌人各 ${N(c.detAoe)} 伤害`, `每层搭档星痕全体各${N(c.detAoe)}伤害`)
     + (c.detAoeBurn ? K(`、各灼烧 ${N(c.detAoeBurn)}`, `、灼烧${N(c.detAoeBurn)}`) : ''));
   if (c.echoAll) parts.push(K('这次引爆的回响 = 被引爆的层数', '回响 = 被引爆的层数'));
+  if (c.echoUp) parts.push(K(`这次引爆的回响 +${N(c.echoUp)} 层`, `回响+${N(c.echoUp)}层`));
+  if (c.detEach) parts.push(`${TERM('连锁：')}` + K('其余每个有搭档星痕的敌人也各引爆一次（只算引爆加成）', '其余敌人也各引爆一次'));
+  if (c.killCarry) parts.push(`${TERM('转刻：')}` + K('引爆并击杀时，那些搭档星痕刻到生命最低的敌人身上', '击杀时转给生命最低者'));
+  if (c.fuse) parts.push(`${TERM('引信：')}` + K('目标没有搭档星痕时，本回合搭档给它刻印后立刻引爆', '没球就等搭档刻印再爆'));
+  if (c.detRefund) parts.push(K(`引爆 ≥ ${N(c.detRefund.min)} 层时你 +${N(c.detRefund.energy || 0)} 能量、抽 ${N(c.detRefund.draw || 0)}`,
+    `引爆≥${N(c.detRefund.min)}层：+${N(c.detRefund.energy || 0)}能量、抽${N(c.detRefund.draw || 0)}`));
   if (c.detBlockAlly) parts.push(`${TERM('引爆：')}` + K(`每层搭档星痕使搭档 +${N(c.detBlockAlly)} 格挡`, `每层搭档星痕给搭档+${N(c.detBlockAlly)}格挡`));
   if (c.mark) parts.push(c.aoe ? `各刻印 ${N(c.mark)}` : c.dmg || c.blockAlly ? `刻印 ${N(c.mark)}` : `对目标刻印 ${N(c.mark)}`);
   if (c.markIfOwn) parts.push(K(`目标已有你的星痕时，再刻印 ${N(c.markIfOwn)}`, `目标已有你的星痕：再刻印${N(c.markIfOwn)}`));
   if (c.markIfBurn) parts.push(K(`目标在灼烧时，再刻印 ${N(c.markIfBurn)}`, `目标在灼烧：再刻印${N(c.markIfBurn)}`));
   if (c.burn) parts.push(`${each}灼烧 ${N(c.burn)}`);
   if (c.linkMark) parts.push(`${TERM('连携：')}${each}再刻印 ${N(c.linkMark)}`);
+  if (c.spill) { const unit = (c.load || c.fire) && !(c.mark || c.markHit || c.burn || c.burnHit || c.burnAll || c.detBurn || c.detAoeBurn || c.burnMarked || c.spreadBurn) ? '发' : '层';
+    parts.push(`${TERM('满溢：')}` + K(`溢出的每${unit}改为 ${N(c.spill)} 伤害`, `每${unit}改为${N(c.spill)}伤害`)); }
   if (c.linkLoad) parts.push(`${TERM('连携：')}装填 ${N(c.linkLoad)}`);
   if (c.linkHits) parts.push(`${TERM('连携：')}多 ${N(c.linkHits)} 段`);
   if (c.linkBlock) parts.push(`${TERM('连携：')}` + K(`两人各再 +${N(c.linkBlock)} 格挡`, `两人各再+${N(c.linkBlock)}格挡`));
@@ -282,6 +304,13 @@ function cardText(c, p, R, cmp) {
   if (c.replay) parts.push(K(`本回合你下一张实付 ≤ ${N(c.replay.cost)} 费的攻击牌再结算一次（重放不引爆）`, `下一张实付≤${N(c.replay.cost)}费的攻击再结算一次（不引爆）`));
   if (c.purge) parts.push(`${TERM('拂除：')}` + K(`你手牌中至多 ${N(c.purge)} 张状态牌或诅咒`, `手牌中至多${N(c.purge)}张状态牌或诅咒`)
     + (c.purgeDraw ? K(`，每拂除一张抽 ${N(c.purgeDraw)}`, `，每张抽${N(c.purgeDraw)}`) : ''));
+  if (c.drawMark || c.drawDet || c.allyDrawDet) {   // v1.7 对轴 · 检索
+    const sk = [];
+    if (c.drawMark) sk.push(K(`你抽 ${N(c.drawMark)} 张刻印牌`, `你抽${N(c.drawMark)}张刻印牌`));
+    if (c.drawDet) sk.push(K(`你抽 ${N(c.drawDet)} 张引爆牌`, `你抽${N(c.drawDet)}张引爆牌`));
+    if (c.allyDrawDet) sk.push(K(`搭档抽 ${N(c.allyDrawDet)} 张引爆牌`, `搭档抽${N(c.allyDrawDet)}张引爆牌`));
+    parts.push(`${TERM('检索：')}` + sk.join('，'));
+  }
   if (c.drawTarget) parts.push(`该角色抽 ${N(c.drawTarget)}`);
   if (c.drawAlly && !c.energyAlly && !c.nextEnergyBoth) parts.push(`${TERM('输送：')}搭档抽 ${N(c.drawAlly)}`);
   const over = c.energyOver && c.energyOver.block ? K(`（搭档本回合已收满时改为 +${N(c.energyOver.block)} 格挡）`, `，收满改+${N(c.energyOver.block)}格挡`) : '';
@@ -309,6 +338,9 @@ function cardText(c, p, R, cmp) {
     `每个敌方回合首次打搭档的单体攻击改打你，攻击者刻印${N(c.oath.mark)}`));
   if (c.ember) parts.push(K(`敌人出手前：灼烧最高、且没有你的星痕的敌人被刻印 ${N(c.ember)}`, `敌人出手前：灼烧最高且没有你的星痕的敌人刻印${N(c.ember)}`));
   if (c.turnLoad) parts.push(`每回合开始时装填 ${N(c.turnLoad)}`);
+  if (c.markSpill) parts.push(`${TERM('满溢：')}` + K(`你的星痕超出上限的每层改为 ${N(c.markSpill)} 伤害`, `你的星痕超出上限每层改为${N(c.markSpill)}伤害`));
+  if (c.burnSpill) parts.push(`${TERM('满溢：')}` + K(`你施加的灼烧超出上限的每层改为 ${N(c.burnSpill)} 伤害`, `你的灼烧超出上限每层改为${N(c.burnSpill)}伤害`));
+  if (c.loadSpill) parts.push(`${TERM('满溢：')}` + K(`你装填超出上限的每发改为对生命最低的敌人 ${N(c.loadSpill)} 伤害`, `装填超出上限每发改为对生命最低的敌人${N(c.loadSpill)}伤害`));
   if (c.refill) parts.push(K(`每回合你第一次射出后，装填 ${N(c.refill)}`, `每回合首次射出后装填${N(c.refill)}`));
   if (c.markKeep) parts.push(K(`搭档引爆你的星痕后，你的星痕留下 ${N(c.markKeep)} 层（不足 ${N(c.markKeep)} 层则不消耗）`,
     `搭档引爆你的星痕后，你的星痕留${N(c.markKeep)}层（不足则不消耗）`));
@@ -401,6 +433,83 @@ function incoming(s, pid, includeUnknown = true) {
   return sum;
 }
 
+/** 某伏星实例的卡定义里的 trap 字段（升级版按实例 up）。 */
+const trapDefOf = (s, t) => { const d = t ? cardOf(s, t) : null; return d && d.trap ? d.trap : null; };
+/**
+ * 伏星在即将到来的这个敌方回合里会给 pid 多少格挡：{sure, maybe}（己方回合以外、或已倒下 → 都是 0）。
+ *   sure  = 按当前意图一定会翻开的：点名 / 横扫打到持有者的"被攻击时"伏星（每次攻击行动翻一张，盖得久的先、同龄位置小的先，
+ *           与 engine.triggerAttacked 同序）、意图上已经显示援护改向（redir = 'cover'）的援护伏星；
+ *   maybe = 只有"凝视：？"点到持有者时才会翻开的那几张。
+ * 格挡给谁与 engine.flipTrap 一致：block → 伏星位所在的角色，blockBoth → 两人，byBlock → 盖牌人。
+ * 冻结时刻（trapStay）：翻开后留在原位的那张会被下一次攻击再翻一次。兜底（己方回合开始）不算。
+ * 只读显示字段（意图、伏星位、遗物、本场计数），对呈现状态也能调；HUD 的"将受 N"把 sure 算进格挡，maybe 单独标出。
+ */
+function trapGuard(s, pid) {
+  const out = { sure: 0, maybe: 0 };
+  const me = s && s.players ? s.players[pid] : null;
+  if (!me || me.down || s.phase !== 'player') return out;
+  const blockOf = (t, ownerId) => {
+    const T = trapDefOf(s, t);
+    let n = 0;
+    if (T.block && ownerId === pid) n += T.block;
+    if (T.blockBoth) n += T.blockBoth;
+    if (T.byBlock && t.by === pid) n += T.byBlock;
+    return n;
+  };
+  // 冻结时刻：盖牌人本场还剩几次"留在原位"；第一次翻开就扣掉（不管后面还有没有攻击来再翻它）
+  const budget = {}, canStay = (t) => { const by = s.players[t.by]; return !!by && !by.down && budget[t.by] > 0 && !(by.bc && by.bc.stay && by.bc.stay[t.uid] != null); };   // 盖牌人有冻结时刻、这张还没留过
+  for (const k of PIDS) { const p = s.players[k]; budget[k] = p ? Math.max(0, relicNum(s, p, 'trapStay') - ((p.bc && p.bc.trapStay) || 0)) : 0; }
+  const order = (o) => (a, b) => (o.traps[b].age - o.traps[a].age) || (a - b);
+  const owners = [];
+  for (const ok of PIDS) {
+    const o = s.players[ok];
+    if (!o || o.down) continue;
+    const cover = [], hit = [];
+    o.traps.forEach((t, i) => {
+      const T = trapDefOf(s, t);
+      if (!T) return;
+      if (T.when === 'attackedSingle' && T.redirect && t.by !== ok) cover.push(i);
+      else if (T.when === 'attacked') hit.push(i);
+    });
+    cover.sort(order(o)); hit.sort(order(o));
+    const w = { ok, hit: hit.map((i) => o.traps[i]), coverUsed: [], nSure: 0, nMaybe: 0 };
+    for (const e of s.enemies) {
+      const v = e.alive ? e.intent : null;
+      if (!v || !v.dmg) continue;
+      if (v.redir === 'cover' && v.from === ok) {   // 援护：意图上已显示改向（target = 改向后的盖牌人），翻开那张援护伏星
+        const k = cover.findIndex((i) => o.traps[i].by === v.target);
+        if (k >= 0) w.coverUsed.push(o.traps[cover.splice(k, 1)[0]]);
+      }
+      if (v.target === ok || v.target === 'both') w.nSure++;
+      else if (v.target === '?' && (v.cands || []).includes(ok)) w.nMaybe++;
+    }
+    owners.push(w);
+  }
+  // 翻开序列（每次攻击行动翻一张；能留在原位的那张紧接着再被下一次攻击翻一次）。bud = 这名持有者能用的"留下"次数（按盖牌人记，边翻边扣）。
+  const seqOf = (w, bud) => { const b = Object.assign({}, bud), q = []; for (const t of w.hit) { q.push(t); if (b[t.by] > 0 && canStay(t)) { b[t.by]--; q.push(t); } } return q; };
+  const zero = { p1: 0, p2: 0 };
+  // 预算会不会被抢：最多可能翻开的那些（含援护）里，同一盖牌人的"第一次翻开"比预算多 → 谁留得住要看出手顺序：
+  // 这名持有者的必定值取"留得住 / 留不住"两种里小的那个，上限取大的（留下来的那张可能比下一张挡得少）
+  const demand = { p1: 0, p2: 0 };
+  for (const w of owners) {
+    for (const t of w.coverUsed) if (canStay(t)) demand[t.by]++;
+    const q = seqOf(w, budget).slice(0, w.nSure + w.nMaybe);
+    for (const t of new Set(q)) if (canStay(t)) demand[t.by]++;
+  }
+  const contested = owners.some((w) => w.hit.some((t) => canStay(t) && demand[t.by] > budget[t.by]));
+  const sum = (q, w) => q.reduce((a, t) => a + blockOf(t, w.ok), 0);
+  let hi = 0;
+  for (const w of owners) {
+    for (const t of w.coverUsed) { const b = blockOf(t, w.ok); out.sure += b; hi += b; }
+    const n1 = w.nSure, n2 = w.nSure + w.nMaybe;
+    const qa = seqOf(w, budget), qb = contested ? seqOf(w, zero) : qa;
+    out.sure += Math.min(sum(qa.slice(0, n1), w), sum(qb.slice(0, n1), w));
+    hi += Math.max(sum(qa.slice(0, n2), w), sum(qb.slice(0, n2), w));
+  }
+  out.maybe = Math.max(0, hi - out.sure);
+  return out;
+}
+
 /** 敌人的被动（界面常驻显示：状态行末尾的小标，悬停出说明）。玩家 / 未知 ref → []。说明来自 KEYWORDS。 */
 function passives(s, ref) {
   const e = enemyOf(s, ref);
@@ -455,9 +564,9 @@ function pile(s, pid, which) {
 /** 转轮（装填 / 射出）：{n 当前焰弹, cap 上限, uses 这名玩家的牌里有没有装填 / 射出（没有就不显示转轮）}；界面只在 n 变化时改 opacity，不做常驻动画。 */
 function ammoView(s, pid) {
   const p = s && s.players ? s.players[pid] : null;
-  const out = { n: p ? p.ammo || 0 : 0, cap: s && s.rules ? s.rules.ammoCap : 6, uses: false };
+  const out = { n: p ? p.ammo || 0 : 0, cap: p && s.rules ? ammoCapOf(s, p) : s && s.rules ? s.rules.ammoCap : 6, uses: false };
   if (!p) return out;
-  const usesAmmo = (c) => !!(c && (c.load || c.fire || c.linkLoad || c.turnLoad || c.shellBonus || (c.onEcho && c.onEcho.load) || (c.trap && c.trap.load)));
+  const usesAmmo = (c) => !!(c && (c.load || c.fire || c.linkLoad || c.turnLoad || c.shellBonus || c.ammoCapUp || c.ammoCapPlus || c.loadSpill || (c.onEcho && c.onEcho.load) || (c.trap && c.trap.load)));
   for (const k of ['hand', 'draw', 'discard', 'exhaust', 'powers']) for (const c of p[k]) if (usesAmmo(cardOf(s, c))) { out.uses = true; return out; }
   for (const q of Object.values(s.players)) for (const t of q.traps) if (t && t.by === pid && usesAmmo(cardOf(s, t))) { out.uses = true; return out; }
   return out;
@@ -528,15 +637,16 @@ function relicView(id) {
   if (r.bothDetBlock) t.push(`每个己方回合结束时，若本回合你和搭档都打出过引爆，两人各获得 ${r.bothDetBlock} 格挡`);
   if (r.startCharm) { const T = (CARDS[r.startCharm] || {}).trap || {}; t.push(`每场战斗开始时，你和搭档身前各出现一枚"星辉护符"（伏星：被攻击时身前角色 +${T.block} 格挡、抽 ${T.draw}；不是卡牌，翻开后消失）`); }
   if (r.energyPlus && r.noRest) t.push(`每回合 +${r.energyPlus} 能量。你不能在营地休憩（搭档为你守夜时可以）；穿越虫洞时你只回复 ${Math.round((r.wormholeHeal || 0) * 100)}% 已损失生命`);
-  else if (r.energyPlus) t.push(`每回合 +${r.energyPlus} 能量` + (r.noTrapT1 ? '。代价：每场战斗第 1 回合你不能盖伏星' : ''));
+  else if (r.energyPlus) t.push(`每回合 +${r.energyPlus} 能量`);
   if (r.trapStay) t.push(`每场战斗${r.trapStay > 1 ? `前 ${r.trapStay} 次` : '一次'}：你盖的伏星被触发后留在原位，再保留一个敌方回合（可以再触发一次）`);
   if (r.constKeep) t.push(`首领战：星位盘上点亮的星多保留 ${r.constKeep} 个敌方回合`);
-  if (r.noDecay) t.push(`规则改写：你的星痕不再减半；你的星痕每色上限 ${r.ownMarkCap}`);
+  if (r.noDecay) t.push(`规则改写：你的星痕不再减半，但在每个敌人身上最多只叠 ${r.ownMarkCap} 层（「破限」照常往上加）`);   // 原"每色上限 N"读不懂（制作人 #17）；平时上限见关键词「星痕」；v1.7 破限加在这个基础上
   if (r.partnerOnly) t.push(`规则改写：你只能把伏星盖在搭档身前；你盖的伏星被触发后回到你的手牌（每回合 ${r.trapReturn} 张，兜底翻开的不回）`);
   if (r.halfDet) t.push('规则改写：你的引爆只消耗目标身上一半的搭档星痕（向上取整），按消耗的层数兑现');
-  if (r.keepHand) t.push(`规则改写：回合结束时，自动保留你手里费用最高的至多 ${r.keepHand} 张牌；你每回合少抽 ${r.drawMinus} 张（不低于 ${RULES.drawFloor} 张）`);
+  if (r.keepHand) t.push(`规则改写：回合结束时，自动保留你手里费用最高的至多 ${r.keepHand} 张牌` + (r.drawMinus ? `；你每回合少抽 ${r.drawMinus} 张（不低于 ${RULES.drawFloor} 张）` : ''));
   if (r.firstTurnBlock) t.push(`每场战斗第一回合获得 ${r.firstTurnBlock} 格挡`);
   if (r.firstTurnEnergy) t.push(`每场战斗第一回合 +${r.firstTurnEnergy} 能量`);
+  if (r.noTrapT1) t.push('首回合你不能盖伏星');
   if (r.firstDetDrawBoth) t.push(`每场战斗第一次有人引爆时，两人各抽 ${r.firstDetDrawBoth} 张`);
   if (r.firstSingleBlock) t.push(`每场战斗第一次有人被点名攻击时，另一人获得 ${r.firstSingleBlock} 格挡`);
   if (r.bigDetPlus) t.push(`每回合你第一次单次引爆 ≥ ${r.bigDetPlus.min} 层搭档星痕时，这次引爆每层再 +${r.bigDetPlus.per} 伤害`);
@@ -549,7 +659,7 @@ function relicView(id) {
   if (r.shopDiscount) t.push(`商店里的卡牌、遗物和删卡价格 −${Math.round(r.shopDiscount * 100)}%`);
   // —— 第三幕 ——
   if (r.statusWarm) t.push(`每场战斗你第一次被塞状态牌时，抽 ${r.statusWarm.draw} 张并获得 ${r.statusWarm.block} 格挡`);
-  if (r.dualKeep) t.push(`两人的星痕每色减半时，若某个敌人身上同时有你和搭档的星痕，两色各至少保留 ${r.dualKeep} 层`);
+  if (r.dualKeep) t.push(`两人的星痕减半时，若某个敌人身上同时有你和搭档的星痕，两种颜色各至少留 ${r.dualKeep} 层`);
   if (r.blockedPlus) t.push(`你的攻击牌打有格挡的敌人时，第一段多造成 ${r.blockedPlus} 伤害（每张牌一次）`);
   if (r.blockShare) t.push('规则改写：每个敌方回合一次，一人被攻击且格挡不足时，用搭档剩余格挡的一半补上缺口');
   if (r.starDust) t.push('首领战：每场你在星位盘上点亮的第一颗星，额外点亮一颗相邻的星位');
@@ -564,6 +674,27 @@ function relicView(id) {
   if (r.phaseBlockBoth) t.push(`首领战每个阶段开始时，两人各获得 ${r.phaseBlockBoth} 格挡`);
   if (r.constPrelit) t.push(`首领战：星位盘开盘时，你的颜色预先点亮 ${r.constPrelit} 颗外圈星位`);
   if (r.noLoner) t.push('首领战：维迦的「独行者」对你们两人都不生效');
+  // —— v1.7 构筑成长：破限 / 满溢 ——
+  if (r.markCapPlus) t.push(`破限：你的星痕上限 +${r.markCapPlus}`);
+  if (r.burnCapPlus) t.push(`破限：灼烧上限 +${r.burnCapPlus}（所有敌人）`);
+  if (r.ammoCapPlus) t.push(`破限：你的转轮上限 +${r.ammoCapPlus}`);
+  if (r.markSpill) t.push(`满溢：你的星痕超出上限的每层改为 ${r.markSpill} 伤害`);
+  if (r.burnSpill) t.push(`满溢：你施加的灼烧超出上限的每层改为 ${r.burnSpill} 伤害`);
+  if (r.detEachAll) t.push('规则改写：你的引爆会连锁——其余每个有搭档星痕的敌人也各被引爆一次（只算这张牌的引爆加成）');
+  if (r.detPer) t.push(`你的引爆每层再 +${r.detPer} 伤害`);
+  if (r.once) {   // v1.7 一次性补给：拿到时立刻结算，然后碎裂（不进战斗）
+    const o = r.once, fx = [];
+    if (o.heal) fx.push(r.shared ? `两人各回复 ${o.heal} 生命` : `回复 ${o.heal} 生命`);
+    if (o.maxHp) fx.push(r.shared ? `两人最大生命各 +${o.maxHp}` : `最大生命 +${o.maxHp}`);
+    if (o.upRand) fx.push(r.shared ? `两人各随机升级 ${o.upRand} 张牌` : `随机升级 ${o.upRand} 张牌`);
+    if (o.gold) fx.push(`获得 ${o.gold} 金币`);
+    t.push(`一次性：拿到时${fx.join('、')}，然后碎裂`);
+  }
+  if (r.detBurnPer) t.push(`你的引爆每层再让目标灼烧 ${r.detBurnPer}`);
+  if (r.markTutor) t.push(`每回合你第一次刻印后，若搭档手里没有引爆牌，搭档从抽牌堆检索 ${r.markTutor} 张引爆牌（算输送抽牌）`);
+  if (r.decayOne) t.push(`你的星痕在敌人出手前只减 ${r.decayOne} 层，不再减半`);
+  if (r.autoMark) t.push(`每回合搭档第一次对没有你的星痕的敌人打出引爆牌时，你先给它刻印 ${r.autoMark}`);
+  if (r.loadSpill) t.push(`满溢：你装填超出上限的每发改为对生命最低的敌人 ${r.loadSpill} 伤害`);
   return { id, name: r.name, rarity: r.rarity, starter: r.starter, shared: r.shared, char: r.char, source: r.source, boss: r.source === 'boss', text: t.join('。') + '。' };
 }
 
@@ -615,7 +746,7 @@ function comboView(s, pid) {
   const on = !!v.ready[pid];
   const r = validate(s, { type: 'combo', pid, on: !on });
   const out = { show: true, unlocked: v.unlocked, used: v.used, on, partnerOn: !!v.ready[q] || s.players[q].down, ok: !r, reason: r || null,
-    cost: v.combo.cost, name: v.combo.name, text: v.combo.text, formed: v.formed, need: v.comboAt };
+    cost: v.combo.cost, name: v.combo.name, text: v.combo.text, formed: v.formed, need: v.comboAt, dmg: v.combo.dmgNow };   // dmg：现在按下的伤害（按钮下的一句话用）
   // 两档合体技（归途星径）：现在放 dmg、等全部图形都成立放 dmgFull；note 是按钮下的一句话
   if (v.combo.pctFull != null) {
     Object.assign(out, { dmg: v.combo.dmgNow, dmgFull: v.combo.dmgFull, full: v.combo.full });
@@ -634,7 +765,7 @@ function keyword(id) {
 }
 
 export const selectors = Object.freeze({
-  canPlay, cardTargets, check, preview, cardView, intentOf, statusList, incoming, soulOptions, canRevive, pile, keyword,
+  canPlay, cardTargets, check, preview, cardView, intentOf, statusList, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
   passives, trapView, ammoView, transferView, transferHint, relicView,
   constellationView, starHint, starPreview, comboView,
 });

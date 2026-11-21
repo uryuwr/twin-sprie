@@ -833,9 +833,12 @@ export const GLSL_STATUS = `
 uniform vec4 uStat;
 uniform float uStatT, uStatPx, uStatN;
 uniform vec3 uFire1, uFire2, uFire3, uFire4, uVulnCol;
+// 火只认实心剪影（战斗视觉岗 2026-11-21）：半透明的门扇 / 帷幕 / 光晕（α < 0.4）不冒火——原来 α > 0.001 就算剪影，衡的两扇淡瓷门烧成两块竖矩形火、渊幕整片帷幕起火
+float fSolid(float a){ return smoothstep(0.4, 0.8, a); }
 vec4 statusFx(vec2 P, float a0){
   vec4 o = vec4(0.0);
   if (uStat.x > 0.001 || uStat.y > 0.001) {
+    float s0 = fSolid(a0);
     float k = max(uStat.x, 0.35*uStat.y), ig = uStat.y;
     float H = (16.0 + 46.0*k + 30.0*ig) * uStatPx;
     float acc = 0.0;
@@ -843,7 +846,7 @@ vec4 statusFx(vec2 P, float a0){
     for (int i = 1; i <= 8; i++) {
       if (float(i) > nT) break;
       float f = float(i)/nT;
-      float al = max(tap(vec2(0.0, f*H)).a, 0.7*max(tap(vec2(-5.0*uStatPx, f*H*0.6)).a, tap(vec2(5.0*uStatPx, f*H*0.6)).a));
+      float al = max(fSolid(tap(vec2(0.0, f*H)).a), 0.7*max(fSolid(tap(vec2(-5.0*uStatPx, f*H*0.6)).a), fSolid(tap(vec2(5.0*uStatPx, f*H*0.6)).a)));
       acc = max(acc, al*(1.0 - f));
     }
     vec2 nuv = vec2(P.x/(uStatPx*22.0), P.y/(uStatPx*40.0) + uStatT*1.7);
@@ -851,7 +854,7 @@ vec4 statusFx(vec2 P, float a0){
     float need = 1.0 - acc;
     float v = n*(0.9 + 0.35*k) + 0.08*ig;
     float aw = max(fwidth(v), 0.008);
-    float live = step(0.001, acc) * (1.0 - a0*0.85);
+    float live = step(0.001, acc) * (1.0 - s0*0.85);
     float flame = smoothstep(need - aw, need + aw, v) * live;                       // 硬边火舌
     float rim = smoothstep(need - 0.07 - aw, need - 0.07 + aw, v) * live * (1.0 - flame / max(live, 0.001));   // 外缘一线描边
     float heat = clamp(acc*1.15 + (n - 0.5)*0.25, 0.0, 1.0);
@@ -859,7 +862,7 @@ vec4 statusFx(vec2 P, float a0){
     float fa = flame * (0.82 + 0.18*k);
     o.rgb += fc*fa; o.a += fa*0.9;
     o.rgb += uFire4*rim*0.85; o.a += rim*0.6;
-    float up = clamp(a0 - tap(vec2(0.0, -3.0*uStatPx)).a, 0.0, 1.0);
+    float up = clamp(s0 - fSolid(tap(vec2(0.0, -3.0*uStatPx)).a), 0.0, 1.0);
     float br = up*step(0.45, n)*(0.4 + 0.6*k);                                      // 上缘烧灼：一线硬边暖光
     o.rgb += uFire2*br*0.8; o.a += br*0.35;
   }

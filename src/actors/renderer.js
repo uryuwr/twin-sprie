@@ -20,6 +20,7 @@ import { createActor } from './actor.js';
 import { bakePatternTexSliced } from './variant/pattern.js';
 import { withReshape, reshapeOverrides } from './reshape.js';
 import { resolveAlt, altOverrides } from './alt.js';
+import { planBatches } from './batch.js';
 
 const KEY = '__tsActorRenderer';   // 挂 globalThis：热更新后模块分裂成两份时也只认一个（性能工程/坑.md #16）
 
@@ -277,6 +278,17 @@ export function createActorRenderer(canvas, opts = {}) {
       tpl.images = Array.from(new Set(imgs.filter(Boolean)));
       if (disposed) { for (const im of tpl.images) if (im.close) im.close(); throw new Error('[actors] 渲染器已 dispose，' + id + ' 的加载作废'); }
       if (gl.ok) for (const im of tpl.images) { await yieldTask(); if (disposed) throw new Error('[actors] 渲染器已 dispose，' + id + ' 的加载作废'); gl.upload(im); }
+      tpl.batches = planBatches(tpl);
+      if (tpl.batches) {
+        const atlas = tpl.batches[0].img;
+        try {
+          if (gl.ok) gl.upload(atlas);
+          tpl.images.push(atlas);
+        } catch (e) {
+          tpl.batches = null;
+          warn('[actors] ' + id + ' 灯件图集不可用，逐件绘制：' + e.message);
+        }
+      }
       tpls.set(id, tpl);
       return tpl;
     })();
@@ -289,6 +301,7 @@ export function createActorRenderer(canvas, opts = {}) {
     if (!gl.ok) return;
     const g = a._gpu;
     for (const I of g.inst) gl.prepare(I);
+    if (g.binst) for (const I of g.binst) gl.prepare(I);
     for (const I of g.finst) if (I) gl.prepare(I);
     for (const set of g.ginst) for (const I of set) if (I) gl.prepare(I);
     if (g.shInst) gl.prepare(g.shInst);
@@ -296,6 +309,7 @@ export function createActorRenderer(canvas, opts = {}) {
   function unprepare(a) {
     const g = a._gpu;
     for (const I of g.inst) gl.releaseInstance(I);
+    if (g.binst) for (const I of g.binst) gl.releaseInstance(I);
     for (const I of g.finst) if (I) gl.releaseInstance(I);
     for (const set of g.ginst) for (const I of set) if (I) gl.releaseInstance(I);
     if (g.shInst) gl.releaseInstance(g.shInst);
@@ -368,6 +382,7 @@ export function createActorRenderer(canvas, opts = {}) {
       if (ids && !ids.includes(id)) continue;
       if (t.refs > 0) { if (ids) warn('[actors] release：' + id + ' 还有 ' + t.refs + ' 个实例，跳过'); continue; }
       for (const q of t.parts) gl.releaseMesh(q.mesh);
+      if (t.batches) for (const b of t.batches) gl.releaseMesh(b.mesh);
       for (const m of t.faces.mesh) gl.releaseMesh(m);
       for (const im of t.images) { gl.release(im); if (im.close) im.close(); }
       tpls.delete(id);

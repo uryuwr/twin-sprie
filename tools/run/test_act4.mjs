@@ -12,6 +12,8 @@ import { eventById, resolveEvent, eventsOfAct, eventAllowed, pickEcho, ALL_EVENT
 import { EVENTS_4 } from '../../src/run/events_act4.js';
 import { guardOf, isFinalAct } from '../../src/run/finale.js';
 import { gateId, beatOf, initStory, guardKey } from '../../src/story/gate.js';
+import { applyRunCmd } from '../../src/run/commands.js';
+import { result as resultScreen } from '../../src/run/ui/screens/steps.js';
 import * as core from '../../src/core/index.js';
 
 globalThis.localStorage = { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } };
@@ -67,6 +69,14 @@ function toFinale(seed, mut) {
   if (mut) mut(run);
   for (const b of ['B1', 'B2', 'B3']) { run.bossId = run.bossId || b; flow.nextAct(run); }
   return run;
+}
+{
+  const run = toFinale(11);
+  const upgrades = () => run.P.p2.deck.filter((card) => card.up).length;
+  const before = upgrades(), partner = J(run.P.p1.deck);
+  flow.addRelic(run, 'p2', flow.relicItem('weaverShuttle'), fx);
+  check('织星者的梭只升级拾取者的牌', upgrades() - before === core.RELICS.weaverShuttle.once.upRand && J(run.P.p1.deck) === partner);
+  check('梭留下碎裂记录，后续首领战不再携带', run.P.p2.relics.some((r) => r.id === 'weaverShuttle' && r.once) && !Object.values(battleConfig(run, 'B4', 1).relics).flat().includes('weaverShuttle'));
 }
 // 条件
 {
@@ -202,6 +212,21 @@ check('守关三位都抽到过', Object.keys(guardCount).length === 3, guardCou
   const s = JSON.parse(JSON.stringify(run)); delete s.guardId;
   const m = flow.migrateRun(s);
   check('终幕旧档没有 guardId：守关首领缺省 = 池里第一位（不耗随机数）', m && guardOf(m) === 'G4a');
+}
+// 两票都经局内指令提交。检查结算页自己的副标题，以免结局标题卡也有同名文字而误判。
+for (const [p1, p2, name] of [
+  ['home', 'home', '归途'], ['stay', 'stay', '双股'],
+  ['home', 'stay', '约定'], ['stay', 'home', '约定'],
+]) {
+  const run = toFinale(31);
+  run.pos = 'B';
+  run.step = { t: 'worm' };
+  run.steps = [];
+  const cmd = (t, args = {}) => applyRunCmd(run, { t, pid: 'p1', ...args }, fx);
+  check(`${p1}/${p2} 第一票后结局仍待定`, cmd('storyEnd', { who: 'p1', k: p1 }).ok && !run.story.ending);
+  check(`${p1}/${p2} 第二票后可结束剧情`, cmd('storyEnd', { who: 'p2', k: p2 }).ok && cmd('storyDone', { id: 'a4.end' }).ok);
+  check(`${p1}/${p2} 走出虫洞进入四幕通关结算`, cmd('wormGo').ok && run.step.t === 'result' && run.result.allClear);
+  check(`${p1}/${p2} 结算副标题显示「${name}」`, resultScreen.render({ run }).includes(`<p>结局 · ${name} · `));
 }
 console.log(`${fails ? 'FAIL' : 'PASS'} 终幕流程：通过 ${passes}，失败 ${fails}`);
 process.exitCode = fails ? 1 : 0;

@@ -45,6 +45,19 @@ const JOBS = [
   { out: "gunner_worried", file: "角色_v1/gunner/gunner_face_worried.png", eye: [764, 650], chin: 829 },
   { out: "npc_windElder", file: "第一幕_v1/a1_npc_elder.png", eye: [681, 375], chin: 578 },           // 牧风人长老
   { out: "npc_windTrader", file: "第一幕_v1/a1_npc_chimeMerchant.png", eye: [588, 502], chin: 655 },  // 风铃商人（头左倾，下巴取最低点）
+  // 第三幕 NPC（第三幕技术美术接入 2026-11-22，work/act3_art/shots/g_*.png 网格图读数）
+  { out: "npc_lan", file: "第三幕_v1/a3_npc_lan.png", eye: [650, 301], chin: 375 },                   // 全身立绘裁胸像（放大约 2.4 倍，偏软；开心 / 惊讶是近景表情图）
+  { out: "npc_lan_happy", file: "第三幕_v1/a3_npc_lan_happy.png", eye: [704, 534], chin: 760 },       // 闭眼笑：眼取闭合的睫毛线
+  { out: "npc_lan_surprised", file: "第三幕_v1/a3_npc_lan_surprised.png", eye: [646, 514], chin: 736 },
+  { out: "npc_ige", file: "第三幕_v1/a3_npc_ige.png", eye: [658, 436], chin: 562 },                   // 下巴取胡子里的下颌（胡子再往下约 40 px）
+  { out: "npc_trader3", file: "第三幕_v1/a3_npc_trader.png", eye: [488, 536], chin: 690 },
+  { out: "npc_vegaRec", file: "第三幕_v1/a3_npc_vega_holo.png", eye: [656, 338], chin: 490 },          // 全息感由剧情播放器叠扫描线（NPC.holo）
+  { out: "npc_hawk", file: "第三幕_v1/a3_npc_hawk_bust.png", eye: [600, 346], chin: 510 },            // 剧情用半身（战斗里的霍克是首领演员）
+  { out: "npc_frostHunter", file: "第三幕_v1/a3_enemy_hunter.png", eye: [735, 372], chin: 465 },      // 敌人生图裁胸像（放大约 1.9 倍）
+  // 终幕 NPC（终幕技术美术接入 2026-11-22，work/final_art/shots/g_vega*.png 网格图读数）
+  { out: "npc_vega", file: "终幕_v1/a4_npc_vega.png", eye: [610, 456], chin: 660 },                   // 恢复后半身（第三幕录音是 npc_vegaRec，同一外观）
+  { out: "npc_vega_smile", file: "终幕_v1/a4_npc_vega_smile.png", eye: [716, 516], chin: 750 },       // 释然微笑
+  { out: "npc_vega_surprised", file: "终幕_v1/a4_npc_vega_surprised.png", eye: [764, 600], chin: 900 },
 ];
 const args = process.argv.slice(2);
 const NO_SILVER = args.includes("--no-silver");

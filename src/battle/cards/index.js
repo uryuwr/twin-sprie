@@ -22,7 +22,7 @@ import { charOfState } from './art/index.js';
 import { registerInspector, inspect, bindLongPress } from '../inspect.js';
 import {
   TEXT, fmt, isTargeted, partnerOf, refOwner, isTrapRef, legalRef,
-  decideClick, decidePick, buildCmd, hintText, previewTag,
+  decideClick, decidePick, buildCmd, hintText, previewTag, aoeTags,
 } from './targeting.js';
 
 const CW = HUD.card.w, CH = HUD.card.h;
@@ -51,6 +51,7 @@ export function createCards() {
   let prepWrap = null, prepLabel = null, prepCardEl = null, prepKey = null, prepAim = null;
   let hintEl = null, hintSpan = null, denyEl = null, denySpan = null, denyAnim = null, denyTimer = 0;
   let tagEl = null, tagMain = null, tagSub = null, tagCalc = null, lastCalc = '';
+  const aoeEls = [];                // 群攻牌：每个敌人一枚预估标签（按需建、复用；结构同 tagEl）
   let chooserEl = null;
   let cancelEl = null;              // 屏幕上的"取消"按钮（= Esc；触屏规则：快捷键都有屏幕按钮）
   let unInspect = null;             // inspect({kind:'card'}) 的登记（右键 / 长按看详情）
@@ -95,6 +96,15 @@ export function createCards() {
     return e;
   }
   function show(el, on) { w.style(el, 'display', on ? '' : 'none'); }
+  /** 目标上的效果预估标签（单体一枚 tagEl；群攻每个敌人一枚，data-aoe）。 */
+  function mkTag(aoe) {
+    const el = mk('div', 'ts-card-lab ts-card-tag', layer);
+    if (aoe) el.setAttribute('data-aoe', '');
+    const tc = mk('div', 'ts-card-lab-c', el);
+    const g = { el, main: mk('b', null, tc), sub: mk('span', null, tc), calc: mk('span', 'ts-card-calc', tc) };
+    show(el, false);
+    return g;
+  }
   /** 运行错误：走控制器的 ctx.report（进 window.__errors，测试能看到）；没有控制器（单测桩）时打到控制台。 */
   function report(where, e) {
     if (ctx && typeof ctx.report === 'function') ctx.report('cards.' + where, e);
@@ -228,11 +238,7 @@ export function createCards() {
     // 牌上方的提示 / 拒绝原因 / 伏星二选一；目标上的效果预估
     hintEl = label('ts-card-hint'); hintSpan = hintEl.__span;
     denyEl = label('ts-card-deny'); denySpan = denyEl.__span;
-    tagEl = mk('div', 'ts-card-lab ts-card-tag', layer);
-    const tc = mk('div', 'ts-card-lab-c', tagEl);
-    tagMain = mk('b', null, tc); tagSub = mk('span', null, tc);
-    tagCalc = mk('span', 'ts-card-calc', tc);   // v1.4.1：伤害 / 格挡的来源算式（core 的 preview.calc），瞄准时常显，不靠悬停
-    show(tagEl, false);
+    { const g = mkTag(false); tagEl = g.el; tagMain = g.main; tagSub = g.sub; tagCalc = g.calc; }   // v1.4.1：calc = 伤害 / 格挡的来源算式（core 的 preview.calc），瞄准时常显，不靠悬停
     chooserEl = mk('div', 'ts-card-lab ts-card-chooser', layer);
     const cc = mk('div', 'ts-card-lab-c', chooserEl);
     for (let i = 0; i < 2; i++) {
@@ -448,11 +454,12 @@ export function createCards() {
   }
 
   /** 本机手牌：能否打出（data-off = 原因）、等回包 / 排队（data-pending）、说明里现算的数字。
-   *  说明只随出牌者的力量 / 虚弱变：键没变就不重算 cardView（每次 update 都拼整段富文本是白分配）。 */
+   *  说明只随出牌者的力量 / 虚弱变、费用只随"本场已用掉的免费伏星次数"变（牧风人风铃：前 N 张伏星 0 费，用完回到原价）：
+   *  键没变就不重算 cardView（每次 update 都拼整段富文本是白分配）。 */
   function refreshLocal(vm) {
     const Hd = hands[local], st = vm.state;
     const P = st.players ? st.players[local] : null;
-    const str = P ? P.str | 0 : 0, weak = P && P.weak > 0 ? 1 : 0;
+    const str = P ? P.str | 0 : 0, weak = P && P.weak > 0 ? 1 : 0, ft = P && P.bc ? P.bc.freeTraps | 0 : 0;
     for (let i = 0; i < Hd.list.length; i++) {
       const s = Hd.list[i];
       const cp = canPlaySafe(st, local, s.uid);
@@ -463,8 +470,8 @@ export function createCards() {
       if (R && R.transferHint) { try { th = R.transferHint(st, local, s.uid); } catch (e) { report('transferHint', e); th = null; } }
       w.attr(s.el, 'data-xfer', th ? (th.over || th.drawOver ? 'over' : 'ok') : null);
       w.attr(s.el, 'data-xfer-t', th ? th.short : null);
-      if (s.vStr !== str || s.vWeak !== weak) {
-        s.vStr = str; s.vWeak = weak;
+      if (s.vStr !== str || s.vWeak !== weak || s.vFt !== ft) {
+        s.vStr = str; s.vWeak = weak; s.vFt = ft;
         refreshCard(w, s.parts, viewOf(st, local, s.uid, s.id));
       }
     }
@@ -580,7 +587,7 @@ export function createCards() {
     const dragging = !!(drag && drag.active);
     if (!sel || (dragging && drag.uid !== sel.uid)) {
       memo.on = false;
-      show(hintEl, false); show(chooserEl, false); show(arrowG, false); show(tagEl, false);
+      show(hintEl, false); show(chooserEl, false); show(arrowG, false); show(tagEl, false); hideAoe(0);
       if (!sel && !dragging) stopPtr();
       return;
     }
@@ -656,7 +663,28 @@ export function createCards() {
       }
     }
     show(tagEl, shown);
+    renderAoe(vm, sel, tg);
   }
+
+  /** 群攻牌（cardTargets.kind = allEnemies）：选中 / 拖着时给每个敌人贴一枚预估（数值全部来自 vm.aim.preview = core 的 clone + apply，格式同单体）。 */
+  function renderAoe(vm, sel, tg) {
+    const pv = tg.kind === 'allEnemies' && vm.aim && vm.aim.pid === local && vm.aim.uid === sel.uid ? vm.aim.preview : null;
+    const list = pv ? aoeTags({ pv, state: vm.state }) : [];
+    let n = 0;
+    for (const t of list) {
+      const a = anchorOf(t.ref, 'chest', A2);
+      if (!a) continue;
+      const g = aoeEls[n] || (aoeEls[n] = mkTag(true));
+      w.text(g.main, t.main); w.text(g.sub, t.sub); w.text(g.calc, t.calc);
+      w.attr(g.el, 'data-main', t.main ? '' : null);
+      w.attr(g.el, 'data-ref', t.ref);
+      w.style(g.el, 'transform', 'translate(' + r1(a.x) + 'px,' + r1(a.y - 6) + 'px)');
+      show(g.el, true);
+      n++;
+    }
+    hideAoe(n);
+  }
+  function hideAoe(from) { for (let i = from; i < aoeEls.length; i++) show(aoeEls[i].el, false); }
 
   function renderChooser(st, tg) {
     const ids = [local, partnerOf(local)];
@@ -1254,7 +1282,7 @@ export function createCards() {
     while (trapBox.firstChild) trapBox.removeChild(trapBox.firstChild);
     if (denyTimer) { clearTimeout(denyTimer); denyTimer = 0; }
     if (denyAnim) { denyAnim.cancel(); denyAnim = null; }
-    show(hintEl, false); show(denyEl, false); show(tagEl, false); show(chooserEl, false); show(arrowG, false);
+    show(hintEl, false); show(denyEl, false); show(tagEl, false); show(chooserEl, false); show(arrowG, false); hideAoe(0);
     show(prepWrap, false); show(prepPath, false); show(prepAim, false); show(trapWrap, false);
     stats.writes++;
   }

@@ -160,3 +160,23 @@ export function previewTag(o) {
   out.sub = parts.join(' · ');
   return out;
 }
+
+/**
+ * 群攻牌（cardTargets.kind = allEnemies）的逐个敌人预估：preview 里每个活着、真的受到影响（伤害 / 引爆 / 刻印 / 击败 / 熄灯）的敌人各一枚，
+ * 格式与单体完全相同（previewTag kind 'enemy'：扣血大字 + 击败 / 格挡 / 引爆 / 星痕小字 + core 的算式，含易伤、格挡、刻印加成）。
+ * 顺序 = 生成顺序。只格式化 o.pv（= selectors.preview），不另算。
+ * @param {Object} o  { pv, state }
+ * @returns {{ref: string, main: string, sub: string, calc: string}[]}
+ */
+export function aoeTags(o) {
+  const out = [];
+  const es = o && o.pv && o.state ? o.state.enemies : null;
+  if (!es) return out;
+  for (const e of es) {
+    const p = e && e.alive ? o.pv[e.id] : null;
+    if (!p || !(p.dmg > 0 || p.det > 0 || p.markGain > 0 || p.lethal || p.douse > 0)) continue;
+    const t = previewTag({ kind: 'enemy', target: e.id, pv: o.pv, state: o.state });
+    if (t.main || t.sub) out.push({ ref: e.id, main: t.main, sub: t.sub, calc: t.calc });
+  }
+  return out;
+}

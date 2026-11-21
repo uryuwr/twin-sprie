@@ -741,7 +741,7 @@ export const ENEMIES = {
   // ======================= 第二幕 · 暮阶星：普通 7 + 精英 3 + 部件 1（第二幕_v1 §3；数值框架 §8；玩法系统 2026-11-21） =======================
   // 生命写基础值 = 最终 ÷ hpMult 1.4（部件不乘）；上限按 RULES.actCaps[2]（普通 17 / 精英 23，蓄力 27）；进表前 `node tools/sim/run.mjs --check`。
   emberMoth: E({
-    key: 'emberMoth', name: '灯烬蛾', hp: [42, 45], passives: ['swarm'],   /* v1.6 配合差收敛：44–47 × 0.96 */
+    key: 'emberMoth', name: '灯烬蛾', hp: [44, 47], passives: ['swarm'],
     loop: ['pounce', 'dust', 'veil'],
     moves: {
       // 群舞：每只其他存活的灯烬蛾让扑击 +1（3 只时 9）
@@ -751,7 +751,7 @@ export const ENEMIES = {
     },
   }),
   lanternSprite: E({
-    key: 'lanternSprite', name: '灯笼精', hp: [40, 44], strCap: 4, growth: true, passives: ['burstLamp'],   /* v1.6 配合差收敛：42–46 × 0.96 */
+    key: 'lanternSprite', name: '灯笼精', hp: [42, 46], strCap: 4, growth: true, passives: ['burstLamp'],
     loop: ['flame', 'drift', 'blaze'],
     moves: {
       flame: { label: '灯焰', dmg: 7, target: 'one' },   // 初稿 9：困难池三敌组合每人掉血超带（work/act2_tune/band.mjs）
@@ -762,7 +762,7 @@ export const ENEMIES = {
     onDeath(e, H) { for (const p of H.players()) if (!p.down) H.hurtPlayer(p, 4, { blockable: true, src: e.id, cause: 'burstLamp' }); },
   }),
   lampAcolyte: E({
-    key: 'lampAcolyte', name: '持灯学徒', hp: [55, 59], passives: ['lampLit'],   /* v1.6 配合差收敛：57–61 × 0.96 */
+    key: 'lampAcolyte', name: '持灯学徒', hp: [57, 61], passives: ['lampLit'],
     loop: ['light', 'stab', 'screen'],
     moves: {
       // 点灯：给本回合预计伤害最高（还没出手）的友方下一次出招 +4（显示在对方意图上），自身 6 格挡
@@ -777,7 +777,7 @@ export const ENEMIES = {
     },
   }),
   sandRay: E({
-    key: 'sandRay', name: '沙脊鳐', hp: [62, 67],   /* v1.6 配合差收敛：65–70 × 0.96 */
+    key: 'sandRay', name: '沙脊鳐', hp: [65, 70],
     loop: ['skim', 'sandveil', 'burrow'],
     moves: {
       skim:     { label: '掠击', dmg: 10, target: 'one', fixed: true },   // 直取：挺身 / 援护拉不走（Q2 B 的反制）
@@ -786,7 +786,7 @@ export const ENEMIES = {
     },
   }),
   stepLizard: E({
-    key: 'stepLizard', name: '砂阶蜥', hp: [64, 69], strCap: 4, growth: true, passives: ['basking'],   /* v1.6 配合差收敛：67–72 × 0.96 */
+    key: 'stepLizard', name: '砂阶蜥', hp: [67, 72], strCap: 4, growth: true, passives: ['basking'],
     init(e) { e.sunHit = 0; },
     // 设计包初稿 撕咬 11 / 尾扫 5 全体 / 蜷伏 / 猛扑 13：晒背封顶 +4 后 EA2 最坏 26、HA2 28（上限 17）。
     // 改为 撕咬 9 / 蜷伏 / 猛扑 9（晒背叠满 13），去掉尾扫：两只同时出现时 13 ≤ 17，HA2 与枪阵同回合 4 + 13 = 17（work/act2_tune/check.mjs）
@@ -801,7 +801,7 @@ export const ENEMIES = {
     endTurn(e, H) { if (!e.sunHit) H.setStatus(e, 'str', Math.min(e.str + 2, 4), e.id); e.sunHit = 0; },
   }),
   ballista: E({
-    key: 'ballista', name: '机关弩车', hp: [71, 76],   /* v1.6 配合差收敛：74–79 × 0.96 */
+    key: 'ballista', name: '机关弩车', hp: [74, 79],
     loop: ['wind', 'volley', 'bolt'],
     moves: {
       wind:   { label: '上弦', block: 8 },
@@ -810,7 +810,7 @@ export const ENEMIES = {
     },
   }),
   wardenPuppet: E({
-    key: 'wardenPuppet', name: '巡卫偶', hp: [79, 84], guardAura: true, passives: ['guardAura'],   /* v1.6 配合差收敛：82–87 × 0.96 */
+    key: 'wardenPuppet', name: '巡卫偶', hp: [82, 87], guardAura: true, passives: ['guardAura'],
     loop: ['bash', 'formation', 'bash2', 'spears'],
     moves: {
       bash:      { label: '盾击', dmg: 12, target: 'one' },
@@ -822,7 +822,7 @@ export const ENEMIES = {
 
   // —— 第二幕精英 ——
   dawnHerald: E({
-    key: 'dawnHerald', name: '拂晓会执灯使', hp: [179, 184], elite: true, passives: ['lampOath', 'lampOut'],   /* v1.6 配合差收敛：186–192 × 0.96 */
+    key: 'dawnHerald', name: '拂晓会执灯使', hp: [186, 192], elite: true, passives: ['lampOath', 'lampOut'],
     init(e, H) { H.spawn('heraldLantern', { owner: e.id }); },
     loop: ['summon', 'chain', 'dawn', 'rain'],
     moves: {
@@ -842,7 +842,7 @@ export const ENEMIES = {
     moves: { flame: { label: '灯焰', dmg: 7, target: 'one' } },
   }),
   bellTower: E({
-    key: 'bellTower', name: '鸣钟机楼', hp: [274, 285], elite: true, passives: ['bellRule'],   /* v1.6 配合差收敛：285–297 × 0.96 */
+    key: 'bellTower', name: '鸣钟机楼', hp: [285, 297], elite: true, passives: ['bellRule'],
     init(e) { e.bell = 3; e.hitP1 = 0; e.hitP2 = 0; },
     loop: ['pendulum', 'hammer', 'tune'],
     moves: {
@@ -862,7 +862,7 @@ export const ENEMIES = {
     pickMove(e) { return e.bell <= 0 ? 'ring' : null; },
   }),
   haulGolem: E({
-    key: 'haulGolem', name: '拽阶巨偶', hp: [276, 290], elite: true, cable: true, passives: ['cableLink'],   /* v1.6 配合差收敛：288–302 × 0.96 */
+    key: 'haulGolem', name: '拽阶巨偶', hp: [288, 302], elite: true, cable: true, passives: ['cableLink'],
     init(e) { e.haulPlus = 0; },
     loop: ['haul', 'cable', 'tighten', 'crash'],
     moves: {

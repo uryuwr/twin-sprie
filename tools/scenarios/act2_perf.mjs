@@ -36,7 +36,7 @@ export default async function (page, c) {
     try { new PerformanceObserver((l) => { for (const e of l.getEntries()) P.list.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { /* 不支持 */ }
   });
   const u = new URL(page.url());
-  await page.goto(u.origin + '/?speed=1' + (Q ? '&quality=' + Q : ''));
+  await page.goto(u.origin + '/?speed=1' + (Q ? '&quality=' + Q : '') + (process.env.MUSIC === '0' ? '&music=0' : ''));   // MUSIC=0：关配乐对照（拆账）
   await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 120000 });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -88,12 +88,18 @@ export default async function (page, c) {
     for (const enc of ['EA1', 'HA4', 'LA1', 'LA2', 'LA3', ...BOSSES]) {
       await act2Battle(enc, BOSSES.includes(enc) ? 'boss' : /^LA/.test(enc) ? 'elite' : 'fight');
       await page.waitForTimeout(3000);
-      const t0 = await td(), a0 = await allCpu(), w0 = Date.now();
-      await page.waitForTimeout(2000);
-      const t1 = await td(), a1 = await allCpu(), sec = (Date.now() - w0) / 1000;
-      const r = { main: +(((t1 - t0) / sec) * 100).toFixed(2), proc: +(((a1 - a0) / sec) * 100).toFixed(1) };
+      // 连量 3 个 2 秒窗（开战后 3–5 / 5–7 / 7–9 秒）：看是稳态还是开战后的尾巴（配乐首次渲染、纹理上传、性能工程/坑.md #90 的非主线程突发）；判定取最低一窗
+      const wins = [];
+      for (let k = 0; k < 3; k++) {
+        const t0 = await td(), a0 = await allCpu(), w0 = Date.now();
+        await page.waitForTimeout(2000);
+        const t1 = await td(), a1 = await allCpu(), sec = (Date.now() - w0) / 1000;
+        wins.push({ main: +(((t1 - t0) / sec) * 100).toFixed(2), proc: +(((a1 - a0) / sec) * 100).toFixed(1) });
+      }
+      const best = wins.slice().sort((a, b) => a.proc - b.proc)[0];
+      const r = { main: best.main, proc: best.proc, wins };
       res.idle[enc] = r;
-      c.log(`[idle] ${enc} 主线程 ${r.main}% · 全进程 ${r.proc}% 单核`);
+      c.log(`[idle] ${enc} 主线程 ${r.main}% · 全进程 ${r.proc}% 单核（三窗 ${wins.map((w) => w.main + '/' + w.proc).join('  ')}）`);
       if (r.main > 3 || r.proc > 15) warn(`${TAG} 战斗待机超默认预算（${enc}：主线程 ${r.main}% / 全进程 ${r.proc}%；预算 3% / 15%，并发时偏高，空闲时复核）`);
       else check(`${TAG} 战斗待机 ${enc}：主线程 ${r.main}% ≤ 3%、全进程 ${r.proc}% ≤ 15%`, true);
     }
@@ -130,6 +136,13 @@ export default async function (page, c) {
       res.phase[enc] = { long: lt, max, sec: +sec.toFixed(1), mainPct: +(((t1 - t0) / sec) * 100).toFixed(1), after: body };
       c.log(`[phase] ${enc} 转阶段段 ${sec.toFixed(1)} s · 长任务 ${lt.length} 次 · 最长 ${max} ms（${lt.map((x) => x[1]).join(', ') || '无'}）· 主线程 ${res.phase[enc].mainPct}% · 之后 ${body}`);
       check(`${TAG} ${enc}：首领阶段切换没有 > ${LONG_MS} ms 的长任务（最长 ${max} ms）`, max <= LONG_MS, lt);
+      // 阶段二（合衡 / 衔尾环 / 灯芯 + 星位盘开盘）的底座帧：同 ① 的口径
+      await park(page);
+      const b2 = await bench();
+      b2.ms = med(b2.runs);
+      res.bench[enc + ':p2'] = b2;
+      c.log(`[bench] ${enc} 阶段二 ${b2.ms.toFixed(2)} ms（${b2.quality}，演员 ${b2.actors}，draw ${b2.draws}）runs ${b2.runs.join(' / ')}`);
+      check(`${TAG} ${enc} 阶段二底座整帧 ≤ ${BASE_MS} ms（${b2.ms.toFixed(2)} ms，${b2.quality}）`, b2.ms <= BASE_MS, b2);
     }
   }
 

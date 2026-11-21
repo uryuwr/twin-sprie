@@ -24,7 +24,7 @@ export const RELICS = [
   {"id":"rg","name":"共鸣星核","rarity":"rare","source":"pool","res":true,"text":"每个己方回合结束时，若本回合你和搭档都引爆过星痕，两人各获得 4 格挡","flow":"D1"},
   {"id":"rh","name":"虫洞罗盘","rarity":"rare","source":"pool","res":true,"text":"每场战斗开始时，你和搭档身前各出现一枚\"星辉护符\"（伏星：被攻击时获得 12 格挡，持有者抽 1；不是卡牌，翻开后消失）","flow":"D2 · N2"},
   {"id":"ri","name":"伊瑟之心","rarity":"rare","source":"boss","res":false,"text":"每回合 +1 能量。你不能在营地休憩（搭档为你守夜时可以）；穿越虫洞时你只回复 50% 已损失生命","flow":"通用"},
-  {"id":"rj","name":"恒星余烬","rarity":"rare","source":"boss","res":false,"text":"规则改写：你的星痕不再减半；你的星痕每色上限 4","flow":"刻印侧"},
+  {"id":"rj","name":"恒星余烬","rarity":"rare","source":"boss","res":false,"text":"规则改写：你的星痕不再减半，但在每个敌人身上最多只叠 4 层","flow":"刻印侧"},
   {"id":"rk","name":"双生星位","rarity":"rare","source":"boss","res":false,"text":"规则改写：你的伏星位 +1（3 个）；你只能把伏星盖在搭档身前","flow":"伏星侧 · D4"},
   {"id":"rl","name":"半月棱镜","rarity":"rare","source":"boss","res":false,"text":"规则改写：你的引爆只消耗目标身上一半的搭档星痕（向上取整），按消耗的层数兑现","flow":"引爆侧 · D1′"},
   {"id":"rm","name":"星盘守望","rarity":"rare","source":"boss","res":false,"text":"规则改写：回合结束时，你可以保留至多 2 张手牌（保留的牌自动亮给搭档）；你每回合少抽 1 张（不低于 4 张）","flow":"通用 · D1"},

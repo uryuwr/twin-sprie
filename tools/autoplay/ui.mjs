@@ -159,9 +159,11 @@ export async function overlayInfo(page) {
     if (vis(story)) {
       out.story = { id: (story && story.dataset.id) || (sa && sa.id) || '?', kind: (story && story.dataset.kind) || (sa && sa.kind) || '', done: !!(sa && sa.done), sig: JSON.stringify(sa) };
       const opts = [...document.querySelectorAll('[data-ts="storyOpt"]')].filter(vis).map((e) => e.dataset.k);
-      const ends = [...document.querySelectorAll('[data-ts="storyEnd"]')].filter(vis).map((e) => e.dataset.pid + ':' + e.dataset.k);
+      // 结局投票：已经投过的那一栏（有 is-on）和点不了的（data-off）不再给，单人双控两栏都要投（终幕关卡岗 2026-11-21：之前一直点 1P 的"回家"卡住）
+      const endEls = [...document.querySelectorAll('[data-ts="storyEnd"]')].filter(vis), voted = new Set(endEls.filter((e) => e.classList.contains('is-on')).map((e) => e.dataset.pid));
+      const ends = endEls.filter((e) => !voted.has(e.dataset.pid) && !e.hasAttribute('data-off')).map((e) => e.dataset.pid + ':' + e.dataset.k);
       out.story.opts = opts; out.story.ends = ends;
-      out.story.next = vis(document.querySelector('[data-ts="storyNext"]'));
+      out.story.next = [...story.querySelectorAll('[data-ts="storyNext"]')].some(vis);
     }
     const dlg = document.querySelector('[data-ts="tutorDialog"]');
     if (vis(dlg)) out.dialog = { next: vis(document.querySelector('[data-ts="tutorNext"]')), sel: '[data-ts="tutorNext"]' };

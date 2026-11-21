@@ -1,7 +1,9 @@
-/* 覆盖层：牌组查看（两人 × 牌组 / 遗物，16 张一页，分页不滚动）、设置（页签；本局：保存并回主菜单 / 放弃本局）、确认框。
+/* 覆盖层：行囊（两人 × 牌组 16 张一页 / 遗物 10 件一页 / 物资 8 件一页，分页不滚动）、设置（页签；本局：保存并回主菜单 / 放弃本局）、确认框。
  * Esc / 右键空白 / "关闭"只关栈顶一层（A.ov.back = 下面那层）。 */
-import { esc, btn, ic, cardHTML, relicHTML, charName } from './widgets.js';
-import { cardDef } from '../core_adapter.js';
+import { esc, btn, ic, cardHTML, charName, pagerHTML, inventoryRelicText } from './widgets.js';
+import { cardDef, relicDef, rarityName } from '../core_adapter.js';
+import { bustHTML } from './portraits.js';
+import { relicIcon, relicMedal } from '../../ui/icons.js';
 import * as flow from '../flow.js';
 import { getPowerSave, setPowerSave } from '../../battle/stage/cast.js';
 import { getGlobalStage, QUALITY_KEY } from '../../render/stage.js';   // 画质档（设置 → 画质，UI 美术 2026-11-21）
@@ -30,24 +32,63 @@ export function renderOverlay(A) {
 }
 
 function deckHTML(A, o) {
-  const run = A.run, P = run.P[o.pid];
-  let body;
+  // 行囊（局内查看岗 2026-11-21，制作人 #3 / #22）：一块面板 = 人物切换（两人都能看）+ 牌组 / 遗物 / 物资三页签 + 翻页（不滚动）。
+  // 地图、局内各页（topBar 的"行囊"）、头像小卡、战斗右上都打开它；o = {t: 'deck', pid, tab: 'cards' | 'relic' | 'sup', page, sort}
+  const run = A.run, P = run.P[o.pid] || run.P.p1;
+  if (!run.P[o.pid]) o.pid = 'p1';
+  if (!BAG_TABS.some(([k]) => k === o.tab)) o.tab = 'cards';
+  const sups = supplyItems(P);
+  let body, pages = 1;
   if (o.tab === 'relic') {
-    body = `<div class="rn-dk-grid is-relic">${P.relics.map((r) => relicHTML(r)).join('') || '<p class="rn-dim">还没有遗物</p>'}</div>`;
+    pages = Math.max(1, Math.ceil(P.relics.length / PER_R));
+    o.page = Math.max(0, Math.min(o.page, pages - 1));
+    body = P.relics.length ? `<div class="pv-bag-list" data-ts="bagRelics">${P.relics.slice(o.page * PER_R, o.page * PER_R + PER_R).map((r) => bagRow(r, relicMeta(r), inventoryRelicText(r))).join('')}</div>`
+      : `<div class="pv-bag-empty">${ic('rock', 40)}<span>还没有遗物：星匣、精英、首领、商店柜台都能拿到</span></div>`;
+  } else if (o.tab === 'sup') {
+    pages = Math.max(1, Math.ceil(sups.length / PER_S));
+    o.page = Math.max(0, Math.min(o.page, pages - 1));
+    const hpLabel = run.step?.t === 'battle' ? '入战生命' : '生命';
+    const stats = [['heart', hpLabel, `${P.hp}<small> / ${P.maxHp}</small>`], ['coin', '金币', P.gold], ['deck', '牌组', `${P.deck.length}<small> 张 · 已升级 ${P.deck.filter((c) => c.up).length}</small>`]];
+    body = `<div class="pv-bag-stats" data-ts="bagStats">${stats.map(([icon, k, v]) => `<span class="pv-bag-stat">${ic(icon, 24)}<i>${k}</i><b>${v}</b></span>`).join('')}</div>`
+      + (sups.length ? `<div class="pv-bag-list is-sup" data-ts="bagSupplies">${sups.slice(o.page * PER_S, o.page * PER_S + PER_S).map((x) => bagRow(x.r, x.meta, x.text)).join('')}</div>`
+        : `<div class="pv-bag-empty is-sup">${ic('chest', 40)}<span>身上没有常驻物资或临时增益（金币、最大生命这类物资拿到时就用掉了）</span></div>`);
   } else {
     let list = P.deck.slice();
     if (o.sort === 'type') list.sort((a, b) => TYPE_ORDER.indexOf((cardDef(a.id) || {}).type) - TYPE_ORDER.indexOf((cardDef(b.id) || {}).type));
     if (o.sort === 'cost') list.sort((a, b) => String((cardDef(a.id) || {}).cost).localeCompare(String((cardDef(b.id) || {}).cost)));
-    const pages = Math.max(1, Math.ceil(list.length / PER));
+    pages = Math.max(1, Math.ceil(list.length / PER));
     o.page = Math.max(0, Math.min(o.page, pages - 1));
-    body = `<div class="rn-dk-grid">${list.slice(o.page * PER, o.page * PER + PER).map((c) => cardHTML(c.id, c.up, { s: 0.86, for: o.pid })).join('')}</div>
-<div class="rn-pager">${btn('◀ 上一页', 'ovPage', -1, { sm: true, off: o.page > 0 ? '' : '已经是第一页' })}<span class="rn-num">${o.page + 1} / ${pages}</span>${btn('下一页 ▶', 'ovPage', 1, { sm: true, off: o.page < pages - 1 ? '' : '已经是最后一页' })}</div>`;
+    body = `<div class="rn-dk-grid pv-bag-cards">${list.slice(o.page * PER, o.page * PER + PER).map((c) => cardHTML(c.id, c.up, { s: 0.86, for: o.pid })).join('')}</div>`;
   }
-  const tabs = ['p1', 'p2'].map((q) => btn(`${esc(charName(run.P[q].ch))}的牌组 ${run.P[q].deck.length}`, 'ovTab', q + ':cards', { kind: q, sm: true, on: o.pid === q && o.tab === 'cards' })
-    + btn(`${esc(charName(run.P[q].ch))}的遗物 ${run.P[q].relics.length}`, 'ovTab', q + ':relic', { kind: q, sm: true, on: o.pid === q && o.tab === 'relic' })).join('');
-  const sorts = o.tab === 'cards' ? [['get', '获得顺序'], ['type', '类型'], ['cost', '费用']].map(([k, n]) => btn(n, 'ovSort', k, { sm: true, on: o.sort === k, cls: 'is-chip' })).join('') : '';
-  return `<div class="rn-ov"><div class="rn-ovp rn-panel" data-ts="runDeck"><h3>牌组查看</h3>${btn('关闭 Esc', 'ovClose', null, { sm: true, cls: 'rn-ovx' })}
-<div class="rn-tabs">${tabs}<span class="rn-sp"></span>${sorts}</div>${body}</div></div>`;
+  const n = { cards: P.deck.length, relic: P.relics.length, sup: sups.length };
+  // 人物切换 = 取值（胶囊分段，UI v2）；页签 = 下划线文字（同设置页）
+  const who = `<div class="ui-seg pv-bag-who" role="tablist" aria-label="看谁的行囊">${['p1', 'p2'].map((q) => `<button type="button" class="ts-${q}${o.pid === q ? ' is-on' : ''}" data-act="ovTab" data-arg="${q}:${o.tab}" data-ts="bagWho" data-pid="${q}">${bustHTML(run.P[q].ch, charName(run.P[q].ch), 28, 'pv-bag-av')}<span>${esc(charName(run.P[q].ch))}</span><small>${q === 'p1' ? '1P' : '2P'}</small></button>`).join('')}</div>`;
+  const tabs = BAG_TABS.map(([k, name]) => `<button type="button" class="rn-set-tab${o.tab === k ? ' is-on' : ''}" data-act="ovTab" data-arg="${o.pid}:${k}" data-ts="bagTab" data-tab="${k}"><span>${name} <b class="pv-bag-n">${n[k]}</b></span></button>`).join('');
+  const sorts = o.tab === 'cards' ? `<div class="ui-seg pv-bag-sort">${[['get', '获得顺序'], ['type', '类型'], ['cost', '费用']].map(([k, nm]) => `<button type="button" class="${o.sort === k ? 'is-on' : ''}" data-act="ovSort" data-arg="${k}"><span>${nm}</span></button>`).join('')}</div>` : '';
+  const pager = pagerHTML(o.page, pages, 'ovPage', { ts: 'bagPager' });
+  return `<div class="rn-ov"><div class="rn-ovp rn-panel pv-bagp ts-${o.pid}" data-ts="runDeck" data-pid="${o.pid}" data-tab="${o.tab}"><div class="pv-bag-h"><h3>行囊</h3>${who}</div>${btn('', 'ovClose', null, { icon: 'close', cls: 'rn-ovx is-icon', title: '关闭（Esc）' })}
+<div class="rn-set-tabs pv-bag-tabs">${tabs}<span class="rn-sp"></span>${sorts}</div><div class="pv-bag-body">${body}</div><div class="pv-bag-foot">${pager}</div></div></div>`;
+}
+const PER_R = 10, PER_S = 8;
+const BAG_TABS = [['cards', '牌组'], ['relic', '遗物'], ['sup', '物资']];
+/** 遗物一行的小字：品级 · 来源 · 共鸣。 */
+function relicMeta(r) {
+  const src = r.boss ? '首领' : r.start ? '起始' : r.supply ? '着陆物资' : '';
+  return [rarityName(r.rarity || 'common'), src, r.once ? '拾取时已生效' : r.res ? '共鸣：两人都生效' : ''].filter(Boolean).join(' · ');
+}
+/** 物资页的条目：身上的着陆物资（常驻效果的那些，也算遗物）+ 临时增益（还剩几场）。金币 / 最大生命 / 删打击这类物资拿到时就用掉了，不列。 */
+function supplyItems(P) {
+  const out = P.relics.filter((r) => r.supply && !r.once).map((r) => ({ r, meta: `着陆物资 · ${rarityName(r.rarity || 'common')} · 常驻（也在遗物页）`, text: inventoryRelicText(r) }));
+  for (const t of P.temp || []) {
+    const d = relicDef(t.id) || {};
+    out.push({ r: Object.assign({}, d, { id: t.id, name: t.name || d.name, rarity: d.rarity || 'common' }), meta: `临时增益 · 还剩 ${t.n} 场战斗`, text: d.text || '' });
+  }
+  return out;
+}
+/** 列表一行（遗物 / 物资）：图标章 + 名字 + 小字 + 效果全文（2 行内放得下：最长约 61 字）。 */
+function bagRow(r, meta, text) {
+  return `<div class="pv-bag-row ts-r-${r.rarity || 'common'}${r.res ? ' is-res' : ''}" data-ts="bagRow"><span class="pv-bag-ic is-medal">${relicMedal(r, { size: 56 })}</span>`
+    + `<span class="pv-bag-tx"><span class="pv-bag-nm"><b>${esc(r.name)}</b><i>${esc(meta)}</i></span><span class="pv-bag-t">${esc(text || '')}</span></span></div>`;
 }
 
 const SET_ROWS = {

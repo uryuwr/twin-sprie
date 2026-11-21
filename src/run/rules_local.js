@@ -52,7 +52,10 @@ export function rollCards(run, R, p, kind, ownOnly, chOver) {
   return ids;
 }
 
-export const ownedRelicIds = (run, p) => run.P[p].relics.map((r) => r.id).filter(Boolean);
+/** 某人已有的遗物 id（池里的遗物带 id；开局物资 / 事件遗物只有 key，也算上——去重口径：两人任一人有了就不再出，共鸣遗物两人各存一份）。 */
+export const ownedRelicIds = (run, p) => run.P[p].relics.map((r) => r.id || r.key).filter(Boolean);
+/** 两人已有的遗物 id 合集（星匣 / 商店 / 事件 / 首领遗物抽取都按它去重）。 */
+export const teamRelicIds = (run) => ownedRelicIds(run, 'p1').concat(ownedRelicIds(run, 'p2'));
 const charsOf = (run) => [run.P.p1.ch, run.P.p2.ch];
 
 /** 遗物抽取：n 件、品级权重 w（普通 / 罕见 / 稀有）、resChance = 其中一格是共鸣遗物的概率、excl = 不能再出的 id。 */
@@ -73,7 +76,11 @@ export function rollRelics(run, R, n, w, resChance, excl) {
   return out;
 }
 /** 首领遗物：首领池抽 4 件（v1.3：首领遗物已进 core 并在战斗里生效；伊瑟之心的营地 / 虫洞代价读 core.RELICS.iseHeart.noRest / wormholeHeal，流程侧待接）。 */
-export function rollBossRelics(run, R) { return R.shuffle('relic', relicPool(charsOf(run), true, run.act || 1)).slice(0, 4); }
+export function rollBossRelics(run, R) {
+  // 已有的首领遗物不再摆出来（第二幕起首领池仍含第一幕的首领遗物；第一幕谁都还没有首领遗物 → 池数组不变、随机消耗逐位不变）
+  const own = teamRelicIds(run);
+  return R.shuffle('relic', relicPool(charsOf(run), true, run.act || 1).filter((id) => !own.includes(id))).slice(0, 4);
+}
 
 /* 商店（生成、价格、购买、刷新）v1.3 起在 shop.js；这里保留旧导出名，免得界面 / 测试的 import 断掉。 */
 export { genShop, removePrice } from './shop.js';

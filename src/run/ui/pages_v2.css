@@ -39,27 +39,64 @@
 .rn-lobby .rn-seat b { font: var(--fw-num) var(--fs-num)/1 var(--font-num); }
 .rn-lobby .rn-seat + .rn-seat { margin-top: var(--sp-2); }
 
-/* ===================== 宝箱：两把锁 = 两块瓷面板，星匣悬在场景的透镜门里 ===================== */
-.pv-chest { left: 0; top: 196px; width: 1600px; height: 312px; display: flex; justify-content: center; align-items: center; gap: var(--sp-7); }
-.pv-lock { width: 300px; height: 300px; padding: var(--sp-5) var(--sp-5) var(--sp-4); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3);
-  transition: box-shadow var(--mo-t3) var(--ease-enter); }
-.pv-lock.is-open { box-shadow: 0 0 0 3px var(--pc), 0 0 0 5px var(--indigo), 0 0 26px 2px var(--pc-soft), var(--elev-3); }
-.pv-lock-av { box-shadow: 0 0 0 3px var(--pc), 0 0 0 5px var(--indigo), var(--elev-2); }
-.pv-lock-n { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); color: var(--text); }
-.pv-lock-st { display: inline-flex; align-items: center; gap: var(--sp-2); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); color: var(--text-dim); }
-.pv-lock-st .si { color: var(--indigo); }
-.pv-lock.is-open .pv-lock-st { color: var(--text); }
-.pv-lock.is-open .pv-lock-st .si { color: var(--gold-deep); }
-.pv-lock-b { margin-top: auto; min-width: 160px; }
-.pv-chest-c { position: relative; width: 300px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); color: var(--text-on-indigo); }
-.pv-chest-ic { display: grid; place-items: center; width: 128px; height: 128px; color: var(--gold-bright); }
-.pv-chest-c b { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
-.pv-chest-c i { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--text-on-indigo-dim); text-shadow: 0 0 2px var(--text-halo-dark); }
-.pv-chest-f { top: 560px; flex-direction: column; gap: var(--sp-3); }
-.pv-log { margin: 0; max-width: 820px; text-align: center; font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
-.pv-log > span { margin-right: var(--sp-3); font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--gold-bright); }
-.pv-gold { display: inline-flex; align-items: center; gap: var(--sp-2); height: 36px; padding: 0 var(--sp-4); border-radius: var(--radius-pill); background: var(--surf-on-dark); color: var(--text-on-indigo); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); }
-.pv-gold .si { color: var(--gold-bright); }
+/* ===================== 宝箱双锁（开锁交互 v1，2026-11-21；方案 A「双钥合匣」，结构与演出见 src/run/ui/chest_fx.js）=====================
+ * 星匣悬在透镜门里（门心 800, 352），锁芯在门的左右，光丝连到门边；识别色只画在靛釉锁芯、光丝、胸像环上；静止零动画（演出全是一次性 WAAPI）。 */
+.ck { left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; color: var(--text-on-indigo); }
+.ck > * { position: absolute; }
+.ck button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.ck-lock { top: 296px; width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; }
+.ck-core { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle at 40% 32%, var(--indigo-2), var(--indigo));
+  box-shadow: 0 0 0 2px var(--porcelain), 0 0 0 3.5px var(--edge), var(--elev-2); transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.ck-lock:not(.is-open):not(.is-wait):hover .ck-core { transform: scale(1.06); }
+.ck-lock:focus-visible .ck-core { box-shadow: var(--focus-ring-dark), var(--elev-2); }
+.ck-kh { width: 96px; height: 96px; overflow: visible; }
+.ck-khr { fill: none; stroke: var(--pc); stroke-width: 3; opacity: .55; }
+.ck-lock.is-wait .ck-khr { stroke-dasharray: .1 6.2; stroke-linecap: round; stroke-width: 3.4; opacity: .9; }   /* 点线 = 还没定（等搭档） */
+.ck-khg { fill: var(--porcelain-hi); transform-box: view-box; transform-origin: 0 0; }
+.ck-lock.is-open .ck-khr { opacity: 1; }
+.ck-lock.is-open .ck-khg { fill: var(--pc); transform: rotate(90deg); }
+.ck-lock.is-open .ck-core { box-shadow: 0 0 0 2px var(--porcelain), 0 0 0 3.5px var(--edge), 0 0 26px 4px var(--pc-soft), var(--elev-2); cursor: default; }
+.ck-lock.is-wait { cursor: default; }
+.ck-beam { top: 350px; height: 4px; border-radius: 2px; background: var(--pc); opacity: .16; transform-origin: 0 50%; }
+.ck-beam.ts-p2 { transform-origin: 100% 50%; }
+.ck-beam.is-on { opacity: 1; box-shadow: 0 0 10px 1px var(--pc-soft); }
+.ck-seat { top: 420px; width: 220px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+.ck-seat .rn-bust { box-shadow: 0 0 0 3px var(--pc), 0 0 0 5px var(--indigo), var(--elev-2); }
+.ck-seat > b { font: var(--fw-title) var(--fs-m)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.ck-st { display: inline-flex; align-items: center; gap: var(--sp-2); font: var(--fw-em) var(--fs-s-ui)/1.2 var(--font-ui); color: var(--text-on-indigo-dim); white-space: nowrap; }
+.ck-st .si { color: var(--text-on-indigo-dim); }
+.ck-seat.is-open .ck-st { color: var(--text-on-indigo); }
+.ck-seat.is-open .ck-st .si { color: var(--pc); }
+.ck-box { left: 690px; top: 246px; width: 220px; height: 220px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+.ck-box.is-both { border-radius: 50%; }
+.ck-box > b { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.ck-box > span { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo-dim); }
+.ck-box.is-both > span { color: var(--gold-bright); }
+.ck-chest { width: 120px; height: 120px; overflow: visible; transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.ck-box.is-both:hover .ck-chest { transform: scale(1.05); }
+.ck-box:focus-visible .ck-chest { filter: drop-shadow(0 0 6px var(--gold-bright)); }
+.ck-chest path { fill: none; stroke: var(--gold-bright); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; }
+.ck-chest .ck-body > path:first-child, .ck-chest .ck-lid > path:first-child { fill: color-mix(in srgb, var(--indigo) 70%, transparent); }
+.ck-chest .ck-h { stroke-width: 2; opacity: .6; }
+.ck-dot { fill: var(--pc); stroke: var(--indigo); stroke-width: 1.5; }
+.ck-lid { transform-box: view-box; transform-origin: 23px 55px; }
+.ck-in { opacity: 0; }
+.ck-star { fill: var(--gold-bright) !important; stroke: none !important; }
+.ck.is-open .ck-lid { transform: rotate(-26deg) translateY(-3px); }
+.ck.is-open .ck-in { opacity: 1; transform: translateY(-18px); }
+.ck-flash { left: 610px; top: 162px; width: 380px; height: 380px; border-radius: 50%; opacity: 0; pointer-events: none;
+  background: radial-gradient(circle, var(--porcelain-hi) 0%, color-mix(in srgb, var(--porcelain-hi) 55%, transparent) 32%, color-mix(in srgb, var(--porcelain-hi) 0%, transparent) 68%); }
+.ck-sp { left: 800px; top: 320px; width: 0; height: 0; }
+.ck-sp i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; opacity: 0; background: var(--gold-bright);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+.ck-fly { left: 786px; top: 338px; width: 28px; height: 28px; border-radius: 50%; opacity: 0; background: radial-gradient(circle at 38% 32%, var(--gold-bright), var(--gold)); box-shadow: 0 0 0 2px var(--pc), 0 0 12px var(--gold-bright); }
+.ck-gold { left: 660px; top: 494px; width: 280px; height: 40px; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); border-radius: var(--radius-pill); background: var(--surf-on-dark);
+  color: var(--text-on-indigo); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); }
+.ck-gold .si { color: var(--gold-bright); }
+.ck-gold b { font: var(--fw-num) 24px/1 var(--font-num); font-variant-numeric: var(--num-features); color: var(--gold-bright); }
+.ck-log { left: 300px; top: 552px; width: 1000px; margin: 0; text-align: center; font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+.ck-log > span { margin-right: var(--sp-3); font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--gold-bright); }
+.ck-foot { top: 716px; }
 
 /* ===================== 归途星图碎片：透镜门外一圈四段弧（同归途星图页的星盘语言）===================== */
 .pv-fring { left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; pointer-events: none; }
@@ -187,3 +224,89 @@
 .sm-team .ui-num, .rn-set-row .rn-num[data-aval], .rn-price > span, .rn-lobby .net-code, .rn-lobby .rn-addr, .rn-lobby .rn-seat b { line-height: var(--lh-tight); }   /* 数字字体上下伸超出 1em：行高 1 会被裁 2px（坑 CX4） */
 .pv-res-r .rn-res-box h3 { min-width: 32px; }        /* 标题下 32px 金短线比"账"字宽：撑出 scrollWidth（坑 #2） */
 .sl-bust.is-empty { box-shadow: none; }   /* 空席位的胸像：只留凹区底，不画内圈（一层框） */
+
+/* ===================== 局内查看（局内查看岗 2026-11-21）：行囊浮层 · 行囊按钮 · 翻页条 · 已有 ×N · 商店金币 =====================
+ * 一层框：只有浮层面板有边；里面分组用 --surf-2 凹区。没有内部滚动条：牌组 16 张 / 遗物 10 件 / 物资 8 件一页，翻页。静止零动画。 */
+/* 行囊按钮（topBar 右上一组 / 地图 / 战斗右上）：深底 B2 + 金色图标 + 字（原来的 B4 图标钮在场景上看不见） */
+.pv-bag { height: 48px; padding: 0 var(--sp-4); border-radius: var(--radius-pill); }
+.pv-bag .si { color: var(--gold-bright); }
+.pg-top-r .rn-btn.is-pri.pv-leave { height: 48px; }
+.sm-bag { right: 256px; top: 20px; }
+.is-plan .sm-bag { right: 92px; }   /* 星图总览里"星图总览"按钮藏起，行囊往右靠 */
+.rn-bbag { position: absolute; right: 116px; top: 8px; z-index: 13; height: 44px; padding: 0 var(--sp-4); pointer-events: auto; }
+.rn-bbag[hidden] { display: none; }
+.rn-bbag .si { color: var(--gold-bright); }
+
+/* 行囊浮层：标题 + 人物切换（胶囊分段）/ 页签（下划线文字，同设置页）+ 排序 / 内容 / 翻页 */
+.rn-ovp.pv-bagp { display: flex; flex-direction: column; }
+.pv-bag-h { flex: none; height: 56px; display: flex; align-items: center; gap: var(--sp-6); padding-right: 64px; }
+.pv-bag-h h3 { margin: 0; }
+.pv-bag-who > button { gap: var(--sp-2); padding: 0 var(--sp-4) 0 6px; }
+.pv-bag-who small { font: var(--fw-num) var(--fs-xs)/1 var(--font-num); opacity: 0.7; }
+.pv-bag-av { flex: none; box-shadow: 0 0 0 2px var(--pc); }
+.pv-bag-tabs { flex: none; align-items: center; margin-top: var(--sp-2); }
+.pv-bag-n { font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); font-variant-numeric: var(--num-features); margin-left: 2px; }
+.pv-bag-sort { padding: 3px; }
+.pv-bag-sort > button { height: 36px; min-width: 0; padding: 0 var(--sp-3); }
+.pv-bag-body { flex: 1; min-height: 0; padding-top: var(--sp-5); }
+.rn-dk-grid.pv-bag-cards { height: 430px; gap: 16px; }
+.pv-bag-list { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 96px; gap: 10px var(--sp-4); }
+.pv-bag-row { display: flex; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-4); border-radius: var(--radius-m); background: var(--surf-2); min-width: 0; }
+.pv-bag-ic { width: 56px; height: 56px; flex: none; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--indigo-2), var(--indigo)); color: var(--gold-bright); }
+.pv-bag-row.is-res .pv-bag-ic { color: var(--porcelain-hi); }
+.pv-bag-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.pv-bag-nm { display: flex; align-items: baseline; gap: var(--sp-3); white-space: nowrap; }
+.pv-bag-nm b { font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); color: var(--text); }
+.pv-bag-nm i { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--text-dim); }
+.pv-bag-t { font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text); }
+.pv-bag-stats { display: flex; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.pv-bag-stat { height: 64px; display: inline-flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-5); border-radius: var(--radius-m); background: var(--surf-2); white-space: nowrap; }
+.pv-bag-stat .rn-ico { color: var(--indigo); }
+.pv-bag-stat i { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--text-dim); }
+.pv-bag-stat b { font: var(--fw-num) var(--fs-num)/var(--lh-tight) var(--font-num); font-variant-numeric: var(--num-features); color: var(--text); }
+.pv-bag-stat b small { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-dim); }
+.pv-bag-empty { height: 420px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); color: var(--text-dim); font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); text-align: center; }
+.pv-bag-empty.is-sup { height: 300px; }
+.pv-bag-empty .rn-ico { color: var(--gold-deep); }
+.pv-bag-foot { flex: none; height: 48px; display: flex; align-items: center; justify-content: center; }
+
+/* 翻页条（制作人 #24）：实底胶囊。瓷面上 = 凹槽 + 瓷白按钮；场景上（.is-dark）= 靛底 + 发丝边。到头的那颗只去掉按钮底、字换次一档（仍 ≥ 4.5:1），不整颗变透明 */
+.pv-pager { display: inline-flex; align-items: center; gap: var(--sp-1); height: 48px; padding: 4px; box-sizing: border-box; border-radius: var(--radius-pill); background: var(--surf-2); }
+.pv-pg-b { position: relative; height: 40px; padding: 0 var(--sp-4); border: 0; border-radius: var(--radius-pill); display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer;
+  background: var(--porcelain-hi); color: var(--text); box-shadow: var(--elev-1); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); white-space: nowrap; transition: transform var(--mo-t2) var(--ease-enter); }
+.pv-pg-b::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.pv-pg-b:hover { transform: translateY(-1px); }
+.pv-pg-b .rn-ico { color: var(--indigo); }
+.pv-pg-b.is-end { background: transparent; box-shadow: none; color: var(--text-dim); cursor: default; }
+.pv-pg-b.is-end:hover { transform: none; }
+.pv-pg-b.is-end .rn-ico { color: var(--text-dim); }
+.pv-pg-b:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.pv-pg-n { min-width: 72px; padding: 0 var(--sp-2); text-align: center; font: var(--fw-num) var(--fs-num)/var(--lh-tight) var(--font-num); font-variant-numeric: var(--num-features); color: var(--text-dim); white-space: nowrap; }
+.pv-pg-n b { color: var(--text); font-weight: var(--fw-num); }
+.pv-pager.is-dark { background: var(--indigo); box-shadow: 0 0 0 1px rgba(243, 238, 227, 0.16), var(--elev-2); }
+.pv-pager.is-dark .pv-pg-b { background: var(--indigo-2); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3); }
+.pv-pager.is-dark .pv-pg-b .rn-ico { color: var(--gold-bright); }
+.pv-pager.is-dark .pv-pg-b.is-end { background: transparent; box-shadow: none; color: var(--text-on-indigo-dim); }
+.pv-pager.is-dark .pv-pg-b.is-end .rn-ico { color: var(--text-on-indigo-dim); }
+.pv-pager.is-dark .pv-pg-b:focus-visible { box-shadow: var(--focus-ring-dark); }
+.pv-pager.is-dark .pv-pg-n { color: var(--text-on-indigo-dim); }
+.pv-pager.is-dark .pv-pg-n b { color: var(--text-on-indigo); }
+
+/* 已有 ×N（制作人 #7）：选新卡的界面，卡底骑缝一枚靛釉小签；卡框外留出 14px，价签 / 按钮跟着下移，不压说明区（说明区止于卡面 y 224） */
+.rn-cw.has-own { margin-bottom: 14px; }
+.rn-pk-c .rn-cw.has-own { margin-bottom: 18px; }
+.rn-pk-c .pv-own { bottom: -18px; }
+.rn-pk-grid { height: 418px; }
+.pk2-col { height: 528px; }
+.pv-own { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); z-index: 3; height: 24px; padding: 0 var(--sp-3); display: inline-flex; align-items: center; gap: var(--sp-1);
+  border-radius: var(--radius-pill); background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-1);
+  font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); white-space: nowrap; pointer-events: none; }
+.pv-own b { font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); font-variant-numeric: var(--num-features); color: var(--gold-bright); }
+
+/* 商店金币（制作人 #4）：货架栏头 / 柜台标题旁常驻；场景上 = 深底次级底，瓷面上 = 凹区 */
+.pv-purse { display: inline-flex; align-items: center; gap: var(--sp-1); height: 32px; padding: 0 var(--sp-3); border-radius: var(--radius-pill); background: var(--surf-on-dark); color: var(--text-on-indigo);
+  font: var(--fw-num) var(--fs-num)/var(--lh-tight) var(--font-num); font-variant-numeric: var(--num-features); white-space: nowrap; }
+.pv-purse .rn-ico { color: var(--gold-bright); }
+.pv-purse.is-light { background: var(--surf-2); color: var(--text); }
+.pv-purse.is-light .rn-ico { color: var(--gold-deep); }
+.rn-pk-pg.pv-pager { left: 30px; top: 560px; }

@@ -117,6 +117,8 @@ export function chooseNode(map, pos, seedIdx, cov, hpFrac, act = 1, elitesAct = 
       seen[t] = (seen[t] || 0) + 1;
       s += (W[t] || 0) / seen[t] * (i === 0 ? 1.15 : 1);   // 同类递减；近处略重
       if (seen[t] === 1 && cov && !cov.types.has(t)) s += 2.2;   // 本轮还没走到过的类型
+      // 第二幕起：整条路线里"本幕第 2 场及以后的精英"每场扣 3（种子 1 在第 2 层选的 ？→ 普通战路线后面被地图强制连两场精英，满血时看不出来）
+      if (t === 'E' && act >= 2 && elitesAct + seen.E >= 2) s -= 3;
     }
     // 连续两个精英、血线紧时走精英：扣分
     for (let i = 1; i < path.length; i++) if (map.type[path[i]] === 'E' && map.type[path[i - 1]] === 'E') s -= 1.5;

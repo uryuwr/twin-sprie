@@ -1,7 +1,8 @@
 /* 预览来源分解（v1.4.1 卡牌与数值岗）：瞄准时目标胸口的预估标签多一行算式（core selectors.preview 的 calc），常显、不靠悬停。
  * 运行：node tools/run.mjs preview_calc
  * 局面：H1 seed 2、speed 0。1P 用星落斩给 e1 刻 2 层（__ts.dispatch），切到 2P，选定位射击、悬停 e1：
- *   预估 −9，算式"3 + 引爆 2 层 × 3（6） = 9"（3 基础 + 引爆 2 层 × 每层 3）。再选防御看格挡（单一来源时不显示算式）。 */
+ *   预估 −9，算式"3 + 引爆 2 层 × 3（6） = 9"（3 基础 + 引爆 2 层 × 每层 3）。再选防御看格挡（单一来源时不显示算式）。
+ *   群攻牌（修 bug 岗 2026-11-21）：1P 牌组换成星环斩（全体），选中后每个敌人胸口一枚预估，扣血 / 算式与 core 预览逐个一致；Esc 收起。 */
 import { check, summary, watchConsole, checkErrors, open, idle, state, vmOf, clickSel, hoverSel, park, cardSel, hitSel, uidOf } from './battle_lib.mjs';
 
 export default async function (page, c) {
@@ -58,6 +59,27 @@ export default async function (page, c) {
     return { n, bad, maxLines, tallest };
   });
   check(`全部 ${fit.n} 张卡面（含升级版）说明文字都在说明区内（最多 ${fit.maxLines} 行）`, fit.n > 150 && fit.bad.length === 0, fit.bad.length ? fit.bad : fit.tallest);
+
+  // 群攻牌（修 bug 岗 2026-11-21）：选中后每个受影响的敌人胸口各一枚预估，数字 = core 预览（= 结算）
+  await page.evaluate(async () => { const cfg = window.__ts.config(); await window.__ts.restart({ seed: 5, decks: { p1: Array(10).fill('starRing'), p2: cfg.decks.p2 } }); });
+  await idle(page);
+  await page.evaluate(() => window.__ts.switchTo('p1'));   // 上面 Tab 切到了 2P
+  await idle(page);
+  const uRing = await uidOf(page, 'p1', 'starRing');
+  await clickSel(page, cardSel('p1', uRing));
+  await page.waitForTimeout(250);
+  const va = await vmOf(page);
+  const apv = (va.aim && va.aim.uid === uRing && va.aim.preview) || {};
+  const aoe = await page.evaluate(() => [...document.querySelectorAll('.ts-card-tag[data-aoe]')].filter((t) => getComputedStyle(t).display !== 'none')
+    .map((t) => ({ ref: t.getAttribute('data-ref'), main: (t.querySelector('b') || {}).textContent || '', calc: (t.querySelector('.ts-card-calc') || {}).textContent || '' })));
+  const S2 = await state(page);
+  const want = S2.enemies.filter((e) => e.alive && apv[e.id] && (apv[e.id].dmg > 0 || apv[e.id].lethal)).map((e) => ({ ref: e.id, main: apv[e.id].hpLoss > 0 ? '−' + apv[e.id].hpLoss : '0', calc: apv[e.id].calc || '' }));
+  check(`群攻牌：${want.length} 个敌人各一枚预估，扣血与算式和 core 预览逐个一致`, want.length >= 2 && JSON.stringify(aoe) === JSON.stringify(want), { aoe, want });
+  await c.shot('02_aoe_tags');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  const left = await page.evaluate(() => [...document.querySelectorAll('.ts-card-tag[data-aoe]')].filter((t) => getComputedStyle(t).display !== 'none').length);
+  check('取消选中后群攻预估全部收起', left === 0, left);
   await checkErrors(page, 'preview_calc');
   summary('preview_calc');
 }

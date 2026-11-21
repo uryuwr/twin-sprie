@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, warn, watchConsole, checkErrors, open, idle, park, state } from './battle_lib.mjs';
+import { check, checkMidFrameBudget, warn, watchConsole, checkErrors, open, idle, park, state } from './battle_lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOTS = path.join(ROOT, 'work', 'shots');
@@ -47,6 +47,7 @@ export default async function (page, c) {
   await idle(page, 30000);
   await page.waitForTimeout(800);
   const st0 = await page.evaluate(() => window.__tsStage.stats());
+  report.quality = st0.quality;
   report.gpu = await page.evaluate(() => { const gl = window.__tsStage.gl, e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; });
   c.log('[stage]', JSON.stringify({ layers: st0.layers, quality: st0.quality, gpu: report.gpu }));
   check(`${TAG} 特效世界层挂上（vfx-under / vfx-over）`, st0.layers.indexOf('vfx-under') >= 0 && st0.layers.indexOf('vfx-over') >= 0, st0.layers);
@@ -165,6 +166,10 @@ export default async function (page, c) {
   // ⑦ 背靠背帧耗：待机（同会话交替两轮）
   const idleMs = await page.evaluate(() => { const g = window.__tsStage; g.bench(30); const a = [g.bench(30), g.bench(30), g.bench(30)].sort((x, y) => x - y); return a[1]; });
   report.bench.idle = { ms: idleMs };
+  checkMidFrameBudget(report, {
+    '满月斩收尾': report.bench.fullMoon?.ms,
+    '焰心爆破收尾': report.bench.heartBlast?.ms,
+  }, 6);
   c.log('[bench]', JSON.stringify(report.bench));
   for (const k of ['starMark', 'roseRapid', 'fullMoon', 'heartBlast']) if (report.bench[k]) { const b = report.bench[k]; c.log(`[bench] ${k} 峰值帧 ${b.ms.toFixed(2)} ms（同一帧不画特效层 ${b.noVfx.toFixed(2)}，特效层 +${b.vfx.toFixed(2)}；粒子 ${b.live}）`); }
   if (process.env.IGPU && report.bench.heartBlast) check(`${TAG} 集显：稀有峰值帧的特效层增量 ≤ 1.2 ms`, report.bench.heartBlast.vfx <= 1.2, report.bench.heartBlast);

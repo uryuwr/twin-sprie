@@ -177,8 +177,8 @@ export default async function (page, c) {
     flow.nextStep(run); flow.nextStep(run); A.startRun(run);
   });
   check(`${TAG} 第三幕首领后到碎片`, (await scr(page)) === 'frag', await scr(page));
-  const fr = await page.evaluate(() => document.querySelector('.rn-hdr h2') && document.querySelector('.rn-hdr h2').textContent);
-  check(`${TAG} 碎片显示 3 / 4`, /3 \/ 4/.test(fr || ''), fr);
+  const fr = await page.evaluate(() => (document.querySelector('[data-ts="runFrag"]') || document.querySelector('.rn-hdr h2') || {}).textContent || '');   // 页面重设计后碎片数在 runFrag 里（"3 / 4"）
+  check(`${TAG} 碎片显示 3 / 4`, /3\s*\/\s*4/.test(fr || ''), fr);
   await shot(page, c, '碎片 3 / 4', 'frag3');
   await clickSel(page, '[data-act="fragGo"]');
   await page.waitForFunction(() => window.__run.screen() === 'worm', null, { timeout: 5000 }).catch(() => {});

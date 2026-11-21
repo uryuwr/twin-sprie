@@ -5,7 +5,7 @@
 import { createBattle, apply, clone, selectors, battleConfig, rollCardReward, relicPoolIds, CARDS, RELICS, CHARACTERS, RULES as CORE_RULES, ENCOUNTERS as CORE_ENC, ENEMIES as CORE_EN, rollSubs } from "../../src/core/index.js";
 import { tryCombo } from "./engine.mjs";
 import { ACTS, ACT_SUPPLIES } from "../../src/run/acts.js";
-import { ECON } from "../../src/run/data/run_data.js";
+import { ECON, SUPPLIES } from "../../src/run/data/run_data.js";
 import { ascMods, ascBattleRules } from "../../src/run/ascension.js";   // 进阶（局外成长岗 2026-11-21）：opts.asc；asc 0 / 不传时逐位不变
 import {
   rngNext, alivePlayers, aliveEnemies, otherOf, partner, cardOf, moveOf, mainsDead, incoming, intentTotal, targetsOf, enemyDef, hurtEnemy, touch,
@@ -193,10 +193,15 @@ function botTurn(S, prof) {
  */
 let APPROX = false;
 const NO_COMBO = typeof process !== "undefined" && process.env.NO_COMBO === "1";   // 诊断：机器人从不按合体技
+const NO_CST = typeof process !== "undefined" && process.env.NO_CST === "1";   // 诊断：开战不带星座加护（v1.7）
 /** --approx：用旧的星座近似（core 不开星座盘），给"模拟前后对比"用。 */
 export function setApprox(on) { APPROX = !!on; }
 export function fightLoop(encId, opts) {
-  const cfg = battleConfig({ enc: encId, seed: 0, chars: opts.chars, decks: opts.decks, hp: opts.hp, relics: opts.relics, firstBattle: opts.firstBattle, subs: opts.subs, echo: opts.echo });   // subs：敌人亚种（runActLoop 用 rollSubs 掷）；echo：终幕·织机守卫的回响（没给就不写）
+  const cfg = battleConfig({ enc: encId, seed: 0, chars: opts.chars, decks: opts.decks, hp: opts.hp, relics: opts.relics, firstBattle: opts.firstBattle, subs: opts.subs, echo: opts.echo, noCst: NO_CST || opts.noCst });   // NO_CST=1：不带星座加护（v1.7 对照组）   // subs：敌人亚种（runActLoop 用 rollSubs 掷）；echo：终幕·织机守卫的回响（没给就不写）
+  if (opts.maxHp) cfg.maxHp = { ...opts.maxHp };
+  for (const group of ['p1', 'p2', 'shared']) {
+    cfg.relics[group] = cfg.relics[group].filter(id => !RELICS[id]?.once);
+  }
   cfg.rng = opts.rng;
   cfg.rules = { noCoop: !!opts.prof.noCoop, maxTurns: 40, ...(APPROX ? { noConst: true } : {}), ...(opts.rules || {}) };
   const { state: S } = createBattle(cfg);
@@ -241,7 +246,7 @@ function makeRoute(rng, noRelic, M) {
 /* ---------- 遗物（v1.3：第一幕遗物全部在战斗里生效，整幕模拟跟着拿）---------- */
 const RORD = ["common", "uncommon", "rare"];
 /** 星匣：3 件个人遗物（品级 w），两人各取一件（先挑的人轮换），15% 另附一件共鸣遗物（两人都得）。局内流程 §2.3。 */
-function relicBox(rng, chars, relics, w, firstPick, lock, act) {
+function relicBox(rng, chars, relics, w, firstPick, lock, act, grantRelic) {
   const owned = new Set([...relics.p1, ...relics.p2, ...relics.shared]);
   const all = relicPoolIds([chars.p1, chars.p2], { act: act || 1 }).filter((id) => !owned.has(id) && !(lock && lock.has(id)));   // act：fromAct 更晚的遗物不进池（第三幕起的遗物）   // lock：局外未解锁的遗物（opts.lock.relics）
   const personal = all.filter((id) => !RELICS[id].shared), shared = all.filter((id) => RELICS[id].shared);
@@ -262,26 +267,41 @@ function relicBox(rng, chars, relics, w, firstPick, lock, act) {
   for (const pid of order) {
     let best = null, bs = -1;
     for (const id of box) { const r = RELICS[id]; const s = RORD.indexOf(r.rarity) * 2 + (r.char === chars[pid] ? 3 : r.char ? -5 : 0) + rngNext(rng); if (s > bs) { bs = s; best = id; } }
-    if (best) { relics[pid].push(best); box.splice(box.indexOf(best), 1); }
+    if (best) { grantRelic(pid, best); box.splice(box.indexOf(best), 1); }   // v1.7 一次性补给：拿到即结算
   }
-  if (rngNext(rng) < 0.15) { const id = roll(shared, []); if (id) relics.shared.push(id); }
+  if (rngNext(rng) < 0.15) { const id = roll(shared, []); if (id) grantRelic(firstPick, id); }
 }
-/** 开局物资（首局：每人从自己的 2 件里挑 1 件）：遗物优先，其次删 1 张打击；金币、最大生命不进模拟。 */
+/** 开局物资（首局：每人从自己的 2 件里挑 1 件）：遗物优先，其次删 1 张打击；一次性物资在本局立即结算。 */
 const SUPPLY = ["shieldCore", "energyJar", "beacon", "log", "crate", "armor"];
-function openingSupply(rng, relics, decks, extra) {
+function openingSupply(rng, st, extra) {
   const SUP = extra && extra.length ? SUPPLY.concat(extra) : SUPPLY;   // extra：局外解锁的开局物资（opts.lock.supplies，只在对照里用）
   for (const pid of ["p1", "p2"]) {
     const a = Math.floor(rngNext(rng) * SUP.length);
     let b = Math.floor(rngNext(rng) * (SUP.length - 1)); if (b >= a) b++;
     const two = [SUP[a], SUP[b]];
-    const pick = two.find((k) => RELICS[k] && !relics.shared.includes(k)) || two.find((k) => k === "log") || two[0];
-    if (RELICS[pick]) { if (RELICS[pick].shared) relics.shared.push(pick); else relics[pid].push(pick); }
-    else if (pick === "log") { const i = decks[pid].indexOf("strike"); if (i >= 0) decks[pid].splice(i, 1); }
+    const owned = new Set([...st.relics.p1, ...st.relics.p2, ...st.relics.shared]);
+    const available = two.filter(k => !owned.has(k));
+    const pick = available.find(k => RELICS[k]) || available.find(k => k === "log") || available[0];
+    if (RELICS[pick]) st.grantRelic(pid, pick);
+    else if (pick === "log") {
+      const i = st.decks[pid].indexOf("strike");
+      if (i >= 0) st.decks[pid].splice(i, 1);
+    } else if (pick === "crate") {
+      st.gold[pid] += SUPPLIES.find(s => s.key === pick).n;
+    } else if (pick === "armor") {
+      const gain = SUPPLIES.find(s => s.key === pick).n;
+      st.maxHp[pid] += gain;
+      st.hp[pid] += gain;
+    }
   }
 }
 
-/** 机器人拿牌：品级 + 联动 + 是否核心件（偏置给的）+ 少量随机；不跳过。 */
-function pickReward(rng, offer) {
+/** 机器人拿牌：品级 + 联动 + 是否核心件（偏置给的）+ 少量随机；不跳过。
+ *  诊断钩子 setPickHook(fn)（构筑成长诊断 v1，卡牌与数值岗 2026-11-21）：fn(rng, offer, ctx{pid, char, deck, act, kind}) 返回选中的那一项；不设时逐位不变。 */
+let PICK_HOOK = null;
+export function setPickHook(fn) { PICK_HOOK = fn; }
+function pickReward(rng, offer, ctx) {
+  if (PICK_HOOK && ctx) return PICK_HOOK(rng, offer, ctx);
   let best = null, bs = -1;
   for (const o of offer) {
     const c = CARDS[o.id];
@@ -290,8 +310,11 @@ function pickReward(rng, offer) {
   }
   return best;
 }
-/** 锻星：升级第一张没升级的非起始牌，否则升级一张打击。 */
-function upgradeOne(deck) {
+/** 锻星：升级第一张没升级的非起始牌，否则升级一张打击。诊断钩子 setUpgradeHook(fn)：fn(deck, ctx{pid, char, act}) 返回要升级的下标（-1 = 按缺省）；不设时逐位不变。 */
+let UPG_HOOK = null;
+export function setUpgradeHook(fn) { UPG_HOOK = fn; }
+function upgradeOne(deck, ctx) {
+  if (UPG_HOOK && ctx) { const k = UPG_HOOK(deck, ctx); if (k >= 0) { deck[k] = { id: deck[k], up: 1 }; return; } }
   let i = deck.findIndex((it) => typeof it === "string" && !CARDS[it].starter && CARDS[it].up);
   if (i < 0) i = deck.findIndex((it) => it === "strike" || it === "starMark" || it === "twinShot");
   if (i >= 0) deck[i] = { id: deck[i], up: 1 };
@@ -338,12 +361,12 @@ function shuffleTake(rng, arr, n) {
 /** 过幕：上一幕首领奖励 + 本幕着陆物资（局内流程 §4.1、flow.bossDone / nextAct / landingSteps 的口径）。st 原地修改。 */
 function actTransition(rng, st, chars, A, prevAct, firstPick) {
   const P = ACTS[prevAct] || {};
-  for (const pid of ["p1", "p2"]) { st.hp[pid] = st.wormPct != null && st.wormPct < 1 ? st.hp[pid] + Math.floor((st.maxHp[pid] - st.hp[pid]) * st.wormPct) : st.maxHp[pid]; st.gold[pid] += goldMid("boss"); }   // 过幕回满（局内流程 §4；进阶 5：回已损失的 75%）+ 首领金币
+  for (const pid of ["p1", "p2"]) st.gold[pid] += goldMid("boss");
   // 首领卡牌奖励：稀有三选一（上一幕的品级曲线 / 已升级概率）
   for (const pid of ["p1", "p2"]) {
     const r = rollCardReward({ char: chars[pid], deck: st.decks[pid], battleNo: st.battleNo, eliteCleared: true, kind: "boss", rarePity: st.pity[pid], act: prevAct }, rng, st.rwOpts);
     st.pity[pid] = r.rarePity;
-    const pick = pickReward(rng, r.cards);
+    const pick = pickReward(rng, r.cards, { pid, char: chars[pid], deck: st.decks[pid], act: prevAct, kind: "boss" });
     if (pick) st.decks[pid].push(P.upReward && rngNext(rng) < P.upReward && CARDS[pick.id].up ? { id: pick.id, up: 1 } : pick.id);
   }
   // 首领遗物：累积池抽 4 件（排除两人已有），按星匣规则各取 1 件（同名不能各拿）
@@ -352,7 +375,11 @@ function actTransition(rng, st, chars, A, prevAct, firstPick) {
   for (const pid of firstPick === "p1" ? ["p1", "p2"] : ["p2", "p1"]) {
     if (!four.length) break;
     const i = Math.floor(rngNext(rng) * four.length);
-    st.relics[pid].push(four[i]); four.splice(i, 1);
+    st.grantRelic(pid, four[i]); four.splice(i, 1);
+  }
+  for (const pid of ["p1", "p2"]) {
+    const factor = st.relics[pid].reduce((m, id) => m * (RELICS[id]?.wormholeHeal || 1), st.wormPct ?? 1);
+    st.hp[pid] += Math.floor((st.maxHp[pid] - st.hp[pid]) * factor);
   }
   // 着陆物资：本幕物资池去掉已有遗物，抽 4 件，两人各拿 1 件（机器人偏好：遗物 > 随机升级 > 删打击 > 最大生命 > 金币）
   const L = A.landing;
@@ -364,7 +391,7 @@ function actTransition(rng, st, chars, A, prevAct, firstPick) {
       items.forEach((k, i) => { const s = SUPPLY_PREF.indexOf(supplyDefOf(k).kind); if (s >= 0 && s < bs) { bs = s; best = i; } });
       if (best < 0) continue;
       const k = items.splice(best, 1)[0], d = supplyDefOf(k);
-      if (d.kind === "relic") { if (RELICS[k].shared) st.relics.shared.push(k); else st.relics[pid].push(k); }
+      if (d.kind === "relic") st.grantRelic(pid, k);
       else if (d.kind === "gold") st.gold[pid] += d.n;
       else if (d.kind === "maxhp") { st.maxHp[pid] += d.n; st.hp[pid] += d.n; }
       else if (d.kind === "strike") { const i = st.decks[pid].indexOf("strike"); if (i >= 0) st.decks[pid].splice(i, 1); }
@@ -416,10 +443,29 @@ export function runActLoop(opts) {
   if (LK && LK.cards && LK.cards.length) rwOpts.exclude = [...new Set((rwOpts.exclude || []).concat(LK.cards))];   // 局外未解锁的卡（opts.lock.cards）
   const out = { act, clear: false, deathAt: null, deathKind: null, hpAtBoss: null, fights: 0, rewards: 0, biased: 0, redirects: 0, log: [], relics, decks, end: null };
   const useRelics = !opts.noRelic;
+  // 拾取记录参与后续去重；一次性遗物在 fightLoop 生成战斗配置时过滤。
+  function grantRelic(pid, id) {
+    const r = RELICS[id];
+    relics[r.shared ? "shared" : pid].push(id);
+    const o = r.once;
+    if (!o) return;
+    const who = r.shared ? ["p1", "p2"] : [pid];
+    for (const q of who) {
+      if (o.maxHp) { maxHp[q] += o.maxHp; hp[q] += o.maxHp; }
+      if (o.heal) hp[q] = Math.min(maxHp[q], hp[q] + o.heal);
+      if (o.gold) gold[q] += o.gold;
+      for (let n = 0; n < (o.upRand || 0); n++) {
+        const cand = decks[q].map((it, i) => [it, i]).filter(([it]) => typeof it === 'string' && CARDS[it].up);
+        if (!cand.length) break;
+        const [it, i] = cand[Math.floor(rngNext(rng) * cand.length)];
+        decks[q][i] = { id: it, up: 1 };
+      }
+    }
+  }
   let firstPick = useRelics && rngNext(rng) < 0.5 ? "p1" : "p2";
-  if (!S0) { if (useRelics) openingSupply(rng, relics, decks, LK && LK.supplies); }
+  if (!S0) { if (useRelics) openingSupply(rng, { relics, decks, hp, maxHp, gold, grantRelic }, LK && LK.supplies); }
   else {
-    const st = { decks, relics, hp, maxHp, gold, pity, battleNo, rwOpts, wormPct: M ? M.wormPct : 1 };
+    const st = { decks, relics, hp, maxHp, gold, pity, battleNo, rwOpts, grantRelic, wormPct: M ? M.wormPct : 1 };
     actTransition(rng, st, chars, A, S0.act || act - 1, firstPick);
     if (act === 2 && M && M.curse) { const who = rngNext(rng) < 0.5 ? "p1" : "p2"; for (let k = 0; k < M.curse; k++) decks[who].push("curse1"); }   // 进阶 13：第二幕着陆时随机一人带诅咒（与 flow.nextAct 同口径）
     hp = st.hp;
@@ -430,7 +476,7 @@ export function runActLoop(opts) {
   const ban = act === 1 ? "L1" : A.firstEliteBan;
   for (const step of route) {
     if (step === "chest") {
-      relicBox(rng, chars, relics, act === 1 ? [40, 45, 15] : A.relicW.chest.slice(), firstPick, lockRel, act);
+      relicBox(rng, chars, relics, act === 1 ? [40, 45, 15] : A.relicW.chest.slice(), firstPick, lockRel, act, grantRelic);
       firstPick = firstPick === "p1" ? "p2" : "p1";
       for (const pid of ["p1", "p2"]) gold[pid] += goldMid("chest");
       continue;
@@ -438,17 +484,29 @@ export function runActLoop(opts) {
     if (step === "shop") {
       for (const pid of ["p1", "p2"]) {
         const ci = M && M.curse ? decks[pid].indexOf("curse1") : -1;   // 进阶 13：理性玩家先删诅咒
-        const i = ci >= 0 ? ci : decks[pid].indexOf("strike"); if (i >= 0) { decks[pid].splice(i, 1); gold[pid] -= ECON.removeBase + ECON.removeStep * removes[pid]; removes[pid]++; }
+        const i = ci >= 0 ? ci : decks[pid].indexOf("strike");
+        const removePrice = ECON.removeBase + ECON.removeStep * removes[pid];
+        if (i >= 0 && gold[pid] >= removePrice) {
+          decks[pid].splice(i, 1);
+          gold[pid] -= removePrice;
+          removes[pid]++;
+        }
         const r = rollCardReward({ char: chars[pid], deck: decks[pid], battleNo: battleNo + 1, eliteCleared, rarePity: 0, act }, rng, rwOpts);
-        const pick = pickReward(rng, r.cards); if (pick) { decks[pid].push(pick.id); gold[pid] -= ECON.cardPrice[CARDS[pick.id].rarity]; }
-        gold[pid] = Math.max(0, gold[pid]);   // 模拟的商店不看钱（第一幕口径）；金币只记账，透支按 0 计
+        const affordable = r.cards.filter(o => ECON.cardPrice[CARDS[o.id].rarity] <= gold[pid]);
+        if (affordable.length) {
+          const pick = pickReward(rng, affordable, { pid, char: chars[pid], deck: decks[pid], act, kind: "shop" });
+          if (pick) {
+            decks[pid].push(pick.id);
+            gold[pid] -= ECON.cardPrice[CARDS[pick.id].rarity];
+          }
+        }
       }
       continue;
     }
     if (step === "rest" || step === "gate") {
       for (const pid of ["p1", "p2"]) {
-        if (hp[pid] <= maxHp[pid] * 0.6) hp[pid] = Math.min(maxHp[pid], hp[pid] + Math.round(maxHp[pid] * (M ? M.restPct : 0.3)));   // 进阶 3：休憩 22%
-        else upgradeOne(decks[pid]);
+        if (hp[pid] <= maxHp[pid] * 0.6 && !relics[pid].some(id => RELICS[id]?.noRest)) hp[pid] = Math.min(maxHp[pid], hp[pid] + Math.floor(maxHp[pid] * (M ? M.restPct : ECON.restPct)));   // 进阶 3：休憩 22%
+        else upgradeOne(decks[pid], { pid, char: chars[pid], act });
       }
       continue;
     }
@@ -479,23 +537,22 @@ export function runActLoop(opts) {
     if (kind === "normal" || kind === "anomaly") { nNormal++; encUsed.add(enc); }
     const subs = opts.noSub || kind !== "normal" ? null : rollSubs(CORE_ENC[enc], ((rng.s >>> 0) ^ Math.imul(battleNo, 0x9e3779b1) ^ Math.imul(act, 0x85ebca6b)) >>> 0, Object.assign({}, SO, { battleNo: nNormal, EN: CORE_EN, seen: subSeen }));
     if (subs) { out.subs = (out.subs || 0) + 1; for (const k of Object.values(subs)) { subSeen.push(k); if (CORE_EN[k].strong) out.strong = (out.strong || 0) + 1; } }
-    // core 的最大生命是全局 75：交给 core 的生命封顶 75，掉血按"交出去的 − 结束时"折回（flow.battleWon 同口径）
-    const passed = { p1: Math.min(hp.p1, coreMax), p2: Math.min(hp.p2, coreMax) };
+    const passed = { p1: Math.min(hp.p1, maxHp.p1), p2: Math.min(hp.p2, maxHp.p2) };
     const ar = asc ? ascBattleRules(asc, kind === "anomaly" ? "normal" : kind, act, battleNo, opts.ascOnly) : null;   // 进阶：敌人生命 / 伏星位 / 唤醒 / 合体技 / 横扫·凝视改写
-    const f = fightLoop(enc, { rng: rng, prof, chars, decks, hp: passed, relics, firstBattle: battleNo === 1, rules: ar ? Object.assign({}, rules, ar) : rules, subs, echo });
+    const f = fightLoop(enc, { rng: rng, prof, chars, decks, hp: passed, maxHp, relics, firstBattle: battleNo === 1, rules: ar ? Object.assign({}, rules, ar) : rules, subs, echo });
     out.fights++; out.redirects += f.redirects;
     out.log.push({ kind, enc, sub: subs ? Object.values(subs)[0] : null, subs, hpIn: [passed.p1, passed.p2], rounds: f.rounds, loss: [f.loss.A, f.loss.B], win: f.result === "win", dmg: [f.dmgBy.A, f.dmgBy.B], cons: f.constellations, combo: f.combo });
     if (f.result !== "win") { out.deathAt = enc; out.deathKind = kind; return out; }
     last = enc;
     // 胜利后星魂以 20% 最大生命复活（局内流程 §2.1）
     hp = {
-      p1: f.downEnd.A ? Math.round(maxHp.p1 * (M ? M.reviveHpPct : 0.2)) : Math.max(1, hp.p1 - (passed.p1 - f.hpEnd.A)),   // 进阶 8：战后复活 10%
-      p2: f.downEnd.B ? Math.round(maxHp.p2 * (M ? M.reviveHpPct : 0.2)) : Math.max(1, hp.p2 - (passed.p2 - f.hpEnd.B)),
+      p1: f.downEnd.A ? Math.round(maxHp.p1 * (M ? M.reviveHpPct : 0.2)) : Math.max(1, Math.min(hp.p1, f.hpEnd.A)),   // 进阶 8：战后复活 10%
+      p2: f.downEnd.B ? Math.round(maxHp.p2 * (M ? M.reviveHpPct : 0.2)) : Math.max(1, Math.min(hp.p2, f.hpEnd.B)),
     };
     if (kind === "guard") {   // 守关首领胜利（finale.guardDone 同口径）：星匣（守关品级）+ 精英金币 + 卡牌三选一（REWARD.byAct[4].guard，已升级 upReward）
-      if (useRelics) { relicBox(rng, chars, relics, A.relicW.guard.slice(), firstPick, lockRel, act); firstPick = firstPick === "p1" ? "p2" : "p1"; }
+      if (useRelics) { relicBox(rng, chars, relics, A.relicW.guard.slice(), firstPick, lockRel, act, grantRelic); firstPick = firstPick === "p1" ? "p2" : "p1"; }
     }
-    if (kind === "elite") { eliteCleared = true; if (useRelics) { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act); firstPick = firstPick === "p1" ? "p2" : "p1"; } }
+    if (kind === "elite") { eliteCleared = true; if (useRelics) { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act, grantRelic); firstPick = firstPick === "p1" ? "p2" : "p1"; } }
     if (kind === "boss") {
       out.clear = true;
       out.end = { v: 1, act, chars: { ...chars }, decks: cp(decks), relics: cp(relics), hp: { ...hp }, maxHp: { ...maxHp }, gold: { ...gold }, pity: { ...pity }, removes: { ...removes }, battleNo };
@@ -503,12 +560,12 @@ export function runActLoop(opts) {
     }
     // 异变遭遇的奖励（flow.battleWon 同口径）：星蚀之夜 = 精英金币 + 星匣（精英品级）+ 稀有卡三选一；蚀光裂隙 = 普通金币 + 稀有卡三选一
     const ARW = opts.anomRw || "full";   // 诊断：星蚀之夜奖励口径 full（星匣 + 稀有）/ relic（星匣 + 精英品级卡）/ rare（只稀有，无星匣）
-    if (kind === "anomaly" && step === "V" && useRelics && ARW !== "rare") { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act); firstPick = firstPick === "p1" ? "p2" : "p1"; }
+    if (kind === "anomaly" && step === "V" && useRelics && ARW !== "rare") { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act, grantRelic); firstPick = firstPick === "p1" ? "p2" : "p1"; }
     for (const pid of ["p1", "p2"]) gold[pid] += goldMid(kind === "elite" || kind === "guard" || (kind === "anomaly" && step === "V") ? "elite" : "fight");
     for (const pid of ["p1", "p2"]) {
       const r = rollCardReward({ char: chars[pid], deck: decks[pid], battleNo, eliteCleared: eliteCleared || kind === "anomaly", kind: kind === "anomaly" ? (step === "V" && ARW === "relic" ? "elite" : "boss") : kind, rarePity: pity[pid], act }, rng, rwOpts);   // 异变战：稀有三选一（局内走事件口径，不受分层限制；这里开 T2 近似）
       pity[pid] = r.rarePity;
-      const pick = pickReward(rng, r.cards);
+      const pick = pickReward(rng, r.cards, { pid, char: chars[pid], deck: decks[pid], act, kind });
       if (pick) {
         decks[pid].push(upR && rngNext(rng) < upR && CARDS[pick.id].up ? { id: pick.id, up: 1 } : pick.id);
         out.rewards++; if (pick.biased) out.biased++;

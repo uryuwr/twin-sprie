@@ -1,7 +1,7 @@
 /* 第三幕 · 渊冰星的程序演员（玩法系统 2026-11-21；做法同 src/actors/proc/index.js 文件头：借模板骨架 / 动作，纹理 Canvas 2D 现画一次）。
  *   代码画（正式形象）：冰魄、荧鳞鱼群、冰封殖民机兵、渊幕（光核）、光点
- *   程序剪影（生图到位前顶上）：霜裔猎手、渊鳗、渊灯鮟鱇、冰棱蛛蟹、沉歌巨鲸、前人守望者「锚-7」
- *     ——生图到位后：资产放进 assets/actors/<id>/，把 stage/cast.js 的 ENEMY_ACTORS 指过去，这里删掉对应条目。
+ *   原先的 6 个程序剪影（霜裔猎手、渊鳗、渊灯鮟鱇、冰棱蛛蟹、沉歌巨鲸、前人守望者「锚-7」）已换成生图网格演员
+ *     （第三幕技术美术接入 2026-11-22：assets/actors/<同名 id>/，work/act3_art/build.mjs 生成），从这里删掉。
  * 色板（美术主基调 §5.4 第三幕）：冷白雾、深灰石板、褪色黄铜、冰的半透明白；荧光一律"冷蓝色微光点"。
  *   禁：青 / 青绿 / 翠绿荧光、白色几何建筑、霓虹、成片亮白冰面、锈蚀脏污。朝左（faceDrawn −1）。
  * draw(k)：k 是 index.js 的绘图小工具（X / Y / S / lin / rad / ell / poly / curve / fill / stroke / glow / line / ctx）。 */
@@ -79,87 +79,6 @@ function veilMote(k) {
   for (let a = 0; a < 6; a++) { const t = a * Math.PI / 3 + 0.1; k.ell(0.5 + Math.cos(t) * 0.28, 0.5 + Math.sin(t) * 0.28, 0.02, 0.02); k.fill('rgba(214,226,255,0.8)'); }   // 光点外圈的细碎星屑
 }
 
-/* ================= 程序剪影（生图到位前）================= */
-/** 霜裔猎手：兽皮和冰鳞斗篷的年轻猎人，骨柄鱼叉，额前一枚冷光贝（不画脸）。 */
-function frostHarpooner(k) {
-  k.line([[0.06, 0.18], [0.5, 0.86]], '#d8cdb8', 0.022);   // 骨柄鱼叉（斜举，朝左）
-  k.poly([[0.02, 0.1], [0.1, 0.16], [0.06, 0.24], [0.04, 0.17]]); k.fill('#e9eef6');
-  for (const u of [0.42, 0.56]) { k.poly([[u - 0.045, 0.66], [u + 0.045, 0.66], [u + 0.05, 0.98], [u - 0.05, 0.98]]); k.fill('#5a5048'); }   // 腿（兽皮绑腿）
-  k.curve([[0.48, 0.22], [0.68, 0.28], [0.76, 0.56], [0.72, 0.8], [0.5, 0.72], [0.3, 0.8], [0.3, 0.5], [0.34, 0.28]]);   // 冰鳞斗篷
-  k.fill(k.lin(0.3, 0.2, 0.76, 0.8, [[0, '#8e96a6'], [1, '#575e6e']]));
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const u = 0.38 + j * 0.1 + (i % 2) * 0.05, v = 0.34 + i * 0.07; k.curve([[u, v], [u + 0.03, v + 0.02], [u, v + 0.035], [u - 0.03, v + 0.02]]); k.fill('rgba(214,224,240,0.45)'); }   // 冰鳞
-  k.curve([[0.5, 0.06], [0.62, 0.1], [0.64, 0.22], [0.56, 0.28], [0.42, 0.28], [0.38, 0.18], [0.42, 0.08]]); k.fill('#6b5f55');   // 兽皮兜帽
-  k.poly([[0.43, 0.16], [0.57, 0.16], [0.55, 0.27], [0.45, 0.27]]); k.fill('#3c3a40');   // 帽内阴影（不画脸）
-  mote(k, 0.5, 0.13, 0.016, 0.07);   // 额前冷光贝
-  k.line([[0.34, 0.36], [0.24, 0.5]], '#6b5f55', 0.05);   // 握叉的手臂
-}
-/** 渊鳗：在冰缝里穿行的长鳗，背上一列冷蓝发光孔，口里一圈细牙。 */
-function abyssEel(k) {
-  const { ctx } = k;
-  ctx.beginPath(); ctx.moveTo(k.X(0.08), k.Y(0.5));
-  ctx.bezierCurveTo(k.X(0.3), k.Y(0.2), k.X(0.5), k.Y(0.8), k.X(0.72), k.Y(0.46)); ctx.bezierCurveTo(k.X(0.84), k.Y(0.3), k.X(0.94), k.Y(0.5), k.X(0.98), k.Y(0.62));
-  k.stroke('#3c4456', 0.11); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(k.X(0.08), k.Y(0.5));
-  ctx.bezierCurveTo(k.X(0.3), k.Y(0.2), k.X(0.5), k.Y(0.8), k.X(0.72), k.Y(0.46)); ctx.bezierCurveTo(k.X(0.84), k.Y(0.3), k.X(0.94), k.Y(0.5), k.X(0.98), k.Y(0.62));
-  k.stroke('#5b6478', 0.07);
-  for (let i = 0; i < 8; i++) { const t = i / 8, u = 0.16 + t * 0.72, v = 0.44 + Math.sin(t * 6) * 0.12 - 0.04; mote(k, u, v, 0.011, 0.04); }   // 背上发光孔
-  k.curve([[0.0, 0.5], [0.06, 0.4], [0.16, 0.42], [0.18, 0.52], [0.1, 0.6]]); k.fill('#4a5266');   // 头（朝左）
-  ctx.save(); ctx.beginPath(); ctx.ellipse(k.X(0.04), k.Y(0.51), 0.035 * k.X(1), 0.05 * k.Y(1), 0, 0, TAU); ctx.fillStyle = '#1e222e'; ctx.fill(); ctx.restore();   // 口
-  for (let a = 0; a < 6; a++) { const t = a * Math.PI / 3; k.line([[0.04 + Math.cos(t) * 0.03, 0.51 + Math.sin(t) * 0.045], [0.04 + Math.cos(t) * 0.018, 0.51 + Math.sin(t) * 0.028]], '#e6ecf6', 0.006); }   // 一圈细牙
-  k.ell(0.11, 0.45, 0.012, 0.016); k.fill('#c8d6ff');
-}
-/** 渊灯鮟鱇：圆胖的深海鱼，头顶垂着一盏冷蓝的诱光灯，大嘴里一排透明的牙。 */
-function lampAngler(k) {
-  const { ctx } = k;
-  k.poly([[0.82, 0.5], [0.98, 0.36], [0.98, 0.66]]); k.fill('#3f475a');   // 尾
-  k.curve([[0.12, 0.5], [0.2, 0.26], [0.5, 0.2], [0.78, 0.34], [0.84, 0.52], [0.74, 0.72], [0.46, 0.8], [0.2, 0.72]]);
-  k.fill(k.rad(0.46, 0.44, 0.5, [[0, '#5d677e'], [1, '#2f3546']], 0.42, 0.36));   // 圆胖的身体
-  k.curve([[0.08, 0.5], [0.3, 0.46], [0.42, 0.56], [0.3, 0.66], [0.1, 0.62]]); k.fill('#1b1f2a');   // 大嘴
-  for (let i = 0; i < 6; i++) { const u = 0.12 + i * 0.05; k.poly([[u, 0.49], [u + 0.02, 0.49], [u + 0.01, 0.55]]); k.fill('rgba(236,242,252,0.85)'); k.poly([[u, 0.63], [u + 0.02, 0.63], [u + 0.01, 0.58]]); k.fill('rgba(236,242,252,0.8)'); }   // 透明的牙
-  ctx.beginPath(); ctx.moveTo(k.X(0.36), k.Y(0.24)); ctx.quadraticCurveTo(k.X(0.26), k.Y(0.0), k.X(0.1), k.Y(0.16)); k.stroke('#4a5368', 0.012);   // 诱光灯杆
-  k.ell(0.1, 0.2, 0.045, 0.05); k.fill(k.rad(0.1, 0.2, 0.06, [[0, '#ffffff'], [0.5, '#cfdcff'], [1, 'rgba(120,150,230,0.4)']])); k.glow(0.1, 0.2, 0.2, BLUE_GLOW);   // 诱光灯
-  k.ell(0.34, 0.38, 0.03, 0.03); k.fill('#c8d6ff');   // 眼
-  for (const [u, v] of [[0.56, 0.32], [0.64, 0.42], [0.5, 0.62]]) mote(k, u, v, 0.008, 0.03);
-}
-/** 冰棱蛛蟹：背上长满尖冰棱的大蟹，钳子是两块透明冰。 */
-function spikeCrab(k) {
-  for (let i = 0; i < 4; i++) { const u = 0.36 + i * 0.12; k.line([[u, 0.62], [u + 0.06, 0.78], [u + 0.1, 0.96]], '#4f566a', 0.024); }   // 腿
-  k.curve([[0.24, 0.56], [0.32, 0.36], [0.6, 0.3], [0.86, 0.4], [0.88, 0.6], [0.6, 0.7], [0.32, 0.68]]); k.fill(k.lin(0, 0.3, 0, 0.7, [[0, '#6a7286'], [1, '#3e4456']]));   // 甲壳
-  for (let i = 0; i < 6; i++) { const u = 0.36 + i * 0.09, h = 0.14 + (i % 2) * 0.08; k.poly([[u - 0.035, 0.38], [u + 0.035, 0.37], [u + 0.005, 0.37 - h]]); k.fill('rgba(226,236,250,0.82)'); k.poly([[u - 0.035, 0.38], [u + 0.035, 0.37], [u + 0.005, 0.37 - h]]); k.stroke('rgba(140,160,196,0.6)', 0.004); }   // 背上冰棱
-  k.line([[0.28, 0.54], [0.16, 0.5]], '#4f566a', 0.03);
-  k.poly([[0.02, 0.38], [0.16, 0.42], [0.18, 0.56], [0.06, 0.6], [0.1, 0.5]]); k.fill('rgba(214,228,248,0.7)'); k.poly([[0.02, 0.38], [0.16, 0.42], [0.18, 0.56], [0.06, 0.6], [0.1, 0.5]]); k.stroke('rgba(150,176,220,0.8)', 0.006);   // 透明冰钳
-  k.ell(0.3, 0.46, 0.014, 0.018); k.fill('#c8d6ff'); k.ell(0.34, 0.44, 0.014, 0.018); k.fill('#c8d6ff');
-}
-/** 沉歌巨鲸：冰下的巨鲸，冰壳碎片嵌在背上，腹部一排冷蓝光斑。 */
-function songWhale(k) {
-  const { ctx } = k;
-  k.poly([[0.84, 0.46], [0.99, 0.28], [0.96, 0.46], [0.99, 0.64]]); k.fill('#323a4c');   // 尾鳍
-  k.curve([[0.04, 0.5], [0.14, 0.3], [0.44, 0.2], [0.76, 0.28], [0.9, 0.46], [0.74, 0.66], [0.4, 0.74], [0.12, 0.66]]);
-  k.fill(k.lin(0, 0.2, 0, 0.74, [[0, '#4a5468'], [0.6, '#363e52'], [1, '#262c3c']]));   // 身体
-  ctx.save(); ctx.globalAlpha = 0.85;
-  for (const [u, v, w] of [[0.32, 0.24, 0.1], [0.48, 0.22, 0.12], [0.64, 0.26, 0.09]]) { k.poly([[u - w / 2, v + 0.03], [u - w / 4, v - 0.05], [u + w / 3, v - 0.03], [u + w / 2, v + 0.03]]); k.fill('rgba(214,226,244,0.8)'); }   // 背上冰壳碎片
-  ctx.restore();
-  k.curve([[0.12, 0.6], [0.4, 0.66], [0.7, 0.6], [0.5, 0.72], [0.2, 0.68]]); k.fill('rgba(120,132,160,0.6)');   // 腹部
-  for (let i = 0; i < 6; i++) mote(k, 0.18 + i * 0.09, 0.64 + (i % 2) * 0.015, 0.012, 0.05);   // 腹部冷蓝光斑
-  k.line([[0.42, 0.6], [0.36, 0.82], [0.48, 0.74]], '#323a4c', 0.04);   // 胸鳍
-  k.ell(0.14, 0.46, 0.014, 0.018); k.fill('#c8d6ff');   // 眼（朝左）
-  k.line([[0.04, 0.54], [0.2, 0.56]], 'rgba(20,24,34,0.7)', 0.008);
-}
-/** 前人守望者「锚-7」：四足防卫机，深灰石板装甲、褪色黄铜关节，胸口印着观星庭的星徽。 */
-function anchor7(k) {
-  for (const [u, d] of [[0.2, -1], [0.38, 1], [0.64, -1], [0.82, 1]]) { k.line([[u, 0.6], [u + 0.05 * d, 0.78], [u + 0.02 * d, 0.97]], '#4c515c', 0.045); k.ell(u + 0.05 * d, 0.78, 0.028, 0.028); k.fill('#9a8460'); }   // 四足 + 黄铜关节
-  k.poly([[0.12, 0.34], [0.88, 0.3], [0.92, 0.62], [0.1, 0.64]]); k.fill(k.lin(0, 0.3, 0, 0.64, [[0, '#6a707c'], [1, '#41454f']]));   // 石板装甲
-  k.poly([[0.12, 0.34], [0.88, 0.3], [0.92, 0.62], [0.1, 0.64]]); k.stroke('#2c2f37', 0.01);
-  for (const v of [0.42, 0.52]) k.line([[0.14, v], [0.9, v - 0.02]], 'rgba(30,32,40,0.5)', 0.006);
-  k.poly([[0.02, 0.3], [0.18, 0.24], [0.22, 0.4], [0.06, 0.44]]); k.fill('#5a5f6a');   // 头部感应器（朝左）
-  k.ell(0.08, 0.35, 0.03, 0.03); k.fill('#dfe8ff'); k.glow(0.08, 0.35, 0.1, BLUE_GLOW);
-  const { ctx } = k;   // 胸口观星庭星徽（褪色淡金四角星）
-  ctx.save(); ctx.translate(k.X(0.5), k.Y(0.46)); ctx.beginPath();
-  for (let i = 0; i < 8; i++) { const r = (i % 2 ? 0.025 : 0.07) * k.S, t = i * Math.PI / 4 - Math.PI / 2; ctx.lineTo(Math.cos(t) * r, Math.sin(t) * r); }
-  ctx.closePath(); ctx.fillStyle = 'rgba(214,196,150,0.85)'; ctx.fill(); ctx.restore();
-  k.poly([[0.6, 0.18], [0.78, 0.16], [0.8, 0.3], [0.62, 0.32]]); k.fill('#555a65'); k.line([[0.7, 0.16], [0.7, 0.06]], '#9a8460', 0.012); mote(k, 0.7, 0.05, 0.01, 0.04);   // 背上信标
-}
-
 /** 第三幕程序演员表（并进 index.js 的 PROC_ACTORS）。体型 cls / 射程 range 覆盖模板；体型以 stage ENEMY_LOOK 为准。 */
 export const ACT3_PROC = Object.freeze({
   iceWisp:        { tpl: 'hawk',     name: '冰魄',             cls: 'S', range: 'ranged', draw: iceWisp },
@@ -167,10 +86,4 @@ export const ACT3_PROC = Object.freeze({
   colonyBot:      { tpl: 'crystal',  name: '冰封殖民机兵',     cls: 'M', range: 'ranged', draw: colonyBot },
   abyssVeil:      { tpl: 'hawk',     name: '渊幕',             cls: 'L', range: 'ranged', draw: abyssVeil },
   veilMote:       { tpl: 'hawk',     name: '光点',             cls: 'S', range: 'ranged', draw: veilMote },
-  frostHarpooner: { tpl: 'hunter',   name: '霜裔猎手',         cls: 'M', range: 'ranged', draw: frostHarpooner, silhouette: true },
-  abyssEel:       { tpl: 'stalker',  name: '渊鳗',             cls: 'M', range: 'melee',  draw: abyssEel, silhouette: true },
-  lampAngler:     { tpl: 'crystal',  name: '渊灯鮟鱇',         cls: 'M', range: 'melee',  draw: lampAngler, silhouette: true },
-  spikeCrab:      { tpl: 'crystal',  name: '冰棱蛛蟹',         cls: 'M', range: 'melee',  draw: spikeCrab, silhouette: true },
-  songWhale:      { tpl: 'behemoth', name: '沉歌巨鲸',         cls: 'L', range: 'melee',  draw: songWhale, silhouette: true },
-  anchor7:        { tpl: 'sentinel', name: '前人守望者「锚-7」', cls: 'L', range: 'ranged', draw: anchor7, silhouette: true },
 });

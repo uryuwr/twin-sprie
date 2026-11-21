@@ -140,6 +140,67 @@ check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia'
   const n2 = run.P.p2.deck.length, msg = flow.applyPick(run, { mode: 'give', pid: 'p1', toCh: 'gunner' }, run.P.p1.deck.find((x) => x.u === 9999));
   check('援护：信物交换交不到菲尔手里（提示并取消，两人牌组不变）', msg[0] === '!' && run.P.p2.deck.length === n2 && run.P.p1.deck.some((x) => x.u === 9999), msg);
 }
+// —— 规则核心修 bug 岗 2026-11-21：加最大生命的物资 / 遗物去重 ——
+{
+  // 「备用护甲」（maxhp 物资）：拿了以后留在遗物栏；局内最大生命 +8，而且开战配置把 83 交给 core（旧口径截到 75，战斗里 +8 不生效）
+  const run = flow.newRun(11, { p1: 'lutia', p2: 'gunner' }, 'single');
+  const P = run.P.p1, mx0 = P.maxHp, n0 = P.relics.length;
+  flow.applySupply(run, 'p1', flow.supplyDef('armor'), fx);
+  check('备用护甲：最大生命 +8、生命 +8', P.maxHp === mx0 + 8 && P.hp === mx0 + 8, [P.maxHp, P.hp]);
+  check('备用护甲：拿了以后留在遗物栏（物资桌上画的是遗物牌）', P.relics.length === n0 + 1 && P.relics.some((r) => r.key === 'armor' && r.supply && r.name === '备用护甲'), P.relics);
+  const cfg = battleConfig(run, 'E1', 123);
+  check('开战配置：生命 / 最大生命按局内值交给 core（不截到 75）', cfg.hp.p1 === mx0 + 8 && cfg.maxHp.p1 === mx0 + 8 && cfg.maxHp.p2 === run.P.p2.maxHp, [cfg.hp, cfg.maxHp]);
+  const S = core.createBattle(cfg).state;
+  check('战斗里 1P 最大生命 = 局内最大生命，生命满', S.players.p1.maxHp === mx0 + 8 && S.players.p1.hp === mx0 + 8 && S.players.p2.maxHp === core.RULES.maxHp, [S.players.p1.hp, S.players.p1.maxHp, S.players.p2.maxHp]);
+  check('不给 maxHp 的开战配置（模拟 / 调试入口）照旧用 RULES.maxHp', core.createBattle({ enc: 'E1', seed: 1, decks: { p1: ['strike'], p2: ['strike'] } }).state.players.p1.maxHp === core.RULES.maxHp);
+  // 战后折回：交给 core 83、打完剩 70 → 局内 70（旧口径交 75、剩 70 → 局内 83 − 5 = 78，战斗里却只有 75 血可扣）
+  run.step = { t: 'battle', kind: 'fight', enc: 'E1' };
+  flow.battleWon(run, { hp: { p1: mx0 + 8 - 13, p2: run.P.p2.hp }, down: { p1: false, p2: false }, passed: { p1: cfg.hp.p1, p2: cfg.hp.p2 } }, fx);
+  check('战后折回：局内生命 = 战斗结束时的生命', P.hp === mx0 + 8 - 13, P.hp);
+  check('备用护甲留在遗物栏、不进战斗配置', !battleConfig(run, 'E1', 5).relics.p1.includes('armor'));
+  // 存档往返后还在
+  const back = flow.migrateRun(JSON.parse(JSON.stringify(run)));
+  check('读档后备用护甲仍在遗物栏、最大生命不变', back.P.p1.relics.some((r) => r.key === 'armor') && back.P.p1.maxHp === mx0 + 8);
+}
+{
+  // 已有的遗物不再出现：星匣 / 商店 / 事件按两人合计去重（池里遗物带 id，物资 / 事件遗物只有 key 也算）；首领遗物跨幕不再摆出已有的
+  const { ownedRelicIds, teamRelicIds, rollBossRelics } = await import('../../src/run/rules_local.js');
+  const run = flow.newRun(21, { p1: 'lutia', p2: 'gunner' }, 'single');
+  flow.applySupply(run, 'p1', flow.supplyDef('shieldCore'), fx);
+  check('只有 key 的物资遗物也算"已有"', ownedRelicIds(run, 'p1').includes('shieldCore'), ownedRelicIds(run, 'p1'));
+  const R = rngOf(run);
+  const bossAll = core.relicPoolIds([run.P.p1.ch, run.P.p2.ch], { boss: true, act: 1 });
+  flow.addRelic(run, 'p1', flow.relicItem(bossAll[0]));
+  flow.addRelic(run, 'p2', flow.relicItem(bossAll[1]));
+  run.act = 2;
+  for (let i = 0; i < 30; i++) {
+    const ids = rollBossRelics(run, R);
+    if (ids.includes(bossAll[0]) || ids.includes(bossAll[1])) { check('首领遗物：已有的不再摆出来', false, ids); break; }
+  }
+  check('首领遗物：去重后仍有 4 件可选', rollBossRelics(run, R).length === Math.min(4, bossAll.length - 2));
+  // 第一幕谁都没有首领遗物：首领池与旧口径逐位一致（随机消耗不变）
+  const r2 = flow.newRun(21, { p1: 'lutia', p2: 'gunner' }, 'single'), r3 = flow.newRun(21, { p1: 'lutia', p2: 'gunner' }, 'single');
+  const own0 = teamRelicIds(r2);
+  check('第一幕：首领池不受去重影响', JSON.stringify(rollBossRelics(r2, rngOf(r2))) === JSON.stringify(rngOf(r3).shuffle('relic', core.relicPoolIds([r3.P.p1.ch, r3.P.p2.ch], { boss: true, act: 1 }).filter((id) => !own0.includes(id))).slice(0, 4)));
+  // 星匣 / 商店：已有的不出
+  const owned = teamRelicIds(run);
+  for (let i = 0; i < 20; i++) {
+    const box = flow.mkRelicBox(run, R, 't', 's', [60, 30, 10]);
+    const ids = box.items.map((x) => x.id).concat(box.bonus ? [box.bonus] : []);
+    if (ids.some((id) => owned.includes(id))) { check('星匣：已有的遗物不再出现', false, ids); break; }
+  }
+  // 事件「两人各三选一」：两人的选项互不重复（否则两人各拿一件同名遗物）
+  const ev = eventById(309);
+  for (let i = 0; i < 12; i++) {
+    const r = flow.newRun(300 + i, { p1: 'lutia', p2: 'gunner' }, 'single');
+    r.act = 3;
+    const out = resolveEvent(r, rngOf(r), ev, { k: 'B' }, fx);
+    const rw = out.after.find((x) => x.t === 'reward' && x.kind === 'relic');
+    const a = rw.cols.p1.opts.map((o) => o.id), b = rw.cols.p2.opts.map((o) => o.id);
+    if (a.some((id) => b.includes(id))) { check('事件遗物三选一：两人的选项互不重复', false, [a, b]); break; }
+    if (i === 11) check('事件遗物三选一：两人的选项互不重复（12 局）', true);
+  }
+}
 console.log('步骤覆盖：', JSON.stringify(seen));
 console.log(`${fails ? 'FAIL' : 'PASS'} test_flow：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

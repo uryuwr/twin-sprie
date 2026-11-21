@@ -26,13 +26,12 @@ export const FS_ENV = `#version 300 es
 precision highp float;
 uniform vec2 uRes;
 uniform float uT, uFlow, uStreak, uTideR, uTideK, uPlatA, uWinA, uFlash, uSuck, uMapA;
-uniform sampler2D uNoise, uWin, uMap;
+uniform sampler2D uNoise, uMap;
 uniform vec4 uMapXf;          // 设计坐标 → 地图贴图 uv：uv = p*zw + xy
 uniform vec2 uGateMap;        // 跃迁起点（地图上被点的节点，设计坐标）
 uniform vec3 cSkyTop, cSkyLow, cInner, cDeep, cThread, cFog, cMain, cPlat, cPorc, cEdge, cGold, cAccent, cShadow, cVoid;
 uniform vec3 cLoc, cLocFog, cGround, cGroundDark;
 uniform vec3 uXf;             // 本目标的设备像素：设计坐标 p = (像素(y 向下) − xy) / z（留黑区也画：折隙自然延伸）
-uniform float uWinTex;        // 窗：0 = 程序生成的星球远景，1 = 用本幕 L0 贴图（可选）
 uniform vec4 uFold;           // bleed, wallAlpha, threadAlpha, handDark
 uniform vec2 uFL;             // fogAlpha, lightAlpha
 uniform vec2 uGate;           // 隙口（设计坐标）
@@ -204,7 +203,6 @@ vec3 stageFold(vec2 p){
   if (wm > 0.0) {
     vec2 wuv = vec2(0.5, uWinV0) + d / (uWinG.zw*winS);
     vec3 win = winProc(wuv);
-    if (uWinTex > 0.0) win = mix(win, textureLod(uWin, wuv, 1.3).rgb, uWinTex);
     win = mix(win, cSkyLow, 0.16 + 0.22*smoothstep(0.4, 1.0, wr));
     c = mix(c, win, wm);
   }
@@ -253,21 +251,24 @@ vec3 stageFold(vec2 p){
   c += cMain*uFlash;
   return c;
 }
+// 跃迁的起始画面（全局舞台当前画面的快照 = 地图 A 的程序星球地表）：绕被点的节点旋进、往节点拉近，节点处像虫洞口一样从里往外撕开（软边 + 噪声撕边 + 一圈主光色淡光），
+// 露出后面的折隙。快照始终铺满全屏（采样点只往节点收，落在节点和像素之间），任何时刻都看不到快照的矩形边。
+// 旧版把整张地图缩成一张旋进隙口的"纸片"，硬矩形边 + 皱纸感，制作人 2026-11-21 嫌丑（战斗视觉岗改）。
 vec4 mapLayer(vec2 p){
   float s = uSuck;
-  vec2 C = mix(uGateMap, uGate, smoothstep(0.25, 0.85, s));
-  vec2 q = p - C;
-  float rr = length(q);
-  float k = mix(1.0, 0.035, s*s*(3.0 - 2.0*s));
-  float sw = s*4.0*exp(-rr/(80.0 + 900.0*(1.0 - s)));
+  vec2 q = p - uGateMap;
+  float rr = length(q*vec2(1.0, 1.0/uSquash));
+  float sw = s*s*2.4*exp(-rr/560.0);
   float cs = cos(sw), sn = sin(sw);
-  q = vec2(cs*q.x - sn*q.y, sn*q.x + cs*q.y)/k;
-  vec2 sp = uGateMap + q;
-  vec2 uv = sp*uMapXf.zw + uMapXf.xy;
-  float inside = step(0.0, uv.x)*step(uv.x, 1.0)*step(0.0, uv.y)*step(uv.y, 1.0);
-  vec3 m = mix(cVoid, textureLod(uMap, clamp(uv, 0.0, 1.0), s*3.0).rgb, inside);
-  float edge = smoothstep(0.0, 0.0001 + 0.02*min(1.0, s*8.0), min(min(sp.x/1600.0, 1.0 - sp.x/1600.0), min(sp.y/900.0, 1.0 - sp.y/900.0)));
-  return vec4(m, edge*(1.0 - smoothstep(0.72, 1.0, s)));
+  vec2 sp = uGateMap + vec2(cs*q.x - sn*q.y, sn*q.x + cs*q.y)*(1.0 - 0.55*s*s);
+  vec3 m = textureLod(uMap, clamp(sp*uMapXf.zw + uMapXf.xy, 0.0, 1.0), s*2.5).rgb;
+  m = mix(m, cDeep, 0.22*s);
+  float tear = (nR(vec2(atan(q.y, q.x)*0.159155 + 0.5, 0.37 + s*0.5)) - 0.5)*150.0*smoothstep(0.0, 0.3, s);
+  float R = mix(-120.0, 2500.0, smoothstep(0.06, 0.95, s));
+  float d = rr + tear - R;
+  float rim = exp(-d*d/5000.0)*smoothstep(0.04, 0.2, s);
+  m = mix(m, mix(m, cMain, 0.5), rim*0.7);
+  return vec4(m, smoothstep(-90.0, 90.0, d));
 }
 void main(){
   vec2 p = (vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) - uXf.xy) / uXf.z;
@@ -333,7 +334,14 @@ ${GLSL_STATUS}
 void main(){
   vec4 s = tap(vec2(0.0));
   float ao = 0.0;
-  for (int i = 0; i < 8; i++) { float an = float(i)*0.785398; ao = max(ao, tap(vec2(cos(an), sin(an))*uOutW).a); }
+  // 全不透明的内部像素不贡献外描边，八个相邻采样只用于边缘和透明处。
+  if (s.a < 1.0) {
+    for (int i = 0; i < 8; i++) {
+      float an = float(i)*0.785398;
+      vec2 offset = vec2(cos(an), -sin(an))*uOutW;
+      ao = max(ao, textureLod(uScratch, (gl_FragCoord.xy + offset)/uRes, 0.0).a);
+    }
+  }
   vec2 P = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   // 常驻附着（特效规范 §5）：灼烧边缘火 / 易伤内缘紫光；uStat 全 0 时整段跳过（按演员一致的 uniform 分支）
   vec4 st = (uStat.x + uStat.y + uStat.z > 0.0) ? statusFx(P, s.a) : vec4(0.0);

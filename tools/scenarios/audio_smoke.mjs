@@ -2,7 +2,7 @@
  * 运行：node tools/run.mjs audio_smoke（正式入口：主菜单 → 战斗；run.mjs 带 --mute-audio，不会从扬声器出声）
  * 检查：
  *   A 首次点击前不建 AudioContext；点"设置"（真鼠标）→ init 成功；记录预渲染耗时（core：界面卡牌可播 / 音效 / 含主菜单环境；atk / meta 紧随；
- *     act1–act4 / const 按需）、主线程累计 / 最长一段、长任务；全部包渲染完：缓冲 114 + 9、峰值 < −1 dBFS、无静音缓冲、环境接缝
+ *     act1–act4 / const 按需）、主线程累计 / 最长一段、长任务；全部包渲染完：缓冲数 = 音色库现算（音效全部 + 环境全部）、峰值 < −1 dBFS、无静音缓冲、环境接缝
  *   B 设置 · 声音：五条滑条 + 静音 + 音色细项（16 项、试听 B、选用 B 写 localStorage 'ts.audio.ab'、恢复 A）；主菜单环境 = menu
  *   C 省电模式：环境关掉、无声 1.5 s 后上下文挂起；页面隐藏：挂起、回来恢复
  *   D 一场战斗（E1，speed 1）：两人各打出攻击牌 → 结束回合 → 敌方回合；
@@ -103,7 +103,11 @@ export default async function (page, c) {
   console.log(`[audio] 全部渲染：主线程累计 ${Math.round(S.main.total)} ms、最长一段 ${S.main.max.toFixed(1)} ms（${S.main.maxAt}）`);
   const slow = S.jobs.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map((j) => `${j.kind} ${j.ms}ms/${j.sec}s`);
   console.log('[audio] 最慢的 5 个离线渲染：' + slow.join('，'));
-  check('缓冲：114 个音效 + 9 段环境', S.items.length === 114 && S.amb.length === 9, { items: S.items.length, amb: S.amb.length });
+  // 期望数从音色库现算（别的岗位会往库里加音色，不写死）：每个音效渲染所选的那一版、每段环境一份
+  const lib = await A(page, async () => { const b = await import('/src/audio/sfx_bank.js'); return { sounds: b.SOUNDS.length, amb: b.AMBIENCE.length, ids: b.SOUNDS.map((d) => d.id) }; });
+  const gotKeys = new Set(S.items.map((x) => x.key.replace(/#b$/, '')));
+  const missing = lib.ids.filter((id) => !gotKeys.has(id));
+  check(`缓冲：音色库的 ${lib.sounds} 个音效 + ${lib.amb} 段环境全部渲染`, S.items.length >= lib.sounds && !missing.length && S.amb.length === lib.amb, { items: S.items.length, amb: S.amb.length, lib: { sounds: lib.sounds, amb: lib.amb }, missing });
   const all = S.items.concat(S.amb);
   const clip = all.filter((x) => x.peakDb >= -1), sil = all.filter((x) => x.silent);
   check('没有削波（峰值 < −1 dBFS）、没有静音缓冲', !clip.length && !sil.length, { clip: clip.map((x) => x.key), sil: sil.map((x) => x.key) });
@@ -153,7 +157,8 @@ export default async function (page, c) {
   check('取消静音 → 环境接回、上下文恢复', st.muted === false && st.amb === 'menu' && st.ctx === 'running', st);
 
   /* ---------------- C 省电 / 页面隐藏 ---------------- */
-  await page.click('[data-act="setTab"][data-arg="show"]');
+  // 省电模式在"画质"页（画质页上线后从"显示"挪过去了）；没有画质页时退回"显示"
+  await page.click((await page.$('[data-act="setTab"][data-arg="gfx"]')) ? '[data-act="setTab"][data-arg="gfx"]' : '[data-act="setTab"][data-arg="show"]');
   await page.click('[data-act="setVal"][data-arg="powerSave:开"]');
   st = await waitState(page, (s) => s.ctx === 'suspended', 5000);
   check('省电模式：环境关掉、无声后上下文挂起', st.ambOn === false && st.amb === null && st.ctx === 'suspended', st);

@@ -37,6 +37,10 @@ import { createCast, HERO_ACTORS, ENEMY_ACTORS, getPowerSave, setPowerSave } fro
 import { bossPhaseFx } from './boss_fx.js';
 import { PALETTE } from '../../render/palette_data.js';   // 环暮昼夜光的颜色（第二幕技术美术 2026-11-21）
 import { attachHandSheen } from '../../render/hand_sheen.js';
+import { PANEL as CPANEL } from '../constellation/index.js';
+import { incomingLeft, trapNote } from '../hud/logic.js';   // 意图浮窗的"将受合计"和血条旁同一口径
+/** 星位盘面板的实际高度上限（PANEL.h 是标称值；三条星座说明 + 合体技一行撑到约 170）。 */
+const CPANEL_H = 176;
 const hexRgb = (h) => { const n = parseInt(String(h).replace('#', ''), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 const mixRgb = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -52,6 +56,16 @@ export function bossLevel(e, st) {
     const sib = st.enemies.find((x) => x.key === (e.key === 'hengSun' ? 'hengMoon' : 'hengSun'));
     if (!sib || !sib.alive) return 1;
     return (e.nextPlus > 0 ? 1 : 0) - (sib.nextPlus > 0 ? 1 : 0);
+  }
+  // 第三幕（第三幕技术美术接入 2026-11-22；dev/第三幕美术_接入_v1.md §4）：缄 = 存活冰甲数（0–3，冰甲越少胸口的心越亮）；
+  // 千须 = 两人里最重的拖拽（0–3，朝玩家那半圈触须往前够，满 3 = 下一轮吞噬，喙口张开）；霜冠 = 两人里最重的霜痕（0–3，枪刃冷光变亮）
+  if (e.key === 'jian') return e.alive ? st.enemies.filter((x) => x.alive && x.key === 'iceArmor' && x.owner === e.id).length : 0;
+  if (e.key === 'qianxu' || e.key === 'hawk3') {
+    if (!e.alive) return 0;
+    const k = e.key === 'qianxu' ? 'drag' : 'frost';
+    let m = 0;
+    for (const pid of ['p1', 'p2']) { const p = st.players && st.players[pid]; if (p && !p.down) m = Math.max(m, p[k] | 0); }
+    return m;
   }
   // 终幕（终幕程序演员岗 2026-11-21）：星潮 = 接下来是涨潮（e.tide 'flood'）→ 浪涌高；梭长 = 本回合考题已合格（e.examOk）→ 颔首。只读 core 状态
   if (e.key === 'starTide') return e.alive && e.tide === 'flood' ? 1 : 0;
@@ -525,8 +539,8 @@ export function createStage(opts) {
       const iw = rec.cls === 'B' ? HUD.intent.bossW : HUD.intent.w, ih = HUD.intent.h;
       const hd = restPt(rec.actor, 'head', f.head), ch = restPt(rec.actor, 'chest', f.chest);
       // 意图牌矩形（设计坐标）：凝视线从它的顶边中点出发，别的敌人的线要绕开它；悬停浮窗也贴着它
-      rec.itRect = { x: r1(hd.x - iw / 2), y: r1(hd.y - HUD.intent.gap - ih), w: iw, h: ih };
-      rec.from = { x: r1(hd.x), y: rec.itRect.y };
+      rec.itRect = placeIntent({ x: r1(hd.x - iw / 2), y: r1(hd.y - HUD.intent.gap - ih), w: iw, h: ih }, sc);
+      rec.from = { x: r1(rec.itRect.x + iw / 2), y: rec.itRect.y };
       w.style(rec.it.el, 'left', rec.itRect.x + 'px');
       w.style(rec.it.el, 'top', rec.itRect.y + 'px');
       w.style(rec.it.el, 'width', iw + 'px');
@@ -536,6 +550,24 @@ export function createStage(opts) {
       w.style(rec.mk.el, 'top', r1(ch.y - MARKS.h / 2 + dy) + 'px');
       rec.gk = null;   // 两人前后排对调了，凝视线重画
     }
+  }
+
+  /* 意图牌避让顶上的常驻界面（战斗视觉岗 2026-11-21，制作人反馈 #5）：意图牌贴演员实际的头顶锚点（不按体型写死），
+   * 和顶栏（遭遇名 / 局内信息条 / 回合 / 设置）、搭档面板、星位盘面板相交时横向挪开（往画面中线那边），挪不开就压到挡板下面；不出画面。 */
+  function placeIntent(r, sc) {
+    const G = 6, side = sc && sc.pside === 'R' ? HUD.partnerR : HUD.partnerL;
+    const B = [HUD.floor, HUD.relics, HUD.round, HUD.sysbtn, side, { x: CPANEL.x, y: 0, w: CPANEL.w, h: CPANEL.y + CPANEL_H }];
+    const hit = (q) => B.find((b) => q.x < b.x + b.w + G && q.x + q.w > b.x - G && q.y < b.y + b.h + G && q.y + q.h > b.y - G);
+    let q = { x: Math.max(4, Math.min(1596 - r.w, r.x)), y: Math.max(4, r.y), w: r.w, h: r.h };
+    for (let i = 0; i < 4; i++) {
+      const b = hit(q);
+      if (!b) break;
+      const toL = q.x + q.w / 2 > 800;   // 右半边往左挪，左半边往右挪
+      const nx = toL ? b.x - G - q.w : b.x + b.w + G;
+      if (nx >= 4 && nx + q.w <= 1596 && Math.abs(nx - q.x) <= q.w) q = { x: nx, y: q.y, w: q.w, h: q.h };
+      else q = { x: q.x, y: b.y + b.h + G, w: q.w, h: q.h };
+    }
+    return { x: r1(q.x), y: r1(q.y), w: q.w, h: q.h };
   }
 
   /* ================= update：只按 vm 写变化值 ================= */
@@ -1308,6 +1340,18 @@ export function createStage(opts) {
     else if (t === 'both') keys.push('sweep');
     if (iv.charged) keys.push('charged');
     if (iv.extra) for (const x of iv.extra) if (keys.indexOf(x) < 0) keys.push(x);
+    // 将受合计（口径同血条旁的"将受 N"：全部敌人这一轮的伤害 − 现有格挡 − 伏星必定给的格挡；伏星可能给的另标，hud/logic incomingLeft / trapNote）
+    // 只列这一招可能打到的人（点名 = 那一人，横扫 = 两人，凝视 = 候选里的人）；规则 bug 岗的 selectors.trapGuard
+    const who = t === 'p1' || t === 'p2' ? [t] : t === 'both' ? PIDS : t === '?' ? PIDS.filter((p) => !iv.cands || iv.cands.indexOf(p) >= 0) : [];
+    const inc = [];
+    for (const p of who) {
+      const pl = st.players[p];
+      const left = pl ? incomingLeft(ctx.rules, st, p) : null;
+      if (left == null) continue;
+      const note = trapNote(ctx.rules, st, p);
+      inc.push((pl.name || '') + ' ' + left + (note ? '（' + note + '）' : ''));
+    }
+    if (inc.length) lines.push({ name: '将受合计', text: inc.join('；') });
     tip.show(rec.itRect, keys, { title: (e.name || '') + ' · ' + (iv.label || ''), lines });
   }
   function onIntentLeave(id) {

@@ -66,6 +66,8 @@
 .ui-b4 { width: 48px; height: 48px; padding: 0; border-radius: var(--radius-pill); background: transparent; color: inherit; }
 .ui-b4:hover { background: var(--surf-hover); }
 .ui-b4.ui-on-dark:hover, .ui-on-dark .ui-b4:hover { background: var(--surf-on-dark); }
+/* 深底上的图标钮：图标用瓷白（color: inherit 会继承到墨字，在场景上几乎看不见——局内查看岗 2026-11-21，制作人"找不到牌组 / 设置"） */
+.ui-b4.ui-on-dark, .ui-on-dark .ui-b4 { color: var(--text-on-indigo); }
 /* 不可用：变淡，仍可点（点了贴原因，hud 坑 H2） */
 .ui-b1.is-off, .ui-b2.is-off, .ui-b3.is-off, .ui-b4.is-off { opacity: 0.45; }
 .ui-b1.is-off:hover, .ui-b2.is-off:hover { transform: none; }
@@ -101,3 +103,47 @@
 .si.si-item .rr { stroke: var(--si-r); }
 .si.si-item .rd { fill: var(--si-r); stroke: none; }
 .si.si-item.si-off .a, .si-off .si.si-item .a { fill: currentColor; }
+/* ---------- 遗物品级档位（relicMedal / relicFrame / tierStars，src/ui/icons.js；遗物品级 v1，UI 2026-11-21）----------
+ * 和卡框三档同一套语言：0 素瓷细线 / 1 珍珠釉 + 双线口沿 + 角花 + 淡金发丝边光 / 2 描金浮雕宽带 + 星芒角花 + 顶钮 + 金色外光（全部静态，不做动画）。
+ * 档位写在 data-tier（= RARITY[键].order）；颜色只读 .ts-r-<键> 的 --rc1..4 / --rl。 */
+.si-medal { position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: middle; color: var(--rc3); }
+.si-medal > .si-mf { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.si-medal > .si.si-item { position: relative; color: var(--rc3); }   /* 0,3,0：压过宿主的 .xx-ic .si-item 字色 */
+.si-medal .si-item .rr, .si-medal .si-item .rd { display: none; }   /* 章框已经表达品级，图标里的托弧不再重复 */
+.si-mf .mf-d { fill: var(--indigo); stroke: var(--indigo-3); stroke-width: 1.2; }
+.si-mf .mf-r { fill: none; stroke: var(--rl); }
+.si-mf .mf-b { fill: none; stroke: var(--rc2); }
+.si-mf .mf-c { fill: none; stroke: var(--porcelain-hi); }
+.si-mf .mf-p, .si-mf .mf-s, .si-mf .mf-k { fill: var(--rc2); stroke: var(--rc4); }
+.si-mf .mf-o { fill: none; stroke: var(--rc4); opacity: .8; }
+.si-mf .mf-h { fill: none; stroke: var(--rc1); }
+.si-medal[data-tier="1"] > .si-mf { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--rc3) 70%, transparent)); }
+.si-medal[data-tier="2"] > .si-mf { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--rc2) 90%, transparent)) drop-shadow(0 0 9px color-mix(in srgb, var(--rc3) 60%, transparent)); }
+/* 卡片 / 浮签 / 获得卡的分档外框：宿主 .rf-host 自成叠放上下文，外框 z-index -1 盖在宿主底色之上、内容之下 */
+.rf-host { position: relative; isolation: isolate; }
+.rf { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+.rf::before, .rf::after { content: ''; position: absolute; pointer-events: none; }
+.rf[data-tier="0"] { box-shadow: 0 0 0 1px var(--rl); }
+.rf[data-tier="0"]::before { left: 5px; top: 5px; right: 5px; bottom: 5px; border-radius: 7px; border: 1px solid var(--rl); opacity: .5; }
+.rf[data-tier="1"] { background: linear-gradient(160deg, var(--pearl-hi) 0%, var(--porcelain-hi) 36%, var(--pearl) 100%); box-shadow: 0 0 0 1px var(--rl), 0 0 10px 1px color-mix(in srgb, var(--rc3) 50%, transparent); }
+.rf[data-tier="1"]::before { left: 4px; top: 4px; right: 4px; bottom: 4px; border-radius: 8px; border: 3.6px double var(--rc2); }
+.rf[data-tier="2"] { background: linear-gradient(165deg, var(--rc1) 0%, var(--porcelain-hi) 32%, var(--porcelain) 72%, color-mix(in srgb, var(--rc3) 40%, var(--porcelain)) 100%);
+  box-shadow: 0 0 0 1px var(--rc4), 0 0 0 3px color-mix(in srgb, var(--rc2) 55%, transparent), 0 0 24px 4px color-mix(in srgb, var(--rc2) 50%, transparent); }
+.rf[data-tier="2"]::before { left: 3px; top: 3px; right: 3px; bottom: 3px; padding: 4.5px; border-radius: 9px;
+  background: linear-gradient(155deg, var(--rc1), var(--rc2) 28%, var(--rc4) 60%, var(--rc2) 84%, var(--rc1));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.rf[data-tier="2"]::after { left: 10px; top: 10px; right: 10px; bottom: 10px; border-radius: 5px; border: 1px solid var(--rl); opacity: .7; }
+.rf-c { position: absolute; width: 28px; height: 28px; overflow: visible; }
+.rf-c1 { left: 1px; top: 1px; } .rf-c2 { right: 1px; top: 1px; transform: scaleX(-1); } .rf-c3 { left: 1px; bottom: 1px; transform: scaleY(-1); } .rf-c4 { right: 1px; bottom: 1px; transform: scale(-1, -1); }
+.rf-o1 { fill: none; stroke: var(--rl); stroke-width: 1.3; stroke-linecap: round; }
+.rf-ow { stroke: var(--rc2); stroke-width: 2.4; }
+.rf-oh { fill: none; stroke: var(--rc1); stroke-width: .6; }
+.rf-o2 { fill: none; stroke: var(--rl); stroke-width: .8; opacity: .85; }
+.rf-of { fill: var(--rl); }
+.rf-of2 { fill: var(--rc2); stroke: var(--rc4); stroke-width: .5; }
+.rf-oc { fill: var(--porcelain-hi); }
+.rf-k { position: absolute; left: 50%; top: 0; width: 22px; height: 11px; margin-left: -11px; overflow: visible; }
+.rf-kf { fill: var(--rc2); stroke: var(--rc4); stroke-width: .7; }
+/* 品级字前的档位星：罕见一颗、稀有两颗 */
+.si-tstar { display: inline-block; flex: none; vertical-align: -1px; margin-right: 3px; }
+.si-tstar .ts { fill: var(--rc2); stroke: var(--rc4); stroke-width: .7; }
