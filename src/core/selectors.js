@@ -163,7 +163,7 @@ const N = (v) => `<b>${v}</b>`;
 const TERM = (t) => `<span class="ts-card-term">${t}</span>`;
 /** 卡面估宽上限（汉字 1、半角 0.55）：说明区 144px × 86px，15px 字、长文案行距 1.22 → 4 行 × 9.6 字宽；留 4 字余量给 <b> 边距和断行。 */
 export const TEXT_MAX = 34;
-const TRAP_WHEN = { attacked: '被攻击时', attackedSingle: '被单体攻击时', holderAttack: '身前角色出手后', turnStart: '回合开始时', enemyDeath: '有敌人倒下时' };
+const TRAP_WHEN = { attacked: '被攻击时', attackedSingle: '被单体攻击时', holderAttack: '身前角色出手后', turnStart: '回合开始时', enemyDeath: '有敌人倒下时', enemyTurn: '敌方回合开始时' };
 
 function fallbackText(f, cmp) {
   if (typeof f === 'number') return f ? (cmp ? `身前+${N(f)}格挡` : `身前角色 +${N(f)} 格挡`) : '';
@@ -177,7 +177,8 @@ function fallbackText(f, cmp) {
   return '';
 }
 
-/* 伏星：卡牌类型行已经写着"伏星"，正文从触发条件写起。"身前角色" = 伏星位所在的角色（盖给谁就护谁）；"你" = 盖牌人。 */
+/* 伏星：卡牌类型行已经写着"伏星"，正文从触发条件写起。"身前角色" = 伏星位所在的角色（盖给谁，就由谁触发 / 给谁效果）；"你" = 盖牌人。
+ * "同一目标" = 出手后类伏星：身前角色刚打出的那张攻击牌的目标（全体攻击取第一个存活敌人，关键词浮窗写明）。 */
 function trapText(T, cmp) {
   const when = TRAP_WHEN[T.when] || '条件满足时';
   const fx = [];
@@ -189,8 +190,11 @@ function trapText(T, cmp) {
   if (T.mark) fx.push(cmp ? `攻击者刻印${N(T.mark)}` : `对攻击者刻印 ${N(T.mark)}`);
   if (T.markBoth) fx.push(cmp ? `攻击者两人星痕各+${N(T.markBoth)}` : `攻击者身上你和搭档的星痕各 +${N(T.markBoth)}`);
   if (T.burn) fx.push(`攻击者灼烧 ${N(T.burn)}`);
+  if (T.shot) fx.push((cmp ? `同一目标受${N(T.shot)}伤害` : `对同一目标造成 ${N(T.shot)} 伤害`) + (T.shotBurn ? (cmp ? `、灼烧${N(T.shotBurn)}` : `、灼烧 ${N(T.shotBurn)}`) : ''));
+  else if (T.shotBurn) fx.push(`同一目标灼烧 ${N(T.shotBurn)}`);
+  if (T.snipe) fx.push(cmp ? `意图伤害最高的敌人受${N(T.snipe)}伤害` : `对意图伤害最高的敌人造成 ${N(T.snipe)} 伤害`);
   if (T.load) fx.push(`你装填 ${N(T.load)}`);
-  if (T.markTarget) fx.push(cmp ? `其目标刻印${N(T.markTarget)}` : `对那张牌的目标刻印 ${N(T.markTarget)}`);
+  if (T.markTarget) fx.push(cmp ? `同一目标刻印${N(T.markTarget)}` : `对同一目标刻印 ${N(T.markTarget)}`);
   if (T.energy || T.draw) {
     const e = [];
     if (T.energy) e.push(`+${N(T.energy)} 能量`);

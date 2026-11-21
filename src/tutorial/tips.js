@@ -27,7 +27,7 @@ export const TIPS = Object.freeze({
   'b.mark':    { group: '星痕', where: 'battle', text: '这是{who}的星痕。自己的星星点不着，只有{mate}能引爆它哦' },
   'b.det':     { group: '星痕', where: 'battle', text: '引爆！搭档的星痕每层都加伤害，引爆后星痕就用掉了' },
   'b.echo':    { group: '回响', where: 'battle', text: '回响：引爆后敌人身上留下一层引爆者的星痕——轮到对方来接' },
-  'b.trap':    { group: '伏星', where: 'battle', text: '伏星：盖在自己或{mate}身前，敌人行动时按条件翻开；对{mate}是明牌' },
+  'b.trap':    { group: '伏星', where: 'battle', text: '伏星：盖在自己或{mate}身前，按卡上写的时机自动翻开（挨打时、出手后……）；对{mate}是明牌' },   // v2：菲尔的伏星是"出手后"，不再只有"敌人行动时"
   'b.prep':    { group: '同时出牌', where: 'battle', text: '两人同一回合出牌，顺序随你们；选中的牌换人后会"预备中"留在头顶' },
   'b.prepLan': { group: '同时出牌', where: 'battle', text: '{mate}正在预备这张牌，虚线指着要打谁——你们是同时出牌的' },
   'b.gaze':    { group: '点名', where: 'battle', text: '点名：它这回合要打{who}，线的颜色就是被打的人' },

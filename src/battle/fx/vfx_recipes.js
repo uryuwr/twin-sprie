@@ -85,7 +85,7 @@ const SPEC = {
   flare: 'travel: flareShell | hit: flash | mark: fly',
   chamber: 'cast: cylinder+casing@1 | block: shield',
   rapidFire: 'launch: muzzle+cylinder@1 | travel: tracer | hit: flameHit',
-  overwatch: 'cast: trapSet | flip: trapFlip+counterShot',   // 进攻向伏星：翻开 = 朝攻击者回敬一枪（不是护盾）
+  overwatch: 'cast: trapSet | flip: trapFlip+counterShot',   // 掩护射击（v2）：搭档出手后翻开 = 菲尔朝同一目标开一枪（TRAP_FLIP.src = 那张牌的目标；不是护盾）
   twinBurst: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit | status: ignite | p: guns=2',
   sparkSpray: 'launch: muzzle | aoe: spray | hit: flameHit | status: ignite',
   heatWave: 'cast: heatWave | block: shield | status: ignite',
@@ -93,10 +93,10 @@ const SPEC = {
   tracer: 'launch: muzzle | travel: flameTracer | hit: flameHit | mark: fly | status: ignite',
   ignite: 'launch: muzzle | travel: flameTracer | hit: flameHit | det: flame | status: ignite',
   blastShell: 'launch: muzzle | travel: tracer | hit: blast(size=0.7) | det: flame',
-  flameCurtain: 'cast: trapSet | flip: trapFlip+fireWall | status: ignite',   // 翻开 = 火墙烧攻击者
+  flameCurtain: 'cast: trapSet | flip: trapFlip+counterShot(flame=1) | status: ignite',   // 焰弹追射（v2）：翻开 = 朝同一目标补一发焰弹（原火墙在身前升起，读起来像挡刀，去掉）
   volley: 'launch: muzzle+cylinder@1 | travel: tracer | hit: flameHit | p: guns=2',
   reloadCover: 'cast: cylinder+casing | block: shield',
-  fireLine: 'cast: trapSet | flip: trapFlip+counterShot+cylinder',   // 翻开 = 回敬一枪 + 装填
+  fireLine: 'cast: trapSet | flip: trapFlip+counterShot+cylinder',   // 火线换弹（v2）：搭档出手后翻开 = 朝同一目标补一枪 + 装填
   openingShot: 'launch: muzzle | travel: tracer | hit: flameHit+glint',
   beaconShell: 'travel: flareShell | hit: flash | mark: fly',
   roseRapid: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit+petals | final: rose@1 | status: ignite | p: guns=2',
@@ -118,7 +118,7 @@ const SPEC = {
   ammoNest: 'cast: aura+cylinder',
   fuseShell: 'travel: flareShell | hit: flameHit | mark: fly',
   whirlFlame: 'launch: muzzle+cylinder | aoe: spray | hit: flameHit | status: ignite | p: guns=2',
-  sideFire: 'cast: trapSet | flip: trapFlip+cylinder+duoShield@1',
+  sideFire: 'cast: trapSet | flip: trapFlip+counterShot+cylinder',   // 预判射击（v2）：敌方回合开始时翻开 = 朝意图伤害最高的敌人开枪 + 装填（原两人护盾 duoShield 去掉）
   eternalFlame: 'cast: gunFlame+embers | status: ignite',
   crossFire: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit+glint | final: blast(size=0.6)@2 | p: guns=2',
   flareEcho: 'launch: muzzle | travel: flareShell | hit: blast(size=0.8) | det: flame | final: rose(size=0.8)@2',

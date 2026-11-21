@@ -7,8 +7,8 @@
 import { ILLUST, ILLUST_PAINT } from './illust.js';
 
 export const GLYPH = Object.freeze({ strike: Object.freeze({ lutia: 'slash', gunner: 'shot', nova: 'slash', _: 'slash' }), defend: 'shield', guardStar: 'ward', starBurst: 'burst', starPath: 'path', starCharm: 'charm',
-  // v1.5 卡池扩充（卡牌与数值主笔 2026-11-21）：去掉人物卡效仍可读的归程序画——伏星 / 能力 / 无色普通
-  sideFire: 'ward', dustOff: 'path', starKeep: 'keep', thornSigil: 'thorn', ammoNest: 'nest', eternalFlame: 'ember',
+  // v1.5 卡池扩充（卡牌与数值主笔 2026-11-21）：去掉人物卡效仍可读的归程序画——伏星 / 能力 / 无色普通（sideFire 预判射击 v2 改走程序插画 illust_gunner.js：原星丝结界穹顶读起来像护盾）
+  dustOff: 'path', starKeep: 'keep', thornSigil: 'thorn', ammoNest: 'nest', eternalFlame: 'ember',
   // 卡面程序插画 v1（技术美术 2026-11-21）：原先走纹章兜底的角色牌 / 通用 / 诅咒 / 状态 / 诺瓦牌，按卡 id 画 A 风格程序插画（illust*.js）
   ...ILLUST });
 export const GLYPH_NAME = Object.freeze({ slash: '剑痕', shot: '弹道', shield: '盾面', ward: '星丝结界', burst: '星爆', path: '星径', charm: '护符',

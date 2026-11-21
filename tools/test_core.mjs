@@ -1538,24 +1538,71 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   // 遗物图标键：每件遗物都有，且都是页面重设计 icons.js 里已有的键（新键先写进图标需求清单，不在这里乱填）
   const ICON_KEYS = ["energy", "coin", "deck", "draw", "discard", "exhaust", "relic", "hp", "frag", "hand", "mark", "engrave", "det", "trap", "block", "burn", "echo", "soul", "revive",
     "ammo", "load", "fire", "retain", "transfer", "link", "taunt", "thorns", "fixedAim", "str", "weak", "vuln", "clog", "plating", "lock", "resonance"];
-  // v1.4.1 起始伏星按角色分开：露缇亚 誓约星盾（守护 + 给攻击者刻印）、菲尔 警戒射击（进攻：回敬攻击者 + 装填，不替队友挡）
-  ok(CHARACTERS.lutia.deck.includes("vowShield") && CHARACTERS.gunner.deck.includes("overwatch") && !CHARACTERS.lutia.deck.includes("guardStar") && !CHARACTERS.gunner.deck.includes("guardStar"), "起始伏星：露缇亚誓约星盾、菲尔警戒射击");
-  ok(["overwatch", "flameCurtain", "fireLine"].every((id) => !CARDS[id].trap.block && !CARDS[id].trap.blockBoth && !CARDS_UP[id].trap.block), "菲尔的伏星不替身前角色挡（没有格挡效果）");
+  // v1.4.1 起始伏星按角色分开：露缇亚 誓约星盾（守护 + 给攻击者刻印）、菲尔 掩护射击（v2：搭档出手后跟射同一目标 + 装填，不等谁挨打）
+  ok(CHARACTERS.lutia.deck.includes("vowShield") && CHARACTERS.gunner.deck.includes("overwatch") && !CHARACTERS.lutia.deck.includes("guardStar") && !CHARACTERS.gunner.deck.includes("guardStar"), "起始伏星：露缇亚誓约星盾、菲尔掩护射击");
+  {
+    // v2（制作人 2026-11-21 第二次："菲尔怎么还是替人格挡"）：菲尔的全部伏星（起始 + 卡池，含升级版）——触发条件不是"被攻击"，效果里没有格挡 / 改向
+    const fil = Object.keys(CARDS).filter((id) => CARDS[id].char === "gunner" && CARDS[id].type === "trap");
+    const bad = fil.filter((id) => [CARDS[id], CARDS_UP[id]].some((c) => { const T = c.trap, f = T.fallback; return /^attacked/.test(T.when) || T.block || T.blockBoth || T.byBlock || T.redirect || (f && (typeof f === "number" || f.block || f.blockBoth || f.byBlock)); }));
+    ok(fil.length >= 4 && bad.length === 0, `菲尔的伏星（${fil.length} 张）不靠"被攻击"触发、不给格挡、不改向`, bad);
+  }
   ok(["lutia", "gunner"].every((k) => CHARACTERS[k].deck.filter((id) => CARDS[id].block || CARDS[id].blockAny || (CARDS[id].trap && CARDS[id].trap.block)).length >= 4), "起始牌组至少 4 张防御类（知识库：防御张数极敏感）");
   // Q11：第一场不出现火——两人起始牌组与起始遗物都不带灼烧
   ok(["lutia", "gunner"].every((k) => CHARACTERS[k].deck.every((id) => !CARDS[id].kw.includes("burn")) && !Object.keys(RELICS[CHARACTERS[k].relic]).some((f) => /burn/i.test(f))), "Q11：起始牌组与起始遗物都不带灼烧");
   {
     let burned = 0;
+    const T = CARDS.overwatch.trap;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const B = createBattle(battleConfig({ enc: "E1", seed, chars: { p1: "lutia", p2: "gunner" }, firstBattle: true })).state;
       const [ow] = giveHand(B, "p2", ["overwatch"]);
+      const [st] = giveHand(B, "p1", ["strike"]);
       apply(B, { type: "setTrap", pid: "p2", uid: ow, owner: "p1" });
-      force(B, "e1", "zap", "p1"); force(B, "e2", "drift");
-      const hp1 = B.enemies[0].hp, ev = endBoth(B);
+      const a0 = B.players.p2.ammo, hp0 = B.enemies[0].hp;
+      const pv = selectors.preview(B, { type: "playCard", pid: "p1", uid: st, target: "e1" });
+      const ev = apply(B, { type: "playCard", pid: "p1", uid: st, target: "e1" }).events;
       if (ev.some((x) => x.type === "status" && x.key === "burn")) burned++;
-      ok(ev.some((x) => x.type === "damage" && x.target === "e1" && x.kind === "thorns" && x.amount === CARDS.overwatch.trap.dmg) && B.players.p2.ammo >= 1, `警戒射击：盖给搭档，攻击者被回敬 ${CARDS.overwatch.trap.dmg}、你装填 1 seed${seed}`, [hp1, B.enemies[0].hp, B.players.p2.ammo]);
+      const fl = ev.find((x) => x.type === "trapFlip" && x.id === "overwatch");
+      const shot = ev.find((x) => x.type === "damage" && x.target === "e1" && x.kind === "thorns" && x.src === "p2");
+      ok(fl && fl.cause === "trigger" && fl.owner === "p1" && fl.src === "e1" && shot && shot.amount === T.shot && B.players.p2.ammo === a0 + T.load && !ev.some((x) => x.type === "block"),
+        `掩护射击：盖给搭档，搭档出手后菲尔朝同一目标补 ${T.shot}、装填 ${T.load}、没有格挡 seed${seed}`, [hp0, B.enemies[0].hp, a0, B.players.p2.ammo]);
+      ok(pv && pv.e1 && pv.e1.hpLoss === hp0 - B.enemies[0].hp && pv.e1.dmg >= T.shot + CARDS.strike.dmg, `掩护射击：出手预览里已含跟射的伤害 seed${seed}`, [pv && pv.e1, hp0 - B.enemies[0].hp]);
     }
-    ok(burned === 0, "第一场警戒射击不产生灼烧", burned);
+    ok(burned === 0, "第一场掩护射击不产生灼烧", burned);
+    // 盖给自己：自己下一张攻击牌后跟射；敌方回合挨打不会翻开（不再是"被攻击时"）
+    const B = createBattle(battleConfig({ enc: "E1", seed: 3, chars: { p1: "lutia", p2: "gunner" } })).state;
+    const [ow] = giveHand(B, "p2", ["overwatch"]);
+    apply(B, { type: "setTrap", pid: "p2", uid: ow, owner: "p2" });
+    force(B, "e1", "zap", "p2"); force(B, "e2", "zap", "p2");
+    const evE = endBoth(B);
+    ok(!evE.some((x) => x.type === "trapFlip" && x.id === "overwatch") && B.players.p2.traps.some((t) => t && t.id === "overwatch"), "掩护射击：身前角色挨打时不翻开（留到他出手）", evE.filter((x) => x.type === "trapFlip"));
+    const [r2] = giveHand(B, "p2", ["strike"]);
+    const tg = B.enemies.find((e) => e.alive).id;
+    const ev2 = apply(B, { type: "playCard", pid: "p2", uid: r2, target: tg }).events;
+    ok(ev2.some((x) => x.type === "trapFlip" && x.id === "overwatch" && x.src === tg) && ev2.filter((x) => x.type === "damage" && x.target === tg && x.src === "p2").length === 2, "掩护射击：盖给自己，下回合自己出手后跟射", ev2.filter((x) => x.type === "damage"));
+  }
+  {
+    // 焰弹追射：同一目标受伤 + 灼烧（v2）
+    const B = createBattle(battleConfig({ enc: "E1", seed: 2, chars: { p1: "lutia", p2: "gunner" } })).state;
+    const [fc] = giveHand(B, "p2", ["flameCurtain"]);
+    const [st] = giveHand(B, "p1", ["strike"]);
+    apply(B, { type: "setTrap", pid: "p2", uid: fc, owner: "p1" });
+    const ev = apply(B, { type: "playCard", pid: "p1", uid: st, target: "e2" }).events;
+    const T = CARDS.flameCurtain.trap;
+    ok(ev.some((x) => x.type === "damage" && x.target === "e2" && x.kind === "thorns" && x.amount === T.shot) && B.enemies[1].burn === T.shotBurn, `焰弹追射：搭档出手后同一目标受 ${T.shot}、灼烧 ${T.shotBurn}`, [B.enemies[1].burn]);
+  }
+  {
+    // 预判射击：敌方回合开始时（敌人出手前、灼烧之前）朝意图伤害最高的敌人开一枪，装填 1；盖在谁身前都一样
+    const B = createBattle(battleConfig({ enc: "E1", seed: 4, chars: { p1: "lutia", p2: "gunner" } })).state;
+    const [sf] = giveHand(B, "p2", ["sideFire"]);
+    apply(B, { type: "setTrap", pid: "p2", uid: sf, owner: "p1" });
+    force(B, "e1", "drift"); force(B, "e2", "zap", "p1");
+    const a0 = B.players.p2.ammo, T = CARDS.sideFire.trap;
+    const ev = endBoth(B);
+    const iF = ev.findIndex((x) => x.type === "trapFlip" && x.id === "sideFire"), iS = ev.findIndex((x) => x.type === "damage" && x.kind === "thorns" && x.src === "p2");
+    const iAtk = ev.findIndex((x) => x.type === "enemyAct");
+    ok(iF >= 0 && ev[iF].src === "e2" && iS > iF && ev[iS].target === "e2" && ev[iS].amount === T.snipe && (iAtk < 0 || iS < iAtk) && B.players.p2.ammo >= a0 + T.load,
+      `预判射击：敌人出手前打意图伤害最高的敌人 ${T.snipe}、装填 ${T.load}`, ev.slice(Math.max(0, iF - 1), iF + 4).map((x) => x.type + ":" + (x.target || x.id || "")));
+    ok(!ev.some((x) => x.type === "trapFlip" && x.id === "sideFire" && x.cause === "fallback"), "预判射击：必定触发，没有兜底");
   }
   ok(Object.keys(RELICS).every((id) => ICON_KEYS.includes(RELIC_ICONS[id])) && Object.keys(RELIC_ICONS).every((id) => RELICS[id]), "遗物图标：每件都有、键都在 icons.js 里", Object.keys(RELICS).filter((id) => !ICON_KEYS.includes(RELIC_ICONS[id])));
 }

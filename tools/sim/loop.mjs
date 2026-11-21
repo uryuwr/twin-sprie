@@ -83,10 +83,11 @@ function score(S, X, cmd, prof, paid) {
     v += ((u1.ammo || 0) - (u0.ammo || 0)) * 2.2;
     if ((u1.detBoost || 0) > (u0.detBoost || 0)) v += ((u1.detBoost || 0) - (u0.detBoost || 0)) * 1.5;
     if (u1.powers.length > u0.powers.length) v += 8 * Math.min(1, hpLeftAll(X) / 90);
-    // 非"被攻击时"伏星（出手后 / 回合开始时）：按小定值
+    // 非"被攻击时"伏星（出手后 / 回合开始时 / 敌方回合开始时）：按小定值；v2 菲尔的进攻向伏星按效果折算（出手后 × 0.9 = 保留期内身前角色会出手的概率）
     for (let i = 0; i < u1.traps.length; i++) if (u1.traps[i] && !u0.traps[i]) {
       const d = cardOf(X, u1.traps[i]), T = d.trap;
-      if (T.when !== "attacked") v += 5;
+      if (T.when !== "attacked" && (T.shot || T.shotBurn || T.snipe)) v += ((T.shot || 0) + (T.snipe || 0) + (T.shotBurn || 0) * 1.3 + (T.load || 0) * 2.2) * (T.when === "holderAttack" ? 0.9 : 1);
+      else if (T.when !== "attacked") v += 5;
       // v1.4.1：进攻向"被攻击时"伏星（警戒射击、焰幕、火线换弹、星棘）的价值不在格挡里：按"这回合会不会被打"折算伤害 / 灼烧 / 装填 / 刻印
       else if (T.dmg || T.burn || T.load || T.mark) v += ((T.dmg || 0) + (T.burn || 0) * 1.3 + (T.load || 0) * 2.2 + (T.mark || 0) * markVal) * (atkOn(X, u1) > 0 ? 1 : 0.35);
     }

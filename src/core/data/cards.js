@@ -76,7 +76,7 @@ function deriveKw(c) {
   if (c.trapBonus) add('trap');
   if (c.link || c.linkAtk || c.linkMark || c.linkLoad || c.linkHits || c.linkBlock) add('link');
   if (c.burn || c.burnHit || c.burnAll || c.burnMarked || c.consumeBurn || c.spreadBurn || c.detBurn || c.detAoeBurn || c.hitBurnMarked || c.markIfBurn || c.ember || c.burnNoDecay
-    || (c.fire && c.fire.burn) || (c.trap && c.trap.burn)) add('burn');
+    || (c.fire && c.fire.burn) || (c.trap && (c.trap.burn || c.trap.shotBurn))) add('burn');
   if (c.load || c.linkLoad || c.turnLoad || c.refill || (c.trap && c.trap.load) || (c.onEcho && c.onEcho.load)) add('load');
   if (c.fire || c.shellBonus || c.refill) add('fire');
   if (c.taunt || c.oath || c.onRedirect) add('taunt');
@@ -208,14 +208,15 @@ const GUNNER = {   // v1.3：26 = 普通 13 / 罕见 9 / 稀有 4
   tracer:      G({ id: 'tracer',      name: '曳光弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 2, burn: 1, up: { dmg: 7, burn: 2 } }),   // v1.4：6 伤害刻 1 → 5 伤害刻 2（给搭档的重引爆喂球，对拍双向）
   ignite:      G({ id: 'ignite',      name: '引燃弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 7, detBurn: 2, up: { dmg: 10 } }),
   blastShell:  G({ id: 'blastShell',  name: '爆燃弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 7, detAoe: 2, up: { dmg: 10 } }),
-  // v1.4.1：去掉"替身前角色挡"，改成进攻向：攻击者被火墙烧（4 伤害 + 灼烧 3）；兜底给生命最低的敌人点火。E = 4 + 3 × 1.4 = 8.2（原 6 格挡 + 灼烧 2 ≈ 10）
-  flameCurtain: G({ id: 'flameCurtain', name: '焰幕',   type: 'trap',   rarity: 'common', pool: 'T0', cost: 1, target: 'player',
-    trap: { when: 'attacked', dmg: 4, burn: 3, fallback: { burnLowest: 2 } }, up: { trap: { when: 'attacked', dmg: 5, burn: 4, fallback: { burnLowest: 2 } } } }),
+  // v2：焰幕 → 焰弹追射（出手后）：身前角色出手后，她朝同一目标补一发焰弹（伤害 + 灼烧）；兜底给生命最低的敌人点火。
+  // E = 5 + 灼烧 4 × 1.4 = 10.6，P 0.9 → V 11.0（1.00 B；旧焰幕 9.0 = 0.82 B）。id 沿用（没有人物卡图，程序插画改画"追射焰弹"）
+  flameCurtain: G({ id: 'flameCurtain', name: '焰弹追射', type: 'trap', rarity: 'common', pool: 'T0', cost: 1, target: 'player',
+    trap: { when: 'holderAttack', shot: 5, shotBurn: 4, fallback: { burnLowest: 2 } }, up: { trap: { when: 'holderAttack', shot: 7, shotBurn: 5, fallback: { burnLowest: 2 } } } }),
   volley:      G({ id: 'volley',      name: '双枪齐射', type: 'attack', rarity: 'common', pool: 'T1a', cost: 1, target: 'enemy', dmg: 3, hits: 2, fire: { dmg: 3 }, up: { dmg: 4, retain: true } }),
   reloadCover: G({ id: 'reloadCover', name: '换弹掩护', type: 'skill',  rarity: 'common', pool: 'T1a', cost: 1, target: 'player', blockAny: 4, load: 2, up: { blockAny: 7 } }),
-  // v1.4.1：3 格挡换成回敬攻击者 3 伤害（进攻向），装填不变。E = 3 + 2 × 3.5 = 10（原 3 格挡 × 1.2 + 7 = 10.6）
+  // v2：出手后——身前角色出手后，她朝同一目标补一枪、装填 2（装填节奏件，G2）。E = 3 + 2 × 3.5 = 10，P 0.9 → V 10.5（0.95 B）
   fireLine:    G({ id: 'fireLine',    name: '火线换弹', type: 'trap',   rarity: 'common', pool: 'T1a', cost: 1, target: 'player',
-    trap: { when: 'attacked', dmg: 3, load: 2, fallback: { load: 1 } }, up: { trap: { when: 'attacked', dmg: 5, load: 2, fallback: { load: 1 } } } }),
+    trap: { when: 'holderAttack', shot: 3, load: 2, fallback: { load: 1 } }, up: { trap: { when: 'holderAttack', shot: 6, load: 2, fallback: { load: 1 } } } }),
   openingShot: G({ id: 'openingShot', name: '趁隙射击', type: 'attack', rarity: 'common', pool: 'T1a', cost: 1, target: 'enemy', dmg: 9, linkLoad: 1, up: { dmg: 12 } }),
   // v1.3 新增：她卡池里唯一的"单次刻 ≥ 2 层"（原来只有刻 1 的曳光弹），搭档的重引爆（L3 破晓终结）有球可吃；在烧的目标上再多刻 1
   beaconShell: G({ id: 'beaconShell', name: '标定弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 2, markIfBurn: 1, up: { dmg: 8 } }),   // v1.4：4 → 5（单张实测为负）
@@ -242,8 +243,10 @@ const GUNNER = {   // v1.3：26 = 普通 13 / 罕见 9 / 稀有 4
   ammoNest:    G({ id: 'ammoNest',    name: '连环弹巢', type: 'power',  rarity: 'uncommon', pool: 'T3', cost: 1, target: 'none', power: true, refill: 2, up: { cost: 0 } }),
   fuseShell:   G({ id: 'fuseShell',   name: '星火引信', type: 'attack', rarity: 'uncommon', pool: 'T3', cost: 1, target: 'enemy', dmg: 4, mark: 2, allyDetBoost: 1, up: { dmg: 6, retain: true } }),   // v1.5.1：每层 +2 → +1（第二幕配合差收窄）
   whirlFlame:  G({ id: 'whirlFlame',  name: '旋焰双枪', type: 'attack', rarity: 'uncommon', pool: 'T3', cost: 2, target: 'allEnemies', dmg: 5, hits: 2, aoe: true, burnHit: 1, up: { dmg: 7 } }),
-  sideFire:    G({ id: 'sideFire',    name: '并肩火线', type: 'trap',   rarity: 'uncommon', pool: 'T3', cost: 1, target: 'player',
-    trap: { when: 'attacked', blockBoth: 4, load: 1, fallback: { load: 1 } }, up: { trap: { when: 'attacked', blockBoth: 6, load: 1, fallback: { load: 1 } } } }),
+  // v2：并肩火线（两人各 4 格挡）→ 预判射击（敌方回合开始时）：敌人出手前，她先朝意图伤害最高的敌人开一枪、装填 1——预设火力点，盖在谁身前都一样。
+  // 必定触发（盖下的那个敌方回合），不写兜底。E = 8 + 3.5 = 11.5，P 1 → V 12.65（1.00 B；旧并肩火线 12.3）
+  sideFire:    G({ id: 'sideFire',    name: '预判射击', type: 'trap',   rarity: 'uncommon', pool: 'T3', cost: 1, target: 'player',
+    trap: { when: 'enemyTurn', snipe: 8, load: 1 }, up: { trap: { when: 'enemyTurn', snipe: 11, load: 1 } } }),
   // 稀有：永燃星核（灼烧不再减半）、交叉火力（打空转轮给搭档 +5）、星火回响（回响 = 被引爆层数）、烈阳焚风（全体吃火再点火）
   eternalFlame: G({ id: 'eternalFlame', name: '永燃星核', type: 'power', rarity: 'rare', pool: 'T3', cost: 1, target: 'none', power: true, burnAll: 3, draw: 1, burnNoDecay: true, up: { cost: 0 } }),
   crossFire:   G({ id: 'crossFire',   name: '交叉火力', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 13, fire: { dmg: 4 }, nextAtkPlus: 5, up: { dmg: 18 } }),

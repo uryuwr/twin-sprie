@@ -616,12 +616,13 @@ M.scope = (C) => { shp(C, 'scope', C.at.x, C.at.y, 84 * C.s, { s1: 44 * C.s, sp:
 M.scopeSelf = (C) => { const at = C.at; C.at = C.src; M.scope(C); C.at = at; };
 /** 火圈（伏星焰幕翻开）：一圈火舌（不触发引燃脉冲）。 */
 M.flameRing = (C) => { const r = C.ref; C.ref = null; M.ignite(C); C.ref = r; };
-/** 回敬一枪（伏星翻开）：盖牌人枪口朝攻击者开火 + 子弹 + 落点火光。C.foe = 触发伏星的敌人。 */
-M.counterShot = (C) => {
+/** 开火（伏星翻开）：盖牌人枪口朝 C.foe 开火 + 子弹 + 落点火光。C.foe = 伏星的目标（TRAP_FLIP.src：被攻击类 = 攻击者；
+ *  菲尔 v2 掩护射击 = 搭档那张攻击牌的目标；预判射击 = 意图伤害最高的敌人）。参数 flame=1 换焰尾弹道（焰弹追射）。 */
+M.counterShot = (C, a) => {
   if (!C.foe) return;
   const lead = flightOf(C.mz.x, C.mz.y, C.foe.x, C.foe.y);
   const C2 = Object.assign({}, C, { at: C.foe, lead });
-  M.muzzle(C2); M.tracer(C2);
+  M.muzzle(C2); (a && a.flame ? M.flameTracer : M.tracer)(C2);
   C.vfx.emit({ delay: lead, dur: 0.0001, tick() { M.flameHit(C2, { size: 0.8 }); return false; } });
 };
 /** 火墙（伏星焰幕翻开）：伏星位升起一排火舌，再有一股火扑向攻击者。 */

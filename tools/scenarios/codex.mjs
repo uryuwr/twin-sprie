@@ -4,7 +4,7 @@
  *   → ？？？卡（不露卡名 / 费用 / 效果，点了贴提示）→ 筛选 / 显示升级版 → 翻页（按钮 / 滚轮 / ← →）→ 卡牌详情（Esc 只关一层）
  *   → 新录入一张后计数 +1 → 局内入口（营地页头像小卡、地图头像小卡 → 覆盖层停在该角色页签，Esc 关）→ ?codex=all 全解锁。
  *   敌人页（2026-11-21）：合计换成敌人进度、目录条（击败次数 / 未录入剪影）、点目录、亚种 / 星蚀、翻页（按钮 / 滚轮 / ← →）、
- *   三幕每一种逐页体检 + 立像加载、静止时 rAF / 计时器 0 且主线程 ≤ 1.5%、局内覆盖层、?codex=all 全解锁三幕逐页。
+ *   每一幕（含终幕）每一种逐页体检 + 立像加载、静止时 rAF / 计时器 0 且主线程 ≤ 1.5%、局内覆盖层、?codex=all 全解锁每一幕逐页。
  * 每屏：不滚动、元素都在舞台内、按钮点得到、文字溢出（只提示）、可见字号 ≥ 15 设计像素、静止 1 秒后没有运行中的动画、__errors 为空。
  * 截图：work/shots/codex_<尺寸>_<名>.png（lutia = 角色信息页 + ？？？卡；detail = 卡牌详情；ov = 局内覆盖层；nova = 锁定页）。 */
 import * as core from '../../src/core/index.js';
@@ -356,12 +356,12 @@ export default async function (page, c) {
   // 三幕每一种都体检
   await clickSel(page, '[data-ts="codexEnemy"][data-id="jelly"]');
   await auditEnemyAct(page, c, '敌人页 第一幕', '.cx-page', { sentinel: 'enemy_elite', 'boss:B1': 'enemy_boss', behemoth: 'enemy_locked' });
-  for (const a of [2, 3]) {
+  for (const a of CEN.CX_ACTS.filter((x) => x > 1)) {   // 第二幕起（含终幕：只有首领）
     await clickSel(page, `[data-ts="codexAct"][data-arg="${a}"]`);
     await page.waitForTimeout(300);
     const ea = await page.evaluate(() => { const e = document.querySelector('[data-ts="codexEnemyIdx"]'); return e ? +e.dataset.ea : 0; });
     check(`${TAG} 敌人页：换到第 ${a} 幕`, ea === a && (await epager(page)).pages === CEN.actEntries(a).length, ea);
-    await auditEnemyAct(page, c, `敌人页 第${a}幕`, '.cx-page', a === 2 ? { emberMoth: 'enemy_act2' } : null);
+    await auditEnemyAct(page, c, `敌人页 第${a}幕`, '.cx-page', a === 2 ? { emberMoth: 'enemy_act2' } : a === 4 ? { 'boss:G4a': 'enemy_final_locked' } : null);
   }
   await clickSel(page, '[data-ts="codexAct"][data-arg="1"]');
 
@@ -444,10 +444,10 @@ export default async function (page, c) {
   await page.waitForTimeout(300);
   const eAll = await page.evaluate(() => { const e = document.querySelector('[data-ts="codexSum"]'); return { got: +e.dataset.got, total: +e.dataset.total, sil: document.querySelectorAll('.cx-page .cx-ept.is-sil').length }; });
   check(`${TAG} ?codex=all：敌人全部已录入（${EP_ALL.total}）、没有剪影`, eAll.got === eAll.total && eAll.total === EP_ALL.total && eAll.sil === 0, eAll);
-  for (const a of [1, 2, 3]) {
+  for (const a of CEN.CX_ACTS) {
     await clickSel(page, `[data-ts="codexAct"][data-arg="${a}"]`);
     await page.waitForTimeout(250);
-    await auditEnemyAct(page, c, `全解锁 敌人 第${a}幕`, '.cx-page', a === 1 ? { jelly: 'all_enemy_jelly', 'boss:B1c': 'all_enemy_sporeQueen' } : a === 2 ? { 'boss:B2': 'all_enemy_heng', lampAcolyte: 'all_enemy_act2' } : { 'boss:B3b': 'all_enemy_qianxu', frostHarpooner: 'all_enemy_act3' });
+    await auditEnemyAct(page, c, `全解锁 敌人 第${a}幕`, '.cx-page', a === 1 ? { jelly: 'all_enemy_jelly', 'boss:B1c': 'all_enemy_sporeQueen' } : a === 2 ? { 'boss:B2': 'all_enemy_heng', lampAcolyte: 'all_enemy_act2' } : a === 3 ? { 'boss:B3b': 'all_enemy_qianxu', frostHarpooner: 'all_enemy_act3' } : { 'boss:B4': 'all_enemy_final', 'boss:G4c': 'all_enemy_guard' });
     const sil = await page.evaluate(() => document.querySelectorAll('.cx-page .cx-ept.is-sil, .cx-page [data-on="0"]').length);
     check(`${TAG} ?codex=all 第 ${a} 幕：没有剪影 / 未录入`, sil === 0, sil);
   }

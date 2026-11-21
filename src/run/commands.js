@@ -27,8 +27,9 @@ import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / st
  *  2：每人自己的当前步骤（viewOf / run.lanes / 先去地图投票 / rtake，零碎交互岗 2026-11-21）。
  *  3：剧情演出指令 story*（run.story：看过的段落、选择支、结局投票；剧情演出岗 2026-11-21）。
  *  4：重打本局 rstAsk / rstAns / rstCancel（run.rst 待确认的请求；玩法系统 · 防 SL v1 2026-11-21）。
- *  5：首局第 0 层 step.mine（每人只能挑自己面前的 2 件）、共享柜台"意向 + 优先星"want / 撞车交接（st.want、run.prioOn；玩法系统兼联机岗 2026-11-21）。 */
-export const RUN_REV = 5;
+ *  5：首局第 0 层 step.mine（每人只能挑自己面前的 2 件）、共享柜台"意向 + 优先星"want / 撞车交接（st.want、run.prioOn；玩法系统兼联机岗 2026-11-21）。
+ *  6：局域网"替搭档付删卡"改成报价（offers kind rm：对方收下才成交、自己挑删哪张；两人都离店前不回应 = 婉拒；玩法系统兼联机岗 2026-11-21）。 */
+export const RUN_REV = 6;
 
 const { other, PIDS } = flow;
 const isPid = (p) => p === 'p1' || p === 'p2';

@@ -472,6 +472,13 @@ export default async function (page, c) {
         check('客户端用 ?join 回来：回到同一场战斗', await waitScreen(pb, 'battle', 20000), await scr(pb));
         const s1 = await sameB();
         check('客户端回来后两端战斗校验和一致', !!s1 && s1[0] && s1[0] === s1[1], s1);
+        // 先打几条指令（两端各出一手），让主机的指令日志不为空：读档要真的重放
+        for (let k = 0; k < 3; k++) {
+          const SA = await page.evaluate(() => window.__ts.state()), SB = await pb.evaluate(() => window.__ts.state());
+          const c1 = SA && bot(SA, 'p1'), c2 = SB && bot(SB, 'p2');
+          await Promise.all([c1 ? page.evaluate((x) => window.__ts.dispatch(x), c1) : null, c2 ? pb.evaluate((x) => window.__ts.dispatch(x), c2) : null]);
+          await sameB(6000);
+        }
         // ② 主机回主页：双方回主菜单、房间保留
         await page.evaluate(() => window.__ts.idle());
         const before = await page.evaluate(() => ({ sum: window.__ts.checksum(), log: window.__ts.log().length, enc: window.__ts.config().enc }));
@@ -495,7 +502,7 @@ export default async function (page, c) {
         await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().phase === 'player', null, { timeout: 20000 }).catch(() => {});
         const s2 = await sameB(20000);
         const after = await page.evaluate(() => ({ sum: window.__ts.checksum(), log: window.__ts.log().length, enc: window.__ts.config().enc }));
-        check('继续上一局：同一场、离开前那一刻（主机重放指令日志）', after.enc === before.enc && after.log === before.log && after.sum === before.sum, { before, after });
+        check('继续上一局：同一场、离开前那一刻（主机重放指令日志）', before.log > 0 && after.enc === before.enc && after.log === before.log && after.sum === before.sum, { before, after });
         check('继续上一局：两端战斗校验和一致、房间码不变', !!s2 && s2[0] === s2[1] && (await net(page)).code === code, { s2, code });
         await c.shot('home_resume'); await shotB('home_resume_client');
       }

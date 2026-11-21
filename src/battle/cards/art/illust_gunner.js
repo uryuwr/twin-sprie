@@ -49,22 +49,22 @@ export const GUNNER = {
     flameAt(x, cx + 8, cy - 12, 22, { rot: 0.1 });
     for (let i = 0; i < 8 + tier * 4; i++) spark(x, cx - 50 + R() * 100, 40 + R() * 56, 1.4 + R() * 1.4, EM, 0.9, 'ember');
   },
-  // 焰幕（伏星 · 普通）：地面伏星阵的前沿翻起一道火幕，前后两排火舌长短不一，余烬往上飘
+  // 焰弹追射（伏星 · 普通，v2 掩护火力）：一道星丝剑光（搭档出手）先斩向右边的敌人剪影，左下伏星阵里追出一发拖长火尾的焰弹打在同一处，落点起火
   flameCurtain(x, R, tier) {
-    const cx = 86, gy = 98;
-    shade(x, cx, 70, 70, 0.5);
-    bloom(x, cx, gy - 18, 60, F, 0.36, 0.75, 0.6);
-    groundSigil(x, cx, gy, 52, 0.22, GD, 0.85);
-    const row = (n, y0, h0, a, back) => {
-      for (let i = 0; i < n; i++) {
-        const t = i / (n - 1), fx = cx - 54 + t * 108, h = h0 * (0.55 + 0.45 * Math.sin(Math.PI * t)) * (0.85 + R() * 0.3);
-        flameAt(x, fx, y0 - h * 0.45, h, { k: i % 2 ? 'flame0' : 'flame1', rot: (t - 0.5) * 0.3, a, layer: back ? 'bg' : 'main' });
-      }
-    };
-    row(6, gy - 8, 34, 0.55, true);
-    row(7, gy - 2, 44, 1, false);
-    for (let i = 0; i < 10 + tier * 5; i++) spark(x, cx - 54 + R() * 108, 30 + R() * 40, 1.2 + R() * 1.6, EM, 0.9, 'ember');
-    dust(x, R, 14, (r) => [cx - 56 + r * 112, 24 + R() * 50], F, 0.3, 0.9, 0.3, 0.8);
+    shade(x, 90, 62, 70, 0.5);
+    bloom(x, 128, 60, 40, F, 0.34, 0.75, 0.6);
+    groundSigil(x, 46, 102, 30, 0.24, GD, 0.85);
+    cel(x, shape(138, 58, 26, Math.PI + 0.2, named('shard0')), ROW.vuln, { tl: 0, t: [0.1, 0.2, 0.34], d: 1.2 });
+    streak(x, quad([70, 24], [128, 22], [140, 74], 16), TH, 1.1, 0.85);   // 搭档的那一击（星丝剑光）
+    cel(x, shape(0, 0, 1, 0, (p) => taperStroke(p, 136, 70, 118, 30, 74, 22, 2.6, 0.5)), TH, { d: 0.5, h: 0.4, a: 0.7, lw: 0.4 });
+    const ang = Math.atan2(62 - 94, 128 - 52);
+    shell(x, 120, 65, ang, 7.5, 58);                                     // 追射的焰弹：从伏星阵沿同一条线打过去
+    shell(x, 98, 74, ang + 0.05, 4.2, 26, 0.75);
+    cel(x, shape(132, 60, 15, Math.PI + ang, named('burstDir')), F, { d: 0.7, h: 0.4, core: shape(132, 60, 6, Math.PI + ang, named('burstDir')) });
+    flameAt(x, 140, 50, 18, { k: 'flame0', rot: 0.1 });
+    flameAt(x, 128, 54, 12, { rot: -0.2 });
+    for (let i = 0; i < 10 + tier * 5; i++) spark(x, 104 + R() * 50, 30 + R() * 50, 1.2 + R() * 1.6, EM, 0.9, 'ember');
+    dust(x, R, 12, (r) => [96 + r * 60, 28 + R() * 56], F, 0.3, 0.9, 0.3, 0.8);
   },
   // 火线换弹（伏星 · 普通）：伏星阵亮起，阵中射出一发焰弹打向右边扑来的敌人，另两发焰弹沿弧线跳回上方的转轮
   fireLine(x, R, tier) {
@@ -84,6 +84,25 @@ export const GUNNER = {
     shell(x, 120, 63, ang, 7, 40);
     cel(x, shape(130, 58, 14, Math.PI + ang, named('burstDir')), F, { d: 0.7, h: 0.4, core: shape(130, 58, 6, Math.PI + ang, named('burstDir')) });
     for (let i = 0; i < 8 + tier * 4; i++) spark(x, 60 + R() * 84, 40 + R() * 56, 1.2 + R() * 1.4, EM, 0.9, 'ember');
+  },
+  // 预判射击（伏星 · 罕见，v2 敌方回合开始时）：右边一大一小两个敌人剪影，大的那只头顶亮着一枚攻击意图（刃），准星已经套在它身上；
+  // 左边伏星阵里的枪口焰先开火，一道弹道直取准星中心；左上转轮又亮起一发（装填）
+  sideFire(x, R, tier) {
+    shade(x, 92, 62, 72, 0.5);
+    cel(x, shape(150, 74, 15, Math.PI + 0.3, named('shard1')), ROW.vuln, { tl: 0, t: [0.08, 0.16, 0.28], d: 1, a: 0.7, layer: 'bg' });
+    cel(x, shape(126, 62, 27, Math.PI + 0.15, named('shard0')), ROW.vuln, { tl: 0, t: [0.1, 0.2, 0.34], d: 1.2 });
+    cel(x, shape(124, 26, 9, -Math.PI / 2, (p) => blade(p, 0, 0, 1, 0.3, 0.5)), ROW.vuln, { t: [0.4, 0.62, 0.85], d: 0.6, h: 0.4 });   // 意图：它这回合要打人
+    bloom(x, 124, 60, 30, F, 0.3);
+    cel(x, shape(124, 60, 24, 0, named('scope')), F, { t: [0.55, 0.78, 0.95], d: 0.6, h: 0.4 });
+    groundSigil(x, 44, 102, 28, 0.24, GD, 0.85);
+    cel(x, shape(50, 82, 12, -0.3, named('muzzle')), F, { d: 0.5, h: 0.4, core: shape(47, 83, 5, -0.3, named('muzzle')) });
+    const ang = Math.atan2(60 - 80, 124 - 56);
+    streak(x, [[58, 80], [80, 74], [102, 67], [118, 62]], F, 1, 0.8);
+    shell(x, 112, 63, ang, 6, 34);
+    cel(x, shape(124, 60, 13, Math.PI + ang, named('burstDir')), F, { d: 0.7, h: 0.4, core: shape(124, 60, 5, Math.PI + ang, named('burstDir')) });
+    bloom(x, 40, 40, 22, F, 0.26);
+    cylinderAt(x, 40, 40, 14, 3 + Math.min(tier, 2), 0.2);
+    for (let i = 0; i < 8 + tier * 4; i++) spark(x, 100 + R() * 50, 36 + R() * 50, 1.2 + R() * 1.4, EM, 0.9, 'ember');
   },
   // 燎原（技能 · 罕见）：一枪打在燃烧的敌人身上，火像野火一样沿地面窜向旁边的敌人，连成一片
   wildfire(x, R, tier) {

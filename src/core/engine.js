@@ -1024,6 +1024,11 @@ function flipTrap(X, owner, slot, cause, src, ctx) {
     if (atk && atk.alive && T.mark) addMark(X, atk, t.by, T.mark, t.by, 'trap');
     if (atk && atk.alive && T.markBoth) { addMark(X, atk, 'p1', T.markBoth, t.by, 'trap'); addMark(X, atk, 'p2', T.markBoth, t.by, 'trap'); }
     if (atk && atk.alive && T.burn) addBurn(X, atk, T.burn, by);
+    // v2 菲尔的伏星：shot / shotBurn 打"同一目标"（出手后那张牌的目标）；snipe 打意图伤害最高的敌人（敌方回合开始时，触发处已选好放进 ctx.target）
+    const tg = ctx && ctx.target;
+    if (tg && tg.alive && T.shot) dealDamage(X, tg, T.shot, t.by, 1, 1, 'thorns');
+    if (tg && tg.alive && T.shotBurn) addBurn(X, tg, T.shotBurn, by);
+    if (T.snipe) { const e = tg && tg.alive ? tg : threatEnemy(S); if (e) dealDamage(X, e, T.snipe, t.by, 1, 1, 'thorns'); }
     if (T.load) loadAmmo(X, by, T.load);
     if (T.markTarget && ctx && ctx.target && ctx.target.alive) addMark(X, ctx.target, t.by, T.markTarget, t.by, 'trap');
     if (T.energy) giveEnergy(X, by, owner, T.energy, T.over);
@@ -1065,7 +1070,28 @@ function triggerHolderAttack(X, p, target) {
     if (!d || !d.trap || d.trap.when !== 'holderAttack') continue;
     if (best < 0 || t.age > p.traps[best].age) best = i;
   }
-  if (best >= 0) flipTrap(X, p, best, 'trigger', null, { target });
+  if (best >= 0) flipTrap(X, p, best, 'trigger', target ? target.id : null, { target });   // src = 这张牌的目标（掩护射击朝它开火；演出读 src）
+}
+
+/** 意图伤害（合计）最高的存活非部件敌人；平局取生成序靠前的。都不攻击时取生成序第一个（预判射击）。 */
+function threatEnemy(S) {
+  let best = null, bv = -1;
+  for (const e of aliveEnemies(S)) { if (e.part) continue; const v = intentTotal(S, e); if (v > bv) { best = e; bv = v; } }
+  return best;
+}
+
+/** 敌方回合开始时（清敌人格挡之后、灼烧之前）：每名存活角色身前的"敌方回合开始时"伏星全部翻开（预判射击）。 */
+function triggerEnemyTurn(X) {
+  const S = X.S;
+  for (const p of alivePlayers(S)) for (let i = 0; i < p.traps.length; i++) {
+    const t = p.traps[i];
+    if (!t) continue;
+    const d = cardOf(S, t);
+    if (!d || !d.trap || d.trap.when !== 'enemyTurn') continue;
+    const tg = threatEnemy(S);
+    flipTrap(X, p, i, 'trigger', tg ? tg.id : null, { target: tg });
+    if (mainsDead(S)) return;
+  }
 }
 
 /** 回合开始时（抽完牌之后）：持有者身前的"回合开始时"伏星全部翻开。 */
@@ -1475,6 +1501,8 @@ function runEnemyTurn(X) {
   if (reset.length) emit(X, EV.BLOCK_RESET, { targets: reset });
   X.turnIn0 = { p1: 0, p2: 0 };   // 敌方回合开始钩子里的直接伤害（孢冠的孢囊）也计入本回合单人受伤
   X.stc = { p1: 0, p2: 0 };       // 状态牌：本敌方回合每人已塞几张（R5：≤ 1）
+  triggerEnemyTurn(X);            // 预判射击（v2）：敌人出手前先开枪；打死了全部主体就直接胜利
+  if (mainsDead(S)) { S.phase = 'won'; emit(X, EV.VICTORY, { turn: S.turn }); return; }
   for (const e of aliveEnemies(S)) { const d = ENEMIES[e.key]; if (d.enemyTurnStart) d.enemyTurnStart(e, X.H); }   // 衡：秤倾（清格挡之后给）
   // 灼烧先结算（P14），可致死；全部非部件敌人死亡 = 胜利（敌人不再出手）
   burnTick(X);
