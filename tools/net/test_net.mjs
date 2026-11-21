@@ -8,7 +8,7 @@
 // 输出逐条 FAIL，最后一行 PASS|FAIL；有失败退出码 1。
 import * as core from '../../src/core/index.js';
 import * as flow from '../../src/run/flow.js';
-import { applyRunCmd, cmdOwner, actOwner, viewOf, aheadOf, laneOf, onMap, unlane, pendingSplit, RST_MS, pickPair } from '../../src/run/commands.js';
+import { applyRunCmd, cmdOwner, actOwner, viewOf, aheadOf, laneOf, onMap, unlane, pendingSplit, RST_MS, pickPair, offersFor } from '../../src/run/commands.js';
 import { removePrice } from '../../src/run/rules_local.js';
 import { rngOf } from '../../src/run/rng.js';
 import { battleConfig } from '../../src/run/core_adapter.js';
@@ -626,6 +626,24 @@ if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'p
   check('柜台意向进校验和、随快照走', runSum(cn) === runSum(n) && JSON.stringify(cn.step.want) === JSON.stringify(st.want));
   const sg = mkShopRun('single');
   check('单人双控：柜台点了直接买（不挂意向也不撞车）', go(sg, { t: 'buy', pid: 'p2', where: 'cc', i: 0, to: 'p2' }).ok && sg.prio === 'p1' && !sg.prioOn);
+  // 局域网：替搭档付删卡 = 报价（对方收下才成交、由牌组主人自己挑删哪张；两人都离店前不回应 = 婉拒，不扣钱）
+  const rmR = mkShopRun('net'), rst = rmR.step, rg0 = rmR.P.p1.gold, rd0 = rmR.P.p2.deck.length;
+  const ro = go(rmR, { t: 'rm', pid: 'p1', who: 'pt' }, 'p1');
+  check('替搭档付删卡：局域网先挂报价，不扣钱、不进选牌', ro.ok && (rst.offers || []).length === 1 && rst.offers[0].kind === 'rm' && rmR.P.p1.gold === rg0 && !laneOf(rmR, 'p1').length && !laneOf(rmR, 'p2').length, rst.offers);
+  check('替搭档付删卡：只有牌组主人能回应', !go(rmR, { t: 'offerAns', pid: 'p1', id: rst.offers[0].id, yes: true }, 'p1').ok);
+  go(rmR, { t: 'offerAns', pid: 'p2', id: rst.offers[0].id, yes: true }, 'p2');
+  const rl = laneOf(rmR, 'p2')[0];
+  check('收下：选牌进牌组主人自己的车道（必须挑）、名额占掉', !!rl && rl.by === 'p2' && rl.payer === 'p1' && !rl.optional && rst.rm.p2 && rst.gave.p1 === 1 && !go(rmR, { t: 'rm', pid: 'p1', who: 'pt' }, 'p1').ok);
+  go(rmR, { t: 'pkSel', pid: 'p2', u: rmR.P.p2.deck[0].u }, 'p2'); go(rmR, { t: 'pkGo', pid: 'p2' }, 'p2');
+  check('挑完：删掉那张、付钱的人扣钱、回到商店', rmR.P.p2.deck.length === rd0 - 1 && rmR.P.p1.gold < rg0 && !laneOf(rmR, 'p2').length && viewOf(rmR, 'p2') === rst);
+  check('报价 / 收下 / 挑牌全程快照一致', runSum(cloneRun(rmR)) === runSum(rmR));
+  const rn = mkShopRun('net'), rs2 = rn.step, rg1 = rn.P.p1.gold, rd1 = rn.P.p2.deck.length;
+  go(rn, { t: 'rm', pid: 'p1', who: 'pt' }, 'p1'); go(rn, { t: 'leaveShop', pid: 'p2' }, 'p2');
+  check('对方已离店：报价照样挂着（在他当前的界面回应）', offersFor(rn, 'p2').length === 1 && viewOf(rn, 'p2') === null);
+  go(rn, { t: 'leaveShop', pid: 'p1' }, 'p1');
+  check('两人都离店前不回应 = 婉拒，不扣钱、不删牌', rn.step !== rs2 && rn.P.p1.gold === rg1 && rn.P.p2.deck.length === rd1 && !laneOf(rn, 'p2').length);
+  const rsg = mkShopRun('single');
+  check('单人双控：替搭档删照旧直接进选牌（付钱的人挑）', go(rsg, { t: 'rm', pid: 'p1', who: 'pt' }).ok && rsg.step.t === 'pick' && rsg.step.by === 'p1' && rsg.step.pid === 'p2');
 
   // 单人双控的共修：两栏同屏（commands.pickPair），一次确认两栏；局域网不走这里（各进各的车道）
   const sc = flow.newRun(44, { p1: 'lutia', p2: 'gunner' }, 'single');

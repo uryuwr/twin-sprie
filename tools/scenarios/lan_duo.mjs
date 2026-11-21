@@ -12,6 +12,8 @@
  *   G 胜利 → 两端各点"领取奖励"→ 奖励：主机把一个选项送给 2P → 客户端看到第 4 个选项并选它 → 主机点继续 → 主机先到地图并投票（不出发、奖励还没入组）→ 客户端点继续 → 2P 牌组多了那张；两端在地图、客户端看到主机先投的针
  *   H 营地并行（零碎交互岗 2026-11-21）：主机直接造一个营地并下发快照 → 两人都选锻星 → 主机先点"结算"（等待条不盖"结算"，四种窗口 + 文字折行）→ 客户端点"结算"→ 两端同时进各自的选牌页
  *     → 客户端先挑完回地图、先投票（不出发）→ 主机挑完回地图
+ *   J 回到主页（防 SL v1 · 2026-11-21，第二场战斗里）：客户端点 设置 → 回到主页 → 客户端回主菜单、退出房间，主机出"搭档断线了"→ 客户端 ?join 回来、回到同一场
+ *     → 主机点 回到主页 → 双方回主菜单（客户端提示"主机回到了主页"）、防误触解除 → 主机 新的旅程 → 局域网 · 建房 → 继续上一局局域网存档 → 两端回到同一场、同一刻
  *   I 重打本局（防 SL v1，玩法系统 2026-11-21）：主机 设置 → 本局 → 重打本局 → 二次确认 → 客户端弹"想重打本局"确认、主机显示"等确认 + 撤回"
  *     → 客户端同意 → 两端回到第一幕开头（同一张星图、同一批物资，局内校验和 = 开局时）→ 收下物资 → 点同一个节点 → 一起进战斗（"第二场"检查照旧）
  *   A+ 建房二维码（玩法系统兼联机岗 2026-11-21）：二维码画的就是加入地址（DOM 里的 path = node 侧 qr.js 同一段文字的输出），不压面板里的行；客户端用二维码里的 ?join= 打开 = 扫码直达
@@ -450,6 +452,53 @@ export default async function (page, c) {
         await c.wait(100);
       }
       check('第二场：两端开的是同一场（遭遇一致、战斗校验和一致）', !!(same2 && same2[0] && same2[1] && same2[0].enc === same2[1].enc && same2[0].sum === same2[1].sum), same2);
+
+      /* J 回到主页（第二场战斗里） */
+      if (go2) {
+        const toastOf = (p) => p.evaluate(() => (document.getElementById('rn-toast') || {}).textContent || '');
+        const bsum = async () => [await page.evaluate(() => (window.__ts && window.__ts.state() ? window.__ts.checksum() : null)), await pb.evaluate(() => (window.__ts && window.__ts.state() ? window.__ts.checksum() : null))];
+        const sameB = async (ms = 15000) => { const t0 = Date.now(); let v = null; while (Date.now() - t0 < ms) { v = await bsum(); if (v[0] && v[0] === v[1]) return v; await c.wait(150); } return v; };
+        const code = (await net(page)).code;
+        // ① 客户端回主页：自己退出房间，主机按断线处理
+        await clickSel(pb, '[data-ts="runBattleMenu"]'); await c.wait(300);
+        check('回到主页（客户端）：战斗里的设置浮层有「回到主页」', await pb.evaluate(() => !!document.querySelector('[data-act="saveQuit"]:not([data-off])')));
+        await clickSel(pb, '[data-act="saveQuit"]');
+        check('回到主页（客户端）：客户端回主菜单、退出房间', (await waitScreen(pb, 'title', 6000)) && !(await net(pb)), await scr(pb));
+        check('回到主页（客户端）：提示"重新加入同一个房间码就能回来"', /重新加入/.test(await toastOf(pb)), await toastOf(pb));
+        check('回到主页（客户端）：主机按断线处理（"搭档断线了"）', await waitFn(page, () => /搭档断线了/.test(document.body.textContent), null, 10000));
+        await shotB('home_client');
+        await pb.goto(base + '?join=' + code);
+        await pb.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+        check('客户端用 ?join 回来：回到同一场战斗', await waitScreen(pb, 'battle', 20000), await scr(pb));
+        const s1 = await sameB();
+        check('客户端回来后两端战斗校验和一致', !!s1 && s1[0] && s1[0] === s1[1], s1);
+        // ② 主机回主页：双方回主菜单、房间保留
+        await page.evaluate(() => window.__ts.idle());
+        const before = await page.evaluate(() => ({ sum: window.__ts.checksum(), log: window.__ts.log().length, enc: window.__ts.config().enc }));
+        await clickSel(page, '[data-ts="runBattleMenu"]'); await c.wait(300);
+        await clickSel(page, '[data-act="saveQuit"]');
+        check('回到主页（主机）：主机回主菜单', await waitScreen(page, 'title', 6000), await scr(page));
+        check('回到主页（主机）：提示"房间保留、继续上一局恢复"', /房间保留/.test(await toastOf(page)) && /继续上一局/.test(await toastOf(page)), await toastOf(page));
+        check('回到主页（主机）：防误触解除（不在局内）', await page.evaluate(() => !window.__session.inRun()));
+        check('回到主页（主机）：客户端也回主菜单、提示"主机回到了主页"', (await waitScreen(pb, 'title', 10000)) && (await waitFn(pb, () => /主机回到了主页/.test((document.getElementById('rn-toast') || {}).textContent || ''), null, 4000)), await toastOf(pb));
+        check('回到主页（主机）：客户端还在房间里等主机（会话没断）', !!(await net(pb)));
+        await c.shot('home_host'); await shotB('home_host_client');
+        // ③ 主机"继续上一局局域网存档"：两端回到同一场、同一刻
+        await clickSel(page, '[data-ts="runMenu"][data-k="new"]');
+        await waitScreen(page, 'mode');
+        await clickSel(page, '[data-act="mode"][data-arg="host"]');
+        await waitScreen(page, 'lobbyHost');
+        check('主机建房页有「继续上一局局域网存档」', !!(await hitPoint(page, '[data-act="lanResume"]')));
+        await clickSel(page, '[data-act="lanResume"]');
+        const back2 = (await waitScreen(page, 'battle', 20000)) && (await waitScreen(pb, 'battle', 20000));
+        check('继续上一局：两端回到战斗', back2, [await scr(page), await scr(pb)]);
+        await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().phase === 'player', null, { timeout: 20000 }).catch(() => {});
+        const s2 = await sameB(20000);
+        const after = await page.evaluate(() => ({ sum: window.__ts.checksum(), log: window.__ts.log().length, enc: window.__ts.config().enc }));
+        check('继续上一局：同一场、离开前那一刻（主机重放指令日志）', after.enc === before.enc && after.log === before.log && after.sum === before.sum, { before, after });
+        check('继续上一局：两端战斗校验和一致、房间码不变', !!s2 && s2[0] === s2[1] && (await net(page)).code === code, { s2, code });
+        await c.shot('home_resume'); await shotB('home_resume_client');
+      }
     }
     const nA = await net(page), nB = await net(pb);
     check('全程没有对账失败（两端 desyncs = 0）', nA.desyncs === 0 && nB.desyncs === 0, { host: nA.desyncs, client: nB.desyncs });

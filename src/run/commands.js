@@ -455,7 +455,16 @@ const H = {
       const list = st.offers || [], o = list.find((x) => x.id === c.id);
       if (!o) return no('这份报价已经失效了');
       st.offers = list.filter((x) => x !== o);
-      if (!c.yes) { fx.toast(`${nm(run, o.to)}婉拒了${o.kind === 'cobuy' ? '合购' : `${nm(run, o.from)}送的东西`}`); return ok(); }
+      if (!c.yes) { fx.toast(`${nm(run, o.to)}婉拒了${o.kind === 'cobuy' ? '合购' : o.kind === 'rm' ? `${nm(run, o.from)}替他付的删卡` : `${nm(run, o.from)}送的东西`}`); return ok(); }
+      if (o.kind === 'rm') {
+        // 收下替搭档付的删卡：先占掉"每店每副牌组 1 次"与"替搭档付钱 1 件"，选牌进牌组主人自己的车道（必须挑一张；扣钱在挑完时）
+        const why = SH.removeWhy(run, st, o.from, o.to, nameFn(run));
+        if (why) { fx.toast('删卡没成：' + why, true); return ok(); }
+        const price = removePrice(run, o.to, o.from);
+        st.rm[o.to] = true; st.gave[o.from] = (st.gave[o.from] || 0) + 1; run.st.buyFor[o.from]++;
+        lanesOf(run)[o.to].push(flow.mkPickStep({ mode: 'remove', pid: o.to, by: o.to, payer: o.from, price, optional: false, title: `删卡：从${nm(run, o.to)}的牌组移除 1 张`, sub: `${nm(run, o.from)}付 ${price} 金币（替搭档付钱的 1 件）` }));
+        return ok();
+      }
       if (o.kind === 'cobuy') {
         const r = SH.coBuy(run, st, o.i, nameFn(run));
         if (!r.ok) { fx.toast('合购没成：' + r.why, true); return ok(); }
@@ -479,12 +488,18 @@ const H = {
   },
   rm: {
     step: 'shop', owner: (run, c) => c.pid,
-    run(run, c, st) {
+    run(run, c, st, fx) {
       const payer = c.pid, deckOf = c.who === 'self' ? payer : other(payer), price = removePrice(run, deckOf, payer);
       if (!isPid(payer)) return no('付钱的人不对');
       if (net(run) && st.left && st.left[payer]) return no('你已经离开商队了');
       const why = SH.removeWhy(run, st, payer, deckOf, nameFn(run));
       if (why) return no(why);
+      if (net(run) && deckOf !== payer) {
+        // 局域网：替搭档付删卡 = 报价（同买给搭档，局内流程 §3.1）：对方"收下"才成交、由牌组主人自己挑删哪张；两人都离店前不回应 = 婉拒，不扣钱
+        offer(st, { kind: 'rm', from: payer, to: deckOf, price });
+        fx.toast(`${nm(run, payer)}想替${nm(run, deckOf)}付删卡（${price}）：等对方收下`);
+        return ok();
+      }
       flow.pushFront(run, [flow.mkPickStep({ mode: 'remove', pid: deckOf, by: payer, payer, price, shopRef: true, title: `删卡：从${nm(run, deckOf)}的牌组移除 1 张`, sub: `${nm(run, payer)}付 ${price} 金币${payer !== deckOf ? '（算替搭档付钱的 1 件）' : ''}` }), st]);
       advance(run);   // 局域网：删卡的选牌进付钱人的车道，搭档继续逛店
       return ok();

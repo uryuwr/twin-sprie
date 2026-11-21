@@ -34,9 +34,12 @@
  *   能力常驻参数（引擎按 powers 里的实例求和）：onEcho {draw|load, cap} 呼应 / onBigDet {min, str, cap} / onRedirect {block, mark}
  *         turnThorns + tauntDouble / firstMarkPlus / oath {mark} 晨星誓约 / ember 余烬星火 / turnLoad 弹链 / hitBurnMarked 烈焰弹头
  *         shellBonus 星引焰弹 / bothDetDraw 比翼双星
- *   trap 伏星：{ when: 'attacked'|'attackedSingle'|'holderAttack'|'turnStart'|'enemyDeath', block 持有者格挡, blockBoth 盖牌人与其搭档各得,
- *         dmg / mark / markBoth / burn 对攻击者, load 盖牌人装填, energy / draw 持有者, markTarget 对那张牌的目标刻印, redirect 改为攻击盖牌人,
- *         fallback: 数字 = 持有者格挡 | {block, blockBoth, markLowest, load} }。fallback 一律写明确数值（P2：格挡类主效果 × 35% 四舍五入）。 */
+ *   trap 伏星：{ when: 'attacked'|'attackedSingle'|'holderAttack'|'turnStart'|'enemyDeath'|'enemyTurn', block 持有者格挡, blockBoth 盖牌人与其搭档各得,
+ *         dmg / mark / markBoth / burn 对攻击者, load 盖牌人装填, energy / draw 持有者, markTarget 对同一目标（出手后那张牌的目标）刻印, redirect 改为攻击盖牌人,
+ *         shot / shotBurn 对同一目标造成伤害 / 灼烧（出手后：掩护射击）, snipe 对意图伤害最高的敌人造成伤害（敌方回合开始时：预判射击）,
+ *         fallback: 数字 = 持有者格挡 | {block, blockBoth, markLowest, burnLowest, load} }。fallback 一律写明确数值（P2：格挡类主效果 × 35% 四舍五入）；必定触发的条件（回合开始时 / 敌方回合开始时）不写兜底。
+ *   v2（卡牌与数值岗 2026-11-21，制作人："菲尔的伏星不该是替队友防御"）：菲尔的伏星一律不用"被攻击时"——盖给搭档 = 给搭档做火力掩护（搭档出手她跟射），
+ *         盖给自己 = 预设火力点；露缇亚的伏星保持守护向（被攻击时 + 格挡），两人拉开。tools/test_core.mjs 守住"菲尔伏星没有被攻击类条件、没有格挡 / 改向"。 */
 
 export const CARD_TYPES = Object.freeze({
   attack: Object.freeze({ key: 'attack', name: '攻击', order: 0 }),
@@ -131,10 +134,12 @@ const STARTERS = {
   flare:     def({ id: 'flare',     name: '信号弹',   type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, mark: 1, up: { dmg: 9 } }),
   chamber:   def({ id: 'chamber',   name: '上膛',     type: 'skill',  rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'self', art: 'defend', fx: 'cast', block: 5, load: 2, up: { block: 8 } }),
   rapidFire: def({ id: 'rapidFire', name: '转轮速射', type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, fire: { dmg: 3 }, up: { dmg: 9 } }),
-  // v1.4.1（制作人：菲尔的伏星不该是替队友防御）：菲尔的起始伏星——进攻向，谁打身前角色她就开枪，顺手装填。
-  // 不带火（Q11：第一场不出现火）。E = 5 伤害 + 装填 1 × 3.5 = 8.5 → ≈ 9.4 V；兜底装填 1（最小单位）
-  overwatch: def({ id: 'overwatch', name: '警戒射击', type: 'trap', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'player', art: 'pinShot', fx: 'cast',
-    trap: { when: 'attacked', dmg: 6, load: 1, fallback: { load: 1 } }, up: { trap: { when: 'attacked', dmg: 8, load: 1, fallback: { load: 1 } } } }),
+  // v2（制作人 2026-11-21 第二次："菲尔怎么还是替人格挡"）：起始伏星 = 掩护射击——触发条件从"身前角色被攻击时"改成"身前角色出手后"：
+  // 盖给搭档 → 搭档每次出手她都跟一枪打同一目标、顺手装填（火力掩护 / 装填节奏）；盖给自己 → 自己下一张攻击牌后追射。不再等谁挨打。
+  // 不带火（Q11）。定价 work/gunner_trap_v2/price.mjs：E = 7 + 装填 1 × 3.5 = 10.5，P（出手后）0.9 → V 11.0（旧警戒射击 10.5、护星 10.6）；兜底装填 1。
+  // id 沿用 overwatch：卡图（掩体后双枪平举瞄准）就是掩护射击的画面，存档 / 星录不用迁移。
+  overwatch: def({ id: 'overwatch', name: '掩护射击', type: 'trap', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'player', art: 'pinShot', fx: 'cast',
+    trap: { when: 'holderAttack', shot: 7, load: 1, fallback: { load: 1 } }, up: { trap: { when: 'holderAttack', shot: 10, load: 1, fallback: { load: 1 } } } }),
 };
 
 /* ======================================================================

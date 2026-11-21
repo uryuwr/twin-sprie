@@ -153,7 +153,8 @@ export function createNetUi(o) {
     if (list.length) {
       const o2 = list[0];
       let what = '';
-      if (o2.kind === 'cobuy') { const r = relicDef(st.cr[o2.i].id) || {}; what = `${nm(o2.from)}发起合购共鸣遗物「${r.name || ''}」：两人各付一半（你付约 ${o2.price}）`; }
+      if (o2.kind === 'rm') what = `${nm(o2.from)}想替你付一次删卡（${o2.price} 金，${nm(o2.from)}付）：收下后你自己挑删哪张`;
+      else if (o2.kind === 'cobuy') { const r = relicDef(st.cr[o2.i].id) || {}; what = `${nm(o2.from)}发起合购共鸣遗物「${r.name || ''}」：两人各付一半（你付约 ${o2.price}）`; }
       else {
         const w = o2.where === 'cc' ? st.cc[o2.i] : o2.where === 'cr' ? st.cr[o2.i] : st.shelf[o2.where.slice(2)][o2.i];
         const name = o2.where === 'cr' ? (relicDef(w.id) || {}).name : cardName(w.id);
