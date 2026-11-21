@@ -101,10 +101,49 @@ export function genShop(run, R) {
   return { shelf, cc, cr, refreshed: { p1: false, p2: false } };
 }
 
-/* ---------- 操作（st = shop 步骤：{shelf, cc, cr, rm, gave, refreshed, left}） ---------- */
+/* ---------- 操作（st = shop 步骤：{shelf, cc, cr, rm, gave, refreshed, left, want}） ---------- */
 const itemOf = (st, where, i) => (where === 'cc' ? st.cc[i] : where === 'cr' ? st.cr[i] : st.shelf[where.slice(2)] ? st.shelf[where.slice(2)][i] : null);
 const lack = (run, who, n, name) => `${name(who)}的金币不够：还差 ${n - run.P[who].gold}`;
 const giftLeft = (st, payer) => (st.gave ? st.gave[payer] || 0 : 0) < ECON.buyForPerShop;
+
+/* ---------- 共享柜台："意向 + 优先星"（局内流程 §3.1 v1.1，审查 #25：先到先得是比手速） ----------
+ * 柜台上的卡和个人遗物（共鸣遗物走合购、删卡按牌组算，都不算）：点一下先挂"想买"（st.want[p] = ['cc:0', 'cr:1' …]，搭档看得见），再点才买下。
+ * 两人都想买同一件时：持优先星的一方能买，买下后优先星交给对方（run.prio，与星匣同一颗星）；没有优先星的一方被拒，原因写清"等 X 买下或撤掉'想买'"。
+ * 买给想要它的那个人不算撞车；离开商队 = 自己的意向作废。单人双控一个人决定两个人的购买，不挂意向（规则照样成立：没有意向就不会撞车）。 */
+export const wantKey = (where, i) => where + ':' + i;
+export const COUNTER = (where) => where === 'cc' || where === 'cr';
+/** p 在柜台上挂了"想买"的件（['cc:0', …]）。 */
+export const wantsOf = (st, p) => (st && st.want && st.want[p]) || [];
+/** 谁在这件上挂了"想买"：['p1'] / ['p1', 'p2'] / []。 */
+export const wantersOf = (st, where, i) => ['p1', 'p2'].filter((p) => wantsOf(st, p).includes(wantKey(where, i)));
+/** 能不能挂 / 撤"想买"：'' 或原因。 */
+export function wantWhy(run, st, where, i, p) {
+  if (!COUNTER(where)) return '只有共享柜台的东西要先挂"想买"';
+  const w = itemOf(st, where, i);
+  if (!w) return '没有这件商品';
+  if (w.sold) return '已售出';
+  if (where === 'cr' && relicDef(w.id) && relicDef(w.id).res) return '共鸣遗物要两人合购';
+  if (st.left && st.left[p]) return '你已经离开商队了';
+  return '';
+}
+/** 挂 / 撤"想买"（切换）。返回 true = 现在挂着。 */
+export function toggleWant(st, where, i, p) {
+  st.want = st.want || { p1: [], p2: [] };
+  const L = st.want[p] || (st.want[p] = []), k = wantKey(where, i), at = L.indexOf(k);
+  if (at >= 0) { L.splice(at, 1); return false; }
+  L.push(k);
+  return true;
+}
+/** 撞车判定：payer 买柜台上这件给 to 时，搭档也挂着"想买"（而且不是买给搭档）→ 是撞车。 */
+const clashOf = (st, where, i, payer, to) => COUNTER(where) && to === payer && wantsOf(st, other(payer)).includes(wantKey(where, i));
+/** 撞车时没有优先星就不能买：'' 或原因。 */
+export function clashWhy(run, st, where, i, payer, to, name) {
+  if (!clashOf(st, where, i, payer, to)) return '';
+  const o = other(payer);
+  return (run.prio || 'p1') === payer ? '' : `${name(o)}也想买，优先星在${name(o)}手上：等${name(o)}买下或撤掉"想买"`;
+}
+/** 离开商队：自己的意向作废（局内流程 §3.1 对照表"对方的意向随离店作废"）。 */
+export function dropWants(st, p) { if (st && st.want && st.want[p]) st.want[p] = []; }
 
 /** 能不能买：where = 'shp1' | 'shp2' | 'cc' | 'cr'；payer 付钱、to 收货。返回 '' 或原因。name(pid) = 角色名。 */
 export function buyWhy(run, st, where, i, payer, to, name) {
@@ -119,17 +158,20 @@ export function buyWhy(run, st, where, i, payer, to, name) {
   }
   const pay = payPrice(run, w, payer);
   if (run.P[payer].gold < pay) return lack(run, payer, pay, name);
-  return '';
+  return clashWhy(run, st, where, i, payer, to, name);
 }
-/** 买（含买给搭档）。成交返回 {ok: true, w}；否则 {ok: false, why}。收货（加牌 / 遗物）由调用方用 flow.addCard / addRelic 做，便于界面出获得提示。 */
+/** 买（含买给搭档）。成交返回 {ok: true, w, clash}；否则 {ok: false, why}。收货（加牌 / 遗物）由调用方用 flow.addCard / addRelic 做，便于界面出获得提示。
+ *  clash = 柜台撞车（两人都挂了"想买"）：持优先星的一方买下，优先星随即交给对方（run.prioOn 起头像上常驻优先星）。 */
 export function buy(run, st, where, i, payer, to, name) {
   const why = buyWhy(run, st, where, i, payer, to, name);
   if (why) return { ok: false, why };
   const w = itemOf(st, where, i);
-  const paid = payPrice(run, w, payer);
+  const paid = payPrice(run, w, payer), clash = clashOf(st, where, i, payer, to);
   run.P[payer].gold -= paid; w.sold = true; w.to = to; w.paid = paid;
   if (payer !== to) { st.gave[payer] = (st.gave[payer] || 0) + 1; run.st.buyFor[payer]++; }
-  return { ok: true, w, isRelic: where === 'cr' };
+  if (COUNTER(where) && st.want) { const k = wantKey(where, i); for (const p of ['p1', 'p2']) if (st.want[p]) st.want[p] = st.want[p].filter((x) => x !== k); }
+  if (clash) { run.prio = other(payer); run.prioOn = true; st.clash = (st.clash || 0) + 1; }
+  return { ok: true, w, isRelic: where === 'cr', clash };
 }
 /** 合购共鸣遗物：两人各付一半（向上取整）；对方已离店不行。 */
 export function coBuyWhy(run, st, i, name) {

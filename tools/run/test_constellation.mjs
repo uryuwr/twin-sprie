@@ -69,7 +69,7 @@ const p5 = CS.cstProgress(deck5, 'L1');
 check('5 颗 = 已成型（不再是快成型）', p5.formed && !p5.near && p5.have === 5);
 check('已成型时再拿也不报"成型"', !CS.pickPreview(deck5, L1[SUP + 1])[0].formsNow);
 check('起始牌 / 双人卡 / 通用卡没有星座', CS.pickPreview(deck0, 'strike').length === 0 && CS.pickPreview(deck0, 'concert').length === 0 && CS.pickPreview(deck0, 'starWall').length === 0);
-check('别人角色的卡按卡所属星座算（送来的菲儿卡）', CS.pickPreview(deck0, 'blastShell')[0].code === 'G3');
+check('别人角色的卡按卡所属星座算（送来的菲尔卡）', CS.pickPreview(deck0, 'blastShell')[0].code === 'G3');
 check('名字取星录文案', CS.cstName('L2') === '星盾守誓' && CS.cstName('G3') === '引爆火' && CS.cstName('XX') === '星座');
 check('最顺配对：L1×G3、L2×G2，L3 没有', CS.cstPartner('L1') === 'G3' && CS.cstPartner('G2') === 'L2' && CS.cstPartner('L3') === null);
 
@@ -90,7 +90,7 @@ check('起始牌 / 双人卡没有选卡徽章', !W.cardHTML('strike', false, { 
 const pan = W.cstPanelHTML(run, 'p1', 'L1', L1[2]);
 check('星座盘：名字、点亮数、快成型、选这张会点亮哪颗星、成型', pan.includes('流星连斩') && pan.includes(`>3<i> / ${N1}</i>`) && pan.includes('再点亮 1 颗就成型') && pan.includes(`点亮主星「${core.CARDS[L1[2]].name}」，星座成型`), pan);
 check('星座盘：分组计数一行', pan.includes('主星<b>2/3</b>') && pan.includes(`终星<b>0/${NF}</b>`) && pan.includes(`辅星<b>1/${NS}</b>`), pan);
-check('星座盘：最顺搭档星座（菲儿 · 引爆火）', pan.includes('最顺的搭档星座') && pan.includes('引爆火') && pan.includes('cst-G3'));
+check('星座盘：最顺搭档星座（菲尔 · 引爆火）', pan.includes('最顺的搭档星座') && pan.includes('引爆火') && pan.includes('cst-G3'));
 check('星座盘：L3 没有最顺搭档行', !W.cstPanelHTML(run, 'p1', 'L3').includes('最顺的搭档星座'));
 check('星座盘：无 undefined / NaN', !/undefined|NaN/.test(pan + W.cstPanelHTML(run, 'p2', 'G2', 'fullBarrage')));
 check('卡牌浮签的星座行', W.cstTipLine(run, 'p1', L1[2]).includes(`流星连斩星座 3/${N1}，拿了它就成型`) && W.cstTipLine(run, 'p1', 'strike') === '');
@@ -110,7 +110,7 @@ rh = SCREENS.reward.render(A);
 const givenSlot = (rh.match(/<div class="rn-slot is-given"[\s\S]*?<div class="rn-slot-b">/) || [''])[0];
 check('奖励屏：送出去的那格不画徽章', givenSlot && !givenSlot.includes('cst-chip'), givenSlot.slice(0, 200));
 const recvSlot = (rh.match(/<div class="rn-slot is-gift[\s\S]*?<div class="rn-slot-b">/) || [''])[0];
-check('奖励屏：送来的卡按收到的人的牌组算（菲儿牌组里 L1 为 0）', recvSlot.includes('cst-L1') && recvSlot.includes(`>0<i>/${N1}</i>`), recvSlot.slice(-500));
+check('奖励屏：送来的卡按收到的人的牌组算（菲尔牌组里 L1 为 0）', recvSlot.includes('cst-L1') && recvSlot.includes(`>0<i>/${N1}</i>`), recvSlot.slice(-500));
 run.step = { t: 'shop', shelves: null };
 check('商店货架 / 柜台的 cardHTML 都开了 cst', (await import('node:fs')).readFileSync(new URL('../../src/run/ui/screens/shop.js', import.meta.url), 'utf8').match(/for: (p|o|buyer), cst: 1/g).length === 3);
 run.step = null;

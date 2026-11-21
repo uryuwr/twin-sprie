@@ -122,7 +122,7 @@ const bossPre = {
     K('loom', '……两股线，还是一股？'),
     L('chubi', '织机醒了……星盘烫得厉害！'),
     P({
-      'lutia+gunner': [K('lutia', '菲儿，最后一次——', 'resolute'), K('gunner', '跟紧我！对吧？本小姐都会背了！', 'smug')],
+      'lutia+gunner': [K('lutia', '菲尔，最后一次——', 'resolute'), K('gunner', '跟紧我！对吧？本小姐都会背了！', 'smug')],
       'lutia+nova': [K('nova', '我数到三。', 'serious'), K('lutia', '……这次，你数吧。', 'happy')],
       'gunner+nova': [K('gunner', '星图师，这次你先！', 'smug'), K('nova', '……一起。', 'smile')],
     }),

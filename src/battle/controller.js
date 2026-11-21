@@ -122,7 +122,7 @@ export function createController(opts) {
   let log = [], evlog = [];    // 本场已接受的指令 / 全部事件（测试与复现用）
   let resultAt = 0;            // 胜负出现的时刻（E 键锁 600ms）
   const idleWaiters = [];
-  const startHooks = [], idleHooks = [];
+  const startHooks = [], idleHooks = [], cmdHooks = [];   // cmdHooks：每接受一条指令（局内存档追加战斗指令日志，防 SL v1）
   const stack = [];            // 弹层栈 [{el, onClose}]
   const bus = new Map();
   const offs = [];
@@ -277,6 +277,7 @@ export function createController(opts) {
   channel.onCommit((seq, cmd, events) => {
     log.push(cloneJ(cmd));
     for (const ev of events) evlog.push(ev);
+    for (const fn of cmdHooks) { try { fn(cloneJ(cmd)); } catch (e) { report('onCommand', e); } }
     if (samePending(cmd)) vm.pending = null;
     enqueue(events);
   });
@@ -621,7 +622,7 @@ export function createController(opts) {
       return o;
     }
     const out = { seed, enc, decks, run: true };
-    for (const k of ['hp', 'names', 'relics', 'firstHand', 'chars', 'maxHp', 'subs', 'rules']) if (c[k] != null) out[k] = cloneJ(c[k]);   // subs：敌人亚种（core_adapter.battleConfig 掷出）；rules：进阶的规则覆盖（core_adapter.battleConfig ← src/run/ascension.js，局外成长岗 2026-11-21）
+    for (const k of ['hp', 'names', 'relics', 'firstHand', 'chars', 'maxHp', 'subs', 'rules', 'echo']) if (c[k] != null) out[k] = cloneJ(c[k]);   // echo：终幕·织机守卫回响的首领（core.battleConfig 的 o.echo）   // subs：敌人亚种（core_adapter.battleConfig 掷出）；rules：进阶的规则覆盖（core_adapter.battleConfig ← src/run/ascension.js，局外成长岗 2026-11-21）
     return out;
   }
 
@@ -663,6 +664,37 @@ export function createController(opts) {
     setLocal(mode === 'lan' ? lanLocal : 'p1');   // 当前操作角色默认 1P（契约 §2.1）；局域网 = 本机座位
     for (const fn of startHooks) { try { fn(cloneJ(cfg)); } catch (e) { report('onStart', e); } }
     enqueue(events);
+  }
+
+  /** 读档接着打（防 SL v1，玩法系统 2026-11-21）：同一配置开局，再把存档里已接受的指令逐条 apply 到真状态上（不演出），
+   *  然后和局域网整份同步（onSync）一样直接按真状态画。返回重放成功的条数（遇到被拒的指令就停：规则版本变了时只接到能接的那一步）。
+   *  局域网主机读档也走这里（主机通道的真状态是同一个对象），客户端随后按快照（bsync）对齐。 */
+  function resumeBattle(c, cmds) {
+    if (!mounted) mount();
+    startBattle(c);
+    const S = channel.state();
+    let n = 0;
+    if (S && Array.isArray(cmds)) {
+      for (const cmd of cmds) {
+        let r = null;
+        try { r = core.apply(S, cloneJ(cmd)); } catch (e) { report('resume', e); break; }
+        if (!r || !r.ok) break;
+        log.push(cloneJ(cmd));
+        for (const ev of r.events) evlog.push(ev);
+        n++;
+      }
+    }
+    if (!n) return 0;
+    gen++;
+    queue.length = 0; deferred.length = 0; pumping = false; vm.queued = [];
+    clearViews();
+    shown = core.clone(S); vm.state = shown;
+    vm.busy = false; vm.pending = null; vm.aim = null;
+    if ((shown.phase === 'won' || shown.phase === 'lost') && !resultAt) resultAt = now();
+    upkeepPrep();
+    updateAll();
+    flushIdle();
+    return n;
   }
 
   /** busy 时延后到播完（契约 §4）；返回在新一场开局演出播完后 resolve 的 Promise。 */
@@ -858,6 +890,10 @@ export function createController(opts) {
 
   return {
     mount, start, destroy, idle, testApi, setSpeed, writes,
+    /** 读档接着打：resume(配置, 已接受的指令) → 重放条数（见 resumeBattle）。 */
+    resume: (c, cmds) => resumeBattle(c, cmds),
+    /** 每接受一条规则指令时回调 fn(指令副本)（局内存档用；不要在里面 dispatch）。 */
+    onCommand: (fn) => { cmdHooks.push(fn); },
     dispatch, emit, on,
     restart: (o) => requestRestart(Object.assign({}, cfg || {}, o || {})),
     switchTo: requestSwitch,

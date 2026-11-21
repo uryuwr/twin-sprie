@@ -16,13 +16,14 @@
  * 钩子另有 enemyTurnStart(e, H)（敌方回合开始、清敌人格挡之后）；onDeath 第三参 = 溢出伤害；H.spawn(key, {carry, awaken}) 结转伤害 / 生成即转阶段。 */
 import { ENEMIES_3, ENCOUNTERS_3 } from './enemies_act3.js';   // 第三幕普通 / 精英（玩法系统 2026-11-21）
 import { deriveSubspecies, familyOf } from './subspecies.js';      // 亚种（敌人变体 v1，2026-11-21）：基础种 + 一个小机制差异，文件末尾并进 ENEMIES
-import { deriveStrong } from './sub_dist.js';                      // 星蚀强化亚种（亚种分布岗 2026-11-21）
+import { deriveStrong } from './sub_dist.js';
+import { ENEMIES_4, ENCOUNTERS_4 } from './enemies_act4.js';   // 终幕守关首领三选一 + 最终首领经纬（终幕首领规则程序岗 2026-11-21）                      // 星蚀强化亚种（亚种分布岗 2026-11-21）
 
 const rocksOf = (S, body) => S.enemies.filter((x) => x.alive && x.key === 'rock' && x.owner === body.id);
 const heraldLamps = (S, body) => S.enemies.filter((x) => x.alive && x.key === 'heraldLantern' && x.owner === body.id);   // 第二幕执灯使的灯笼
 
 /** 孢冠·生长：在生命比例较高的那名玩家身前种 1 个孢囊；他已有则种给另一人；两人都有（或只剩一人且已有）则改为 +6 格挡。 */
-function plantPod(e, H) {
+export function plantPod(e, H) {   // 终幕·织机守卫的孢冠回响复用（enemies_act4.js）
   const pods = H.S.enemies.filter((x) => x.alive && x.key === 'sporePod' && x.owner === e.id);
   const ps = H.players().filter((p) => !p.down).sort((a, b) => (b.hp / b.maxHp - a.hp / a.maxHp) || (a.id < b.id ? -1 : 1));
   const host = ps.find((p) => !pods.some((x) => x.host === p.id));
@@ -186,7 +187,7 @@ export const ENEMIES = {
   // v1.4 重标（卡牌与数值岗 2026-11-21）：难度从首领分回前半幕。普通怪生命 +12–18%、部分招式 +1（顶到上限 14 的撞击 / 电涌不动）；
   // 精英生命 +13%、横扫 / 次要招式 +1；首领 145 / 125、各招 −1~−2、星盾格挡 24 → 18（不配合也打得破）；哨兵光炮打断线 36 → 30。
   // 整幕激进配合 / 不配合 88–89% / 55%、中点 71–72%；理由与前后对比见 doc/twin-spire/design/本轮调整汇总_v1.4.md。
-  // v1.4.1：菲儿起始伏星改为进攻向（警戒射击，不再替队友挡 8 格挡），队伍防守变薄 → 普通怪生命回调约 −5%、精英约 −5% 抵消（其余招式数值不变）。
+  // v1.4.1：菲尔起始伏星改为进攻向（警戒射击，不再替队友挡 8 格挡），队伍防守变薄 → 普通怪生命回调约 −5%、精英约 −5% 抵消（其余招式数值不变）。
   ise: E({
     key: 'ise', name: '守门者·伊瑟', hp: [145, 145], boss: true, strCap: 2, growth: true, passives: ['starShield'],
     phase2: { hp: 135, loop: ['stream', 'pull', 'gate', 'collapse'] },   // 星位盘真规则替换 60% 近似后重标 125 → 135（× 1.4 = 189；星位盘岗 2026-11-21，中点 71%）   // 星座 + 合体技（制作人 2026-11-20 定；近似在 tools/sim）
@@ -872,6 +873,7 @@ export const ENEMIES = {
 
   dummy: E({ key: 'dummy', name: '木桩', hp: [9999, 9999] }),
   ...ENEMIES_3,   // 第三幕普通 7 + 精英 3 + 光点（enemies_act3.js）
+  ...ENEMIES_4,   // 终幕守关首领 + 经纬三段（enemies_act4.js）
 };
 /* 亚种（src/core/data/subspecies.js）：由基础种派生、并进 ENEMIES（键 = 基础 key + '_' + 外观名，带 base / look / sub 字段）。 */
 Object.assign(ENEMIES, deriveSubspecies(ENEMIES));
@@ -924,6 +926,7 @@ export const ENCOUNTERS = {
   B3b: { id: 'B3b', name: '守门者·千须',     tier: 'boss',   pool: 'boss3', act: 3, list: [['qianxu', 0]], hint: '给搭档格挡就是把他拉回来：拖拽满 3 层会被吞噬' },
   B3c: { id: 'B3c', name: '守门者·霜冠',     tier: 'boss',   pool: 'boss3', act: 3, list: [['hawk3', 0]], hint: '敌人也会刻印 + 引爆：先拆雪牙，护住被刻霜痕的人' },
   ...ENCOUNTERS_3,   // 第三幕 EB1–3 / HB1–5 / LB1–3（enemies_act3.js）
+  ...ENCOUNTERS_4,   // 终幕 G4a / G4b / G4c（guard4）、B4（boss4）（enemies_act4.js）
 };
 
 /** 原型界面开放的遭遇（契约 §1：E1–E3、H1–H4，默认 E1）。 */

@@ -59,10 +59,10 @@ export default async function (page, c) {
     await c.shot('battle_' + enc);
     await checkErrors(page, enc);
   }
-  // 灼烧附着贴着新剪影烧（特效美术总监岗的状态着色，换装后验证）：菲儿的牌往拽阶巨偶身上打，有灼烧层就截图
+  // 灼烧附着贴着新剪影烧（特效美术总监岗的状态着色，换装后验证）：菲尔的牌往拽阶巨偶身上打，有灼烧层就截图
   {
     const r = await page.evaluate(async () => {
-      const cfg = window.__ts.config();   // 菲儿的牌组塞 10 张曳光弹（带灼烧），保证起手有灼烧牌
+      const cfg = window.__ts.config();   // 菲尔的牌组塞 10 张曳光弹（带灼烧），保证起手有灼烧牌
       await window.__ts.restart({ seed: 5, decks: { p1: cfg.decks.p1, p2: [...Array(10).fill('tracer'), ...cfg.decks.p2] } });
       await window.__ts.idle();
       const S = window.__ts.state(), e = S.enemies.find((x) => x.key === 'haulGolem');

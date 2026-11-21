@@ -116,7 +116,7 @@ export default async function (page, c) {
   check(`${TAG} 逐字：第一下空格补全本句、不翻页`, typed.done && typed.page === s.page, [typed, s.page]);
   s = await advanceUntil(page, null, 3);
   const cast = await page.evaluate(() => [...document.querySelectorAll('.st-actor.is-in')].map((e) => ({ slot: e.dataset.slot, who: e.dataset.who, img: (() => { const i = e.querySelector('img'); return i ? i.complete && i.naturalWidth > 0 : false; })(), on: e.classList.contains('is-on') })));
-  check(`${TAG} 立绘站位：1P 露缇亚在左、2P 菲儿在右，立绘已加载`, cast.some((x) => x.slot === 'L' && x.who === 'lutia' && x.img) && cast.some((x) => x.slot === 'R' && x.who === 'gunner' && x.img), cast);
+  check(`${TAG} 立绘站位：1P 露缇亚在左、2P 菲尔在右，立绘已加载`, cast.some((x) => x.slot === 'L' && x.who === 'lutia' && x.img) && cast.some((x) => x.slot === 'R' && x.who === 'gunner' && x.img), cast);
   const nameTag = await page.evaluate(() => { const n = document.querySelector('.st-name'); return n && { t: n.textContent, cls: n.className }; });
   check(`${TAG} 名字牌：说话人名字 + 识别色嵌片`, nameTag && nameTag.t.length > 0, nameTag);
   await look(page, c, '开场台词（双人立绘）', 'open_line');
@@ -222,7 +222,9 @@ export default async function (page, c) {
   await clickSel(page, '[data-act="setTab"][data-arg="story"]');
   await page.waitForTimeout(200);
   const setTxt = await page.evaluate(() => (document.querySelector('[data-ts="runSettings"]') || {}).textContent || '');
-  check(`${TAG} 设置 → 剧情：三档、文字、已达成结局 ✓`, /完整/.test(setTxt) && /精简/.test(setTxt) && /跳过/.test(setTxt) && /约定 ✓/.test(setTxt), setTxt.slice(0, 200));
+  // 已达成的结局 = 亮起的标签 + v2 勾图标（UI 美术 2026-11-21：文字里的"✓"符号换成图标）
+  const endOn = await page.evaluate(() => [...document.querySelectorAll('[data-ts="runSettings"] .rn-chip.is-ind')].filter((e) => e.querySelector('svg.si-check')).map((e) => e.textContent.trim()));
+  check(`${TAG} 设置 → 剧情：三档、文字、已达成结局 ✓`, /完整/.test(setTxt) && /精简/.test(setTxt) && /跳过/.test(setTxt) && endOn.includes('约定'), { endOn, txt: setTxt.slice(0, 200) });
   await look(page, c, '设置 · 剧情', 'settings');
 
   /* ⑦ 剧情：跳过 → 新开局直接进坠毁的星舟 */

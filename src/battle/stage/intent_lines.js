@@ -61,7 +61,9 @@ const GLYPH = { scan: 1, shard: 2, spore: 3, reticle: 4 };
 export const ENEMY_GLYPH = Object.freeze({ sentinel: 'scan', mender: 'scan', drone: 'scan', crystal: 'shard', rock: 'shard', ise: 'shard', spore: 'spore', jelly: 'spore',
   ballista: 'scan', bellTower: 'scan', wardenPuppet: 'shard', haulGolem: 'shard', stepLizard: 'shard', emberMoth: 'spore', lanternSprite: 'spore', heraldLantern: 'spore',   // 第二幕（多幕框架 2026-11-21）
   colonyBot: 'scan', anchor7: 'scan', spikeCrab: 'shard', abyssEel: 'shard', songWhale: 'shard', iceWisp: 'spore', glintFish: 'spore', lampAngler: 'spore', abyssVeil: 'spore', veilMote: 'spore',   // 第三幕普通 / 精英（霜裔猎手 = 缺省准星）
-  jian: 'shard', iceArmor: 'shard', snowfang: 'shard', qianxu: 'spore' });   // 第三幕首领（霜冠霍克 = 缺省准星）
+  jian: 'shard', iceArmor: 'shard', snowfang: 'shard', qianxu: 'spore',   // 第三幕首领（霜冠霍克 = 缺省准星）
+  // 终幕首领（终幕程序演员岗 2026-11-21）：终幕母题是同心环与网格、不许尖棱 → 不用晶芒；网格类（织机 / 考线）= 扫描框，环与潮 = 孢团的双环，其余准星
+  loomGuard: 'reticle', starTide: 'spore', shuttleLord: 'scan', warpLoom: 'scan', vegaWeft: 'reticle', loomHeart: 'spore' });
 
 function ease(p, x) {   // cubic-bezier(p) 的近似求值（二分），只给显示动画用
   if (x <= 0) return 0; if (x >= 1) return 1;

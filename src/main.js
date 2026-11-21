@@ -10,6 +10,7 @@ import './run/ui/starmap.css';
 import './run/ui/pages.css';     // 选角与局内页（page 场景底、胸像、选角卡、头像徽章）
 import './run/ui/codex.css';     // 星录（角色信息与卡牌图鉴）
 import './run/ui/meta.css';      // 归途星图四页签、选角页进阶选择、星盘配色（局外成长岗 2026-11-21）
+import './run/ui/pages_v2.css';  // 页面重画 v2：模式 / 联机 / 宝箱 / 碎片 / 虫洞 / 结算 / 分头行动 / 选牌器 / 事件选项 / 设置·画质（UI 美术 2026-11-21）
 import * as core from './core/index.js';
 import { createController, createLocalChannel } from './battle/controller.js';
 import { createMuxChannel } from './net/battle_channel.js';
@@ -38,6 +39,8 @@ import './tutorial/tutorial.css';
 import { createTutorView } from './tutorial/battle_view.js';   // 新手教学：战斗里的首次提示 / 首场引导 / 星魂现场教学
 import { attachRunTutor } from './tutorial/run_tutor.js';       // 新手教学：地图 / 奖励 / 商店的首次提示
 import * as tutorStore from './tutorial/store.js';
+import './ui/session_guard.css';
+import { attachSessionGuard, LIVE_KEY } from './ui/session_guard.js';   // 进度保护：全屏游玩、防误触刷新 / 关闭（玩法系统 · 防 SL v1 同批 2026-11-21）
 
 if (!Array.isArray(window.__errors)) window.__errors = [];
 
@@ -108,6 +111,15 @@ const cardArt = Promise.all([import('./battle/cards/art/bake.js'), import('./bat
   .catch((e) => { window.__errors.push('卡图准备失败: ' + ((e && e.message) || e)); });
 // UI 视觉系统 v2：随包字体也在 __ready 之前到位（最多 3 秒，耗时见 window.__fonts），测试截图不拍到回退字体
 const fontsReady = loadFonts(document);
+/** 要不要自动接着上一局（刷新 / 被回收）：本标签页刚才在一局里（sessionStorage 在刷新和标签页回收后都还在；document.wasDiscarded 只用来区分来源，不单独作数）。 */
+function autoResume(q) {
+  const r = q.get('resume');
+  const want = r === '1' ? true : r === '0' ? false : !navigator.webdriver;
+  if (!want) return false;
+  let live = false;
+  try { live = sessionStorage.getItem(LIVE_KEY) === '1'; } catch (e) { live = false; }
+  return live;
+}
 const whenCardArt = (fn) => { let done = false; const go = () => { if (!done) { done = true; fn(); } }; Promise.all([cardArt, fontsReady]).then(go, go); setTimeout(go, 4000); };
 
 try {
@@ -145,11 +157,11 @@ try {
     // —— 开发调试：直接进一场战斗（原战斗原型）——
     // 调试模式：开发钮（换种子重开 / 下一场 / 切换遭遇）只在这里出现（UI 动效统一 §2.2 D；hud.css .ts-hud-devmode）
     document.getElementById('app').classList.add('ts-hud-devmode');
-    // 2P 的名字从 CHARACTERS 取（与演员一致：1P 露缇亚、2P 菲儿 = 火枪少女），不再落到 core 的占位名"诺瓦"
+    // 2P 的名字从 CHARACTERS 取（与演员一致：1P 露缇亚、2P 菲尔 = 火枪少女），不再落到 core 的占位名"诺瓦"
     const DBG_CHARS = { p1: 'lutia', p2: 'gunner' };
     { const E = core.ENCOUNTERS[q.get('enc')]; audio.ambience('fold' + (E && E.act > 1 ? E.act : '')); }   // 本幕的折隙环境（音效补完 2026-11-21）
     ctrl.start({ enc: P.enc, seed: P.seed, decks: P.decks, chars: DBG_CHARS, names: { p1: core.CHARACTERS[DBG_CHARS.p1].name, p2: core.CHARACTERS[DBG_CHARS.p2].name }, subs: P.subs });
-    whenCardArt(() => { window.__ready = true; });   // 首个 update 已完成、卡图已准备（开局演出可能还在播：测试先 await __ts.idle()）
+    whenCardArt(() => { window.__ready = true; audio.preload(); });   // 音效：页面就绪后空闲期预渲染（首次交互只 resume）   // 首个 update 已完成、卡图已准备（开局演出可能还在播：测试先 await __ts.idle()）
     import('./battle/debug.js')
       .then((m) => m.mountDebug(ctrl, core))
       .catch((e) => window.__errors.push('调试面板加载失败: ' + ((e && e.message) || e)));
@@ -166,9 +178,13 @@ try {
     A.net = createNet({ A, bridge, ctrl, mux, local: localCh });
     A.tutor = attachRunTutor(A);
     window.__tutor.run = () => A.tutor.test();
+    A.guard = attachSessionGuard({ A, win: window, q });   // window.__session
     const joinCode = q.get('join');
+    // 刷新 / 标签页被浏览器回收后重新打开：这个标签页刚才在一局里（sessionStorage ts.runLive，app.js persist 维护）→ 按存档直接接着走（防 SL v1）。
+    // 自动化环境（navigator.webdriver）缺省不接（老场景按"刷新回主菜单 → 继续旅程"写），?resume=1 打开、?resume=0 关。
+    const resumeSv = !joinCode && autoResume(q) ? flow.loadSave() : null;
     if (joinCode) A.go('lobbyJoin', { addr: '', code: joinCode.toUpperCase().slice(0, 4), auto: true });
-    else A.render();
+    else if (!resumeSv) A.render();
     window.__run = {
       app: A, flow,
       state: () => (A.run ? JSON.parse(JSON.stringify(A.run)) : null),
@@ -187,7 +203,7 @@ try {
       /** 局域网测试接口：会话状态（角色、座位、房间码、seq、对账失败次数）。 */
       net: () => (A.net && A.net.session ? { role: A.net.role, pid: A.net.pid, code: A.net.info.code, peer: A.net.peer, seq: A.net.session.S.seq, desyncs: A.net.desyncs, link: A.net.linkState, battle: !!A.net.battle, err: A.net.err, sum: A.net.sum() } : null),
     };
-    whenCardArt(() => { window.__ready = true; });
+    whenCardArt(() => { if (resumeSv) A.startRun(resumeSv); window.__ready = true; audio.preload(); });   // 读档接着走放在卡图 / 字体就绪之后（战斗手牌直接用烘好的卡图）；音效：页面就绪后空闲期预渲染（首次交互只 resume）
   }
 } catch (e) {
   fatal(e);

@@ -67,9 +67,9 @@ export function decode(text) {
 }
 
 /* ---------- 稳定校验和（局内 run 用；战斗用 core.checksum） ----------
- * run 里有几样东西是"界面状态顺手放进 run"或渲染时才改的（地图计划、商店付钱的人、选牌页码、战斗步骤的 started、battleSeq、结算页的局外点数），
- * 两端不一定同时改，不参与对账（RUN_VIEW_KEYS）。其余按键名排序后序列化，免得"undefined 键在不同时机补上"导致键顺序不同（规则核心坑 #45 同类）。 */
-export const RUN_VIEW_KEYS = Object.freeze(['plans', 'plansAt', 'op', 'page', 'started', 'battleSeq', 'result']);
+ * run 里有几样东西是"界面状态顺手放进 run"或渲染时才改的（地图计划、商店付钱的人、选牌页码、战斗步骤的 started、battleSeq、结算页的局外点数、
+ * 战斗步骤的指令日志 blog——只有主机记，用来存档 / 读档重放，防 SL v1 2026-11-21），两端不一定同时改，不参与对账（RUN_VIEW_KEYS）。其余按键名排序后序列化，免得"undefined 键在不同时机补上"导致键顺序不同（规则核心坑 #45 同类）。 */
+export const RUN_VIEW_KEYS = Object.freeze(['plans', 'plansAt', 'op', 'page', 'started', 'battleSeq', 'result', 'blog']);
 const SKIP = new Set(RUN_VIEW_KEYS);
 
 export function stableStringify(v, skip) {

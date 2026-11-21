@@ -4,6 +4,7 @@ import { RULES } from '../rules.js';
 import { LAMP_AT, LAMP_CAP, ENEMIES, ACT3 } from './enemies.js';
 import { ACT3_MOBS as A3 } from './enemies_act3.js';
 import { STRONG } from './sub_dist.js';   // 星蚀强化亚种的生命倍率（说明现算）
+import { ACT4, EXAMS } from './enemies_act4.js';   // 终幕首领的数字（终幕首领规则程序岗 2026-11-21）
 
 const BAL = ENEMIES.hengSun.balance;   // 衡的天平参数（第二幕首领岗：校准改数据，说明跟着变）
 
@@ -151,4 +152,30 @@ export const KEYWORDS = Object.freeze({
   fangHalf:   { name: '雪牙不在则半', text: '出手时雪牙不在场 → 伤害减半。' },
   frostBurst: { name: '引爆霜痕', text: `对锁定的那名角色造成 霜痕 × ${ACT3.frostPer} 伤害并清空霜痕（意图上已算上霍克这一轮的霜刃；不足 ${ACT3.frostBurstMin} 层时改成撕咬）。` },
   howl:       { name: '嚎叫', text: '给霍克 8 格挡。' },
+  // —— 终幕：守关首领 / 经纬（终幕首领规则程序岗 2026-11-21；数字从 ENEMIES / ACT4 / EXAMS 现取）——
+  hp:         { name: '生命', text: '回复生命（不超过最大生命）。' },
+  loomEcho:   { name: '织机回响', text: '织机守卫用你们第一幕打败的守门者的样子出现：第三招换成那位的回响招，✦ 断经也照那位的解法减半。阶段二的回响盘是三幕连星图形的回响。' },
+  echoShield: { name: '星盾回响', text: `回响·星盾给它 ${ENEMIES.loomGuard.moves.echoIse.block} 格挡；在 ✦ 断经出手前把这层星盾打穿 → 断经减半（意图当场变）。` },
+  echoWind:   { name: '乘风回响', text: '经线扫之后它升到高空：单体攻击牌对它每段伤害减半（引爆加成、全体攻击不减），直到回响·卷风之后落地。' },
+  echoFeather:{ name: '落羽回响', text: '✦ 断经打到身前有伏星的人时：伏星照常先翻开，然后断经减半。给被点名的人盖一张伏星。' },
+  echoSpore:  { name: '孢丝回响', text: `回响·孢丝在生命比例较高的人身前种一个寄生孢囊（每个敌方回合开始对宿主 3 伤害）；✦ 断经每个存活孢囊 +${ENEMIES.loomGuard.moves.snapSpore.per}（最多 ${ENEMIES.loomGuard.moves.snapSpore.cap}）。先打掉孢囊。` },
+  tides:      { name: '潮汐', text: `星潮按潮汐行动：第 1 个己方回合退潮，之后每个敌方回合结束翻转一次。退潮回合：它身上的星痕在敌人出手前不减半（任意人的都留着）；涨潮回合：对它的引爆每层加成 ×${ACT4.floodPct / 100}（向下取整）。退潮时刻满，涨潮时一起引爆。` },
+  tideEbb:    { name: '退潮', text: '这个己方回合是退潮：它身上任意人的星痕这回合不减半，留到下回合（涨潮）一起引爆。星位盘中心（引爆位）关闭。' },
+  tideFlood:  { name: '涨潮', text: `这个己方回合是涨潮：对它的引爆每层加成 ×${ACT4.floodPct / 100}；星位盘中心（引爆位）开放。` },
+  tideDet:    { name: '吞没进度', text: `这个涨潮回合里它身上被引爆的层数合计；到 ${ACT4.swallowAt} 层，这一轮的 ✦ 潮汐吞没减半。` },
+  tideSwallow:{ name: '潮汐吞没', text: `出手前的那个涨潮回合里，对它的引爆层数合计 ≥ ${ACT4.swallowAt} → 减半（意图当场变）。` },
+  examRule:   { name: '考题', text: `每个己方回合开始，梭长亮出一道配合题（6 题按顺序轮换）：${EXAMS.map((x) => x.n + '. ' + x.text).join('；')}。本回合内一旦满足就合格并锁定：阶段一这一轮它改成「颔首」（不攻击，${ACT4.nodBlock} 格挡，✦ 断线也取消）；阶段二这一轮出招减半。有人倒下时，"两人"的条件按存活者自己满足即可。` },
+  ...Object.fromEntries(EXAMS.map((x) => ['exam' + x.n, { name: '考题 ' + x.n, text: `本回合的考题：${x.text}。满足就合格（阶段一：这一轮它只颔首；阶段二：这一轮出招减半）。` }])),
+  examOk:     { name: '考题合格', text: '本回合的考题已经合格：阶段一这一轮它只颔首，阶段二这一轮出招减半。' },
+  examNod:    { name: '答对则颔首', text: `本回合的考题合格 → 这一招换成「颔首」（不攻击，获得 ${ACT4.nodBlock} 格挡）。` },
+  examHalf:   { name: '答对减半', text: '本回合的考题合格 → 这一招伤害减半。' },
+  dualMark:   { name: '双色刻印', text: `✦ 断经出手前的那个己方回合，在经身上新刻下的两种颜色星痕各 ≥ ${ACT4.dualMin} 层（回响也算；一人倒下时只看存活者那一色）→ 断经减半。` },
+  turnMarks:  { name: '双色进度', text: `这个己方回合在经身上新刻满 ${ACT4.dualMin} 层的颜色数（两种都满 → ✦ 断经减半）。` },
+  dualHalf:   { name: '断经被压', text: '两种颜色都已刻满：这一轮的 ✦ 断经减半。' },
+  lonerRule:  { name: '独行者', text: `维迦的单体攻击对"本回合没有得到搭档任何帮助"的人 +${ACT4.lonerPlus}（意图上逐人显示）。帮助 = 搭档给你格挡 / 给你盖伏星 / 给你输送能量或抽牌 / 引爆了你的星痕 / 挺身替你扛；搭档一帮，意图立刻降回。有人倒下时不生效。` },
+  loner:      { name: '孤立', text: `这名角色本回合还没得到搭档的任何帮助：这一击 +${ACT4.lonerPlus}（已算进意图）。搭档给他格挡、盖伏星、输送、引爆他的星痕或挺身，就撤掉。` },
+  pastEcho:   { name: '塞旧日回响', text: '往两人的弃牌堆各塞 1 张「旧日回响」（状态牌）：0 费、消耗，打出时抽 1；回合结束还在手里，你失去 1 生命（不致死）。' },
+  homeMap:    { name: '归途星图', text: `经纬之心的星位盘：四个图形（暮阶 / 翠澜 / 渊冰 / 织星）成立后星位永久点亮、可以共用，每段效果一生一次、不受每回合 1 个连星的限制；每点亮 1 段，经纬收束 −${ACT4.segMinus}。第 3 段成立后合体技解锁，四段全亮后合体技更强。` },
+  segs:       { name: '归途段数', text: `已经点亮的归途星图段数（最多 4）：每段让经纬收束 −${ACT4.segMinus}；第 3 段解锁合体技。` },
+  segMinus:   { name: '星图削弱', text: `每点亮 1 段归途星图，这一招 −${ACT4.segMinus}（最低 0）。` },
 });

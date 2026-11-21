@@ -42,6 +42,16 @@ export default async function (page, c) {
   await cdp.send('Performance.enable');
   const td = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;
   async function quietCheck(label, ms = 2000) {
+    // 先等音效 / 配乐的离线渲染队列空（首次交互后串行预渲染各包、换场景时渲新曲；真实玩家静置时早已渲完，不算页面常驻开销）
+    const aud = await page.evaluate(() => new Promise((res) => {
+      const t0 = performance.now(), lim = 30000;
+      const music = () => { const m = window.__music && window.__music.state ? window.__music.state() : null; return !m || (!m.rendering && !(m.queued && m.queued.length)); };
+      const poll = () => { if (music() || performance.now() - t0 > lim) res({ ms: Math.round(performance.now() - t0), music: music() }); else setTimeout(poll, 200); };
+      const a = window.__audio && window.__audio.idle ? window.__audio.idle() : Promise.resolve(true);
+      Promise.race([a, new Promise((r) => setTimeout(r, lim))]).then(poll);
+    }));
+    if (aud.ms > 300) c.log(`${label}：先等音频 / 配乐渲染空闲 ${aud.ms}ms`);
+    await page.waitForTimeout(300);
     const p0 = await page.evaluate(() => ({ ...window.__probe })); const t0 = await td();
     await page.waitForTimeout(ms);
     const t1 = await td(); const p1 = await page.evaluate(() => ({ ...window.__probe }));
@@ -56,7 +66,7 @@ export default async function (page, c) {
   check('战斗舞台藏起', await page.evaluate(() => getComputedStyle(document.getElementById('ts-stage')).visibility === 'hidden'));
   await noScrollbars(page, '主菜单');
   // 主页人物 v2：两位是骨骼演员（不是静态图），部件不脱节（两帧之间 脚—胸 / 胸—头 距离偏差 ≤ 12%）
-  await page.waitForFunction(() => { const r = globalThis.__tsActorRenderer; return !!r && r.actors.filter((a) => /^home_/.test(a.ref) && a._visible()).length === 2; }, null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => { const r = globalThis.__tsActorRenderer, HL = window.__homeLayout; return !!r && !!HL && HL.ready && r.actors.filter((a) => /^home_/.test(a.ref) && a._visible()).length === 2; }, null, { timeout: 15000 }).catch(() => {});
   const hj = async () => page.evaluate(() => (globalThis.__tsActorRenderer ? globalThis.__tsActorRenderer.actors.filter((a) => /^home_/.test(a.ref) && a._visible()).map((a) => { const g = (n) => { const o = { x: 0, y: 0 }; return a.getAnchor(n, o) ? o : null; }; const f = g('foot'), c = g('chest'), h = g('head'); return [Math.hypot(f.x - c.x, f.y - c.y), Math.hypot(c.x - h.x, c.y - h.y)]; }) : []));
   const hj0 = await hj(); await page.waitForTimeout(700); const hj1 = await hj();
   check('主菜单：两位骨骼演员、没有静态立绘；部件不脱节', hj0.length === 2 && hj1.length === 2 && !(await page.evaluate(() => document.querySelector('.hv-page img'))) && hj0.every((v, i) => Math.abs(v[0] - hj1[i][0]) / v[0] <= 0.12 && Math.abs(v[1] - hj1[i][1]) / v[1] <= 0.12), { hj0, hj1 });
@@ -80,7 +90,7 @@ export default async function (page, c) {
     arts: [...document.querySelectorAll('.sl-card')].map((e) => e.dataset.ch + ':' + (e.querySelector('img.sl-art') ? 'img' : e.querySelector('.sl-sil') ? 'sil' : '-') + (e.classList.contains('is-lock') ? ':lock' : '')),
     ph: /立绘位/.test(document.getElementById('rn-scr').textContent) }));
   check('选角：背景是全局舞台 page 场景、没有 act1 生图底', sel0.scene === 'page' && !sel0.oldBg, sel0);
-  check('选角：四张卡 = 露缇亚 / 菲儿立绘 + 诺瓦锁定剪影 + 牧风人程序剪影，无"立绘位"', sel0.arts.join(',') === 'lutia:img,gunner:img,nova:img:lock,wind:sil:lock' && !sel0.ph, sel0.arts);
+  check('选角：四张卡 = 露缇亚 / 菲尔立绘 + 诺瓦锁定剪影 + 牧风人程序剪影，无"立绘位"', sel0.arts.join(',') === 'lutia:img,gunner:img,nova:img:lock,wind:sil:lock' && !sel0.ph, sel0.arts);
   await c.shot('select_empty');
   await clickSel(page, '[data-ts="runChar"][data-ch="nova"]');
   check('诺瓦锁定、点了说原因', /诺瓦/.test(await toastText(page)), await toastText(page));
@@ -90,7 +100,7 @@ export default async function (page, c) {
   await clickSel(page, '[data-ts="runChar"][data-ch="gunner"]');
   await page.waitForFunction(() => [...document.querySelectorAll('.sl-seat .rn-bust img')].every((i) => i.complete), null, { timeout: 5000 }).catch(() => {});
   const sel1 = await page.evaluate(() => ({ busts: [...document.querySelectorAll('.sl-seat .rn-bust img')].map((i) => /_bust\.webp/.test(i.src) && i.complete && i.naturalWidth > 0), by: [...document.querySelectorAll('.sl-card.is-by')].map((e) => e.dataset.ch + '@' + (e.classList.contains('ts-p1') ? 'p1' : 'p2')) }));
-  check('选角：两个席位都是胸像（webp 已加载），卡挂识别色（1P 露缇亚 / 2P 菲儿）', sel1.busts.length === 2 && sel1.busts.every(Boolean) && sel1.by.join(',') === 'lutia@p1,gunner@p2', sel1);
+  check('选角：两个席位都是胸像（webp 已加载），卡挂识别色（1P 露缇亚 / 2P 菲尔）', sel1.busts.length === 2 && sel1.busts.every(Boolean) && sel1.by.join(',') === 'lutia@p1,gunner@p2', sel1);
   await clickSel(page, '[data-act="seatInfo"][data-arg="p1"]');
   check('选角："起始遗物 · 牌组"点开才展开', await page.evaluate(() => { const e = document.querySelector('[data-ts="runSeatInfo"]'); return !!e && /起始牌组/.test(e.textContent); }));
   await c.shot('select_info');
@@ -190,7 +200,7 @@ export default async function (page, c) {
   check('局内模式隐藏了重开 / 下一场', await page.evaluate(() => { const e = document.querySelector('.ts-hud-sys'); return !e || getComputedStyle(e).display === 'none'; }));
   const B0 = await page.evaluate(() => window.__ts.state());
   check('战斗用上了局内牌组（火枪少女有双枪点射）', B0 && B0.players.p2.draw.concat(B0.players.p2.hand).some((x) => x.id === 'twinShot'), B0 && B0.players.p2.hand.map((x) => x.id));
-  check('战斗名字按选角', B0 && B0.players.p1.name === '露缇亚' && B0.players.p2.name === '菲儿', B0 && [B0.players.p1.name, B0.players.p2.name]);
+  check('战斗名字按选角', B0 && B0.players.p1.name === '露缇亚' && B0.players.p2.name === '菲尔', B0 && [B0.players.p1.name, B0.players.p2.name]);
   await c.shot('battle');
   await page.evaluate(() => window.__ts.speed(0));
   for (let round = 0; round < 40; round++) {
@@ -249,10 +259,10 @@ export default async function (page, c) {
   await page.keyboard.press('Escape');
   check('Esc 关闭牌组查看', await page.evaluate(() => !document.querySelector('[data-ts="runDeck"]')));
   await clickSel(page, '.sm-set[data-act="settings"]');
-  // 设置 · 显示 · 省电模式（测试岗 2026-11-20）：默认关；开 → 存 localStorage；再关回去
-  await clickSel(page, '[data-act="setTab"][data-arg="show"]');
+  // 设置 · 画质 · 省电模式（测试岗 2026-11-20；UI 美术 2026-11-21 把省电从"显示"挪到"画质"页签 gfx）：默认关；开 → 存 localStorage；再关回去
+  await clickSel(page, '[data-act="setTab"][data-arg="gfx"]');
   const psRow = await page.evaluate(() => [...document.querySelectorAll('[data-act="setVal"]')].filter((b) => /^powerSave:/.test(b.dataset.arg)).map((b) => b.dataset.arg + (b.classList.contains('is-on') || b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
-  check('设置 · 显示：有"省电模式 关 / 开"，默认关', psRow.length === 2 && psRow.includes('powerSave:关*'), psRow);
+  check('设置 · 画质：有"省电模式 关 / 开"，默认关', psRow.length === 2 && psRow.includes('powerSave:关*'), psRow);
   await c.shot('settings_show');
   await clickSel(page, '[data-act="setVal"][data-arg="powerSave:开"]');
   const ps1 = await page.evaluate(() => localStorage.getItem('ts.actors.powerSave'));

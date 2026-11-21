@@ -109,7 +109,7 @@
 /* —— 场景上的"返回"（page 场景压暗 .35 后是中深靛：用深底次按钮配方）—— */
 .rn-back .rn-btn:not(.is-pri) { background: var(--surf-on-dark); color: var(--text-on-indigo); box-shadow: 0 0 0 1px rgba(243, 238, 227, .22); }
 .rn-back .rn-btn:not(.is-pri):hover { background: rgba(243, 238, 227, .18); }
-.rn-back .rn-btn .rn-ic { color: var(--gold-bright); }
+.rn-back .rn-btn .rn-ico { color: var(--gold-bright); }
 
 /* ===================== 归途星图（home 场景：深空 + 底板透镜；SVG 星盘四段归途）===================== */
 #app[data-gstage="home"] .mt-bg { background: none; }
@@ -201,3 +201,9 @@
 .pg-cico { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--surf-2); color: var(--indigo); }
 .rn-copt.is-on .pg-cico { background: rgba(243, 238, 227, .12); color: var(--gold-bright); }
 .rn-rcol.is-camp .rn-two { background: var(--porcelain); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-2); padding: var(--sp-4) var(--sp-5); }
+/* 首局第 0 层（玩法系统兼联机岗 2026-11-21，局内流程 §1.7）：每人面前 2 件 → 两组并排；组底 = 深底次级面（一层框，不加外框），角上靛嵌片名签；卡高让出组的内边距 */
+.bx-row.is-mine { gap: var(--sp-7); }
+.bx-grp { position: relative; display: flex; gap: var(--sp-4); padding: var(--sp-2); border-radius: var(--radius-l); background: var(--surf-on-dark); box-shadow: inset 0 0 0 1px var(--pc-soft); }
+.bx-grp-h { position: absolute; top: -38px; left: var(--sp-2); white-space: nowrap; }
+.bx-grp.ts-p2 .bx-grp-h { left: auto; right: var(--sp-2); }
+.bx-row.has-ban.is-mine .bx-card { height: 340px; }

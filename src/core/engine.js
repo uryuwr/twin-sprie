@@ -14,7 +14,8 @@ import { CARDS, CARDS_UP, PLAYER_NAMES, isDetCard } from './data/cards.js';
 import { ENEMIES, ENCOUNTERS } from './data/enemies.js';
 import { familyOf } from './data/subspecies.js';   // 亚种与基础种同族（slot 按族分配：成对锁定、按槽轮换锁定都认同族）
 import { RELICS } from './data/relics.js';
-import { CONST_EV, openBoard, onCard as constCard, onEnemyTurn as constEnemyTurn, checkCombo, doCombo } from './constellation.js';
+import { CONST_EV, openBoard, onCard as constCard, onEnemyTurn as constEnemyTurn, onTurnStart as constTurnStart, checkCombo, doCombo } from './constellation.js';
+import { HELP } from './data/enemies_act4.js';   // 终幕：搭档帮助的种类位（维迦的独行者、梭长的考题读）
 
 /** contracts.js EV 之外的事件（只在精英 / 首领出现，原型界面不开放；applyEvent 会处理）：
  *   spawn{ enemy }                         战斗中生成敌人（浮岩巨兽"积岩"），enemy = 完整 EnemyState 快照，下标 = enemy.idx
@@ -24,7 +25,7 @@ import { CONST_EV, openBoard, onCard as constCard, onEnemyTurn as constEnemyTurn
 export const EV_EXTRA = Object.freeze({ SPAWN: 'spawn', ENEMY_PHASE: 'enemyPhase',
   // 首领星座盘 + 合体技（src/core/constellation.js；载荷见那里的 CONST_EV 注释）
   CONST_OPEN: CONST_EV.OPEN, CONST_LIGHT: CONST_EV.LIGHT, CONST_FORM: CONST_EV.FORM, CONST_RESET: CONST_EV.RESET,
-  COMBO_READY: CONST_EV.COMBO_READY, COMBO_FIRE: CONST_EV.COMBO_FIRE, CONST_BLOCK: CONST_EV.BLOCK, CONST_SEEN: CONST_EV.SEEN });
+  COMBO_READY: CONST_EV.COMBO_READY, COMBO_FIRE: CONST_EV.COMBO_FIRE, CONST_BLOCK: CONST_EV.BLOCK, CONST_SEEN: CONST_EV.SEEN, CONST_GATE: CONST_EV.GATE });
 
 const cloneJ = (o) => JSON.parse(JSON.stringify(o));
 
@@ -117,6 +118,25 @@ export function sharedRelic(S, key) {
   return 0;
 }
 const rcOf = (S) => S.rc || (S.rc = {});
+
+/* ---------- 搭档帮助（终幕：维迦的独行者、梭长的考题读；只在有 trackHelp 敌人在场时记，其余战斗的状态逐位不变）----------
+ * 帮助 = 给搭档格挡 / 给搭档盖伏星 / 给搭档输送能量或抽牌 / 引爆了搭档的星痕 / 挺身（含晨星誓约）替搭档扛（HELP 的位）。
+ * 记在本回合计数 tc（己方回合开始清零）：to.tc.helped = 收到的、from.tc.gave = 给出去的、自己给自己的记 selfg（考题有人倒下时用）。
+ * 己方回合开始（兜底翻开等）不算（X.noHelp）。 */
+const helpOn = (S) => S.enemies.some((e) => e.alive && ENEMIES[e.key].trackHelp);
+const isPid = (r) => r === 'p1' || r === 'p2';
+function noteHelp(X, from, to, kind) {
+  if (X.noHelp || !from || !to || !isPid(from.id) || !isPid(to.id) || !helpOn(X.S)) return;
+  if (from === to) { from.tc.selfg = (from.tc.selfg || 0) | kind; return; }
+  to.tc.helped = (to.tc.helped || 0) | kind;
+  from.tc.gave = (from.tc.gave || 0) | kind;
+}
+/** 维迦·独行者：这名玩家现在会不会吃"孤立 +N"——两人都在、本回合没得到搭档任何帮助、队伍里没有 noLoner 遗物（霍克的口信）。 */
+export function lonerOn(S, p) {
+  if (!p || S.players.p1.down || S.players.p2.down) return false;
+  if (p.tc && p.tc.helped) return false;
+  return !(relicNum(S, S.players.p1, 'noLoner') || relicNum(S, S.players.p2, 'noLoner'));
+}
 /** 星痕每色上限（恒星余烬：该玩家颜色的上限改为 4）。 */
 export function markCapOf(S, color) {
   const p = S.players[color];
@@ -194,6 +214,7 @@ export function intentHit(S, e, m) {
   if (m.halveIfSuppressed) for (let i = 0; i < (e.suppressed || 0); i++) d *= 0.5;   // 星座压制：每层减半（第二幕"摆平"可到 2 层）
   if (m.halveIfBothHit && bothHit(S, e, m.halveIfBothHit)) d *= 0.5;
   if (m.halveIfFlag && e[m.halveIfFlag]) d *= 0.5;   // 条件减半（环暮·日落之咬：上一个玩家回合夜面的人打出 ≥ 3 层引爆 → e.nightDet）
+  if (m.halveIfAtLeast && (e[m.halveIfAtLeast.key] || 0) >= m.halveIfAtLeast.n) d *= 0.5;   // 终幕·星潮吞没：这一涨潮回合引爆层数合计 ≥ n
   if (S.players.p1.down || S.players.p2.down) d *= S.rules.downMult;
   return Math.max(0, Math.floor(d));
 }
@@ -212,6 +233,7 @@ export function tgtPlus(S, e, m, p) {
   if (!p) return 0;
   let n = 0;
   if (m.plusIfNoTrap && !p.traps.some(Boolean)) n += m.plusIfNoTrap;
+  if (m.lonerPlus && lonerOn(S, p)) n += m.lonerPlus;   // 终幕·维迦的独行者：本回合没得到搭档帮助的人 +N（意图逐人显示）
   if (m.target !== 'all' && m.target !== 'reveal' && !m.hitsFn && !(m.hits > 1)) for (const x of S.enemies) if (x.alive && x !== e && x.lock === p.id && ENEMIES[x.key].huntPlus) n += ENEMIES[x.key].huntPlus;
   return n;
 }
@@ -428,6 +450,7 @@ export function intentView(S, e, plan) {
   if (m.statusTo) extra.push(m.statusTo);   // 第三幕状态牌：关键词键 = 状态牌 id（frostbite / dazzle / echoCard）
   if (m.str) extra.push('str');
   if (m.extra) for (const k of m.extra) extra.push(k);
+  if (m.lonerPlus && (v.target === 'p1' || v.target === 'p2') && lonerOn(S, S.players[v.target])) extra.push('loner');   // 孤立 +N 生效中（搭档一帮就撤）
   if (m.fixed && (m.dmg || m.dmgFn)) extra.push('fixedAim');
   if (extra.length) v.extra = extra;
   const r = plan && plan[e.id];
@@ -469,8 +492,21 @@ export function mkCtx(S) {
     clearBlock: (u) => { if (u && u.block) { u.block = 0; emit(X, EV.BLOCK_RESET, { targets: [u.id] }); } },
     // 塞一张状态牌进某人的弃牌堆（第三幕 R5；每人每个敌方回合 ≤ 1 张，超出改 3 伤害）
     addStatusCard: (p, id, src) => addStatusCard(X, p, id, src),
+    // 终幕「归途星图」的段效果：回生命（发 status{key: 'hp'}）、自己获得能量（不计输送）
+    heal: (p, n) => healPlayer(X, p, n),
+    gainEnergy: (p, n) => giveEnergy(X, p, p, n, null),
   };
   return X;
+}
+
+/** 回复生命（不超过最大生命；已经高于最大生命的不压回去）。事件 status{target, key: 'hp', delta, value}（applyEvent 照常赋值）。 */
+function healPlayer(X, p, n) {
+  if (!p || p.down || !(n > 0)) return 0;
+  const v = Math.min(Math.max(p.maxHp, p.hp), p.hp + n);
+  if (v === p.hp) return 0;
+  const d = v - p.hp;
+  setStatus(X, p, 'hp', v, null);
+  return d;
 }
 
 /** 钩子用：直接伤害一名玩家（不是攻击：不触发"被攻击时"伏星、不记点名伤害）。o = {blockable, src, cause, lethal}。
@@ -528,6 +564,7 @@ function addBlock(X, u, n, src, cause, parts) {
   if (!n) return;
   u.block += n;
   emit(X, EV.BLOCK, { target: u.id, delta: n, value: u.block, src: src == null ? null : src, cause });
+  if (n > 0 && isPid(u.id) && isPid(src)) noteHelp(X, X.S.players[src], u, HELP.block);   // 终幕：给格挡算帮助（只在 trackHelp 敌人在场时记）
   if (X.bd) X.bd.push({ t: 'block', target: u.id, v: n, parts: parts || [{ k: cause, label: (cause === 'card' && X.card ? X.card.name : BLOCK_LABEL[cause] || cause), v: n }] });
   // 晶簇护腕：每回合你第一次获得格挡时（含搭档给的）额外 +N
   if (n > 0 && (u.id === 'p1' || u.id === 'p2') && !u.down && u.tc && !u.tc.bracer) {
@@ -556,6 +593,7 @@ function addMark(X, e, color, n, by, cause) {
   e.marks[color] = v;
   if (v !== old) emit(X, EV.MARK, { target: e.id, color, delta: v - old, value: v, by, cause });
   if (v > old && cause === 'card') X.marked = true;
+  if (v > old && ENEMIES[e.key].onMark) ENEMIES[e.key].onMark(e, color, v - old, cause, X.H);   // 终幕·经：本回合两色刻印
   // 星芒戒指：每回合你第一次单次刻印 ≥ min 层时抽牌（敌方回合里触发 = 下回合多抽）
   if ((by === 'p1' || by === 'p2') && cause !== 'echo' && cause !== 'soul') {
     const p = S.players[by], h = relicObj(S, p, 'bigMarkDraw');
@@ -601,6 +639,7 @@ function giveEnergy(X, from, to, n, over) {
     to.recvE = (to.recvE || 0) + give;
   }
   if (give) { to.energy += give; emit(X, EV.ENERGY, { pid: to.id, value: to.energy, max: to.maxEnergy }); }
+  if (give && from.id !== to.id) noteHelp(X, from, to, HELP.feed);
   if (give < n && over && over.block) addBlock(X, to, over.block * (n - give), from.id, 'card');
   return give;
 }
@@ -612,6 +651,7 @@ function giveDraw(X, from, to, n) {
     const room = Math.max(0, S.rules.recvDrawCap - (to.recvD || 0));
     n = Math.min(n, room);
     to.recvD = (to.recvD || 0) + n;
+    if (n > 0) noteHelp(X, from, to, HELP.feed);
   }
   if (n > 0) drawN(X, to, n);
 }
@@ -650,6 +690,8 @@ function detonate(X, p, e, extra, opt) {
   e.detCount = (e.detCount || 0) + 1;
   S.stats.dets++;
   const dd = ENEMIES[e.key];
+  if (lq > 0) noteHelp(X, p, q, HELP.det);   // 终幕：引爆搭档的星痕算帮助
+  if (!o.both && dd.onMark && e.alive && e.marks[p.id] > o2) dd.onMark(e, p.id, e.marks[p.id] - o2, 'echo', X.H);   // 回响也算"刻下"（终幕·经）
   if (dd.onDet && e.alive) dd.onDet(e, p.id, lq + lp, X.H);   // 首领钩子（环暮：夜面的人打出 ≥ 3 层引爆 → 日落之咬减半）；在取 echoEv 之后，钩子发的事件不影响 lethal 标记
   return echoEv;
 }
@@ -799,6 +841,7 @@ function zeroed(X, e) {
     e.phase = 2; e.maxHp = p2hp; e.hp = p2hp - Math.min(overflow, p2hp - 1); e.block = 0; e.shieldUp = false;
     e.step = 0; e.transition = true; e.intentId = 'awaken'; e.tgt = null;
     emit(X, EV_EXTRA.ENEMY_PHASE, { eid: e.id, phase: 2, hp: e.hp, maxHp: e.maxHp, block: 0 });
+    if (sharedRelic(S, 'phaseBlockBoth')) rcOf(S).bp = (rcOf(S).bp || 1) + 1;   // 星径终点的信标：首领进入新阶段（下个己方回合开始给格挡）
     if (def.constellation && def.constellation.phase === 2) openBoard(X, CK, ENEMIES, e);   // 伊瑟：阶段二开星座盘
     if (def.onPhase) def.onPhase(e, X.H);   // 首领转阶段钩子（苍翼回到低空、孢冠的孢囊枯萎、千灯灯落……）
     return;
@@ -846,6 +889,7 @@ function spawn(X, key, extra, offset) {
   if (extra && extra.host) e.host = extra.host;                                           // 长在某名玩家身前的部件（孢冠的孢囊）
   if (extra && extra.carry) e.hp = Math.max(1, e.hp - extra.carry);                       // 衡：两半溢出的伤害结转给合衡（红线 7）
   if (extra && extra.awaken) { e.transition = true; e.intentId = 'awaken'; }            // 生成即转阶段（喘息回合：不攻击）
+  if (extra && extra.awaken && def.boss && sharedRelic(S, 'phaseBlockBoth')) rcOf(S).bp = (rcOf(S).bp || 1) + 1;   // 星径终点的信标：首领的下一段（合衡、维迦、经纬之心）
   S.enemies.push(e);
   if (def.init) def.init(e, X.H);
   emit(X, EV_EXTRA.SPAWN, { enemy: cloneJ(e) });
@@ -961,14 +1005,16 @@ function flipTrap(X, owner, slot, cause, src, ctx) {
   const bothBlock = (n) => { addBlock(X, by, n, t.by, 'trap'); const q = otherOf(S, by); if (q && !q.down) addBlock(X, q, n, t.by, 'trap'); };
   if (cause === 'fallback') {
     const f = T.fallback;
+    // 织星者的梭（终幕）：你盖在搭档身前的伏星，兜底效果翻倍
+    const k = owner.id !== t.by && by && !by.down && relicNum(S, by, 'fallbackX2') ? 2 : 1;
     if (f && typeof f === 'object') {
-      if (f.block) addBlock(X, owner, f.block, t.by, 'trap');
-      if (f.blockBoth) bothBlock(f.blockBoth);
-      if (f.byBlock) addBlock(X, by, f.byBlock, t.by, 'trap');
-      if (f.markLowest) { const e = lowestEnemy(S); if (e) addMark(X, e, t.by, f.markLowest, t.by, 'trap'); }
-      if (f.burnLowest) { const e = lowestEnemy(S); if (e) addBurn(X, e, f.burnLowest, by); }   // v1.4.1 焰幕：生命最低的敌人灼烧
-      if (f.load) loadAmmo(X, by, f.load);
-    } else addBlock(X, owner, f || 0, t.by, 'trap');
+      if (f.block) addBlock(X, owner, f.block * k, t.by, 'trap');
+      if (f.blockBoth) bothBlock(f.blockBoth * k);
+      if (f.byBlock) addBlock(X, by, f.byBlock * k, t.by, 'trap');
+      if (f.markLowest) { const e = lowestEnemy(S); if (e) addMark(X, e, t.by, f.markLowest * k, t.by, 'trap'); }
+      if (f.burnLowest) { const e = lowestEnemy(S); if (e) addBurn(X, e, f.burnLowest * k, by); }   // v1.4.1 焰幕：生命最低的敌人灼烧
+      if (f.load) loadAmmo(X, by, f.load * k);
+    } else addBlock(X, owner, (f || 0) * k, t.by, 'trap');
   } else {
     const atk = ctx && ctx.attacker;
     if (T.block) addBlock(X, owner, T.block, t.by, 'trap');
@@ -1056,6 +1102,14 @@ function goDown(X, p) {
   // 同心绳结：一人倒下时，另一人立即获得格挡
   const kb = sharedRelic(S, 'downBlock'), q = otherOf(S, p);
   if (kb && q && !q.down && q.hp > 0) addBlock(X, q, kb, q.id, 'passive', X.bd ? [{ k: 'relic', label: '同心绳结', v: kb }] : null);
+  // 双股星丝（共鸣，终幕）：每场一次，一人倒下时另一人立即获得自己最大生命 pct 的格挡并抽牌（敌方回合里抽的牌留到下回合）
+  const da = sharedRelic(S, 'downAid');
+  if (da && q && !q.down && q.hp > 0 && !rcOf(S).thread) {
+    rcOf(S).thread = 1;
+    const b = Math.floor(q.maxHp * da.pct);
+    addBlock(X, q, b, q.id, 'passive', X.bd ? [{ k: 'relic', label: '双股星丝', v: b }] : null);
+    if (da.draw) drawN(X, q, da.draw);
+  }
 }
 
 /* ======================================================================
@@ -1070,6 +1124,7 @@ const freshTc = () => ({});
  *  两人都做完后结算延迟能量（星潮涌动）；各敌人本回合引爆次数清零。 */
 function startTurn(X) {
   const S = X.S, R = S.rules;
+  X.noHelp = true;   // 回合开始的结算（兜底翻开、遗物）不算"搭档帮助"（终幕）
   S.turn++;
   emit(X, EV.TURN_START, { turn: S.turn });
   for (const p of playersOf(S)) { p.ready = false; p.soulAidUsed = false; p.revealed = false; }
@@ -1141,6 +1196,22 @@ function startTurn(X) {
   // 潮汐月石（共鸣，v1.4）：每场第 N 个己方回合开始时两人各 +能量、抽牌（自己给自己，不计输送）
   const tide = sharedRelic(S, 'turnBoth');
   if (tide && S.turn === tide.turn) for (const p of alivePlayers(S)) { giveEnergy(X, p, p, tide.energy, null); drawN(X, p, tide.draw); }
+  phaseBeacon(X);
+  // 终幕：敌人的己方回合开始钩子（梭长亮考题）、星位盘的指定图形 / 关闭星位（经纬盘 / 潮位盘）；没有这些配置时什么都不做
+  for (const e of aliveEnemies(S)) { const d = ENEMIES[e.key]; if (d.onTurnStart) d.onTurnStart(e, X.H); }
+  if (S.const) constTurnStart(X, CK, ENEMIES);
+  X.noHelp = false;
+}
+
+/** 星径终点的信标（共鸣，终幕 phaseBlockBoth）：首领战每个阶段开始时两人各 +N 格挡（含守关的两段与经纬的三段）。
+ *  阶段数 state.rc.bp（开场 1，转阶段 / 生成下一段 +1），已给到第几段 rc.bpg；在每个己方回合开始时补给（新阶段的喘息回合之后的第一个己方回合）。 */
+function phaseBeacon(X) {
+  const S = X.S, n = sharedRelic(S, 'phaseBlockBoth');
+  if (!n || S.tier !== 'boss') return;
+  const rc = rcOf(S), want = rc.bp || 1;
+  if ((rc.bpg || 0) >= want) return;
+  rc.bpg = want;
+  for (const p of alivePlayers(S)) addBlock(X, p, n, p.id, 'passive', X.bd ? [{ k: 'relic', label: '星径终点的信标', v: n }] : null);
 }
 
 /** 每场第 1 回合（抽完牌后）：同心绳结（两人各格挡）、应急护盾核、星辉储能瓶、牧风人羽饰（你和搭档各多抽）。 */
@@ -1159,6 +1230,13 @@ function firstTurnRelics(X) {
     if (at && at.draw) drawN(X, p, at.draw);
     const dr = relicNum(S, p, 'firstTurnDrawBoth');
     if (dr) { drawN(X, p, dr); const q = partnerOf(S, p); if (q) giveDraw(X, p, q, dr); }
+    // 老啾的齿轮（终幕，商店）：每场开始把一张衍生牌（啾比的助攻）放进手牌（新实例，事件 draw；手牌满则不给）
+    for (const rl of relicsOf(S, p)) {
+      if (!rl.battleCard || !defOf(S, rl.battleCard) || p.hand.length >= S.rules.handMax) continue;
+      const inst = { uid: 'c' + S.nextUid++, id: rl.battleCard };
+      p.hand.push(inst);
+      emit(X, EV.DRAW, { pid: p.id, cards: [instOut(inst)], drawN: p.draw.length, discardN: p.discard.length, from: 'relic' });   // from：不是从抽牌堆来的（applyEvent 照抽牌处理：抽牌堆里没有就直接进手牌）
+    }
   }
 }
 
@@ -1404,6 +1482,8 @@ function runEnemyTurn(X) {
   // 星痕每色减半：两人都准备、敌人出手前（卡池与构筑_v1 P1）。
   const dualKeep = sharedRelic(S, 'dualKeep');   // 暗星罗盘（第三幕，共鸣）：减半前身上两色都有 → 两色各至少留 N 层
   for (const e of aliveEnemies(S)) {
+    const hold = ENEMIES[e.key].decayHold;
+    if (hold && hold(e)) continue;   // 终幕·星潮：退潮回合它身上的星痕不减半
     const both = dualKeep && e.marks.p1 > 0 && e.marks.p2 > 0;
     for (const k of PIDS) {
       if (relicNum(S, S.players[k], 'noDecay')) continue;   // 恒星余烬：你的星痕不减半
@@ -1465,6 +1545,7 @@ function runEnemyTurn(X) {
 function settle(X) {
   const S = X.S;
   if (S.phase !== 'player') return;
+  for (const e of S.enemies) { if (!e.alive) continue; const d = ENEMIES[e.key]; if (d.afterCmd) d.afterCmd(e, X.H); }   // 终幕·梭长：考题合格当场改写意图（R1：只会变好）
   refreshIntents(X);
   if (mainsDead(S)) { S.phase = 'won'; emit(X, EV.VICTORY, { turn: S.turn }); }
 }
@@ -1494,6 +1575,7 @@ function resolveCard(X, p, c, target, paid) {
   }
   if (c.str) setStatus(X, p, 'str', p.str + c.str, p.id);
   if (c.taunt) setStatus(X, p, 'taunt', (p.taunt || 0) + c.taunt, p.id);
+  if ((c.taunt || c.oath) && q) noteHelp(X, p, q, HELP.taunt);   // 终幕：挺身替搭档扛算帮助
   if (c.thorns) setStatus(X, p, 'thorns', (p.thorns || 0) + c.thorns, p.id);
   if (c.oath) p.oathLeft = (p.oathLeft || 0) + 1;
   if (c.energy) giveEnergy(X, p, p, c.energy, null);
@@ -1616,13 +1698,17 @@ function resolveAttack(X, p, c, target, paid, link) {
     const hilt = layers ? relicObj(S, p, 'bigDetPlus') : null;   // 破晓剑镡（v1.4）：每回合第一次引爆 ≥ min 层，每层再 +per
     const hiltPer = hilt && layers >= hilt.min && !p.tc.hilt ? hilt.per : 0;
     if (hiltPer) p.tc.hilt = 1;
-    const detPart = layers * ((c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + hiltPer);
+    const detPart0 = layers * ((c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + hiltPer);
+    // 终幕·星潮（敌人定义 detPct）：涨潮回合对它的引爆每层加成 ×1.5（整次引爆加成取整一次，向下）；没配置时 = 原值
+    const dpct = layers && ENEMIES[e.key].detPct ? ENEMIES[e.key].detPct(e) : 100;
+    const detPart = dpct === 100 ? detPart0 : Math.floor(detPart0 * dpct / 100);
     let extra = detPart + firstBonus + atkPlus + trapPlus;
     const xl = X.bd ? [] : null;   // 第一段的加成来源（预览分解）
     if (xl) {
       if (layers && (c.det || c.detBoth)) xl.push({ k: 'det', label: `引爆 ${layers} 层 × ${(c.det || 0) + (c.detBoth || 0)}`, v: layers * ((c.det || 0) + (c.detBoth || 0)) });
       if (layers && p.detBoost) xl.push({ k: 'detBoost', label: `下次引爆加成 ${layers} 层 × ${p.detBoost}`, v: layers * p.detBoost });
       if (layers && hiltPer) xl.push({ k: 'relic', label: `破晓剑镡 ${layers} 层 × ${hiltPer}`, v: layers * hiltPer });
+      if (detPart !== detPart0) xl.push({ k: 'detPct', label: `${ENEMIES[e.key].detPctLabel || '引爆加成'} ×${dpct / 100}`, v: detPart - detPart0 });
       if (firstBonus) xl.push({ k: 'relic', label: firstNames.join('、'), v: firstBonus });
       if (atkPlus) xl.push({ k: 'atkPlus', label: '搭档给的加成', v: atkPlus });
       if (trapPlus) xl.push({ k: 'trapBonus', label: `身前搭档伏星 ${trapPlus / c.trapBonus} 张 × ${c.trapBonus}`, v: trapPlus });
@@ -1793,6 +1879,7 @@ function doSetTrap(X, p, cmd) {
   o.traps[slot] = t;
   emit(X, EV.TRAP_SET, Object.assign({ by: p.id, owner: o.id, slot }, instOut(inst)));
   emit(X, EV.CARD_MOVE, Object.assign({ pid: p.id }, instOut(inst), { to: 'trap' }));
+  noteHelp(X, p, o, HELP.trap);   // 终幕：给搭档盖伏星算帮助（盖给自己记 selfg）
   // 护星徽记：每回合第一次把伏星盖在搭档身前时，被盖的一方 +格挡（两人各自计次）
   const cb = o.id !== p.id ? sharedRelic(S, 'coverBlock') : 0;
   if (cb && !p.tc.crest) { p.tc.crest = 1; addBlock(X, o, cb, p.id, 'passive', X.bd ? [{ k: 'relic', label: '护星徽记', v: cb }] : null); }
@@ -2033,6 +2120,7 @@ export function createBattle(config) {
     }
     S.relics = rl;
   }
+  if (config.echo) S.echo = config.echo;   // 终幕·织机守卫的回响：本局第一幕打败的首领（'B1' | 'B1b' | 'B1c'）；没给就不写（第一至三幕状态逐位不变）
   for (const k in S.cardDefs || {}) if (CARDS[k]) throw new Error('cardDefs 的 id 不得与游戏卡表重名：' + k);
   if (R.trace) S.simTrace = [];
   const names = config.names || {};
@@ -2095,7 +2183,7 @@ export function createBattle(config) {
 }
 
 /** 给 constellation.js 的改状态 / 发事件接口（函数声明会提升，这里直接引用）。 */
-const CK = { emit, setStatus, addBlock, hurtEnemy, drawN, relicNum };   // relicNum：星位盘读「维迦的星屑」
+const CK = { emit, setStatus, addBlock, hurtEnemy, drawN, relicNum, sharedRelic };   // relicNum：星位盘读「维迦的星屑」「星图碎屑」；sharedRelic：「经纬罗盘」
 
 /** 本幕的单回合单人上限（数值框架 §8.3）：RULES.actCaps[act] 没写就用第一幕的 caps。 */
 export function capsOf(R, act, charged) {

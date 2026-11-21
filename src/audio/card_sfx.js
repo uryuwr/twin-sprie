@@ -49,7 +49,7 @@ export const MOTIF = {
   // —— flip（伏星翻开时追加）——
   counterShot: ['bt.shot', 0, 0.9], fireWall: ['bt.heatWave', 0, 1], duoShield: null, halo: null, trapFlip: null,
 };
-/** 武器类母题（开火 / 挥剑本身）：配方里一个都没有时，按出牌人补一个缺省武器声（菲儿开火 / 其他人挥剑），保证"每段命中都有且只有一声武器声" */
+/** 武器类母题（开火 / 挥剑本身）：配方里一个都没有时，按出牌人补一个缺省武器声（菲尔开火 / 其他人挥剑），保证"每段命中都有且只有一声武器声" */
 const WEAPON = new Set(['muzzle', 'slash', 'pierce', 'bash', 'crescent', 'duo']);   // 只有这些母题本身就是"开火 / 挥剑"；晨光、火焰命中、爆破这类是落点上的加层
 /** 打出声：攻击牌只离手；稀有挥剑用重挥 */
 const HEAVY_SIZE = 1.25;

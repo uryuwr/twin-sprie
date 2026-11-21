@@ -19,6 +19,7 @@ import { defaultSource, alphaThumb } from './loader.js';
 import { createActor } from './actor.js';
 import { bakePatternTex } from './variant/pattern.js';
 import { withReshape, reshapeOverrides } from './reshape.js';
+import { resolveAlt, altOverrides } from './alt.js';
 
 const KEY = '__tsActorRenderer';   // 挂 globalThis：热更新后模块分裂成两份时也只认一个（性能工程/坑.md #16）
 
@@ -54,6 +55,7 @@ export function loadActor(id, opts) {
  *   env         { now, raf, caf, setTimeout, clearTimeout, doc, win }（node 单测注入假时钟 / 假文档）；
  *   lodBias     纹理 lod 偏移（缺省 −0.3）；
  *   reshape     比例方案覆盖表 { 演员 id: 方案名 | null }（缺省读 URL ?reshape= / localStorage 'ts.actors.reshape'，见 reshape.js）。
+ *   alt         资产版本覆盖表 { 演员 id: 版本名 }（缺省读 URL ?gunnerSd= / ?actorAlt= / localStorage 'ts.actors.alt'，见 alt.js；菲尔 v4 ↔ 旧 4.4 头身）。
  */
 export function createActorRenderer(canvas, opts = {}) {
   if (getActorRenderer()) throw new Error('createActorRenderer：一页只能有一个演员渲染器（先 dispose 旧的）');
@@ -232,13 +234,22 @@ export function createActorRenderer(canvas, opts = {}) {
     const l = loading.get(id);
     if (l) return l;
     const p = (async () => {
-      const rig = withReshape(await source.rig(id), opts.reshape || reshapeOverrides());   // 比例方案开关（reshape.js：URL ?reshape= / localStorage / rig.reshape）
+      // 资产版本（alt.js：菲尔 v4 缺省，?gunnerSd=v2 回旧 4.4 头身）：换目录读 rig 和图，id 不变（动作模块 / 锚点 / 站位照旧）
+      let rig0 = await source.rig(id), dir = id;
+      const alt = resolveAlt(rig0, opts.alt || altOverrides());
+      if (alt && alt.unknown) warn('[actors] ' + id + ' 没有资产版本 ' + alt.key + '（rig.alt.dirs），按缺省目录');
+      else if (alt) { dir = alt.dir; rig0 = Object.assign({}, await source.rig(dir), { id }); }
+      let rig = withReshape(rig0, opts.reshape || reshapeOverrides());   // 比例方案开关（reshape.js：URL ?reshape= / localStorage / rig.reshape）
+      if (typeof rig.reshape === 'string' && !(rig.reshapes && rig.reshapes[rig.reshape])) {   // 例：v4 没有 reshapes.q（程序比例方案只对旧图有效）→ 忽略，不抛错
+        warn('[actors] ' + id + '（' + dir + '）没有比例方案 ' + rig.reshape + '，按原比例');
+        rig = Object.assign({}, rig, { reshape: null });
+      }
       validateRig(rig);
       if (rig.id !== id) warn('[actors] ' + id + '/rig.json 的 id 写的是 ' + rig.id);
       const motion = getMotion(rig.motion);
       if (!motion) throw new Error('[rig ' + id + '] motion：动作模块 ' + rig.motion + ' 没有登记（src/actors/motions/index.js）');
       const files = rigFiles(rig), partFiles = new Set(rig.parts.map((q) => q.name + '.png'));
-      const imgs = await Promise.all(files.map((f) => source.image(id, f).then((im) => im, (e) => {
+      const imgs = await Promise.all(files.map((f) => source.image(dir, f).then((im) => im, (e) => {
         if (partFiles.has(f)) throw e;
         warn('[actors] ' + id + ' 表情图 ' + f + ' 读不到，按常态脸：' + ((e && e.message) || e));
         return null;
@@ -373,6 +384,8 @@ export function createActorRenderer(canvas, opts = {}) {
     get view() { return V; },
     get actors() { return actors; },
     get hosted() { return !!H; },
+    /** 当前播放速度（导演时钟：顿帧 0.02×、慢放 k×，stage/cast.js 写；测试读）。 */
+    get speedNow() { return speed; },
     /** 托管模式的世界层（舞台 addLayer 用）。 */
     layer,
     loadActor: (id, sOpts) => ensure(id).then(() => spawn(id, sOpts)),

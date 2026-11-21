@@ -3,16 +3,23 @@
  * 查：主页第 5 项入口 → 五个页签（诺瓦锁定）→ 角色信息（立绘 / 起始遗物 / 起始牌组 / 流派）→ 解锁计数（与 node 侧同一份规则算的期望一致）
  *   → ？？？卡（不露卡名 / 费用 / 效果，点了贴提示）→ 筛选 / 显示升级版 → 翻页（按钮 / 滚轮 / ← →）→ 卡牌详情（Esc 只关一层）
  *   → 新录入一张后计数 +1 → 局内入口（营地页头像小卡、地图头像小卡 → 覆盖层停在该角色页签，Esc 关）→ ?codex=all 全解锁。
+ *   敌人页（2026-11-21）：合计换成敌人进度、目录条（击败次数 / 未录入剪影）、点目录、亚种 / 星蚀、翻页（按钮 / 滚轮 / ← →）、
+ *   三幕每一种逐页体检 + 立像加载、静止时 rAF / 计时器 0 且主线程 ≤ 1.5%、局内覆盖层、?codex=all 全解锁三幕逐页。
  * 每屏：不滚动、元素都在舞台内、按钮点得到、文字溢出（只提示）、可见字号 ≥ 15 设计像素、静止 1 秒后没有运行中的动画、__errors 为空。
  * 截图：work/shots/codex_<尺寸>_<名>.png（lutia = 角色信息页 + ？？？卡；detail = 卡牌详情；ov = 局内覆盖层；nova = 锁定页）。 */
 import * as core from '../../src/core/index.js';
 import * as CXN from '../../src/run/codex.js';
+import * as CEN from '../../src/run/codex_enemies.js';
 import { check, warn, watchConsole, checkErrors, clickSel, hitPoint, textOverflow } from './battle_lib.mjs';
 
 const VW = Number(process.env.W || 1280), VH = Number(process.env.H || 720);
 const TAG = `${VW}x${VH}`;
 // 预置的已录入卡（每页签都有已录入和未录入的；露缇亚页第 1 页同时有两种）
 const SEEN = ['meteorSlash', 'starRing', 'starDance', 'fullMoon', 'twinBurst', 'sparkSpray', 'roseBloom', 'concert', 'starWall', 'curse1'];
+// 预置的敌人记录（键 → 击败次数）：第一幕有本种 / 亚种 / 星蚀强化 / 精英 / 首领，第二幕一种，其余全是剪影
+const SEEN_EN = { jelly: 6, spore: 9, crystal: 2, stalker: 4, drone: 3, stalker_night: 2, jelly_deep: 1, stalker_moss_ex: 1, sentinel: 1, ise: 1, emberMoth: 2 };
+const EP = CEN.enemyProgress(new Set(Object.keys(SEEN_EN)), 0, false);
+const EP_ALL = CEN.enemyProgress(new Set(), 0, true);
 
 // node 侧用同一份规则算期望（内存存储）
 const memo = { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); } };
@@ -151,15 +158,51 @@ const prog = (page) => page.evaluate(() => { const e = document.querySelector('[
 const pager = (page) => page.evaluate(() => { const e = document.querySelector('[data-ts="codexPager"]'); return e ? { page: +e.dataset.page, pages: +e.dataset.pages } : null; });
 const cells = (page) => page.evaluate(() => [...document.querySelectorAll('[data-ts="codexCard"]')].map((e) => ({ id: e.dataset.id, on: e.dataset.on === '1', text: e.innerText })));
 
+/* ---------- 敌人页（星录敌人页 2026-11-21）：每一幕每一种都体检一遍（翻页 = 下一种），截几张代表页 ---------- */
+const epager = (page) => page.evaluate(() => { const e = document.querySelector('[data-ts="codexPager"]'); return e ? { page: +e.dataset.page, pages: +e.dataset.pages } : null; });
+const einfo = (page) => page.evaluate(() => { const e = document.querySelector('[data-ts="codexEnemyInfo"]'); return e ? { id: e.dataset.id, on: e.dataset.on === '1', text: e.innerText } : null; });
+/** 敌人页的图：全部加载完、有像素；未录入的是剪影（静态 filter）。 */
+const eimgs = (page) => page.evaluate(() => [...document.querySelectorAll('.cx-page .cx-ept img')].map((i) => ({ ok: i.complete && i.naturalWidth > 0, sil: !!i.closest('.is-sil'), f: getComputedStyle(i).filter })));
+async function auditEnemyAct(page, c, label, root, shots) {
+  const pg = await epager(page);
+  if (!pg) { check(`${TAG} ${label}：有翻页条`, false); return; }
+  for (let i = 0; i < pg.pages; i++) {
+    if (i > 0) await clickSel(page, `${root} [data-act="cxPage"][data-arg="1"]`);
+    await page.waitForFunction(() => [...document.querySelectorAll('.cx-page .cx-ept img')].every((im) => im.complete), null, { timeout: 5000 }).catch(() => {});
+    const inf = await einfo(page);
+    await audit(page, `${label} ${i + 1}/${pg.pages}（${inf ? inf.id : '?'}）`, root, { quick: i > 0, wait: i > 0 ? 200 : 450 });
+    const im = await eimgs(page);
+    check(`${TAG} ${label} ${inf && inf.id}：立像都加载了、剪影只给未录入`, im.length > 0 && im.every((x) => x.ok) && im.every((x) => !x.sil || /brightness\(0\)/.test(x.f)), im.filter((x) => !x.ok || (x.sil && !/brightness/.test(x.f))).slice(0, 3));
+    if (inf && shots && shots[inf.id]) await c.shot(`${TAG}_${shots[inf.id]}`);
+  }
+}
+
 export default async function (page, c) {
   watchConsole(page);
-  await page.evaluate((ids) => {
+  await page.evaluate(([ids, kc]) => {
     localStorage.removeItem('ts_run_save_v1');
     let m = null; try { m = JSON.parse(localStorage.getItem('ts_run_meta_v1') || 'null'); } catch (e) { m = null; }
     m = m || { pts: 0, segs: 0, runs: 0, best: 0 };
-    m.codex = { v: 1, ids };
+    m.codex = { v: 1, ids, en: Object.keys(kc), kc };
     localStorage.setItem('ts_run_meta_v1', JSON.stringify(m));
-  }, SEEN);
+  }, [SEEN, SEEN_EN]);
+  // 待机量测探针：数 rAF / 计时器（敌人页静止时应为 0，演员立像是静帧）
+  await page.addInitScript(() => {
+    const W = window, C = (W.__probe = { raf: 0, to: 0, iv: 0 });
+    const raf = W.requestAnimationFrame.bind(W), st = W.setTimeout.bind(W), si = W.setInterval.bind(W);
+    W.requestAnimationFrame = (f) => { C.raf++; return raf(f); };
+    W.setTimeout = (f, ms, ...a) => { C.to++; return st(f, ms, ...a); };
+    W.setInterval = (f, ms, ...a) => { C.iv++; return si(f, ms, ...a); };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const td = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;
+  async function cpu(ms = 2500) {
+    const p0 = await page.evaluate(() => ({ ...window.__probe })); const t0 = await td();
+    await page.waitForTimeout(ms);
+    const t1 = await td(); const p1 = await page.evaluate(() => ({ ...window.__probe }));
+    return { cpu: +(((t1 - t0) / (ms / 1000)) * 100).toFixed(2), raf: p1.raf - p0.raf, timers: p1.to - p0.to + p1.iv - p0.iv };
+  }
   await page.reload();
   await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
 
@@ -273,6 +316,55 @@ export default async function (page, c) {
   await audit(page, '诺瓦页', '.cx-page');
   await c.shot(`${TAG}_nova`);
 
+  /* 6b. 敌人页（星录敌人页 2026-11-21）：合计 / 目录条 / 点目录 / 亚种 / 星蚀 / 首领阶段 / 翻页（按钮 / 滚轮 / ← →）/ 三幕每一种体检 / 静止 CPU */
+  await clickSel(page, '[data-ts="codexTab"][data-k="enemy"]');
+  await page.waitForTimeout(350);
+  check(`${TAG} 敌人页签`, (await tabOf(page)) === 'enemy');
+  const esum = await page.evaluate(() => { const e = document.querySelector('[data-ts="codexSum"]'); return e ? { kind: e.dataset.kind, got: +e.dataset.got, total: +e.dataset.total } : null; });
+  check(`${TAG} 敌人页：右上 = 敌人已录入 ${EP.got} / ${EP.total}`, esum && esum.kind === 'enemy' && esum.got === EP.got && esum.total === EP.total, esum);
+  const BK = CEN.enemyBook();
+  const idx = await page.evaluate(() => [...document.querySelectorAll('[data-ts="codexEnemy"]')].map((e) => ({ id: e.dataset.id, on: e.dataset.on === '1', n: (e.querySelector('.cx-en') || {}).textContent || '', title: e.title })));
+  check(`${TAG} 敌人页：目录条 = 第一幕全部 ${CEN.actEntries(1).length} 种（普通 → 精英 → 首领）`, idx.map((x) => x.id).join() === CEN.actEntries(1).map((e) => e.id).join(), idx.map((x) => x.id));
+  check(`${TAG} 敌人页：目录条上已录入的写击败次数，未录入的不露名字`, idx.every((x) => (x.on ? Number(x.n) === SEEN_EN[BK.byId[x.id].keys[0]] : x.n === '' && x.title === '？？？')), idx.filter((x) => x.on).map((x) => x.id + ':' + x.n));
+  await clickSel(page, '[data-ts="codexEnemy"][data-id="stalker"]');
+  await page.waitForTimeout(250);
+  let inf = await einfo(page);
+  const sk = await page.evaluate(() => ({ kills: [...document.querySelectorAll('[data-ts="codexEnemyInfo"] [data-ts="codexKills"]')].map((e) => +e.dataset.n), subs: [...document.querySelectorAll('[data-ts="codexSub"]')].map((e) => e.dataset.key + ':' + e.dataset.on), ex: [...document.querySelectorAll('[data-ts="codexStrong"]')].map((e) => e.dataset.key + ':' + e.dataset.on) }));
+  check(`${TAG} 敌人页：点目录 → 草原掠食者（击败 ${SEEN_EN.stalker} 次）`, inf && inf.id === 'stalker' && inf.on && inf.text.includes('草原掠食者') && sk.kills[0] === SEEN_EN.stalker, { inf: inf && inf.id, sk });
+  check(`${TAG} 敌人页：亚种在本种下面（夜纹已录入、苔背只录入了星蚀版）`, sk.subs.join() === 'stalker_night:1,stalker_moss:0' && sk.ex.join() === 'stalker_night_ex:0,stalker_moss_ex:1', sk);
+  check(`${TAG} 敌人页：录入的亚种写外观差异与机制，没录入的不露机制`, inf.text.includes(core.SUB_BY_KEY.stalker_night.looks) && inf.text.includes(core.SUB_BY_KEY.stalker_night.mech) && !inf.text.includes(core.SUB_BY_KEY.stalker_moss.mech) && !inf.text.includes(core.SUB_BY_KEY.stalker_moss.looks) && inf.text.includes('星蚀·苔背掠食者'), inf.text.slice(0, 200));
+  await c.shot(`${TAG}_enemy_stalker`);
+  // 翻页：按钮 / 滚轮 / ← →
+  const i0 = (await epager(page)).page;
+  await clickSel(page, '[data-act="cxPage"][data-arg="1"]');
+  await page.waitForTimeout(150);
+  check(`${TAG} 敌人页：下一种按钮`, (await epager(page)).page === i0 + 1);
+  const eg = await hitPoint(page, '[data-ts="codexEnemyInfo"]');
+  await page.mouse.move(eg.x, eg.y);
+  await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(350);
+  check(`${TAG} 敌人页：滚轮换一种`, (await epager(page)).page === i0 + 2, await epager(page));
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(150);
+  check(`${TAG} 敌人页：← 换回上一种`, (await epager(page)).page === i0 + 1, await epager(page));
+  await page.mouse.move(5, 5);
+  // 静止时 CPU 回到 0：立像是静帧，没有 rAF / 计时器
+  await page.waitForTimeout(800);
+  const ec = await cpu();
+  c.log(`[cpu] 敌人页静止 ${JSON.stringify(ec)}`);
+  check(`${TAG} 敌人页静止：rAF 0、计时器 0、主线程 ≤ 1.5%`, ec.raf === 0 && ec.timers === 0 && ec.cpu <= 1.5, ec);
+  // 三幕每一种都体检
+  await clickSel(page, '[data-ts="codexEnemy"][data-id="jelly"]');
+  await auditEnemyAct(page, c, '敌人页 第一幕', '.cx-page', { sentinel: 'enemy_elite', 'boss:B1': 'enemy_boss', behemoth: 'enemy_locked' });
+  for (const a of [2, 3]) {
+    await clickSel(page, `[data-ts="codexAct"][data-arg="${a}"]`);
+    await page.waitForTimeout(300);
+    const ea = await page.evaluate(() => { const e = document.querySelector('[data-ts="codexEnemyIdx"]'); return e ? +e.dataset.ea : 0; });
+    check(`${TAG} 敌人页：换到第 ${a} 幕`, ea === a && (await epager(page)).pages === CEN.actEntries(a).length, ea);
+    await auditEnemyAct(page, c, `敌人页 第${a}幕`, '.cx-page', a === 2 ? { emberMoth: 'enemy_act2' } : null);
+  }
+  await clickSel(page, '[data-ts="codexAct"][data-arg="1"]');
+
   /* 7. 新录入一张 → 计数 +1（合计也 +1） */
   await clickSel(page, '[data-ts="codexTab"][data-k="lutia"]');
   const before = await prog(page), sum0 = await page.evaluate(() => +document.querySelector('[data-ts="codexSum"]').dataset.got);
@@ -303,11 +395,21 @@ export default async function (page, c) {
   await clickSel(page, '.pg-badges .sm-team[data-for="p2"] [data-ts="codexOpen"]');
   await page.waitForTimeout(300);
   const ovs = await page.evaluate(() => { const p = document.querySelector('#rn-ovl [data-ts="codex"]'); return p ? { mode: p.dataset.mode, tab: p.dataset.tab } : null; });
-  check(`${TAG} 头像小卡"星录" → 覆盖层，停在菲儿页签`, ovs && ovs.mode === 'ov' && ovs.tab === 'gunner', ovs);
+  check(`${TAG} 头像小卡"星录" → 覆盖层，停在菲尔页签`, ovs && ovs.mode === 'ov' && ovs.tab === 'gunner', ovs);
   await auditPages(page, c, '局内覆盖层', '#rn-ovl', 'ov');
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(150);
   check(`${TAG} 覆盖层里 → 翻页`, (await pager(page)).page === 1, await pager(page));
+  // 覆盖层里切到敌人页签（同一套页面）
+  await clickSel(page, '#rn-ovl [data-ts="codexTab"][data-k="enemy"]');
+  await page.waitForTimeout(300);
+  check(`${TAG} 覆盖层：敌人页签`, await page.evaluate(() => !!document.querySelector('#rn-ovl [data-ts="codexEnemyIdx"]')));
+  await audit(page, '局内覆盖层 敌人页', '#rn-ovl');
+  await c.shot(`${TAG}_ov_enemy`);
+  const ov0 = await epager(page);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(150);
+  check(`${TAG} 覆盖层敌人页：→ 换下一种`, (await epager(page)).page === ov0.page + 1, await epager(page));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   check(`${TAG} Esc 关覆盖层，回到营地`, !(await page.evaluate(() => !!document.querySelector('#rn-ovl [data-ts="codex"]'))) && (await scr(page)) === 'camp');
@@ -336,6 +438,18 @@ export default async function (page, c) {
   for (const k of ['lutia', 'gunner', 'common', 'duo']) {
     await clickSel(page, `[data-ts="codexTab"][data-k="${k}"]`);
     await auditPages(page, c, '全解锁 ' + k, '.cx-page', 'all_' + k);
+  }
+  // 全解锁的敌人页：三幕每一种（全是真立像、没有剪影 / ？？？）
+  await clickSel(page, '[data-ts="codexTab"][data-k="enemy"]');
+  await page.waitForTimeout(300);
+  const eAll = await page.evaluate(() => { const e = document.querySelector('[data-ts="codexSum"]'); return { got: +e.dataset.got, total: +e.dataset.total, sil: document.querySelectorAll('.cx-page .cx-ept.is-sil').length }; });
+  check(`${TAG} ?codex=all：敌人全部已录入（${EP_ALL.total}）、没有剪影`, eAll.got === eAll.total && eAll.total === EP_ALL.total && eAll.sil === 0, eAll);
+  for (const a of [1, 2, 3]) {
+    await clickSel(page, `[data-ts="codexAct"][data-arg="${a}"]`);
+    await page.waitForTimeout(250);
+    await auditEnemyAct(page, c, `全解锁 敌人 第${a}幕`, '.cx-page', a === 1 ? { jelly: 'all_enemy_jelly', 'boss:B1c': 'all_enemy_sporeQueen' } : a === 2 ? { 'boss:B2': 'all_enemy_heng', lampAcolyte: 'all_enemy_act2' } : { 'boss:B3b': 'all_enemy_qianxu', frostHarpooner: 'all_enemy_act3' });
+    const sil = await page.evaluate(() => document.querySelectorAll('.cx-page .cx-ept.is-sil, .cx-page [data-on="0"]').length);
+    check(`${TAG} ?codex=all 第 ${a} 幕：没有剪影 / 未录入`, sil === 0, sil);
   }
   for (const id of ['fullMoon', 'heartBlast', 'curse1', 'twinBarrier', 'guardStar']) {
     const tab = { fullMoon: 'lutia', heartBlast: 'gunner', curse1: 'common', twinBarrier: 'duo', guardStar: 'common' }[id];

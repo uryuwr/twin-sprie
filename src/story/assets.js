@@ -3,17 +3,17 @@
  * 立绘统一由 tools/story_bake.mjs 按"眼—下巴"取景烘成 400×480 设计像素 × 2 的 webp（UI 方法论 §14：换表情 / 换人时头一样大、眼睛同高）。 */
 import { charName } from '../run/core_adapter.js';
 
-const u = (f) => new URL('../../assets/story/' + f + '.webp', import.meta.url).href;
-const ev = (f) => new URL('../../assets/events/' + f + '.webp', import.meta.url).href;
+const u = (f) => new URL(`../../assets/story/${f}.webp`, import.meta.url).href;
+const ev = (f) => new URL(`../../assets/events/${f}.webp`, import.meta.url).href;
 /** 过场插画（16:9）：assets/story/cut/<键>.webp（建议 1920×1080、webp q0.82）；到位后在 ART 里写 src: cut('键'), fit: 'cover'。 */
-const cut = (f) => new URL('../../assets/story/cut/' + f + '.webp', import.meta.url).href;
+const cut = (f) => new URL(`../../assets/story/cut/${f}.webp`, import.meta.url).href;
 
 /** 立绘框（设计像素）：烘焙尺寸 / 眼—下巴取景都按它（tools/story_bake.mjs 同值）。 */
 export const FRAME = Object.freeze({ w: 400, h: 480, eyeX: 200, eyeY: 170, K: 90 });
 
 /**
  * 主角的语义表情（数据里写的 e）→ 烘焙文件。缺图的表情先借相近的（标 '借'），到位后改这里。
- * 露缇亚：开心 / 坚定为 v2 定稿（制作人 2026-11-20），惊讶 / 吃痛为 v1，平静 / 担心为第一幕剧情美术（2026-11-21）。菲儿：开心 / 坚定 / 担心为第一幕剧情美术（2026-11-21）。
+ * 露缇亚：开心 / 坚定为 v2 定稿（制作人 2026-11-20），惊讶 / 吃痛为 v1，平静 / 担心为第一幕剧情美术（2026-11-21）。菲尔：开心 / 坚定 / 担心为第一幕剧情美术（2026-11-21）。
  * 露缇亚银白发：tools/story_bake.mjs 自动读源图同目录的 <原名>_silver.png（tools/hair_recolor.mjs 产物），烘焙键不变，这里不用改。
  * 诺瓦只有全身立绘：一律借 nova_calm（压暗剪影以外的正常态，从全身图裁出）。
  */

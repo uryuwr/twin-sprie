@@ -15,31 +15,15 @@ import { pickPreview, cstProgress, cstName, ROLE_NAME, FORM_AT, cstPartner } fro
 
 export { esc };
 
-/* ---------- 图标（24×24 线稿，currentColor；.f 实心）。取自织星白瓷草图 porcelain.js ---------- */
-const ICON = {
-  coin: '<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="5.4"/><path d="M12 9.2V14.8"/>',
-  deck: '<rect x="3.8" y="5.4" width="10.6" height="14.6" rx="1.6"/><path d="M8.6 3.6H18.6C19.5 3.6 20.2 4.3 20.2 5.2V17.2"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.6"/><path d="M12 2.8V5.4M12 18.6V21.2M2.8 12H5.4M18.6 12H21.2M5.5 5.5L7.3 7.3M16.7 16.7L18.5 18.5M5.5 18.5L7.3 16.7M16.7 7.3L18.5 5.5"/>',
-  rock: '<path d="M9.4 3.8C10.4 5.4 13.6 5.4 14.6 3.8"/><path d="M6.6 11.4L9.8 6.8H14.6L17.6 11L15.6 19.2H8.6Z"/><path d="M9.8 6.8L11.6 12.6L15.6 19.2M11.6 12.6L17.6 11" opacity=".55"/>',
-  check: '<path d="M5 12.6L10 17.3L19 7.2"/>',
-  close: '<path d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"/>',
-  arrowR: '<path d="M4.5 12H18.5M13.8 7.3L18.5 12L13.8 16.7"/>',
-  arrowL: '<path d="M19.5 12H5.5M10.2 7.3L5.5 12L10.2 16.7"/>',
-  swap: '<path d="M5 8.5H18.5M15 5L18.5 8.5L15 12"/><path d="M19 15.5H5.5M9 12L5.5 15.5L9 19"/>',
-  sword: '<path class="f" d="M19.6 4.4L19.3 8.3L10.7 16.9L7.1 13.3L15.7 4.7Z"/><path d="M5.8 12L12 18.2"/><path d="M8.5 15.5L4.4 19.6"/>',
-  elite: '<path d="M5 19.4L15.6 8.8M8 19.4L5 16.4"/><path d="M19 19.4L8.4 8.8M16 19.4L19 16.4"/><path d="M7.6 6.4L9.6 3.4L12 5.8L14.4 3.4L16.4 6.4"/>',
-  question: '<path d="M8.8 9C8.8 6.8 10.4 5.3 12.3 5.3C14.3 5.3 15.7 6.7 15.7 8.6C15.7 11.4 12.3 11.6 12.3 14.4"/><circle class="f" cx="12.3" cy="18.3" r="1.35"/>',
-  pouch: '<path d="M8 6.4H16L14.4 8.6C18.4 10.5 19.6 14 18.8 16.8C18 19.4 15.6 20.4 12 20.4C8.4 20.4 6 19.4 5.2 16.8C4.4 14 5.6 10.5 9.6 8.6Z"/><path d="M9.6 8.6H14.4"/><circle cx="12" cy="14.6" r="2.2"/>',
-  camp: '<path d="M4.6 20L19.4 16.4M4.6 16.4L19.4 20"/><path class="f" d="M12 3.6C14.8 6.8 16.2 9.4 15.6 12.2C15.2 14.2 13.8 15.4 12 15.4C10.2 15.4 8.8 14.2 8.4 12.2C8 10.2 9.2 8.8 10.2 7.8C10.2 9.4 10.8 10.4 11.6 10.8C11.4 8.4 11.8 6 12 3.6Z"/>',
-  chest: '<path d="M4 10.4H20V19.4H4Z"/><path d="M4 10.4C4 6.8 6.4 5.2 9 5.2H15C17.6 5.2 20 6.8 20 10.4"/><path class="f" d="M10.8 12.4H13.2V15.4H10.8Z"/>',
-  gate: '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="5.2" stroke-dasharray="1.6 1.8"/><circle class="f" cx="12" cy="12" r="2.4"/>',
-  ship: '<path d="M4.2 15.6L14 9.2C16.5 7.7 19.1 8 19.9 9.4C20.6 10.7 19.6 12.6 17.2 13.8L6.6 18.6Z"/><path d="M9.2 12.6L7.6 9.6M11.8 16.6L12.4 19.6"/><path d="M2.4 21.4L5.4 18.4" stroke-dasharray="1.6 2"/>',
-  star4: '<path class="f" d="M12 2.6L14 10L21.4 12L14 14L12 21.4L10 14L2.6 12L10 10Z"/>',
-  lock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="1.6"/><path d="M8.5 10.5V7.8C8.5 5.8 10 4.3 12 4.3C14 4.3 15.5 5.8 15.5 7.8V10.5"/>',
-  heart: '<path d="M12 19.6C7 16 4.2 13.2 4.2 9.6C4.2 7.2 6 5.4 8.3 5.4C9.9 5.4 11.2 6.3 12 7.6C12.8 6.3 14.1 5.4 15.7 5.4C18 5.4 19.8 7.2 19.8 9.6C19.8 13.2 17 16 12 19.6Z"/>',
-  split: '<path d="M12 20V12M12 12L6 5M12 12L18 5"/><path d="M4 7.6L6 5L8.6 6.4M15.4 6.4L18 5L20 7.6"/>',
+/* ---------- 图标：一律用 v2 图标体系（src/ui/icons.js：单一光学线宽 + 星辉 / 星芒母题，无方框底）。
+ * 旧的 24×24 线稿（织星白瓷草图 porcelain.js：锁 / 牌组 / 宝箱都是方框）已停用（UI 美术 2026-11-21，制作人"UI 图标都是方框"）；
+ * 旧键名照收，映射到 v2 键。返回的 svg 带 .rn-ico（局内样式按它上色）。 ---------- */
+const IC_V2 = {
+  coin: 'coin', deck: 'deck', gear: 'settings', rock: 'relic', check: 'check', close: 'close', arrowR: 'forward', arrowL: 'back',
+  swap: 'transfer', sword: 'n-fight', elite: 'n-elite', question: 'n-unknown', pouch: 'n-shop', camp: 'n-camp', chest: 'n-chest',
+  gate: 'n-boss', ship: 'n-start', star4: 'reveal', lock: 'locked', heart: 'hp', split: 'n-split',
 };
-export const ic = (name, size, cls) => `<svg class="rn-ic ${cls || ''}" viewBox="0 0 24 24" width="${size || 20}" height="${size || 20}" aria-hidden="true">${ICON[name] || ''}</svg>`;
+export const ic = (name, size, cls) => isvg(IC_V2[name] || name, { size: size || 20, cls: 'rn-ico' + (cls ? ' ' + cls : '') });
 export const NODE_ICON = { F: 'sword', E: 'elite', Q: 'question', S: 'pouch', C: 'camp', T: 'chest', D: 'split', B: 'gate', S0: 'ship' };
 
 /* ---------- 名字与按钮 ---------- */
@@ -62,7 +46,13 @@ export function btn(label, act, arg, o) {
   const a = act ? ` data-act="${act}"${arg != null ? ` data-arg="${esc(arg)}"` : ''}` : '';
   const off = o.off ? ` data-off="${esc(o.off)}"` : '';
   const dot = o.kind === 'p1' || o.kind === 'p2' ? '<i class="rn-dot"></i>' : '';
-  return `<button type="button" class="${cls.join(' ')}"${a}${off}${o.title ? ` title="${esc(o.title)}"` : ''}>${dot}${o.icon ? ic(o.icon, 18) : ''}<span>${label}</span></button>`;
+  // 文案里拿来当图标的符号（"继续 →""◀ 上一页""下一页 ▶""已选 ✓""▶ A"）换成 v2 图标：按钮上只出现一种图标语言（UI 美术 2026-11-21）
+  let lab = String(label), pre = o.icon ? ic(o.icon, 18) : '', post = '';
+  const m1 = /^\s*([◀▶✓])\s*/.exec(lab);
+  if (m1) { lab = lab.slice(m1[0].length); pre = pre || ic(m1[1] === '◀' ? 'arrowL' : m1[1] === '▶' ? 'sound' : 'check', 18); }
+  const m2 = /\s*([→▶✓])\s*$/.exec(lab);
+  if (m2) { lab = lab.slice(0, lab.length - m2[0].length); post = ic(m2[1] === '✓' ? 'check' : 'arrowR', 18); }
+  return `<button type="button" class="${cls.join(' ')}"${a}${off}${o.title ? ` title="${esc(o.title)}"` : ''}>${dot}${pre}${lab ? `<span>${lab}</span>` : '<span></span>'}${post}</button>`;
 }
 
 /* ---------- 卡牌（复用战斗卡牌组件） ---------- */
@@ -233,7 +223,9 @@ export function teamBadges(run, o) {
     html += `<button type="button" class="sm-badge ts-${p}${f < 0.4 ? ' is-low' : ''}${o.payer === p ? ' is-payer' : ''}" ${act} data-team="${p}" style="left:${i ? 1492 : 24}px;top:792px">`
       + bustHTML(P.ch, name, 68, 'bd-av')
       + `<svg class="bd-ring" viewBox="0 0 84 84" aria-hidden="true"><circle class="tr" cx="42" cy="42" r="38"/><circle class="hp" cx="42" cy="42" r="38" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 42 42)"/><circle class="id" cx="42" cy="42" r="41.5"/></svg>`
-      + `<span class="bd-pin ui-p3"><em>${p === 'p1' ? '1P' : '2P'}</em></span>${o.payer === p ? '<span class="bd-pay ui-p3 is-pc">付钱</span>' : ''}<span class="bd-hp">${P.hp} / ${P.maxHp}</span></button>`;
+      + `<span class="bd-pin ui-p3"><em>${p === 'p1' ? '1P' : '2P'}</em></span>${o.payer === p ? '<span class="bd-pay ui-p3 is-pc">付钱</span>' : ''}<span class="bd-hp">${P.hp} / ${P.maxHp}</span>`
+      // 优先星（局内流程 §2.3）：第一次真撞车（星匣 / 共享柜台）之后才常驻，挂在持有者徽章左下（右上是 1P/2P 签）
+      + (run.prioOn && run.prio === p ? `<span class="bd-prio" data-ts="prioStar" data-pid="${p}" title="优先星：下次撞车时${esc(name)}先选，选完交给搭档">${isvg('prio', { size: 20 })}</span>` : '') + '</button>';
     html += `<div class="sm-team ui-p1 ts-${p}" data-for="${p}" style="${i ? 'right:120px' : 'left:120px'};bottom:24px">`
       + `<div class="tm-h"><span class="ui-p3 is-pc">${esc(name)} <small>${p === 'p1' ? '1P' : '2P'}</small></span><span class="tm-hpbar"><i style="width:${Math.round(f * 100)}%"></i></span><span class="ui-num">${P.hp}<span class="of">/${P.maxHp}</span></span></div>`
       + `<div class="tm-rows"><span class="sm-stat" title="金币">${isvg('coin', { size: 24 })}${P.gold}</span><span class="rn-mix" data-mix="${p}" title="构筑：刻印来源 / 能引爆搭档星痕的牌 / 伏星 / 给格挡的非攻击牌（按卡面统计）">${KINDS.map(([k, t]) => `<i data-k="${k}">${t}<b>${m[k]}</b></i>`).join('')}</span></div>`

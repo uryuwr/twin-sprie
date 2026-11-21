@@ -57,7 +57,7 @@ function measure(id, fit) {
 
 // —— 1. 体检 ——
 const ids = (only.length ? only : Object.keys(BAKED)).filter((id) => FIGURES[id] && BAKED[id]);
-const rows = ids.map((id) => ({ id, name: core.CARDS[id].name, char: FIGURES[id].file.includes('gunner') ? '菲儿' : '露缇亚', type: core.CARDS[id].type, fit: BAKED[id].fit, ...measure(id, BAKED[id].fit) }));
+const rows = ids.map((id) => ({ id, name: core.CARDS[id].name, char: FIGURES[id].file.includes('gunner') ? '菲尔' : '露缇亚', type: core.CARDS[id].type, fit: BAKED[id].fit, ...measure(id, BAKED[id].fit) }));
 rows.sort((a, b) => a.cov - b.cov);
 const flag = (r) => r.cov < COV_MIN || r.hgt < HGT_MIN;
 console.log(`阈值：覆盖率 < ${COV_MIN * 100}% 或 竖向覆盖 < ${HGT_MIN * 100}% → 偏小 / 留空多（共 ${rows.length} 张）`);

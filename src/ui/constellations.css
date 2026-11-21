@@ -83,7 +83,7 @@ svg.cst { display: inline-block; flex: none; vertical-align: middle; overflow: v
 
 /* ---------- 星录：左栏"流派"一节 = 星座筛选（src/menu/codex.js）---------- */
 /* 三行都是 64 高的整行按钮（不用外扩命中区，免得叠到邻行）；行间距收成 0，左栏 760 高的竖向预算才放得下（codex.js charPanel 注释） */
-.cx-sec:has(> .cst-f) { gap: 0; padding-top: var(--sp-2); margin-bottom: calc(-1 * var(--sp-3)); }   /* 最后一行按钮可以伸进面板底边距（透明底），菲儿页文案最长也放得下 */
+.cx-sec:has(> .cst-f) { gap: 0; padding-top: var(--sp-2); margin-bottom: calc(-1 * var(--sp-3)); }   /* 最后一行按钮可以伸进面板底边距（透明底），菲尔页文案最长也放得下 */
 .cx-flow.cst-f { position: relative; width: 100%; min-height: 64px; margin: 0; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1); gap: var(--sp-2); box-sizing: border-box; border: 0; border-radius: var(--radius-m);
   background: transparent; text-align: left; cursor: pointer; align-items: center; color: inherit; font: inherit; }
 .cx-flow.cst-f:hover { background: var(--surf-hover); }

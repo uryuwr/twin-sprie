@@ -113,10 +113,12 @@ export default async function (page, c) {
 
   /* G 配乐：菜单 → 地图（首次交互已经发生过：上面全是真鼠标） */
   const mu = await page.waitForFunction(() => window.__music && window.__music.state().cur === 'map1', null, { timeout: 30000 }).then(() => true).catch(() => false);
-  // 渲染排期（2026-11-21 改）：首次交互时排 主菜单 + 本幕地图 + 胜负短乐句；进地图（静止画面）不开新渲染，战斗曲在进战斗的跃迁里渲
+  // 渲染排期（2026-11-21 改）：空闲期预渲染开始 / 首次交互时排 主菜单 + 本幕地图 + 胜负短乐句（排在音效包之后，可能还没渲完）；
+  // 进地图（静止画面）不开新渲染，战斗曲在进战斗的跃迁里渲。等首批渲完再看
+  await page.waitForFunction(() => { const s = window.__music && window.__music.state(); return !!(s && !s.rendering && !s.queued.length); }, null, { timeout: 30000 }).catch(() => {});
   const ms = await page.evaluate(() => window.__music ? window.__music.state() : null);
   check('配乐：地图放第一幕地图曲（预渲染循环）', mu, ms);
-  check('配乐：到地图时首次交互排的渲染已做完（队列空、没有在渲的），地图没有预取战斗曲', ms && !ms.rendering && !ms.queued.length && ['menu', 'map1', 'win', 'lose'].every((k) => ms.ready.includes(k)) && !ms.cached.includes('battle'), ms);
+  check('配乐：首批渲染（主菜单 / 地图 / 胜负）做完后队列空，地图没有预取战斗曲', ms && !ms.rendering && !ms.queued.length && ['menu', 'map1', 'win', 'lose'].every((k) => ms.ready.includes(k)) && !ms.cached.includes('battle'), ms);
   const st = await page.evaluate(() => window.__music ? window.__music.stats() : []);
   check('配乐：已渲染的曲目都不削波、不静音、循环接缝（误差比 ≤ 1 或台阶 ≤ −60 dBFS）', st.length > 0 && st.every((x) => x.peakDb < -1 && !x.silent && (x.seam <= 1 || x.stepDb <= -60 || /win|lose/.test(x.id))), st.map((x) => [x.id, x.layer, x.peakDb, x.seam, x.stepDb]));
   await page.waitForTimeout(1500);

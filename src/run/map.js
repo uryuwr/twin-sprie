@@ -90,6 +90,7 @@ function validMap(m, type, ps, O) {
 /** 生成一张地图（随机只走 run.rs.map）。opts = acts.mapOpts(幕)：{act, cols, fixed, wt, splitTries, splitP}；缺省 = 第一幕。 */
 export function genMap(R, opts) {
   const O = Object.assign({ act: 1, cols: COLS, fixed: FIXED, wt: WT, splitTries: 3, splitP: 0.8 }, opts || {});   // v1.3：营地 12 → 14、分头行动尝试 2 → 3 次（局内流程 v1.3 §1.5）
+  if (O.line) return lineMap(O);   // 终幕：单线不分叉（不耗随机数）
   for (let tries = 0; tries < 200; tries++) {
     const m = genStructure(R, O);
     for (let k = 0; k < 20; k++) {
@@ -104,6 +105,13 @@ export function genMap(R, opts) {
     }
   }
   throw new Error('地图生成失败');
+}
+
+/** 单线地图（终幕_v1 §2.1）：每层一个节点、都在第 lane 道，类型按 O.line；起点 → 第 1 层 → … → 最后一层 → 首领。不耗随机数。 */
+function lineMap(O) {
+  const lane = O.lane == null ? 2 : O.lane, nodes = O.line.map((t, i) => `${i + 1},${lane}`), kids = { S: [nodes[0]] }, type = { S: 'S0', B: 'B' };
+  nodes.forEach((k, i) => { kids[k] = [nodes[i + 1] || 'B']; type[k] = O.line[i]; });
+  return { act: O.act, cols: O.line.length, nodes, kids, type, routes: 1, line: true };
 }
 
 export const colOf = (map, k) => (k === 'S' ? 0 : k === 'B' ? map.cols + 1 : +k.split(',')[0]);

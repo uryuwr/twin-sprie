@@ -11,9 +11,9 @@ const core = await import('../src/core/index.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOC = path.resolve(ROOT, '..', 'doc', 'twin-spire', 'design', '剧情演出_v1.md');
-const CH = { lutia: '露缇亚', gunner: '菲儿', nova: '诺瓦' };
+const CH = { lutia: '露缇亚', gunner: '菲尔', nova: '诺瓦' };
 const FACE = { calm: '平静', happy: '开心', resolute: '坚定', surprised: '惊讶', hurt: '吃痛', worried: '担心', smug: '得意', tsundere: '傲娇', smile: '微笑', serious: '认真' };
-const PAIRN = { 'lutia+gunner': '露缇亚 + 菲儿', 'lutia+nova': '露缇亚 + 诺瓦', 'gunner+nova': '菲儿 + 诺瓦', any: '任意组合' };
+const PAIRN = { 'lutia+gunner': '露缇亚 + 菲尔', 'lutia+nova': '露缇亚 + 诺瓦', 'gunner+nova': '菲尔 + 诺瓦', any: '任意组合' };
 const BOSSN = { default: '其他首领', loomGuard: '织机守卫·回响', tide: '星潮·无昼', shuttle: '梭长·考线者' };
 const bossName = (k) => BOSSN[k] || (core.ENCOUNTERS[k] && core.ENCOUNTERS[k].name) || k;
 const who = (s) => CH[s] || (s === '@1P' ? '1P' : s === '@2P' ? '2P' : s === '@stay' ? '留下的人' : s === '@go' ? '回去的人' : s === 'boss' ? '首领' : (A.NPC[s] && A.NPC[s].name) || s);

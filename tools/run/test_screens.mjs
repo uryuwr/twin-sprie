@@ -142,6 +142,64 @@ for (const s of ['title', 'mode', 'select', 'box', 'map', 'reward', 'shop', 'cam
   check('局域网：本机挑完 → 回到地图（1P 还在挑）', A.screenName() === 'map' && viewOf(run, 'p1').t === 'pick' && run.P.p2.deck.find((x) => x.u === u).up);
   check('局域网：地图界面在 1P 还在挑时照常渲染', !/undefined|NaN/.test(SCREENS.map.render(A).replace(/data-[a-z-]+="[^"]*"/g, '')));
 }
+
+/* 首局第 0 层 / 共享柜台"意向 + 优先星" / 单人共修两栏（玩法系统兼联机岗 2026-11-21） */
+{
+  const clean = (h) => !/undefined|NaN|\[object Object\]/.test(h.replace(/data-[a-z-]+="[^"]*"/g, ''));
+  const acts = (h, a) => [...h.matchAll(new RegExp(`<[^>]*data-act="${a}"[^>]*>`, 'g'))].map((m) => ({ arg: (/data-arg="([^"]*)"/.exec(m[0]) || [])[1], off: /data-off="/.test(m[0]) }));
+  // 首局第 0 层
+  localStorage.removeItem('ts_run_meta_v1');
+  const A = mkApp(9); A._rng = rngOf; A._apply = applyRunCmd;
+  const run = flow.newRun(51, { p1: 'lutia', p2: 'gunner' }, 'single');
+  A.startRun(run);
+  let h = SCREENS.box.render(A);
+  const gv = acts(h, 'boxGive');
+  check('首局第 0 层：两组、每件只有主人一个按钮（1P 0/2，2P 1/3）', clean(h) && (h.match(/data-ts="boxMine"/g) || []).length === 2 && JSON.stringify(gv.map((x) => x.arg).sort()) === JSON.stringify(['p1:0', 'p1:2', 'p2:1', 'p2:3']), gv);
+  SCREENS.box.act.boxGive(A, 'p1:2'); SCREENS.box.act.boxGive(A, 'p2:1');
+  h = SCREENS.box.render(A);
+  check('首局第 0 层：选好后"收下"可点', !acts(h, 'boxTake')[0].off && /已选/.test(h));
+  SCREENS.box.act.boxTake(A);
+  check('首局第 0 层：收下后到地图', A.screenName() === 'map');
+  localStorage.setItem('ts_run_meta_v1', JSON.stringify({ runs: 1 }));
+
+  // 局域网商店：柜台点一下 = 想买、再点 = 买下；两人都想要 → 小签写优先星在谁
+  const B = mkApp(10); B._rng = rngOf; B._apply = (r, c, fx) => applyRunCmd(r, c, fx, { by: c.pid });
+  B.net = { active: () => true, pid: 'p1' };
+  const nr = flow.newRun(52, { p1: 'lutia', p2: 'gunner' }, 'net');
+  B.startRun(nr); nr.steps = []; nr.step = flow.mkShop(nr, rngOf(nr)); nr.op = 'p1'; nr.P.p1.gold = nr.P.p2.gold = 900; nr.prio = 'p2';
+  h = SCREENS.shop.render(B);
+  check('局域网商店：柜台卡第一下是"想买"', clean(h) && acts(h, 'want').some((x) => x.arg === 'cc:0:p1' && !x.off) && /点一下 = 想买/.test(h));
+  SCREENS.shop.act.want(B, 'cc:0:p1');
+  h = SCREENS.shop.render(B);
+  check('局域网商店：挂了想买 → 卡变"买下"、小签写自己、价签"再点买下"、出现"撤掉想买"', acts(h, 'buy').some((x) => x.arg === 'cc:0:p1:p1' && !x.off) && /data-who="p1"/.test(h) && /再点买下/.test(h) && /撤掉想买/.test(h));
+  applyRunCmd(nr, { t: 'want', pid: 'p2', where: 'cc', i: 0 }, null, { by: 'p2' });
+  h = SCREENS.shop.render(B);
+  const blk = acts(h, 'buy').find((x) => x.arg === 'cc:0:p1:p1');
+  check('局域网商店：两人都想要、优先星在搭档 → 买下灰掉（点了说原因）、小签写优先星在谁', blk && blk.off && /都想买 · 菲尔先/.test(h) && /title="两人都想买：优先星在菲尔手上/.test(h) && /data-who="both"/.test(h));
+  nr.prio = 'p1';
+  SCREENS.shop.act.buy(B, 'cc:0:p1:p1');
+  h = SCREENS.shop.render(B);
+  check('局域网商店：持优先星买下 → 优先星交给搭档、徽章上常驻', nr.step.cc[0].sold && nr.prio === 'p2' && nr.prioOn && /data-ts="prioStar" data-pid="p2"/.test(h) && clean(h));
+  const sh = mkApp(11); sh._rng = rngOf; sh._apply = applyRunCmd;
+  const sr = flow.newRun(53, { p1: 'lutia', p2: 'gunner' }, 'single');
+  sh.startRun(sr); sr.steps = []; sr.step = flow.mkShop(sr, rngOf(sr)); sr.op = 'p1';
+  h = SCREENS.shop.render(sh);
+  check('单人双控商店：柜台点了直接买（没有"想买"）', !acts(h, 'want').length && acts(h, 'buy').some((x) => x.arg === 'cc:0:p1:p1') && !/data-ts="prioStar"/.test(h));
+
+  // 单人双控共修：两栏同屏，一次确认
+  const C = mkApp(12); C._rng = rngOf; C._apply = applyRunCmd;
+  const cr = flow.newRun(54, { p1: 'lutia', p2: 'gunner' }, 'single');
+  C.startRun(cr); cr.steps = []; cr.step = flow.mkCamp(false);
+  applyRunCmd(cr, { t: 'camp', pid: 'p1', who: 'p1', k: 'cotrain' }); applyRunCmd(cr, { t: 'camp', pid: 'p2', who: 'p2', k: 'cotrain' }); applyRunCmd(cr, { t: 'campGo', pid: 'p1' });
+  h = SCREENS.pick.render(C);
+  const s1 = acts(h, 'pkSel').filter((x) => !String(x.arg).startsWith('1:')), s2 = acts(h, 'pkSel').filter((x) => String(x.arg).startsWith('1:'));
+  check('单人共修：两栏同屏（每栏只列能升级的联动牌）', clean(h) && (h.match(/data-ts="pickCol"/g) || []).length === 2 && s1.length > 0 && s2.length > 0 && acts(h, 'pkGo')[0].arg === 'both' && acts(h, 'pkGo')[0].off, { s1: s1.length, s2: s2.length });
+  SCREENS.pick.act.pkSel(C, s1[0].arg); SCREENS.pick.act.pkSel(C, s2[0].arg);
+  h = SCREENS.pick.render(C);
+  check('单人共修：两栏都选了 → 确认可点、两栏都有"升级后"', !acts(h, 'pkGo')[0].off && (h.match(/class="pk2-after"/g) || []).length === 2);
+  SCREENS.pick.act.pkGo(C, 'both');
+  check('单人共修：一次确认两栏都升级、回到地图', C.screenName() === 'map' && cr.P.p2.deck.find((x) => x.u === +s1[0].arg).up && cr.P.p1.deck.find((x) => x.u === +s2[0].arg.slice(2)).up);
+}
 console.log('界面覆盖：', JSON.stringify(seen));
 console.log(`${fails ? 'FAIL' : 'PASS'} test_screens：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

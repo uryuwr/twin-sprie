@@ -17,6 +17,9 @@
  *   noRepeat                     本幕普通战遭遇不重复抽（抽完才重置；只换候选、随机消耗次数不变）；缺省 = 只避开上一场（第二、三幕现状）
  *   anomaly                      异变节点「星蚀之夜」{p, cols, pStrong}（src/run/anomaly.js placeAnomaly；缺省 = 本幕没有）
  *   dark                         暗域（第三幕_v1 §2.3）：地图只照亮"当前列 + 前方 N 列"的节点类型，更远的只给位置；固定节点（宝箱 / 营地 / 首领）始终可见；null = 全亮
+ *   line / lane                  单线地图（终幕）：每层一个节点、类型按 line 排、都在第 lane 道；不耗随机数（map.genMap）
+ *   echo {cols, max}             回响事件（终幕）：进这些层的节点前各抽 1 个（src/run/finale.js pickEcho）
+ *   pools.guard                  守关首领池（终幕第 3 层 G 节点）：开幕抽 1（flow.nextAct → finale.pickGuard，run.guardId）
  * MAX_ACT = 现在已落地的最后一幕（之后的幕进来时把它 +1；最后一幕的虫洞之后是通关结算）。 */
 
 export const ACTS = Object.freeze({
@@ -76,8 +79,31 @@ export const ACTS = Object.freeze({
     worm: Object.freeze({ lines: Object.freeze(['合体技的光穿过冰壳，冰下的门亮起', '白矮星的冷光第一次照进暗海，海里的光点一起亮起来', '星盘拼出三段星图，连成一条线指向星系中心']), to: '星系中心' }),   // §1.6（三位首领共用）
     frag: 3,
   }),
+  // 终幕 · 织星者核心（终幕_v1 §2；终幕关卡岗 2026-11-21）：4 层单线不分叉 ①营地「星界宽台」→ ②商店「遗赠库」→ ③守关首领（三选一，开幕抽、地图提前显示）
+  // → ④营地「最后一夜」→ 最终首领「经纬」（固定）。没有？节点；进 ①②④ 前各抽 1 个回响事件（echo，≤ 3 个 / 局，src/run/finale.js）。
+  4: Object.freeze({
+    n: 4, roman: 'Ⅳ', name: '织星者核心', boss: '经纬',
+    regions: Object.freeze(['星径终点', '星界宽台', '遗赠库', '织机前', '最后一夜', '织机之心']),
+    cols: 4, line: Object.freeze(['C', 'S', 'G', 'C']), lane: 2,   // line = 单线地图每层的节点类型（map.genMap：不耗随机数）；G = 守关首领
+    fixed: Object.freeze({ 1: 'C', 2: 'S', 3: 'G', 4: 'C' }),
+    wt: Object.freeze({ F: 32, Q: 18, E: 28, C: 14, S: 18 }), split: Object.freeze({ tries: 0, p: 0 }),
+    pools: Object.freeze({ easy: Object.freeze([]), hard: Object.freeze([]), elite: Object.freeze([]), guard: Object.freeze(['G4a', 'G4b', 'G4c']), boss: Object.freeze(['B4']) }),   // 守关三选一（开幕抽 1，run.guardId）；最终首领经纬固定
+    easyCount: 0, firstEnc: null, firstEliteBan: null,
+    caps: Object.freeze({ normal: 17, elite: 24, boss: 28 }), chargedCaps: Object.freeze({ normal: 17, elite: 28, boss: 36 }),   // 数值框架 §8.3（终幕只有首领档）
+    relicW: Object.freeze({ elite: Object.freeze([40, 40, 20]), chest: Object.freeze([40, 40, 20]), guard: Object.freeze([40, 40, 20]) }),   // §5.2 守关星匣 40 / 40 / 20
+    upReward: 0.25,   // 守关首领卡牌奖励已升级 25%（§5.2）
+    chest: '遗赠库', camp: '最后一夜',
+    echo: Object.freeze({ cols: Object.freeze([1, 2, 4]), max: 3 }),   // 回响事件：进第 1 / 2 / 4 层前各抽 1 个（§4）
+    landing: Object.freeze({
+      title: '第 0 层 · 星径终点',
+      sub: '星径把你们送进一片寂静的星界。终点的平台上摆着几件前人留下的东西，两人各拿 1 件',
+      supplies: Object.freeze(['pathBeacon', 'a4Purse', 'a4Coat', 'a4Tune', 'shieldCore', 'energyJar']),
+    }),
+    worm: Object.freeze({ lines: Object.freeze(['两人的合体技织出一条稳稳的星径', '四颗星球的门一扇接一扇亮起', '织机的这一头，总要有人看着']), to: '艾瑟拉' }),
+    frag: 4,
+  }),
 });
-export const MAX_ACT = 3;
+export const MAX_ACT = 4;   // 终幕已接入（终幕关卡岗 2026-11-21）：第三幕虫洞后进终幕着陆，终幕最终首领后通关结算
 
 /** 首领的"考点一句话"（地图终点预告；遭遇表有 hint 字段时以遭遇表为准）。文案：第一幕由星位盘岗、第二幕由第二幕首领岗给（2026-11-21）。 */
 export const BOSS_HINTS = Object.freeze({
@@ -101,7 +127,7 @@ export function actInfo(n) {
 /** 列 c 的地名。 */
 export const regionAt = (n, c) => { const r = actOf(n).regions; return r[Math.max(0, Math.min(r.length - 1, c | 0))] || ''; };
 /** 地图生成参数（map.genMap 的 opts）。 */
-export const mapOpts = (n) => { const a = actOf(n); return { act: a.n, cols: a.cols, fixed: a.fixed, wt: a.wt, splitTries: a.split.tries, splitP: a.split.p }; };
+export const mapOpts = (n) => { const a = actOf(n); const o = { act: a.n, cols: a.cols, fixed: a.fixed, wt: a.wt, splitTries: a.split.tries, splitP: a.split.p }; if (a.line) { o.line = a.line; o.lane = a.lane; } return o; };   // line：单线地图（终幕）
 /** 开战时按幕覆盖的规则（只覆盖与第一幕不同的键；第一幕返回 null，配置逐位不变）。 */
 export function actRules(n) {
   const a = actOf(n);
@@ -120,4 +146,8 @@ export const ACT_SUPPLIES = Object.freeze([
   { key: 'a3Coat', name: '前人的防寒外套', kind: 'maxhp', n: 8, rarity: 'common', text: '最大生命 +8' },
   { key: 'a3Chisel', name: '凿冰工具', kind: 'strike', rarity: 'common', text: '从牌组删除 1 张打击' },
   { key: 'a3Tune', name: '信标的校准仪', kind: 'upRand', n: 2, rarity: 'common', text: '随机升级 2 张牌' },
+  // 终幕「星径终点」【暂定·待制作人确认：名字与数值】（终幕_v1 §4 #0：偏向首领战；遗物「星径终点的信标」走 relic 类，key = core 遗物 id）
+  { key: 'a4Purse', name: '前人的旅费', kind: 'gold', n: 100, rarity: 'common', text: '立即获得 100 金币' },
+  { key: 'a4Coat', name: '观星庭的披风', kind: 'maxhp', n: 8, rarity: 'common', text: '最大生命 +8' },
+  { key: 'a4Tune', name: '织机的余温', kind: 'upRand', n: 2, rarity: 'common', text: '随机升级 2 张牌' },
 ]);

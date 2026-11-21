@@ -1,4 +1,4 @@
-/* 菲儿 Q 版比例 · 战斗站位合照（技术美术 2026-11-21；比例方案 src/actors/reshape.js，开关 ?reshape=gunner:q）
+/* 菲尔 Q 版比例 · 战斗站位合照（技术美术 2026-11-21；比例方案 src/actors/reshape.js，开关 ?reshape=gunner:q）
  * 运行：node tools/run.mjs gunner_q_ratio        （1280×720；W=1600 H=900 另跑一次）
  * 做什么：调试战斗 H1（seed 2）分别以 原比例 / Q 比例 打开，待机定格截两张，裁出两位角色区域左右拼成一张
  *   work/shots/gunner_q_ratio_battle.png（左 = 原比例、右 = Q 比例）；Q 比例下再打一张双枪点射，子弹飞到半路定格
@@ -25,7 +25,7 @@ export default async function (page, c) {
   watchConsole(page);
   const res = {};
   for (const mode of ['off', 'q']) {
-    await open(page, 'enc=H1&seed=2&speed=1&reshape=gunner:' + mode);
+    await open(page, 'enc=H1&seed=2&speed=1&gunnerSd=v2&reshape=gunner:' + mode);   // 比例方案 q 只对旧 4.4 头身图（gunner_v2）有效，2026-11-21 起缺省是 v4，要 ?gunnerSd=v2
     await page.evaluate(() => window.__ts.restart({ seed: 2, enc: 'H1', decks: { p1: ['starMark', 'starMark', 'starMark', 'starMark', 'starMark'], p2: ['twinShot', 'twinShot', 'twinShot', 'twinShot', 'twinShot'] } }));
     await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors') && document.querySelectorAll('[data-ts="actor"][data-skel]').length >= 2; }, null, { timeout: 20000 }).catch(() => {});
     await park(page);
@@ -35,13 +35,13 @@ export default async function (page, c) {
     c.log('[anchors ' + mode + ']', JSON.stringify(res[mode]));
     const f = path.join(SHOTS, `_gq_battle_${mode}${SUF}.png`);
     await page.screenshot({ path: f });
-    check(`${TAG} ${mode} 菲儿是骨骼演员、锚点可读`, !!(res[mode] && res[mode].foot && res[mode].muzzle), res[mode]);
+    check(`${TAG} ${mode} 菲尔是骨骼演员、锚点可读`, !!(res[mode] && res[mode].foot && res[mode].muzzle), res[mode]);
     await checkErrors(page, `${TAG} ${mode} 待机`);
   }
   const o = res.off, q = res.q;
   check(`${TAG} 两种比例下脚底锚点相同（站位不变）`, o && q && Math.abs(o.foot[0] - q.foot[0]) < 0.6 && Math.abs(o.foot[1] - q.foot[1]) < 0.6, { off: o && o.foot, q: q && q.foot });
   check(`${TAG} Q 比例开关生效：举枪的枪口锚点位置变了（腿短、手臂短 → 枪口更低）`, o && q && q.muzzle[1] > o.muzzle[1] + 5, { off: o && o.muzzle, q: q && q.muzzle });
-  // 拼图：两位角色区域（按露缇亚 / 菲儿的脚底与头顶锚点框出，设计坐标 = 视口像素 × 比例，这里直接用视口截图按比例裁）
+  // 拼图：两位角色区域（按露缇亚 / 菲尔的脚底与头顶锚点框出，设计坐标 = 视口像素 × 比例，这里直接用视口截图按比例裁）
   try {
     const A = readPng(path.join(SHOTS, `_gq_battle_off${SUF}.png`)), B = readPng(path.join(SHOTS, `_gq_battle_q${SUF}.png`));
     const k = await page.evaluate(() => { const el = document.querySelector('.ts-l3') || document.body, r = el.getBoundingClientRect(); return { w: r.width, h: r.height, x: r.left, y: r.top }; });
@@ -90,7 +90,7 @@ export default async function (page, c) {
   await checkErrors(page, `${TAG} 开枪后`);
 
   // 主页合照（Q 比例）：主菜单左下两位
-  await open(page, 'reshape=gunner:q', { noIdle: true });
+  await open(page, 'gunnerSd=v2&reshape=gunner:q', { noIdle: true });
   await page.waitForTimeout(2500);
   await page.screenshot({ path: path.join(SHOTS, `gunner_q_ratio_home${SUF}.png`) });
   await checkErrors(page, `${TAG} 主页`);

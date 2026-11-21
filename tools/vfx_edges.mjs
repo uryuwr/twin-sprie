@@ -24,6 +24,8 @@ export { edgeCheck, cellTable, ATLAS, NOISE, RAMP_W, RAMP_ROWS } from './src/ren
 export { createVfxPlayer } from './src/battle/fx/vfx_play.js';
 export { TIER } from './src/battle/fx/vfx_recipes.js';
 export { MOTIFS } from './src/battle/fx/vfx_motifs.js';
+export { ENEMY_FX } from './src/battle/fx/vfx_enemy.js';
+export { ENEMIES } from './src/core/data/enemies.js';
 `;
 const res = await build({ stdin: { contents: entry, resolveDir: ROOT, loader: 'js', sourcefile: 'edges_entry.js' }, bundle: true, format: 'iife', globalName: 'TSVFX', write: false, target: 'es2020', logLevel: 'warning' });
 const lib = res.outputFiles[0].text;
@@ -69,6 +71,27 @@ const page = String.raw`
         C.foe = { x: 1072, y: 460 };
         L.MOTIFS[m](C, { delta: 2, layers: 4, style: m === 'detonate' ? 'cross' : 'shatter', n: 6, key: 'vuln', to: { x: 215, y: 380 } });
       });
+    });
+  });
+  // 敌人 / 首领出招（vfx_enemy.js）：每只敌人每个招式 出手 → 每段命中（横扫两人）→ 收招，逐帧收集（特效美术 2026-11-21）
+  var fkey = null, fint = null;
+  var hostE = Object.assign({}, host, { unitKey: function () { return fkey; }, intentOf: function () { return fint; } });
+  var pe = L.createVfxPlayer(vfx, hostE);
+  Object.keys(L.ENEMY_FX).forEach(function (k) {
+    var def = L.ENEMIES[k]; if (!def || !def.moves) return;
+    Object.keys(def.moves).forEach(function (mv) {
+      var m = def.moves[mv], tag = 'foe:' + k + '.' + mv;
+      vfx.clear(); vfx.clearUnits(); fkey = k; fint = { target: m.target === 'all' ? 'both' : 'p1' };
+      try {
+        pe.enemyAct({ eid: 'e1', move: mv, kind: m.dmg ? 'attack' : 'block' });
+        for (var s0 = 0; s0 < 12; s0++) { vfx.step(1 / 30, 1 / 30); if (s0 % 3 === 0) collect(tag); }
+        if (m.dmg) {
+          var hits = m.hits || 1, tl = m.target === 'all' ? ['p1', 'p2'] : ['p1'];
+          for (var h = 1; h <= hits; h++) tl.forEach(function (t) { pe.hit({ src: 'e1', target: t, kind: 'attack', amount: m.dmg, hpLoss: m.dmg, blocked: 0, hit: h, hits: hits }, 0); });
+        }
+        for (var s1 = 0; s1 < 45; s1++) { vfx.step(1 / 30, 1 / 30); if (s1 % 3 === 0) collect(tag); }
+        pe.enemyEnd({ eid: 'e1' });
+      } catch (e) { out.fails.push({ motif: tag, err: String(e && e.message || e) }); }
     });
   });
   runFor('(常驻附着)', function () { vfx.setUnit('e1', { burn: 6, p1: 4, p2: 3, vuln: 1, weak: 1, block: 8 }); vfx.setUnit('p1', { block: 6, weak: 1, vuln: 1 }); });
@@ -143,7 +166,7 @@ const page = String.raw`
       var o = (y * w + x) * 4; if (!mk[o + 3]) continue;
       var edge = !mk[o + 3 - 4] || !mk[o + 3 + 4] || !mk[o + 3 - w * 4] || !mk[o + 3 + w * 4];
       if (!edge) continue;
-      nb++; if (fx[o + 3] > 2) { nbad++; if (samples.length < 12 && fx[o + 3] > 20) samples.push({ a: fx[o + 3], u: +(dg[o] / 255).toFixed(3), v: +(dg[o + 1] / 255).toFixed(3), hw: +(dg[o + 2] / 255 * 64).toFixed(1), len: Math.round(dg[o + 3] / 255 * 1024) }); }
+      nb++; if (fx[o + 3] > 2) { nbad++; if (samples.length < 12) samples.push({ a: fx[o + 3], u: +(dg[o] / 255).toFixed(3), v: +(dg[o + 1] / 255).toFixed(3), hw: +(dg[o + 2] / 255 * 64).toFixed(1), len: Math.round(dg[o + 3] / 255 * 1024) }); }
       if (fx[o + 3] > mx) { mx = fx[o + 3]; wx = x; wy = y; }
     }
     out.strips++;

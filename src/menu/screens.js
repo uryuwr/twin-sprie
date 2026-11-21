@@ -22,7 +22,8 @@ const back = (to) => `<div class="rn-back">${btn('返回', 'go', to, { icon: 'ar
 /* ---------- 模式选择 ---------- */
 const mode = {
   render() {
-    const card = (k, h, ph, lis, o) => `<div class="rn-mcard rn-panel${o && o.lan ? ' is-lan' : ''}" data-act="mode" data-arg="${k}"><span class="pg-mc-ic">${o && o.lan ? isvg('lan', { size: 48 }) : bustHTML('lutia', '露', 64, 'pg-mc-av ts-p1') + bustHTML('gunner', '菲', 64, 'pg-mc-av ts-p2')}</span><span class="pg-mc-sub ui-t-eyebrow">${ph}</span><h3>${h}</h3><ul>${lis.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${o && o.lan ? '<span class="rn-chip is-ind">同一 Wi-Fi / 路由器 · 房间码加入</span>' : ''}</div>`;
+    // 三张模式卡（UI 美术 2026-11-21，设计系统 v2）：一层框瓷卡，整卡可点；卡头 = 胸像 / 联机图标 + 眉题，宋体标题；要点是发丝线分隔的短句（不用圆点列表），底部只读标签
+    const card = (k, h, ph, lis, o) => `<div class="rn-mcard pv-mcard ui-p1${o && o.lan ? ' is-lan' : ''}" role="button" data-act="mode" data-arg="${k}"><span class="pg-mc-ic">${o && o.lan ? isvg('lan', { size: 48 }) : bustHTML('lutia', '露', 64, 'pg-mc-av ts-p1') + bustHTML('gunner', '菲', 64, 'pg-mc-av ts-p2')}</span><span class="pg-mc-sub ui-t-eyebrow">${ph}</span><h3 class="pv-mc-h">${h}</h3><ul class="pv-mc-list">${lis.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><span class="ui-tag pv-mc-tag">${o && o.lan ? isvg('lan', { size: 16 }) + '同一 Wi-Fi / 路由器 · 房间码加入' : isvg('hand', { size: 16 }) + '不用联网'}</span></div>`;
     return `${bg()}${back('title')}<div class="rn-hdr is-light"><h2>新的旅程</h2><p>两个人一起爬塔。一个人也能玩：一人操控两名角色。</p></div>
 <div class="rn-modes">${card('single', '单人双控', '一台电脑 · 一个人', ['一人操控两名角色（战斗里 Tab 切换）', '地图点节点直接出发', '奖励两栏并排，把一张送给搭档 = 赠予', '星匣直接分配，没有撞车'])}
 ${card('host', '局域网 · 建房', '两台电脑 · 同一局域网', ['你是主机（1P），负责定序与存档', '把地址告诉搭档，打开就入座', '版本不一致不能开局'], { lan: true })}
@@ -62,7 +63,7 @@ const select = {
       const c = CHARS[ch], name = charName(ch);
       return `<div class="sl-seat ui-p1 ts-${p}${act ? ' is-act' : ''}" data-act="seat" data-arg="${p}" data-ts="runSeat" data-pid="${p}" style="left:${x}px">
 ${bustHTML(ch, name, 104, 'sl-bust')}${head}<div class="sl-id"><b>${esc(name)}</b><i>${esc(c.tag)}</i></div>
-<button type="button" class="ui-b2 sl-more${M.info === p ? ' is-on' : ''}" data-act="seatInfo" data-arg="${p}"><span>起始遗物 · 牌组</span><svg class="rn-ic sl-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${M.info === p ? 'M6 15L12 9L18 15' : 'M6 9L12 15L18 9'}"/></svg></button></div>`;
+<button type="button" class="ui-b2 sl-more${M.info === p ? ' is-on' : ''}" data-act="seatInfo" data-arg="${p}"><span>起始遗物 · 牌组</span>${isvg('forward', { size: 18, cls: 'sl-chev' + (M.info === p ? ' is-up' : '') })}</button></div>`;
     };
     const info = (() => {
       const p = M.info, ch = p && chars[p];

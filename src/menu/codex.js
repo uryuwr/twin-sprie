@@ -2,7 +2,7 @@
  * 两个入口共用一套渲染：
  *   - 主页星盘仪菜单"星录" → 菜单界面 codex（A.menu 存页签 / 筛选 / 页码）；背景 = 全局舞台 page 场景（app.js 切，和主页同一家族，不用生图）。
  *   - 局内头像徽章小卡的"星录" → 覆盖层 A.ov = {t: 'codex', …}（盖在当前页上，Esc 关）；打开时直接停在那名角色的页签。
- * 页签：露缇亚 / 菲儿 / 诺瓦（锁定：剪影 + 稍后开放）/ 通用 / 双人。
+ * 页签：露缇亚 / 菲尔 / 诺瓦（锁定：剪影 + 稍后开放）/ 通用 / 双人 / 敌人（版式另见 codex_enemy.js：目录条 + 一种一页，立像是烘焙好的静帧）。
  * 版式（1600×900，一屏放下，不滚动）：左 = 角色信息瓷面板（立绘、定位、背景、起始遗物、起始牌组、流派）；
  *   右上 = 进度 + 筛选（瓷面板）；右下 = 卡牌网格 7 × 2 = 14 张一页，直接放在场景上；翻页 = 按钮 / 滚轮 / ← →。
  * 卡面一律用游戏卡面组件 buildCard（经 widgets.cardHTML，悬停 = 和全场一样的关键词浮签）；点一张已录入的卡 = 详情覆盖层
@@ -17,6 +17,7 @@ import { buildCard } from '../battle/cards/card.js';
 import { codexTabs, tabOf, tabCards, filterSort, progressOf, unlockedSet, codexSummary, sourceText } from '../run/codex.js';
 import { CODEX_CHARS, CODEX_GROUPS } from '../run/data/codex_text.js';
 import { cstSVG, cstStars, cardCst } from '../ui/constellations.js';
+import { enemyPageHTML, enemySumHTML, enemyView, enemyFlip } from './codex_enemy.js';   // 敌人页（2026-11-21，方案 C 图志页）
 
 export const CX_PER = 14;           // 7 × 2
 const COLS = 7, CS = 0.8;           // 卡缩放：168×236 → 134×189
@@ -29,7 +30,7 @@ const LOCK_TIP = '尚未录入：在旅途中遇见后录入（奖励、商店�
 /** 新的图鉴状态（页签 / 筛选 / 排序 / 升级开关 / 页码）。 */
 export function cxState(tab) {
   const t = tabOf(tab) ? tab : 'lutia';
-  return { tab: t, page: 0, ft: 'all', fr: 'all', fc: 'all', fs: 'all', sort: 'rarity', up: false };
+  return { tab: t, page: 0, ft: 'all', fr: 'all', fc: 'all', fs: 'all', sort: 'rarity', up: false, ea: 1, es: null };   // ea / es：敌人页的幕与当前条目
 }
 /** 当前筛选下的卡（网格、滚轮翻页、单测共用一处，免得页数各算各的）。fs = 流派星座（流派星座 v1，2026-11-21）：
  *  和费用筛选同一口径，只列已录入的卡——未录入的卡卡面不画星座徽章，筛一下就知道它属于哪个流派会泄露信息。 */
@@ -124,7 +125,7 @@ function progressHTML(t, prog) {
 function rightHTML(t, st, U) {
   if (t.locked) {
     const T = CODEX_CHARS[t.k] || {};
-    return `<div class="cx-right"><div class="cx-tools ui-p1 is-lock" data-ts="codexLocked"><span class="cx-lock">${isvg('locked', { size: 32 })}</span><div><b class="cx-name">${esc(t.name)}的卡牌还没开放</b><p class="cx-bio">${esc(T.lock || '稍后开放')}：第一幕先开放露缇亚与菲儿</p></div></div></div>`;
+    return `<div class="cx-right"><div class="cx-tools ui-p1 is-lock" data-ts="codexLocked"><span class="cx-lock">${isvg('locked', { size: 32 })}</span><div><b class="cx-name">${esc(t.name)}的卡牌还没开放</b><p class="cx-bio">${esc(T.lock || '稍后开放')}：第一幕先开放露缇亚与菲尔</p></div></div></div>`;
   }
   const all = tabCards(t.k), prog = progressOf(all, U), list = cxList(t, st, U);
   const pages = Math.max(1, Math.ceil(list.length / CX_PER));
@@ -148,7 +149,7 @@ function rightHTML(t, st, U) {
 export function codexHTML(A, st, mode) {
   const U = unlockedSet(), t = tabOf(st.tab) || codexTabs()[0], sum = codexSummary(U);
   const tabs = codexTabs().map((x) => {
-    const lead = x.kind === 'char' ? (x.locked ? `<span class="cx-tav is-lock">${isvg('locked', { size: 24 })}</span>` : bustHTML(x.k, x.name, 36, 'cx-tav')) : `<span class="cx-tav is-ic">${isvg(x.k === 'duo' ? 'resonance' : 'deck', { size: 24 })}</span>`;
+    const lead = x.kind === 'char' ? (x.locked ? `<span class="cx-tav is-lock">${isvg('locked', { size: 24 })}</span>` : bustHTML(x.k, x.name, 36, 'cx-tav')) : `<span class="cx-tav is-ic">${isvg(x.k === 'duo' ? 'resonance' : x.kind === 'enemy' ? 'n-fight' : 'deck', { size: 24 })}</span>`;
     return `<button type="button" class="${x.k === t.k ? 'is-on' : ''}${x.locked ? ' is-lock' : ''}" data-act="cxTab" data-arg="${x.k}" data-ts="codexTab" data-k="${x.k}">${lead}<span>${esc(x.name)}</span></button>`;
   }).join('');
   const head = mode === 'ov'
@@ -157,8 +158,8 @@ export function codexHTML(A, st, mode) {
   return `${mode === 'ov' ? '' : '<div class="rn-pagebg"></div>'}<div class="cx-page" data-ts="codex" data-mode="${mode}" data-tab="${t.k}">${head}
 <h2 class="cx-title ui-t-page ui-on-scene">${isvg(ICON_CODEX(), { size: 32 })}<span>星录</span></h2>
 <div class="cx-tabs ui-seg ui-on-dark" role="tablist">${tabs}</div>
-<div class="cx-sum ui-on-scene" data-ts="codexSum" data-got="${sum.got}" data-total="${sum.total}"><span>全部已录入</span><b class="ui-num">${sum.got}<span class="of"> / ${sum.total}</span></b></div>
-${t.kind === 'char' ? charPanel(t, st) : groupPanel(t)}${rightHTML(t, st, U)}</div>`;
+${t.kind === 'enemy' ? enemySumHTML(enemyView()) : `<div class="cx-sum ui-on-scene" data-ts="codexSum" data-got="${sum.got}" data-total="${sum.total}"><span>全部已录入</span><b class="ui-num">${sum.got}<span class="of"> / ${sum.total}</span></b></div>`}
+${t.kind === 'enemy' ? enemyPageHTML(st) : (t.kind === 'char' ? charPanel(t, st) : groupPanel(t)) + rightHTML(t, st, U)}</div>`;
 }
 
 /* ---------- 卡牌详情覆盖层（大图 + 升级前 / 后 + 关键词 + 来源） ---------- */
@@ -202,7 +203,9 @@ export function codexAct(A, act, arg) {
     case 'cxTab': if (!tabOf(arg)) return true; st.tab = arg; st.page = 0; st.ft = 'all'; st.fr = 'all'; st.fc = 'all'; st.fs = 'all'; break;
     case 'cxSet': { const i = String(arg).indexOf(':'), k = String(arg).slice(0, i), v = String(arg).slice(i + 1); if (!['ft', 'fr', 'fc', 'fs', 'sort'].includes(k)) return true; st[k] = k === 'fs' && st.fs === v ? 'all' : v; st.page = 0; break; }   // fs 同值再点 = 取消
     case 'cxUp': st.up = !st.up; break;
-    case 'cxPage': st.page = (st.page | 0) + Number(arg); break;   // 越界在渲染时夹住
+    case 'cxPage': if (st.tab === 'enemy') { if (!enemyFlip(st, Number(arg) < 0 ? -1 : 1)) return true; break; } st.page = (st.page | 0) + Number(arg); break;   // 越界在渲染时夹住；敌人页 = 本幕上一种 / 下一种
+    case 'cxEAct': st.ea = Number(arg) || 1; st.es = null; break;   // 敌人页：换幕（停在本幕第一种）
+    case 'cxESel': st.es = String(arg); break;                       // 敌人页：目录条点一种
     default: return false;
   }
   rerender(A);
@@ -219,6 +222,7 @@ export function bindCodexInput(A) {
     if (!st) return false;
     const t = tabOf(st.tab);
     if (!t || t.locked) return true;
+    if (t.kind === 'enemy') { if (enemyFlip(st, d)) rerender(A); return true; }
     const n = cxList(t, st, unlockedSet()).length, pages = Math.max(1, Math.ceil(n / CX_PER));
     const p = Math.max(0, Math.min(pages - 1, (st.page | 0) + d));
     if (p !== st.page) { st.page = p; rerender(A); }
@@ -241,7 +245,7 @@ export function bindCodexInput(A) {
 }
 
 /* ---------- 菜单界面（主页入口） ---------- */
-const ACT_NAMES = ['cxTab', 'cxSet', 'cxUp', 'cxPage', 'cxCard'];
+const ACT_NAMES = ['cxTab', 'cxSet', 'cxUp', 'cxPage', 'cxCard', 'cxEAct', 'cxESel'];
 export const codexScreen = {
   render(A) {
     if (!A.menu.cx) A.menu.cx = cxState(A.menu.tab);

@@ -82,7 +82,7 @@ function tabCos(m) {
 }
 
 export const meta = {
-  scene: 'home',
+  scene: 'homestill',   // 主页同一片深空的静帧版（src/render/stage.js；页面静止时零动画帧，UI 美术 2026-11-21）
   sceneParams: () => ({ act: homeSky(), V: [MCX, MCY], L: [-60, -100], dial: [MCX, MCY, MR + 30], plate: 230, lens: 1, halo: 1, stand: [0, 0, 0, 0] }),
   render(A) {
     const m = flow.loadMeta(), nx = nextUnlock(m), tab = (A.menu && A.menu.metaTab) || 'unl';

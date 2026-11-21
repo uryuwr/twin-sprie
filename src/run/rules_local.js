@@ -5,7 +5,7 @@
  *   genShop       商店（局内流程 §3.1：个人货架 5 张 1 张半价 + 共享柜台 2 卡 3 遗物；价格 局内流程 §5）。
  * 随机：局内分流 run.rs.<流>（整数）↔ core 的 {s} 状态对象，调用前后互相写回，结果确定。 */
 import * as core from '../core/index.js';
-import { cardDef, relicDef, relicPool, RARITY_ORDER } from './core_adapter.js';
+import { cardDef, relicDef, relicPool, RARITY_ORDER, transferWhy } from './core_adapter.js';
 
 const RORD = RARITY_ORDER;
 const seenOf = (run, p) => run.P[p].seenKw || (run.P[p].seenKw = []);
@@ -29,9 +29,9 @@ function withStream(run, stream, fn) {
 }
 
 /** 卡牌三选一。kind：fight / elite / boss（战斗奖励，走 core）；unc / rare（事件，本地）。ownOnly：只从本角色池。 */
-export function rollCards(run, R, p, kind, ownOnly) {
+export function rollCards(run, R, p, kind, ownOnly, chOver) {
   const P = run.P[p];
-  if (kind === 'fight' || kind === 'elite' || kind === 'boss') {
+  if (kind === 'fight' || kind === 'elite' || kind === 'boss' || kind === 'guard') {   // guard：终幕守关首领（core REWARD.byAct[4].guard）
     const r = withStream(run, 'reward', (rng) => core.rollCardReward({
       char: P.ch, deck: P.deck.map((x) => (x.up ? { id: x.id, up: 1 } : x.id)), battleNo: run.battlesDone, eliteCleared: run.elitesDone > 0,
       kind: kind === 'fight' ? 'normal' : kind, rarePity: P.pity, seen: seenOf(run, p).slice(), act: run.act || 1,
@@ -44,7 +44,8 @@ export function rollCards(run, R, p, kind, ownOnly) {
   // 事件：罕见（本角色池）/ 稀有（本角色 + 通用 + 双人）三选一，不受分层限制（事件奖励本来就是"超前拿一张"）
   const rarity = kind === 'unc' ? 'uncommon' : 'rare';
   const tiers = (run.act || 1) >= 2 ? core.openTiers(99, true, run.act) : undefined;   // 第二幕起事件也能出 T3 新卡（第一幕缺省分层，结果逐位不变）
-  let pool = poolOf(run, P.ch, { rarity, tiers });
+  let pool = poolOf(run, chOver || P.ch, { rarity, tiers });
+  if (chOver) pool = pool.filter((id) => !transferWhy(id, 'gift'));   // 别人的卡池（终幕「没送出的礼物」）：标志牌等不能流通的不出
   if (!ownOnly) pool = pool.concat(poolOf(run, 'colorless', { rarity, tiers }), poolOf(run, 'duo', { rarity, tiers }));
   const ids = R.shuffle('reward', pool).slice(0, 3);
   markSeen(run, p, ids);

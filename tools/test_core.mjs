@@ -685,17 +685,25 @@ section("红线上限：单回合单人受伤 ≤ 上限（与模拟基线一致
     B3: 30, "B3·阶段二": 26, B3b: 30, "B3b·阶段二": 32, B3c: 28, "B3c·阶段二": 26,   // 第三幕首领轮换（第三幕首领岗 2026-11-21；上限 28、蓄力 36：B3 30 = ✦ 渊寒、B3b 30 / 32 = ✦ 吞噬（阶段二 +2 力量）、B3c 28 = ✦ 极夜）   // 第二幕首领轮换：环暮 / 千灯（第二幕首领岗 2026-11-21 校准后；B2b 28 = ✦ 日落之咬、B2c 30 = ✦ 万灯齐明 14 + 2 × 8 盏，蓄力上限 35；衡校准后 20 / 22）
     EA1: 9, EA2: 13, EA3: 16, HA1: 17, HA2: 17, HA3: 15, HA4: 15, HA5: 15, LA1: 24, LA2: 16, LA3: 19,
     EB1: 10, EB2: 15, EB3: 11, HB1: 16, HB2: 14, HB3: 14, HB4: 15, HB5: 15, LB1: 26, LB2: 16, LB3: 15,
-    V1: 14, V2: 14, V3: 14, V4: 12, V5: 12 };   // 第一幕异变遭遇（星蚀强化亚种只加生命：峰值 = 对应的 H3 / H4 / H1 / E3 / E1 组合；亚种分布岗 2026-11-21）   // 第三幕（上限 RULES.actCaps[3]：普通 17 / 精英 24，蓄力 28；玩法系统 2026-11-21，work/act3_tune/check.mjs；超额塞状态牌的 3 伤计入）   // 第二幕（上限 RULES.actCaps[2]：普通 17 / 精英 23，蓄力 27；玩法系统 2026-11-21，work/act2_tune/check.mjs）   // v1.4 重标（= tools/sim/run.mjs --check）；v1.3 是 9 / 9 / 11 / 14 / 14 / 12 / 12 / 22 / 18 / 18 / 26 / 20
-  const cases = Object.keys(ENCOUNTERS).flatMap((id) => (ENCOUNTERS[id].tier === "boss" ? [[id, false], [id, true]] : [[id, false]]));
-  for (const [id, p2] of cases) {
-    const E0 = ENCOUNTERS[id], viaList = p2 && E0.phase2List;   // 衡：两半倒下才生成合衡，静态检查直接从合衡开局
+    V1: 14, V2: 14, V3: 14, V4: 12, V5: 12,
+    // 终幕（终幕首领规则程序岗 2026-11-21；上限首领 28、蓄力 36）：G4a 28 = ✦ 断经（伊瑟 / 苍翼回响），孢冠回响 31 = ✦ 断经 20 + 4 × 2 孢囊 + 孢囊敌方回合开始 3；
+    // 阶段二各 24 = 双梭 / 漩涡 (10 + 2) × 2；G4b 26 = ✦ 吞没；G4c 28 = ✦ 断线；B4 30 = ✦ 断经、阶段二 26 = 归途之斩 21 + 孤立 5、阶段三 27 = 织命 24 + 力量 3
+    G4a: 28, "G4a·阶段二": 24, "G4a·回响B1b": 28, "G4a·回响B1c": 31, G4b: 26, "G4b·阶段二": 24, G4c: 28, "G4c·阶段二": 24, B4: 30, "B4·阶段二": 26, "B4·阶段三": 27 };   // 第一幕异变遭遇（星蚀强化亚种只加生命：峰值 = 对应的 H3 / H4 / H1 / E3 / E1 组合；亚种分布岗 2026-11-21）   // 第三幕（上限 RULES.actCaps[3]：普通 17 / 精英 24，蓄力 28；玩法系统 2026-11-21，work/act3_tune/check.mjs；超额塞状态牌的 3 伤计入）   // 第二幕（上限 RULES.actCaps[2]：普通 17 / 精英 23，蓄力 27；玩法系统 2026-11-21，work/act2_tune/check.mjs）   // v1.4 重标（= tools/sim/run.mjs --check）；v1.3 是 9 / 9 / 11 / 14 / 14 / 12 / 12 / 22 / 18 / 18 / 26 / 20
+  // 终幕：经纬第三段（phase3List）另开一场"阶段三"；织机守卫的回响变体（echoes）阶段一逐个扫
+  const cases = Object.keys(ENCOUNTERS).flatMap((id) => {
+    const E0 = ENCOUNTERS[id];
+    if (E0.tier !== "boss") return [[id, false]];
+    return [[id, false], [id, true], ...(E0.phase3List ? [[id, 3]] : []), ...(E0.echoes || []).slice(1).map((ec) => [id, false, ec])];
+  });
+  for (const [id, p2, echo] of cases) {
+    const E0 = ENCOUNTERS[id], lst = p2 === 3 ? E0.phase3List : p2 && E0.phase2List;   // 衡：两半倒下才生成合衡，静态检查直接从合衡开局（经纬同理）
     const { state: S } = createBattle({
-      seed: 0, enc: viaList ? undefined : id, encDef: viaList ? { tier: E0.tier, act: E0.act, list: E0.phase2List } : undefined, decks: STARTER_DECK, rng: { s: 1 }, hp: { p1: 1e9, p2: 1e9 },
-      rules: { maxTurns: 24, revealBoth: true }, sim: { worstStr: true, startPhase2: p2 },
+      seed: 0, enc: lst ? undefined : id, encDef: lst ? { tier: E0.tier, act: E0.act, list: lst } : undefined, decks: STARTER_DECK, rng: { s: 1 }, hp: { p1: 1e9, p2: 1e9 },
+      rules: { maxTurns: 24, revealBoth: true }, sim: { worstStr: true, startPhase2: !!p2 }, ...(echo ? { echo } : {}),
     });
     let guard = 0;
     while (S.phase === "player" && guard++ < 100) endBoth(S);
-    const tier = ENCOUNTERS[id].tier, key = p2 ? id + "·阶段二" : id;
+    const tier = ENCOUNTERS[id].tier, key = echo ? id + "·回响" + echo : p2 === 3 ? id + "·阶段三" : p2 ? id + "·阶段二" : id;
     ok(S.stats.capBreaches === 0, `红线 2：${key} 无超限回合（上限 ${RULES.caps[tier]}，蓄力 ${RULES.chargedCaps[tier]}）`, S.stats.peak);
     ok(S.stats.peak === EXPECT[key], `红线 2：${key} 最坏单回合单人 ${EXPECT[key]}（= 模拟基线）`, S.stats.peak);
   }
@@ -770,7 +778,7 @@ section("闭环 v1.2：数据表对账");
   const byChar = (ch) => Object.values(CARDS).filter((c) => c.char === ch && !c.starter && !c.eventOnly);   // eventOnly：事件放进牌组的本局临时牌（灯烬），不进池
   const cnt = (list) => ["common", "uncommon", "rare"].map((r) => list.filter((c) => c.rarity === r).length).join("/");
   ok(byChar("lutia").length === 38 && cnt(byChar("lutia")) === "17/13/8", "露缇亚卡池 38 张（v1.5 扩充：普通 17 / 罕见 13 / 稀有 8）", cnt(byChar("lutia")));
-  ok(byChar("gunner").length === 36 && cnt(byChar("gunner")) === "15/13/8", "菲儿卡池 36 张（v1.5 扩充：普通 15 / 罕见 13 / 稀有 8）", cnt(byChar("gunner")));
+  ok(byChar("gunner").length === 36 && cnt(byChar("gunner")) === "15/13/8", "菲尔卡池 36 张（v1.5 扩充：普通 15 / 罕见 13 / 稀有 8）", cnt(byChar("gunner")));
   ok(byChar("colorless").length === 8, "通用 8 张（v1.5 +拂尘）", byChar("colorless").length);
   ok(byChar("duo").length === 11, "双人 11 张（v1.5 +同缆星链、双星加冕）", byChar("duo").length);
   // v1.5：扩充卡全部在 T3（第二幕起进池）；T3 只在 act ≥ 2 时开放
@@ -820,7 +828,7 @@ section("闭环 v1.2：起始配置 / 开场遗物 / 首手固定（P13）");
     const { state: S } = mkLoop("E1", seed);
     ok(S.players.p1.hand.some((c) => c.id === "breakStar") && S.players.p2.hand.some((c) => c.id === "twinShot"), `首手固定：露缇亚破星斩、火枪少女双枪点射 seed${seed}`);
     ok(S.enemies.every((e) => e.marks.p1 === 2), `星形发饰：开场所有敌人刻 2（露缇亚颜色）seed${seed}`, S.enemies.map((e) => e.marks));
-    ok(S.players.p1.name === "露缇亚" && S.players.p2.name === "菲儿", "名字从角色表来");
+    ok(S.players.p1.name === "露缇亚" && S.players.p2.name === "菲尔", "名字从角色表来");
   }
   const st = starterConfig("gunner");
   ok(st.deck.length === 10 && st.relics[0] === "tracerWheel" && st.firstDet === "twinShot", "starterConfig：火枪少女", st);
@@ -1489,7 +1497,7 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   const shop = relicPoolIds(["lutia", "gunner"], { shop: true });
   const pool = relicPoolIds(["lutia", "gunner"]);
   ok(J(shop) === J(["starAtlas", "memberCard"]) && !pool.includes("starAtlas") && !pool.includes("windFlute") && !pool.includes("tideStone"), "商店专属池只有星图拓本、会员证；事件遗物不进随机池", shop);
-  ok(pool.includes("dawnHilt") && !relicPoolIds(["gunner", "nova"]).includes("dawnHilt") && !relicPoolIds(["lutia", "nova"]).includes("fullChamber"), "角色专属：破晓剑镡只给有露缇亚的队伍，满膛誓约只给有菲儿的队伍");
+  ok(pool.includes("dawnHilt") && !relicPoolIds(["gunner", "nova"]).includes("dawnHilt") && !relicPoolIds(["lutia", "nova"]).includes("fullChamber"), "角色专属：破晓剑镡只给有露缇亚的队伍，满膛誓约只给有菲尔的队伍");
   ok(/−20%/.test(selectors.relicView("memberCard").text), "会员证文案", selectors.relicView("memberCard").text);
   // 奖励：通用 / 双人小池子（< 3 张）也能出稀有 / 罕见（v1.4 前永远回落）
   const seenIds = new Set();
@@ -1530,9 +1538,9 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   // 遗物图标键：每件遗物都有，且都是页面重设计 icons.js 里已有的键（新键先写进图标需求清单，不在这里乱填）
   const ICON_KEYS = ["energy", "coin", "deck", "draw", "discard", "exhaust", "relic", "hp", "frag", "hand", "mark", "engrave", "det", "trap", "block", "burn", "echo", "soul", "revive",
     "ammo", "load", "fire", "retain", "transfer", "link", "taunt", "thorns", "fixedAim", "str", "weak", "vuln", "clog", "plating", "lock", "resonance"];
-  // v1.4.1 起始伏星按角色分开：露缇亚 誓约星盾（守护 + 给攻击者刻印）、菲儿 警戒射击（进攻：回敬攻击者 + 装填，不替队友挡）
-  ok(CHARACTERS.lutia.deck.includes("vowShield") && CHARACTERS.gunner.deck.includes("overwatch") && !CHARACTERS.lutia.deck.includes("guardStar") && !CHARACTERS.gunner.deck.includes("guardStar"), "起始伏星：露缇亚誓约星盾、菲儿警戒射击");
-  ok(["overwatch", "flameCurtain", "fireLine"].every((id) => !CARDS[id].trap.block && !CARDS[id].trap.blockBoth && !CARDS_UP[id].trap.block), "菲儿的伏星不替身前角色挡（没有格挡效果）");
+  // v1.4.1 起始伏星按角色分开：露缇亚 誓约星盾（守护 + 给攻击者刻印）、菲尔 警戒射击（进攻：回敬攻击者 + 装填，不替队友挡）
+  ok(CHARACTERS.lutia.deck.includes("vowShield") && CHARACTERS.gunner.deck.includes("overwatch") && !CHARACTERS.lutia.deck.includes("guardStar") && !CHARACTERS.gunner.deck.includes("guardStar"), "起始伏星：露缇亚誓约星盾、菲尔警戒射击");
+  ok(["overwatch", "flameCurtain", "fireLine"].every((id) => !CARDS[id].trap.block && !CARDS[id].trap.blockBoth && !CARDS_UP[id].trap.block), "菲尔的伏星不替身前角色挡（没有格挡效果）");
   ok(["lutia", "gunner"].every((k) => CHARACTERS[k].deck.filter((id) => CARDS[id].block || CARDS[id].blockAny || (CARDS[id].trap && CARDS[id].trap.block)).length >= 4), "起始牌组至少 4 张防御类（知识库：防御张数极敏感）");
   // Q11：第一场不出现火——两人起始牌组与起始遗物都不带灼烧
   ok(["lutia", "gunner"].every((k) => CHARACTERS[k].deck.every((id) => !CARDS[id].kw.includes("burn")) && !Object.keys(RELICS[CHARACTERS[k].relic]).some((f) => /burn/i.test(f))), "Q11：起始牌组与起始遗物都不带灼烧");
@@ -1907,7 +1915,7 @@ section("v1.5 卡池扩充：拂除 / 给搭档的引爆加成 / 星河不息 / 
     apply(S, { type: "playCard", pid: "p1", uid: g, target: e.id });
     const SG = CARDS.starGrant;
     ok(S.players.p2.detBoost === SG.allyDetBoost && e.marks.p1 === SG.mark && S.players.p1.block === SG.block, "星辉授予：格挡、对目标刻印、搭档下一次引爆每层 +N（数值读卡表）", { boost: S.players.p2.detBoost, m: e.marks.p1 });
-    const [t] = giveHand(S, "p2", ["riftPierce"]);   // 每层 +4（露缇亚的牌给菲儿用：测规则，不测归属）
+    const [t] = giveHand(S, "p2", ["riftPierce"]);   // 每层 +4（露缇亚的牌给菲尔用：测规则，不测归属）
     const hp0 = e.hp + e.block;
     const pv = selectors.preview(S, { type: "playCard", pid: "p2", uid: t, target: e.id });
     apply(S, { type: "playCard", pid: "p2", uid: t, target: e.id });
@@ -1949,7 +1957,7 @@ section("v1.5 卡池扩充：拂除 / 给搭档的引爆加成 / 星河不息 / 
     const f = E1(T); f.marks.p1 = 3; f.marks.p2 = 0;
     const [fe] = giveHand(T, "p2", ["flareEcho"]);
     apply(T, { type: "playCard", pid: "p2", uid: fe, target: f.id });
-    ok(!f.alive || (f.marks.p2 === 3 && f.marks.p1 === 0), "星火回响：引爆 3 层，回响 = 3 层（菲儿颜色）", f.marks);
+    ok(!f.alive || (f.marks.p2 === 3 && f.marks.p1 === 0), "星火回响：引爆 3 层，回响 = 3 层（菲尔颜色）", f.marks);
   }
   // —— 星棘光纹（thornsMark）：反击触发时再对攻击者刻印 1 ——
   {
@@ -1995,7 +2003,7 @@ section("v1.5 卡池扩充：拂除 / 给搭档的引爆加成 / 星河不息 / 
     force(S, "e1", "zap", "p2"); force(S, "e2", "zap", "p2");
     const plan = redirectPlan(S);
     const OC = CARDS.oathCrown;
-    ok(S.players.p1.taunt === OC.taunt && S.players.p1.block === OC.block && S.players.p1.thorns === OC.thorns && Object.keys(plan).length === 2, "万星守誓：格挡、反击、挺身 2 次（两只水母打菲儿都改打露缇亚）", plan);
+    ok(S.players.p1.taunt === OC.taunt && S.players.p1.block === OC.block && S.players.p1.thorns === OC.thorns && Object.keys(plan).length === 2, "万星守誓：格挡、反击、挺身 2 次（两只水母打菲尔都改打露缇亚）", plan);
   }
   // —— 星图满天：全体攻击的连携"各再刻印"；烈阳焚风：先消耗各目标灼烧再各灼烧 2 ——
   {

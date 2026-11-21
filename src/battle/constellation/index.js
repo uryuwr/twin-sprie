@@ -97,7 +97,8 @@ export function createConstView(opts) {
     const f = ctx.services && ctx.services.figOf ? ctx.services.figOf(v.eid) : null;
     const ring = vm.scene && vm.scene.ring;
     const cx = f && f.chest ? f.chest.x : ring ? ring.cx : 1230, cy = f && f.chest ? f.chest.y - 30 : ring ? ring.cy : 365;
-    const stars = v.slots.map((s) => ({ x: Math.round(cx + s.x * RING_R), y: Math.round(cy + s.y * RING_R), lit: s.lit, blocked: !!s.blocked, hidden: !!s.hidden && !s.lit }));   // 暗星盘：没显形、也没亮的星位不画
+    // 暗星盘：没显形、也没亮的星位不画。终幕：closed（潮位盘这一回合关闭的星位，世界层按"被占位"画暗环）、perm（归途星图永久点亮的星）
+    const stars = v.slots.map((s) => ({ x: Math.round(cx + s.x * RING_R), y: Math.round(cy + s.y * RING_R), lit: s.lit, blocked: !!s.blocked || !!s.closed, closed: !!s.closed, perm: !!s.perm, hidden: !!s.hidden && !s.lit }));
     const edges = [], shapes = [];
     v.shapes.forEach((sh, k) => {
       shapes.push(sh.slots);
@@ -170,7 +171,7 @@ export function createConstView(opts) {
     setStyle(panel, 'display', '');
     const g = geometry(vm, v);
     const gk = v.id + '|' + g.stars.map((s) => s.x + ',' + s.y).join(';');
-    const lk = gk + '|' + g.stars.map((s) => (s.hidden ? 'h' : s.blocked ? 'x' : s.lit || '-')).join('');
+    const lk = gk + '|' + g.stars.map((s) => (s.hidden ? 'h' : s.blocked ? 'x' : s.lit || '-') + (s.perm ? '*' : '')).join('');
     if (gk !== geoK) { geo = g; geoK = gk; rebuildDom(v); }
     if (lk !== boardK) { boardK = lk; geo = g; if (layer) layer.set(g); }
     // DOM 兜底（以及费用字）：亮灭
@@ -178,7 +179,8 @@ export function createConstView(opts) {
       const path = gStars.childNodes[i], lb = labels[i];
       if (path) setAttr(path, 'data-lit', s.lit || null);
       if (lb) { setStyle(lb, 'display', s.hidden ? 'none' : ''); if (path) setStyle(path, 'display', s.hidden ? 'none' : '');
-        setAttr(lb, 'data-lit', s.lit || null); setAttr(lb, 'data-blocked', s.blocked ? '' : null); setText(lb, v.slots[i].label); }   // 标签每次按视图写（轮转盘会变），不变不写
+        setAttr(lb, 'data-lit', s.lit || null); setAttr(lb, 'data-blocked', s.blocked && !s.closed ? '' : null); setText(lb, v.slots[i].label);   // 标签每次按视图写（轮转盘会变），不变不写
+        setAttr(lb, 'data-closed', s.closed ? '' : null); setAttr(lb, 'data-perm', s.perm ? '' : null); if (path) setAttr(path, 'data-perm', s.perm ? '' : null); }   // 终幕：关闭的星位 / 永久点亮的星
     });
     for (const line of gEdges.childNodes) {
       const a = geo.edges[[...gEdges.childNodes].indexOf(line)];
@@ -197,9 +199,16 @@ export function createConstView(opts) {
     }
     // 面板
     setText(pTitle, v.name);
-    setText(pProg, `${TERM.form} ${Math.min(v.formed, v.comboAt)} / ${v.comboAt}`);
+    // 归途星图（永久盘）：进度写"段"；经纬盘：本回合指定的图形亮、其余压暗；潮位盘：标题后注明本回合潮汐
+    setText(pProg, v.permanent ? `归途 ${v.segs} / ${v.segMax}` : `${TERM.form} ${Math.min(v.formed, v.comboAt)} / ${v.comboAt}`);
     const rows = pList.childNodes;
-    v.shapes.forEach((sh, i) => { if (rows[i]) setAttr(rows[i], 'data-now', sh.formedThisTurn ? '' : null); });
+    v.shapes.forEach((sh, i) => {
+      if (!rows[i]) return;
+      setAttr(rows[i], 'data-now', sh.formedThisTurn ? '' : null);
+      setAttr(rows[i], 'data-only', v.only != null && sh.only ? '' : null);
+      setAttr(rows[i], 'data-off', v.only != null && !sh.only ? '' : null);
+      setAttr(rows[i], 'data-done', sh.done ? '' : null);
+    });
     const cv = ctx.rules.comboView(vm.state, vm.local);
     let mode = 'locked', label = `${TERM.combo} · ${v.combo ? v.combo.name : ''}`, sub = `连成 ${v.comboAt} 个${TERM.form}后解锁`;
     if (cv) {
@@ -209,6 +218,9 @@ export function createConstView(opts) {
       else if (cv.partnerOn) { mode = 'partner'; sub = vm.mode === 'lan' ? '搭档已按下！按下就发动' : '搭档已按下'; }
       else if (!cv.ok) { mode = 'off'; sub = REJECT_TEXT[cv.reason] || '现在不能发动'; }
       else { mode = 'ready'; sub = cv.cost ? `两人都按下才发动（各付 ${cv.cost} 能量）` : '两人都按下才发动'; }
+      // 两档合体技（归途星径）：按钮下写清"现在放 N、等第 4 段放 M"（解锁后、发动前）
+      if (cv.note && cv.unlocked && !cv.used) sub = cv.note + (mode === 'ready' && cv.cost ? `（各付 ${cv.cost} 能量）` : '');
+      else if (cv.dmgFull != null && !cv.unlocked) sub = `第 ${cv.need} 段解锁：放 ${cv.dmg}，四段全亮放 ${cv.dmgFull}`;
     }
     setAttr(pBtn, 'data-mode', mode);
     setText(pBtn, label);

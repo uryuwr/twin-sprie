@@ -6,7 +6,7 @@
  *         block 本卡给的格挡（shield / halo / duoShield）· flip 伏星翻开时追加 · status 本卡附上的状态（ignite …）
  *   母题@n：只在档序号 ≥ n 时放（0 普通 / 1 罕见 / 2 稀有），所以同一张卡可以按任意档演（小样三档对比）。
  *   母题(k=v)：母题参数（size、n …）。
- *   p：配方参数（theme 主题色：star 露缇亚冷青星辉 / fire 菲儿橙黄火焰 / astro 诺瓦 / neutral 无色 / duo 双人；guns 2 = 双枪交替）。
+ *   p：配方参数（theme 主题色：star 露缇亚冷青星辉 / fire 菲尔橙黄火焰 / astro 诺瓦 / neutral 无色 / duo 双人；guns 2 = 双枪交替）。
  * 缺配方的卡（新卡）退回 defaultRecipe（按类型 + 角色），不报错；单测核对卡表里每张卡都有配方。
  */
 import { RARITY } from '../../core/rarity.js';
@@ -80,7 +80,7 @@ const SPEC = {
   heavenFall: 'hit: meteor+slash(size=1.35)+glint | det: shatter | final: rays@1+starburst@2',
   starSky: 'aoe: meteorRain | hit: glint | mark: fly | final: starburst@2',
 
-  /* —— 菲儿（橙黄火焰：枪口焰 / 焰尾弹道 / 转轮火花 / 弹壳 / 玫瑰火）；guns=2 = 双枪交替开火 —— */
+  /* —— 菲尔（橙黄火焰：枪口焰 / 焰尾弹道 / 转轮火花 / 弹壳 / 玫瑰火）；guns=2 = 双枪交替开火 —— */
   twinShot: 'launch: muzzle+casing@1 | travel: tracer | hit: flameHit | det: shatter | p: guns=2',
   flare: 'travel: flareShell | hit: flash | mark: fly',
   chamber: 'cast: cylinder+casing@1 | block: shield',
@@ -168,13 +168,16 @@ const SPEC = {
   frostbite: 'cast: cast',
   echoCard: 'cast: cast | block: shield',
   dazzle: '',
+  /* —— 终幕（第四幕）新牌（特效美术 2026-11-21 补：卡表新增即补配方）：旧日回响 = 状态牌打出抽 1（施放刻环）；啾比的助攻 = 衍生牌抽 1（施放 + 一颗星屑飞向搭档） —— */
+  pastEcho: 'cast: cast',
+  chubiAssist: 'cast: cast+mote',
 };
 
 const PHASES = Object.freeze(['cast', 'launch', 'travel', 'hit', 'final', 'aoe', 'det', 'mark', 'block', 'flip', 'status']);
 export { PHASES };
 
 /** '母题(k=v)@n' → { m, min, a }。 */
-function parseMotif(tok) {
+export function parseMotif(tok) {
   const t = tok.trim();
   const mm = /^([A-Za-z]+)(?:\(([^)]*)\))?(?:@(\d))?$/.exec(t);
   if (!mm) throw new Error('配方母题写错：' + tok);

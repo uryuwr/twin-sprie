@@ -128,7 +128,7 @@ export default async function (page, c) {
   }
   check(`${TAG} 第二幕事件（id ≥ 201）`, evId >= 201, evId);
   const ev = await page.evaluate(() => (document.querySelector('[data-ts="runEvent"]') || {}).textContent || '');
-  check(`${TAG} 事件有菲儿 / 露缇亚的台词`, /菲儿/.test(ev) && /露缇亚/.test(ev), ev.slice(0, 160));
+  check(`${TAG} 事件有菲尔 / 露缇亚的台词`, /菲尔/.test(ev) && /露缇亚/.test(ev), ev.slice(0, 160));
   await shot(page, c, '第二幕事件 ' + evId, 'event_' + evId);
 
   /* 5. 第二幕宝箱（铜衣客的旧仓） */

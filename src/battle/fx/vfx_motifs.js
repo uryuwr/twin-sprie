@@ -220,8 +220,8 @@ function bullet(C, x0, y0, x1, y1, o) {
   }
 }
 
-/* ───────── 武器反应（能力 / 增益牌的施放演出，制作人 2026-11-21："不要那个光柱了：菲儿举起的那把枪冒火，露缇亚的剑发出星光"） ─────────
- * 效果挂在骨骼演员的武器挂点上（剑柄 hand → 剑尖 tip；菲儿主枪口 muzzle），每帧现取锚点，跟着待机 / 动作走；不压脸和身体。 */
+/* ───────── 武器反应（能力 / 增益牌的施放演出，制作人 2026-11-21："不要那个光柱了：菲尔举起的那把枪冒火，露缇亚的剑发出星光"） ─────────
+ * 效果挂在骨骼演员的武器挂点上（剑柄 hand → 剑尖 tip；菲尔主枪口 muzzle），每帧现取锚点，跟着待机 / 动作走；不压脸和身体。 */
 /** 现取 ref 的锚点 part（取不到就用 fb）。 */
 function live(C, ref, part, fb) {
   return (out) => { if (!ref || !C.vfx.anchor(ref, part, out)) { out.x = fb.x; out.y = fb.y; } return out; };
@@ -258,7 +258,7 @@ function swordGlow(C, pid, o) {
   }
 
 }
-/** 菲儿：举起的主枪枪口窜出一小团火（橙黄 + 粉红边缘）→ 化成余烬火星；转轮甩一圈小火花；罕见多一圈火舌、稀有火更旺 + 火星飞散。只用主枪口。 */
+/** 菲尔：举起的主枪枪口窜出一小团火（橙黄 + 粉红边缘）→ 化成余烬火星；转轮甩一圈小火花；罕见多一圈火舌、稀有火更旺 + 火星飞散。只用主枪口。 */
 function gunBlaze(C, pid, o) {
   o = o || {};
   const ord = o.ord != null ? o.ord : C.ord, s = C.s, chest = { x: C.src.x, y: C.src.y };
@@ -461,7 +461,7 @@ M.mote = (C) => {
   flash(C, C.mate.x, C.mate.y, 30, { cell: 'burst8', life: 0.16, delay: 0.22, row: C.rw.light });
 };
 
-/* —— 菲儿：枪口焰、弹壳、真弹头 + 焰尾、火光命中、玫瑰火（橙黄 + 粉红边缘，定稿） —— */
+/* —— 菲尔：枪口焰、弹壳、真弹头 + 焰尾、火光命中、玫瑰火（橙黄 + 粉红边缘，定稿） —— */
 /** 枪口焰：三叉刃形枪口焰（两帧）+ 一圈小冲击星 + 前向火花；罕见加一小团枪烟。 */
 M.muzzle = (C) => {
   const m = C.mz, an = Math.atan2(C.at.y - m.y, C.at.x - m.x);
@@ -642,7 +642,7 @@ M.cast = (C) => {
 };
 /** 能力光环：施放 + 一道竖直光刃从脚下升起。 */
 M.aura = (C) => {
-  // 能力牌施放（制作人 2026-11-21：去掉光柱，改成武器起反应）：露缇亚剑发星光、菲儿主枪冒火；按品级加强
+  // 能力牌施放（制作人 2026-11-21：去掉光柱，改成武器起反应）：露缇亚剑发星光、菲尔主枪冒火；按品级加强
   weaponReact(C, C.pid, C.ord);
   if (C.vfx.rim && C.pid) C.vfx.rim(C.pid, 0.7);
 };
@@ -920,13 +920,15 @@ export const MOTIF_GROUP = Object.freeze({
   slash: '露缇亚', stardust: '露缇亚', glint: '露缇亚', crescent: '露缇亚', fullMoon: '露缇亚', pierce: '露缇亚', meteor: '露缇亚', meteorRain: '露缇亚', ringSweep: '露缇亚',
   brand: '露缇亚', boomerang: '露缇亚', dawn: '露缇亚', rays: '露缇亚', aurora: '露缇亚', starburst: '露缇亚', bash: '露缇亚', gather: '露缇亚', halo: '露缇亚', dial: '露缇亚',
   thornRing: '露缇亚', mote: '通用', galaxy: '露缇亚', morningStar: '露缇亚', orbit: '露缇亚', risingBlades: '露缇亚',
-  muzzle: '菲儿', tracer: '菲儿', flameTracer: '菲儿', casing: '菲儿', cylinder: '菲儿', flameHit: '菲儿', ignite: '机制', petals: '菲儿', rose: '菲儿', heart: '菲儿', blast: '菲儿',
-  spray: '菲儿', heatWave: '菲儿', consume: '菲儿', spread: '菲儿', barrage: '菲儿', flareShell: '菲儿', flash: '通用', scope: '通用', scopeSelf: '通用', flameRing: '菲儿',
-  embers: '菲儿', gunFlame: '菲儿', orbitShells: '菲儿', roseBloom: '菲儿', starSpark: '菲儿',
+  muzzle: '菲尔', tracer: '菲尔', flameTracer: '菲尔', casing: '菲尔', cylinder: '菲尔', flameHit: '菲尔', ignite: '机制', petals: '菲尔', rose: '菲尔', heart: '菲尔', blast: '菲尔',
+  spray: '菲尔', heatWave: '菲尔', consume: '菲尔', spread: '菲尔', barrage: '菲尔', flareShell: '菲尔', flash: '通用', scope: '通用', scopeSelf: '通用', flameRing: '菲尔',
+  embers: '菲尔', gunFlame: '菲尔', orbitShells: '菲尔', roseBloom: '菲尔', starSpark: '菲尔',
   cast: '通用', aura: '通用', tide: '诺瓦', purify: '通用', overload: '通用', rewind: '通用', starBurstAll: '通用',
   markFly: '机制', markFall: '机制', markMultiply: '机制', detonate: '机制', echo: '机制', shield: '机制', trapSet: '机制', trapFlip: '机制',
   duo: '双人', duoShield: '双人', duoBurst: '双人', duoMotes: '双人', duoWings: '双人',
-  counterShot: '菲儿', fireWall: '菲儿',
+  counterShot: '菲尔', fireWall: '菲尔',
   enemyHit: '敌人', blockedHit: '机制', death: '机制', down: '机制', revive: '机制', statusPop: '机制',
 });
 void clamp01;
+/** 拼装小件（敌人 / 首领母题库 vfx_enemy.js 复用同一套 A 风格原语：形状 / 火花 / 碎片 / 余韵屑 / 卡通烟 / 冲击环 / 贴花 / 条带路径 / 弹道）。 */
+export const KIT = Object.freeze({ sp, shp, sparks, shards, motes, smoke, shock, ringStrip, decal, flash, star, arcPath, linePath, bezPath, bladeW, slashArc, beam, travel, bullet, live, HOLD, BIG });

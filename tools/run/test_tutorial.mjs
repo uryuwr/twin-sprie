@@ -17,6 +17,8 @@ import { factsOf, stateFacts, guideStep, guideDone, isMarkCard, isDetCard } from
 import { createTutorView } from '../../src/tutorial/battle_view.js';
 import { useFallbackDialog } from '../../src/tutorial/dialog.js';
 import { pickRunTip } from '../../src/tutorial/run_tutor.js';
+import { PARTNER_FIRST } from '../../src/tutorial/tips.js';
+import { SPLIT_MS } from '../../src/net/session.js';
 import { orderKind, cashNow, classifyHand } from '../../src/tutorial/order_hints.js';
 import { makeDom } from '../integ/domstub.mjs';
 
@@ -69,7 +71,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
 
 /* ========== ② 文案 ========== */
 {
-  const c = { me: '露缇亚', mate: '菲儿', who: '露缇亚' };
+  const c = { me: '露缇亚', mate: '菲尔', who: '露缇亚' };
   for (const id of Object.keys(TIPS)) {
     const t = tipText(id, c);
     ok(t.length > 4, '有文案 ' + id);
@@ -79,15 +81,18 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
   }
   ok(fill('{nope}{mate}', {}) === '搭档', '缺的占位：键名不漏、搭档兜底');
   const n = nums();
-  const pages = soulPages({ who: '露缇亚', mate: '菲儿' });
+  const pages = soulPages({ who: '露缇亚', mate: '菲尔' });
   ok(pages.length === 4 && pages.every((p) => !/[{}]/.test(p)), '星魂教学 4 页、模板填满', pages);
   ok(pages.join('').includes(String(core.RULES.reviveCost)) && pages.join('').includes(core.RULES.reviveHpPct * 100 + '%'), '唤醒费用 / 回血比例从 core.RULES 现算', n);
   ok(tipText('r.cst', c).includes(String(core.REWARD.formedAt)), '成型阈值从 core.REWARD 现算');
   ok(CORE_TIP_IDS.includes('b.soul') && CORE_TIP_IDS.includes('r.shop') && !CORE_TIP_IDS.some((k) => k.startsWith('b.guide.')), '核心提示清单');
   // 任务要求的每个概念都有提示
   const groups = new Set(Object.values(TIPS).map((t) => t.group));
-  for (const g of ['星痕', '回响', '伏星', '同时出牌', '点名', '横扫', '凝视：？', '亮牌', '首领星位盘', '连星', '合体技', '流派星座', '地图投票', '推荐路线', '赠予', '商店代付', '星魂'])
+  for (const g of ['星痕', '回响', '伏星', '同时出牌', '点名', '横扫', '凝视：？', '亮牌', '首领星位盘', '连星', '合体技', '流派星座', '地图投票', '推荐路线', '赠予', '商店代付', '星魂', '共享桌面', '投票分歧', '补偿比例', '优先星', '守夜 / 共修', '共享柜台'])
     ok(groups.has(g), '概念有提示：' + g);
+  // 局域网：搭档第一次遇到的概念在本机胶囊写一行小字（主流程 §9），每条都有对应的 r.* 提示
+  ok(Object.keys(PARTNER_FIRST).every((k) => TIPS[k] && TIPS[k].where === 'run'), '胶囊小字只对应局内提示', Object.keys(PARTNER_FIRST));
+  ok(tipText('r.split', c).includes(String(Math.round(SPLIT_MS / 1000))), '分歧改票窗口秒数从联机常量现算');
 }
 
 /* ========== ③ 摆放 ========== */
@@ -140,20 +145,20 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
   const marked = S.enemies.some((e) => e.alive && e.marks.p1 > 0);
   ok(marked, '露缇亚的星形发饰：开场每个敌人刻 1P 星痕（引导的前提）');
   const g1 = guideStep(S, hs('p1'));
-  ok(g1 && g1.id === 'b.guide.switch', '1P 露缇亚：自己的星痕已在、引爆牌在菲儿手里 → 提示换人', g1);
+  ok(g1 && g1.id === 'b.guide.switch', '1P 露缇亚：自己的星痕已在、引爆牌在菲尔手里 → 提示换人', g1);
   const g2 = guideStep(S, hs('p2'));
-  ok(g2 && g2.id === 'b.guide.det' && isDetCard(S.players.p2.hand.find((c) => c.uid === g2.at.ref)), '2P 菲儿：高亮她的引爆牌', g2);
+  ok(g2 && g2.id === 'b.guide.det' && isDetCard(S.players.p2.hand.find((c) => c.uid === g2.at.ref)), '2P 菲尔：高亮她的引爆牌', g2);
   const lan1 = guideStep(S, Object.assign(hs('p1'), { mode: 'lan' }));
   ok(!lan1 || lan1.id !== 'b.guide.switch', '局域网不提示"换人"', lan1);
-  // 菲儿真的引爆 → guideDone
+  // 菲尔真的引爆 → guideDone
   const cmd = { type: 'playCard', pid: 'p2', uid: g2.at.ref, target: g2.target };
   const r = core.apply(B.state, cmd);
   ok(r.ok, '按引导出牌规则接受', r.reason);
   ok(r.events.some(guideDone), '第一次引爆 = 引导完成');
-  // 反过来坐：1P 菲儿 / 2P 露缇亚 → 1P 直接引爆露缇亚的星痕
+  // 反过来坐：1P 菲尔 / 2P 露缇亚 → 1P 直接引爆露缇亚的星痕
   const B2 = mk('gunner', 'lutia');
   const g3 = guideStep(B2.state, hs('p1'));
-  ok(g3 && g3.id === 'b.guide.det', '1P 菲儿：2P 的星痕已在 → 直接引爆', g3);
+  ok(g3 && g3.id === 'b.guide.det', '1P 菲尔：2P 的星痕已在 → 直接引爆', g3);
   // 没有任何星痕时：先刻印
   const S3 = core.clone(B2.state);
   for (const e of S3.enemies) e.marks = { p1: 0, p2: 0 };
@@ -182,7 +187,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
   ok(orderKind('starMark') === 'setup' && orderKind('guardStar') === 'setup' && orderKind('astroGuard') === 'setup', '起手：刻印 / 伏星 / 挺身');
   ok(orderKind('breakStar') === 'finish' && orderKind('twinShot') === 'finish' && orderKind('pinShot') === 'finish', '收尾：引爆');
   ok(orderKind('strike') === null && orderKind('defend') === null, '普通打击 / 防御不贴标签');
-  const SO = core.clone(B2.state);   // 1P 菲儿 / 2P 露缇亚：开场 2P 星痕在所有敌人身上
+  const SO = core.clone(B2.state);   // 1P 菲尔 / 2P 露缇亚：开场 2P 星痕在所有敌人身上
   const tw = SO.players.p1.hand.find((c) => c.id === 'twinShot');
   const cn = cashNow(SO, 'p1', tw.uid, core.selectors);
   ok(cn.glow && cn.gain > 0 && !!cn.target, '搭档星痕在 → 引爆牌发亮（预览分解里有引爆加成）', cn);
@@ -259,9 +264,9 @@ async function viewTests() {
   T.close();
   await tick(800);
   T.idle();
-  ok(T.tip() === 'b.guide.switch', '星痕讲完 → 引导：换到菲儿', T.view.test());
+  ok(T.tip() === 'b.guide.switch', '星痕讲完 → 引导：换到菲尔', T.view.test());
   T.switchTo('p2');
-  ok(T.tip() === 'b.guide.det', '换到菲儿 → 引导：高亮她的引爆牌', T.view.test());
+  ok(T.tip() === 'b.guide.det', '换到菲尔 → 引导：高亮她的引爆牌', T.view.test());
   const step = T.view.test();
   ok(step.guide === true, '引导进行中');
   // 按引导出牌
@@ -386,6 +391,23 @@ function runTests() {
   store.markSeen('r.plan');
   ok(pickRunTip(has(['.sm-chips .sm-chip']), Object.assign({}, base, { screen: 'map', plan: true })) === null, '弹过的不再弹');
   ok(pickRunTip(has(['.sn.is-reach .hit']), Object.assign({}, base, { screen: 'camp' })) === null, '无关界面不弹');
+
+  // 主流程 §9 首次触发表补齐（玩法系统兼联机岗 2026-11-21）
+  const lan2 = Object.assign({}, base, { solo: false, lan: true, mine: ['p2'], me: 'p2' });
+  ok(pickRunTip(has(['[data-ts="runBox"]']), Object.assign({}, base, { screen: 'box' })).id === 'r.boxSolo', '共享桌面（单人双控）');
+  ok(pickRunTip(has(['[data-ts="runBox"]']), Object.assign({}, lan2, { screen: 'box' })).id === 'r.box', '共享桌面（局域网）');
+  ok(pickRunTip(has(['[data-ts="runBox"]']), Object.assign({}, base, { screen: 'box', mineBox: true })) === null, '首局第 0 层各挑各的：不教（局内流程 §1.7）');
+  ok(pickRunTip(has(['[data-ts="prioStar"]', '[data-ts="runBox"]']), Object.assign({}, lan2, { screen: 'box' })).id === 'r.clash', '优先星第一次出现：先讲撞车');
+  ok(pickRunTip(has(['.sm-pin.ts-p2', '.sn.is-reach .hit']), Object.assign({}, lan2, { screen: 'map', split: true })).id === 'r.split', '局域网地图分歧 → 讲改票窗口与星盘');
+  ok(pickRunTip(has(['.sm-pin.ts-p2']), Object.assign({}, lan2, { screen: 'map', split: true, comp: true })).id === 'r.comp', '被补偿的一方：先讲补偿');
+  ok(pickRunTip(has(['.sm-pin.ts-p2', '.sn.is-reach .hit']), Object.assign({}, base, { screen: 'map', split: true })).id !== 'r.split', '单人双控没有分歧');
+  const rw2 = '[data-ts="rewardCol"][data-pid="p1"]';
+  ok(pickRunTip(has([`${rw2} .rn-slot.is-given`, `${rw2} [data-act="rgift"]:not([data-off])`]), Object.assign({}, base, { screen: 'reward' })).id === 'r.giftSent', '自己送出去之后：讲"对方自己决定"');
+  ok(pickRunTip(has(['[data-act="camp"][data-arg="p2:watch"]']), Object.assign({}, lan2, { screen: 'camp' })).id === 'r.camp', '营地：讲守夜 / 共修（本机那一栏）');
+  ok(pickRunTip(has(['[data-act="camp"][data-arg="p1:watch"]']), Object.assign({}, lan2, { screen: 'camp' })) === null, '营地：搭档那一栏不讲');
+  store.markSeen('r.shop');
+  ok(pickRunTip(has(['[data-ts="shopCounter"]', '[data-ts="shopShelf"][data-pid="p2"]']), Object.assign({}, lan2, { screen: 'shop' })).id === 'r.counter', '局域网商店：讲柜台的意向 + 优先星');
+  ok(pickRunTip(has(['[data-ts="shopCounter"]']), Object.assign({}, base, { screen: 'shop', cst: false })) === null, '单人双控没有柜台意向');
 }
 
 await viewTests();

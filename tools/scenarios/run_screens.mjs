@@ -7,7 +7,7 @@
  *   - __errors 为空；截图 work/shots/run_screens_<尺寸>_<界面>.png。
  * 界面：商店（一屏放下）、营地、门前营地、宝箱、分头行动、事件、精英胜利（星匣 → 奖励）、首领胜利（奖励 → 首领遗物 → 碎片 → 虫洞）、结算（胜 / 负）。
  * 另：1P 火枪少女的局内战斗（演员按角色认人、开枪时截三帧看弹道起点与跳字）、首领战（光环 / 意图牌不贴顶边）、
- *     地图存档 → 整页刷新 → 继续旅程 → 能点节点进战斗。 */
+ *     地图存档 → 整页刷新 → 继续旅程 → 能点节点进战斗 → 战斗里再刷新 → 继续旅程回到同一场（防 SL v1：每一步都存，回到存档时的那一步）。 */
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hitPoint, textOverflow } from './battle_lib.mjs';
 
 const VW = Number(process.env.W || 1280), VH = Number(process.env.H || 720);
@@ -115,6 +115,42 @@ export default async function (page, c) {
   check(`${TAG} 进宝箱`, j.screen === 'chest', j);
   await screen(page, c, '宝箱', 'chest');
 
+  /* 首局第 0 层（玩法系统兼联机岗 2026-11-21）：局外 0 局 → 每人面前 2 件、分两组，只能挑自己面前的 */
+  const fb = await page.evaluate(() => {
+    const R = window.__run, A = R.app;
+    localStorage.removeItem('ts_run_meta_v1');
+    const run = R.flow.newRun(7, { p1: 'lutia', p2: 'gunner' }, 'single');
+    A.startRun(run); A.render();
+    return { screen: A.screenName(), mine: run.step.mine || null, groups: document.querySelectorAll('[data-ts="boxMine"]').length, btns: document.querySelectorAll('[data-act="boxGive"]').length };
+  });
+  check(`${TAG} 首局第 0 层：两组、每件一个按钮`, fb.screen === 'box' && !!fb.mine && fb.groups === 2 && fb.btns === 4, fb);
+  await screen(page, c, '首局第 0 层', 'box_mine');
+  await clickSel(page, '[data-act="boxGive"][data-arg="p1:2"]');
+  await clickSel(page, '[data-act="boxGive"][data-arg="p2:1"]');
+  check(`${TAG} 首局第 0 层：两人各挑一件后"收下"可点`, await page.evaluate(() => { const b = document.querySelector('[data-act="boxTake"]'); const st = window.__run.app.run.step; return !!b && !b.hasAttribute('data-off') && st.own.p1 === 2 && st.own.p2 === 1; }));
+  await screen(page, c, '首局第 0 层（已挑）', 'box_mine_picked');
+
+  /* 单人双控的共修：两栏选牌器（两人各替对方升 1 张联动牌，同屏各挑一张、一次确认） */
+  const co = await page.evaluate(() => {
+    const R = window.__run, A = R.app;
+    const run = R.flow.newRun(8, { p1: 'lutia', p2: 'gunner' }, 'single');
+    run.steps = []; run.step = R.flow.mkCamp(false);
+    A.startRun(run);
+    for (const p of ['p1', 'p2']) A.cmd({ t: 'camp', pid: p, who: p, k: 'cotrain' });
+    A.cmd({ t: 'campGo', pid: 'p1' });
+    A.render();
+    return { screen: A.screenName(), cols: document.querySelectorAll('[data-ts="pickCol"]').length };
+  });
+  check(`${TAG} 共修两栏：进选牌、两栏同屏`, co.screen === 'pick' && co.cols === 2, co);
+  await screen(page, c, '共修两栏', 'cotrain_pair');
+  await clickSel(page, '[data-ts="pickCol"][data-pid="p1"] [data-act="pkSel"]');
+  await clickSel(page, '[data-ts="pickCol"][data-pid="p2"] [data-act="pkSel"]');
+  check(`${TAG} 共修两栏：两栏都选了 → 确认可点`, await page.evaluate(() => { const b = document.querySelector('[data-act="pkGo"][data-arg="both"]'); return !!b && !b.hasAttribute('data-off') && document.querySelectorAll('.pk2-after:not(.is-empty)').length === 2; }));
+  await screen(page, c, '共修两栏（已选）', 'cotrain_pair_sel');
+  await clickSel(page, '[data-act="pkGo"][data-arg="both"]');
+  check(`${TAG} 共修两栏：一次确认两张都升级、回到地图`, await page.evaluate(() => { const r = window.__run.app.run; return window.__run.screen() === 'map' && r.P.p1.deck.some((x) => x.up) && r.P.p2.deck.some((x) => x.up); }));
+  await page.evaluate(() => localStorage.setItem('ts_run_meta_v1', JSON.stringify({ runs: 1 })));
+
   j = await jump(page, { type: 'D' });
   if (j.k) { check(`${TAG} 进分头行动`, j.screen === 'split', j); await screen(page, c, '分头行动', 'split'); }
   else {
@@ -194,7 +230,7 @@ export default async function (page, c) {
     for (const a of document.querySelectorAll('[data-ts="actor"]')) skel[a.getAttribute('data-ref')] = a.getAttribute('data-skel');
     return { names: [S.players.p1.name, S.players.p2.name], skel, hand: S.players.p1.hand.map((h) => h.id) };
   });
-  check(`${TAG} 1P 火枪少女：名字与演员按角色`, g.names[0] === '菲儿' && g.skel.p1 === 'gunner' && g.skel.p2 === 'lutia', g);
+  check(`${TAG} 1P 火枪少女：名字与演员按角色`, g.names[0] === '菲尔' && g.skel.p1 === 'gunner' && g.skel.p2 === 'lutia', g);
   await c.shot(`${TAG}_gunner1p`);
   {
     const S = await page.evaluate(() => window.__ts.state());
@@ -247,7 +283,7 @@ export default async function (page, c) {
   await c.shot(`${TAG}_boss`);
   await checkErrors(page, `${TAG} 首领战`);
 
-  /* 存档 → 整页刷新 → 继续旅程 → 点节点进战斗 */
+  /* 存档 → 整页刷新 → 继续旅程 → 点节点进战斗（防 SL v1 口径：回到存档时的那一步——在地图存就回地图，在战斗里存就回同一场） */
   await page.evaluate(() => {
     const R = window.__run, A = R.app, flow = R.flow;
     const run = flow.newRun(8, { p1: 'lutia', p2: 'gunner' }, 'single');
@@ -258,7 +294,7 @@ export default async function (page, c) {
   await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
   await clickSel(page, '[data-ts="runMenu"][data-k="cont"]');
   await page.waitForFunction(() => window.__run.screen() === 'map', null, { timeout: 5000 }).catch(() => {});
-  check(`${TAG} 刷新后"继续旅程"回到地图`, (await scr(page)) === 'map', await scr(page));
+  check(`${TAG} 在地图上存的档：刷新后"继续旅程"回到地图`, (await scr(page)) === 'map', await scr(page));
   // 地图 A：开局（还在坠落点）进来是星图总览，先"开始推进"回推进视图（页面落地 v1）
   if (await page.evaluate(() => !!document.querySelector('.sm-map.is-plan'))) { await clickSel(page, '[data-ts="mapGo"]'); await page.waitForTimeout(1000); }
   const p = await hitPoint(page, '#rn-nodes .sn.is-reach .hit');
@@ -269,6 +305,16 @@ export default async function (page, c) {
   if (after === 'battle') {
     await page.waitForFunction(() => window.__ts.state() && window.__ts.state().phase === 'player', null, { timeout: 20000 }).catch(() => {});
     check(`${TAG} 读档后的战斗正常开局`, await page.evaluate(() => window.__ts.state().phase === 'player'));
+    // 战斗里刷新：继续旅程回到同一场（同遭遇 / 同种子 / 节点已走过），不能回地图改路线
+    const b0 = await page.evaluate(() => ({ enc: window.__ts.config().enc, seed: window.__ts.config().seed, sum: window.__ts.checksum(), pos: window.__run.state().pos, path: window.__run.state().path.length }));
+    await page.reload();
+    await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+    await clickSel(page, '[data-ts="runMenu"][data-k="cont"]');
+    await page.waitForFunction(() => window.__run.screen() !== 'title', null, { timeout: 5000 }).catch(() => {});
+    check(`${TAG} 在战斗里存的档：刷新后"继续旅程"回到同一场战斗（不是地图）`, (await scr(page)) === 'battle', await scr(page));
+    await page.waitForFunction(() => window.__ts.state() && window.__ts.state().phase === 'player', null, { timeout: 20000 }).catch(() => {});
+    const b1 = await page.evaluate(() => ({ enc: window.__ts.config().enc, seed: window.__ts.config().seed, sum: window.__ts.checksum(), pos: window.__run.state().pos, path: window.__run.state().path.length }));
+    check(`${TAG} 战斗读档：同遭遇、同种子、同一刻（校验和一致），节点已锁定`, b1.enc === b0.enc && b1.seed === b0.seed && b1.sum === b0.sum && b1.pos === b0.pos && b1.path === b0.path, { b0, b1 });
   }
   await checkErrors(page, `${TAG} 读档继续`);
 

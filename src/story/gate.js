@@ -8,7 +8,7 @@
  *   chest                           → aN.chest   前人的线索
  *   camp.fire（门前营地）           → aN.camp    篝火夜谈；终幕第 1 层营地（非 fire）→ a4.camp1
  *   battle kind 'boss'              → aN.bossPre 首领战前（终幕非 B 节点的守关首领 → a4.guard）
- *   reward 且队列里还有 frag        → aN.bossPost 首领战后
+ *   reward 且队列里还有 frag        → aN.bossPost 首领战后（终幕没有奖励步骤：frag → a4.bossPost）
  *   worm                            → aN.worm    幕末虫洞过场；终幕的 worm（或 result 且通关）→ a4.end 结局投票
  *   event（choose 阶段）            → ev.<事件 id>  NPC 对话（只加演出，不改事件规则）
  */
@@ -46,6 +46,7 @@ export function gateId(run) {
       if (isGuard(run, st)) return A + '.guard';
       return st.kind === 'boss' ? A + '.bossPre' : null;
     case 'reward': return (run.steps || []).some((s) => s && s.t === 'frag') ? A + '.bossPost' : null;
+    case 'frag': return act >= FINAL_ACT ? A + '.bossPost' : null;   // 终幕最终首领不发奖励（finale.finalDone）：战后剧情放在碎片这一步
     case 'worm': return act >= FINAL_ACT ? A + '.end' : A + '.worm';
     case 'result': return run.result && run.result.win && act >= FINAL_ACT ? A + '.end' : null;
     case 'event': return st.phase === 'choose' && st.ev != null ? 'ev.' + st.ev : null;

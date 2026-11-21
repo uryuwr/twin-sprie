@@ -117,6 +117,20 @@ export function createNet(o) {
     if (ui && !silent) { ui.destroy(); ui = null; }
   }
   N.leave = () => leave(false);
+  /** 回到主页（设置 → 本局，防 SL v1 · 2026-11-21）：不发 bye（发了中继会关房 / 清座位），只断开连接——
+   *  主机：先告诉搭档"回主页了"，房间按主机断线保留（ROOM_GRACE），之后"继续上一局局域网存档"用原房间码恢复，搭档自动回来；
+   *  客户端：中继按断线处理（座位保留 GUEST_HOLD），主机那边出"搭档断线了"。返回本机是不是主机。存档在每条指令后已经写好。 */
+  N.goHome = () => {
+    if (!N.session) return false;
+    const host = N.role === 'host';
+    if (host && N.session.homeNotice) N.session.homeNotice();
+    parkBattle();
+    if (N.link) N.link.close(false);
+    N.session = null; N.link = null; N.role = null; N.pid = null; N.linkState = 'idle'; N.peer = false; N.hostLost = false; N.hostHome = false;
+    endBattleMode();
+    if (ui) { ui.destroy(); ui = null; }
+    return host;
+  };
 
   /* ---------- 会话事件 ---------- */
   function wire(s) {
@@ -127,8 +141,8 @@ export function createNet(o) {
       if (A.cue) A.cue('net', { kind: p.on ? 'join' : 'drop' });   // 声音（音效补完岗 2026-11-21）：搭档加入 / 断线
       if (p.on) N.everPeer = true;
       if (N.role === 'client') {
-        if (!p.on && A.run) { N.hostLost = true; parkBattle(); A.go('title'); A.toast('主机断开了：回到主菜单等待主机恢复（主机重开房间后会自动回到这一局）', true); }
-        if (p.on) N.hostLost = false;
+        if (!p.on && A.run) { N.hostLost = true; parkBattle(); A.go('title'); A.toast(N.hostHome ? '主机回到了主页：房间保留，等主机「继续上一局局域网存档」后会自动回到这一局' : '主机断开了：回到主菜单等待主机恢复（主机重开房间后会自动回到这一局）', true); }
+        if (p.on) { N.hostLost = false; N.hostHome = false; }
       } else if (!p.on && p.bye && !A.run) A.toast('搭档离开了房间', true);
       refresh();
       if (!A.run && A.menu && /^(lobbyHost|lobbyJoin|lanSelect)$/.test(A.menu.screen || '')) A.render();
@@ -143,11 +157,13 @@ export function createNet(o) {
       const run = s.run;
       if (e.why === 'start' || A.run !== run) { N.hostLost = false; A.startRun(run); afterRun(); return; }
       afterRun();
+      rstPrompt(run, e);
       A.render();
     });
     s.on('reject', (r) => { A.toast(r.reason, true); refresh(); });
     s.on('pres', (p) => {
       if (p && p.nudge) { A.toast(`${flow.nameOf(A.run, N.pid === 'p1' ? 'p2' : 'p1')}催了你一下`); return; }
+      if (p && p.home) { N.hostHome = true; return; }   // 主机点了"回到主页"（紧接着断开连接、房间保留）
       N.partnerPres = p; refresh();
     });
     s.on('bstart', (b) => {
@@ -156,6 +172,15 @@ export function createNet(o) {
       if (b && b.re && N.battle && A.run && A.run.step && A.run.step.t === 'battle') enterClient(A.run.step, null);
     });
     s.on('desync', (d) => { N.desyncs = d.n; if (win.console) console.warn('[net] 对账不一致，已请求整份同步（' + d.why + '）'); });
+  }
+  /** 重打本局（防 SL v1）：搭档发起 → 本机弹确认（同意 / 继续这一局）；请求没了（执行 / 拒绝 / 撤回 / 超时）就收起；执行了就关掉所有覆盖层。 */
+  function rstPrompt(run, e) {
+    const c = e && e.cmd, done = !!(c && !run.rst && ((c.t === 'rstAns' && c.yes) || c.t === 'rstAsk'));
+    if (done) { A.ov = null; return; }
+    const rr = run.rst;
+    if (rr && rr.by !== N.pid) {
+      if (!(A.ov && A.ov.rst)) A.ov = { t: 'cf', rst: true, text: `${flow.nameOf(run, rr.by)}想重打本局：当前进度会丢失，从第一幕开头用同一张星图重新开始（这一局不结算星图点）。同意吗？`, yes: 'rstYes', yesLabel: '同意重打', no: 'rstNo', noLabel: '继续这一局', back: null };
+    } else if (A.ov && A.ov.rst) A.ov = A.ov.back || null;
   }
   function afterRun() {
     const run = N.session && N.session.run;
@@ -196,10 +221,10 @@ export function createNet(o) {
     else N.battle.solo = true;
   }
 
-  /* ---------- 存档：回到地图时（主机存整份，客户端存副本） ---------- */
+  /* ---------- 存档：每条局内指令之后 + 战斗每接受一条指令（主机存整份，客户端存副本；防 SL v1） ---------- */
   function save(run, role) {
     if (run.result) { try { ls() && ls().removeItem(role === 'host' ? LAN_SAVE : LAN_COPY); } catch (e) { /* */ } return; }
-    const snap = cloneRun(Object.assign({}, run, { step: null, steps: [] }));
+    const snap = cloneRun(run);   // 防 SL v1：整份存（当前步骤、队列、车道、战斗指令日志），读档回到同一步
     if (role === 'host') { const k = readJ(ls(), LAN_SAVE + ':host') || {}; writeJ(ls(), LAN_SAVE, { run: snap, code: k.code || N.info.code, token: k.token || '', at: Date.now() }); }
     else writeJ(ls(), LAN_COPY, { run: snap, code: N.info.code, at: Date.now() });
   }
@@ -219,23 +244,31 @@ export function createNet(o) {
       // 星匣 / 开局物资：局域网是"各放意向、撞车看优先星"，搭档的意向不挡住你（单人双控的"这件已经给了 X"在这里放开）
       if (name === 'box') for (const el of scr.querySelectorAll('[data-act="boxGive"][data-off]')) if (String(el.getAttribute('data-arg')).startsWith(N.pid + ':') && /已经给了/.test(el.getAttribute('data-off'))) { el.removeAttribute('data-off'); el.classList.remove('is-off'); }
     }
-    const key = (A.run ? name : A.menu.screen) + '|' + (A.ov ? A.ov.t : '');
-    if (key !== presKey) { presKey = key; N.session.presence({ scr: A.run ? name : A.menu.screen, ov: A.ov ? A.ov.t : null }); }
+    sendPres(A.run ? name : A.menu.screen);
     refresh();
   };
   N.overlayChanged = () => { if (!N.session) return; refresh();   // 覆盖层开合：等待条让开 / 回来
-    const key = A.screenName() + '|' + (A.ov ? A.ov.t : ''); if (key !== presKey) { presKey = key; N.session.presence({ scr: A.screenName(), ov: A.ov ? A.ov.t : null }); } };
+    sendPres(A.screenName()); };
+  /** presence：本机在哪一屏 / 开着哪个覆盖层 / 这一屏刚弹过哪条啾比首次提示（主流程 §9：搭档的胶囊写"X：第一次逛商店"，不在搭档那边弹气泡）。值没变不发。 */
+  let tipNow = null, tipScr = '';
+  function sendPres(scr) {
+    if (!N.session) return;
+    if (tipScr !== scr) { tipNow = null; tipScr = scr; }
+    const ov = A.ov ? A.ov.t : null, key = scr + '|' + (ov || '') + '|' + (tipNow || '');
+    if (key !== presKey) { presKey = key; N.session.presence({ scr, ov, tip: tipNow }); }
+  }
+  N.tipShown = (id) => { if (!N.session) return; tipScr = A.screenName(); tipNow = id; sendPres(tipScr); };
 
   /* ---------- 战斗 ---------- */
   /** app 进战斗步骤时调（app 已藏起局内舞台）。主机：算开战配置、广播、换主机通道；客户端：用主机发来的配置。 */
   N.enterBattle = (st, from) => {
     if (N.role === 'host') {
       const run = A.run;
-      run.battleSeq = (run.battleSeq || 0) + 1;
-      const seed = (run.seed * 1009 + run.battleSeq * 7919) >>> 0;
+      run.battleSeq = (run.battleSeq || 0) + 1;   // 只给界面用；种子只看规则字段（读档重进同一场种子不变）
+      const seed = flow.battleSeed(run);
       const cfg = battleConfig(run, st.enc, seed);
       const ch = N.session.startBattle(cfg, ctrl.vm().speed);
-      startCtrl(ch, cfg, st, from);
+      startCtrl(ch, cfg, st, from, st.blog && st.blog.length ? st.blog : null);
       return;
     }
     enterClient(st, from);
@@ -247,12 +280,20 @@ export function createNet(o) {
     startCtrl(tb.channel, tb.config, st, from);
     N.session.battleStarted();
   }
-  function startCtrl(ch, cfg, st, from) {
+  /** log = 主机读档时这一场已接受的指令（重放到断开前那一刻，再给客户端发整份状态）。 */
+  function startCtrl(ch, cfg, st, from, log) {
     mux.use(ch);
     ctrl.setMode('lan', N.pid);
     N.battle = { bid: ch.bid };
     N.waitEnd = false;
-    bridge.enter(cfg, st, (res) => battleOver(res), from);
+    const host = N.role === 'host';
+    bridge.enter(cfg, st, (res) => battleOver(res), from, {
+      log: host ? log : null,
+      // 主机：胜负一出来就结算（battleEnd），面板还没点也算数；每接受一条战斗指令追加进 step.blog 并存档
+      onResult: () => { if (host && N.session && A.run && A.run.step && A.run.step.t === 'battle') N.cmd({ t: 'battleEnd' }); },
+      onCmd: (cmd) => { const run = N.session && N.session.run; if (!host || !run || !run.step || run.step.t !== 'battle') return; (run.step.blog || (run.step.blog = [])).push(cmd); save(run, 'host'); },
+    });
+    if (host && log && ch.receive) ch.receive({ k: 'bsyncReq', bid: ch.bid });   // 读档重放后客户端按整份状态对齐（沿用对账失败的快照通道）
     refresh();
   }
   /** 战斗结束面板上点了"领取奖励 / 查看结算"。 */

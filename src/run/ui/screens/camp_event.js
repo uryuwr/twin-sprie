@@ -18,24 +18,25 @@ const veil = () => '<div class="rn-pagebg"></div>';   // 背景 = 全局舞台 p
 /* ======================= 营地 ======================= */
 const CAMP_IC = { rest: 'hp', smith: 'engrave', watch: 'block', cotrain: 'link' };   // 营地四个选项的图标（icons.js）
 export const camp = {
+  sceneParams: (A) => ({ V: [800, 470], warm: A.run && A.run.step && A.run.step.fire ? 0.85 : 0.55 }),   // 页面底：篝火的暖光聚在两栏中间（虫洞门前的营地更暖）
   render(A) {
     const run = A.run, st = run.step;
     const col = (p, x) => {
       const o = other(p), mine = st.ch[p], his = st.ch[o], P = run.P[p], heal = flow.healOf(P, flow.restPctOf(run)), watched = his === 'watch';
       const opt = (k, title, desc, off) => {
         off = watched ? `${nm(A, o)}在为你守夜：在下面选两件事` : off || flow.campWhy(run, st, p, k);
-        return `<div class="rn-copt${mine === k ? ' is-on' : ''}" data-act="camp" data-arg="${p}:${k}"${off ? ` data-off="${esc(off)}"` : ''}><span class="pg-cico">${isvg(CAMP_IC[k], { size: 32 })}</span><b>${title}</b><span>${desc}</span>${mine === k ? `<i>✓ ${esc(nm(A, p))}选了这个${k === 'cotrain' && his !== 'cotrain' ? `（等${esc(nm(A, o))}也选共修；没凑成按锻星结算）` : ''}</i>` : ''}</div>`;
+        return `<div class="rn-copt${mine === k ? ' is-on' : ''}" data-act="camp" data-arg="${p}:${k}"${off ? ` data-off="${esc(off)}"` : ''}><span class="pg-cico">${isvg(CAMP_IC[k], { size: 32 })}</span><b>${title}</b><span>${desc}</span>${mine === k ? `<i>${ic('check', 16)}${esc(nm(A, p))}选了这个${k === 'cotrain' && his !== 'cotrain' ? `（等${esc(nm(A, o))}也选共修；没凑成按锻星结算）` : ''}</i>` : ''}</div>`;
       };
-      const two = watched ? `<div class="rn-two"><b>${esc(nm(A, o))}为你守夜：你可以做两件事</b><div class="rn-row">${[0, 1].map((j) => ['rest', 'smith'].map((k) => btn(`${j + 1} · ${k === 'rest' ? '休憩' : '锻星'}${st.two[p][j] === k ? ' ✓' : ''}`, 'two', `${p}:${j}:${k}`, { sm: true, kind: st.two[p][j] === k ? p : '', off: k === 'rest' ? flow.restWhy(run, p) : '' })).join('')).join('<span class="rn-dim">|</span>')}</div></div>` : '';
+      const two = watched ? `<div class="rn-two"><b>${esc(nm(A, o))}为你守夜：你可以做两件事</b><div class="rn-row">${[0, 1].map((j) => ['rest', 'smith'].map((k) => btn(`${j + 1} · ${k === 'rest' ? '休憩' : '锻星'}${st.two[p][j] === k ? ' ✓' : ''}`, 'two', `${p}:${j}:${k}`, { sm: true, kind: st.two[p][j] === k ? p : '', off: k === 'rest' ? flow.restWhy(run, p) : '' })).join('')).join('<i class="pv-vsep"></i>')}</div></div>` : '';
       const doneP = watched ? st.two[p].filter(Boolean).length === 2 : !!mine;
-      return `<div class="rn-rcol rn-panel ts-${p} is-camp" style="left:${x}px" data-ts="campCol" data-pid="${p}"><div class="rn-rcol-h">${bustHTML(P.ch, nm(A, p), 56, 'pg-col-av')}${nameChip(p, nm(A, p), `生命 ${P.hp} / ${P.maxHp}`)}<span class="rn-rstatus${doneP ? ' is-done' : ''}">${doneP ? '已选 ✓' : watched ? '选两件事' : '选一项'}</span></div>
+      return `<div class="rn-rcol rn-panel ts-${p} is-camp" style="left:${x}px" data-ts="campCol" data-pid="${p}"><div class="rn-rcol-h">${bustHTML(P.ch, nm(A, p), 56, 'pg-col-av')}${nameChip(p, nm(A, p), `生命 ${P.hp} / ${P.maxHp}`)}<span class="rn-rstatus${doneP ? ' is-done' : ''}">${doneP ? `${ic('check', 16)}已选` : watched ? '选两件事' : '选一项'}</span></div>
 <div class="rn-copts">${opt('rest', '休憩', `回复 ${Math.round(flow.restPctOf(run) * 100)}% 最大生命：+${heal}（${P.hp} → ${P.hp + heal}）`)}${opt('smith', '锻星', '升级自己的 1 张牌（升级前 / 后并排比较）')}
 ${opt('watch', '守夜（双人）', `我这次不行动（下一场战斗第 1 回合 +8 格挡）；${esc(nm(A, o))}可以做两件事（休憩 / 锻星任意组合，可重复）`)}
 ${opt('cotrain', '共修（双人）', `两人都选才成立：替${esc(nm(A, o))}升 1 张联动牌（不升自己的），两人各回 ${Math.round(flow.cotrainPctOf(run) * 100)}% 生命`)}</div>${two}</div>`;
     };
     const ok = flow.campReady(st);
     return `${veil()}${topBar(run, '营地')}<div class="rn-hdr is-light"><h2>${st.fire ? '牧风人营地 · 虫洞门前（最后一层）' : '营地'}</h2><p>各选一项；对方的选择是公开的，方便凑共修${st.fire ? ' · 首领战前最后一次休整' : ''}</p></div>
-${col('p1', 20)}${col('p2', 810)}<div class="rn-foot" style="top:742px">${st.fire && !st.talked && !run.story ? btn('篝火夜谈（不占行动，可跳过）', 'talk') : ''}${btn('结算 →', 'campGo', null, { kind: 'pri', off: ok ? '' : '两人都要选好（被守夜的一方要选好两件事）' })}</div>${teamBadges(run)}`;
+${col('p1', 56)}${col('p2', 824)}<div class="rn-foot" style="top:742px">${st.fire && !st.talked && !run.story ? btn('篝火夜谈（不占行动，可跳过）', 'talk') : ''}${btn('结算 →', 'campGo', null, { kind: 'pri', off: ok ? '' : '两人都要选好（被守夜的一方要选好两件事）' })}</div>${teamBadges(run)}`;
   },
   act: {
     // 规则在 src/run/commands.js → flow.campWhy / resolveCamp（组合表、伊瑟之心、守夜者的警觉）；局域网两人都点"结算"才结算
@@ -74,7 +75,7 @@ export const event = {
       body = ev.opts.map((o) => `<div class="rn-ev-opt rn-panel"><span class="rn-ev-k">${esc(o.k[0])}</span><div class="rn-ev-d"><b>${optRelicIc(o)}${esc(o.label)}</b><span>${esc(o.desc)}</span></div><div class="rn-ev-b">${btn(ev.secret === 'same' ? '选这朵' : '选这个', 'evSecret', o.k, { sm: true })}</div></div>`).join('')
         + `<p class="rn-dim">${esc(ev.same ? ev.same.desc : Object.values(ev.combo || {}).find((c) => c.best)?.desc || '')} · 单人双控：只选一次，视为默契</p>`;
     } else if (ev.st === 'each') {
-      body = `<div class="rn-ev-each">${PIDS.map((p) => `<div class="rn-ev-col rn-panel ts-${p}"><div class="rn-rcol-h">${nameChip(p, nm(A, p), '')}<span class="rn-rstatus${st.each[p] ? ' is-done' : ''}">${st.each[p] ? '已选 ✓' : '选一项'}</span></div>
+      body = `<div class="rn-ev-each">${PIDS.map((p) => `<div class="rn-ev-col rn-panel ts-${p}"><div class="rn-rcol-h">${nameChip(p, nm(A, p), '')}<span class="rn-rstatus${st.each[p] ? ' is-done' : ''}">${st.each[p] ? `${ic('check', 16)}已选` : '选一项'}</span></div>
 ${ev.opts.map((o) => { const off = needWhy(run, o, p); return `<div class="rn-ev-opt is-sm"><div class="rn-ev-d"><b>${optRelicIc(o)}${esc(o.label)}</b><span>${esc(o.desc)}</span></div>${btn(st.each[p] === o.k ? '✓' : '选', 'evEach', `${p}:${o.k}`, { sm: true, kind: st.each[p] === o.k ? p : '', off })}</div>`; }).join('')}</div>`).join('')}</div>
 <div class="rn-row">${btn('结算 →', 'evEachGo', null, { kind: 'pri', off: st.each.p1 && st.each.p2 ? '' : '两人都要选好' })}</div>`;
     }

@@ -55,7 +55,7 @@ export function createCutinView(opts) {
   }
   const cfg = () => { try { return (ctx && ctx.config && ctx.config()) || {}; } catch (e) { return {}; } };
   const charsOf = () => { const c = cfg(); return (c && c.chars) || { p1: 'lutia', p2: 'gunner' }; };
-  const nameOf = (pid) => { const c = cfg(); const ch = charsOf()[pid]; return (c.names && c.names[pid]) || (ch && PORTRAITS[ch] ? ({ lutia: '露缇亚', gunner: '菲儿', nova: '诺瓦' })[ch] : pid); };
+  const nameOf = (pid) => { const c = cfg(); const ch = charsOf()[pid]; return (c.names && c.names[pid]) || (ch && PORTRAITS[ch] ? ({ lutia: '露缇亚', gunner: '菲尔', nova: '诺瓦' })[ch] : pid); };
   function actOf() { const gs = getGlobalStage(); try { const s = gs && gs.stats ? gs.stats() : null; if (s && s.act) return s.act; } catch (e) { /* */ } return cfg().act || 1; }
   function quality() {
     if (opts.quality) return opts.quality();

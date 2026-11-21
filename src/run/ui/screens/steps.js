@@ -5,6 +5,7 @@ import { esc, btn, ic, cardHTML, relicHTML, topBar, teamBadges, nameChip, charNa
 import { cardDef, cardName, relicDef, isCurse, isLinked, transferWhy, plainText } from '../../core_adapter.js';
 import * as flow from '../../flow.js';
 import { actOf } from '../../acts.js';
+import { pickPair, pairCan } from '../../commands.js';   // 单人双控共修的两栏选牌器（规则判定在指令层）
 import { bustHTML } from '../portraits.js';
 import { CRASHED_SHIP_BANNER } from '../event_art.js';
 import { svg as isvg, relicIcon } from '../../../ui/icons.js';
@@ -29,22 +30,28 @@ export const box = {
     const run = A.run, st = run.step;
     // 共享桌面（选角与局内页背景，2026-11-21 重排）：一件 = 一块瓷卡（一层框）：大图标做主视觉 → 名字 → 品级 · 来源 → 效果一句；
     // 卡底两枚"给 X"B2 按钮（胸像小标记 = 识别色，不靠彩字；可点区 ≥ 64）；给了谁 = 卡挂谁的识别色环 + 按钮转靛
-    const tiles = st.items.map((it, i) => {
+    const tile = (it, i) => {
       const r = boxItem(it), ownBy = PIDS.find((p) => st.own[p] === i);
       const give = (p) => {
         const on = st.own[p] === i, off = ownBy && ownBy !== p ? `这件已经给了${nm(A, ownBy)}` : '';
-        return `<button type="button" class="ui-b2 bx-give ts-${p}${on ? ' is-on' : ''}${off ? ' is-off' : ''}" data-act="boxGive" data-arg="${p}:${i}"${off ? ` data-off="${esc(off)}"` : ''}>${bustHTML(A.run.P[p].ch, nm(A, p), 26, 'bx-av')}<span>${on ? ic('check', 16) : '给'}${esc(nm(A, p))}</span></button>`;
+        const label = st.mine ? (on ? '已选' : '选这件') : esc(nm(A, p));   // 首局第 0 层：每件只有主人一个按钮
+        return `<button type="button" class="ui-b2 bx-give ts-${p}${on ? ' is-on' : ''}${off ? ' is-off' : ''}" data-act="boxGive" data-arg="${p}:${i}"${off ? ` data-off="${esc(off)}"` : ''}>${bustHTML(A.run.P[p].ch, nm(A, p), 26, 'bx-av')}<span>${on ? ic('check', 16) : st.mine ? '' : '给'}${label}</span></button>`;
       };
-      return `<div class="rn-bx bx-card ui-p1${ownBy ? ' is-taken ts-' + ownBy : ''}">${relicHTML(r, { cls: 'is-box', icon: 56 })}<div class="bx-btns">${PIDS.map(give).join('')}</div></div>`;
-    }).join('');
+      const who = st.mine ? PIDS.filter((p) => (st.mine[p] || []).includes(i)) : PIDS;
+      return `<div class="rn-bx bx-card ui-p1${ownBy ? ' is-taken ts-' + ownBy : ''}">${relicHTML(r, { cls: 'is-box', icon: 56 })}<div class="bx-btns">${who.map(give).join('')}</div></div>`;
+    };
+    // 首局第 0 层（局内流程 §1.7）：每人面前 2 件、只从自己的里挑 → 两组并排，组底一层靛釉 + 角上名签（优先星、撞车这时都不会出现）
+    const tiles = st.mine
+      ? PIDS.map((p) => `<div class="bx-grp ts-${p}" data-ts="boxMine" data-pid="${p}"><span class="bx-grp-h ui-p3 is-pc">${esc(nm(A, p))} · 挑 1 件</span>${(st.mine[p] || []).map((i) => tile(st.items[i], i)).join('')}</div>`).join('')
+      : st.items.map(tile).join('');
     const bonus = st.bonus ? `<div class="rn-bx bx-card ui-p1 is-bonus">${relicHTML(flow.relicItem(st.bonus), { cls: 'is-box', icon: 56 })}<div class="bx-btns"><span class="bx-note">附赠 · 两人都得到（不占名额）</span></div></div>` : '';
     const done = st.own.p1 != null && st.own.p2 != null;
     // 坠毁的星舟插图只属于第一幕开局；第二幕起的着陆（st.landing）没有专属插图，顶栏写着陆点名（acts.js landing.title 去掉"第 0 层 · "）
     const ban = st.supply && !st.landing ? `<div class="bx-banner" data-ts="runBoxArt"><img src="${CRASHED_SHIP_BANNER}" alt="" draggable="false"></div>` : '';
     const where = st.landing ? String(st.title || '').replace(/^第 0 层 · /, '') : st.supply ? '坠毁的星舟' : '星匣';
     return `${veil()}${topBar(run, where)}${ban}${hdr(st.title, esc(st.sub), ban ? 'bx-hdr' : '')}
-<div class="rn-box-row bx-row${ban ? ' has-ban' : ''}" data-ts="runBox">${tiles}${bonus}</div>
-<div class="bx-foot${ban ? ' has-ban' : ''}">${done ? '' : '<span class="bx-hint">两个人各拿一件</span>'}${btn('收下，继续 →', 'boxTake', null, { kind: 'pri', off: done ? '' : '两个人各要指定一件' })}</div>${teamBadges(run)}`;
+<div class="rn-box-row bx-row${ban ? ' has-ban' : ''}${st.mine ? ' is-mine' : ''}" data-ts="runBox">${tiles}${bonus}</div>
+<div class="bx-foot${ban ? ' has-ban' : ''}">${done ? '' : `<span class="bx-hint">${st.mine ? '每人从自己面前的 2 件里挑 1 件' : '两个人各拿一件'}</span>`}${btn('收下，继续 →', 'boxTake', null, { kind: 'pri', off: done ? '' : st.mine ? '两个人各要从自己面前挑一件' : '两个人各要指定一件' })}</div>${teamBadges(run)}`;
   },
   act: {
     // 规则在 src/run/commands.js（单人直接分配；局域网各放意向、撞车看优先星）；这里只发指令
@@ -102,13 +109,20 @@ ${col('p1', 56)}${col('p2', 824)}<div class="rn-foot" style="top:640px">${btn('�
 
 /* ======================= 宝箱：艾瑟拉星舟残骸（两把锁） ======================= */
 export const chest = {
+  // 页面底：隙光帷幕 + 中间一扇透镜门（星匣就悬在门里，UI 美术 2026-11-21：不再是靛色方块 + 三层圆环的锁）
+  sceneParams: () => ({ V: [800, 360], dial: [800, 352, 0], plate: 132, lens: 1, halo: 1 }),
   render(A) {
     const run = A.run, st = run.step, open = st.locks.p1 && st.locks.p2;
-    const lock = (p) => `<div class="rn-lock ts-${p}${st.locks[p] ? ' is-open' : ''}"><span class="rn-lock-ring">${st.locks[p] ? ic('check', 40) : ic('lock', 40)}</span><b>${st.locks[p] ? '已打开 ✓' : esc(nm(A, p)) + '的锁'}</b>${st.locks[p] ? '' : btn(`打开${esc(nm(A, p))}的锁`, 'unlock', p, { kind: p })}</div>`;
+    // 两把锁 = 两块瓷面板（一层框）：胸像（识别色只在胸像环上）→ 名字 → 状态行（v2 图标）→ "打开"B2；开了的锁换成"已打开"、挂识别色环
+    const lock = (p) => {
+      const on = !!st.locks[p], P = run.P[p];
+      return `<div class="pv-lock ui-p1 ts-${p}${on ? ' is-open' : ''}" data-ts="chestLock" data-pid="${p}">${bustHTML(P.ch, nm(A, p), 88, 'pv-lock-av')}<b class="pv-lock-n">${esc(nm(A, p))}的锁</b>`
+        + `<span class="pv-lock-st">${ic(on ? 'check' : 'lock', 20)}<span>${on ? '已打开' : '还锁着'}</span></span>${on ? '' : btn('打开', 'unlock', p, { kind: p, cls: 'pv-lock-b' })}</div>`;
+    };
     return `${veil()}${topBar(run, '宝箱')}${hdr(`第 ${run.floor} 层 · 艾瑟拉星舟残骸`, '另一艘艾瑟拉星舟——我们不是第一批迷失的星行者。残骸里的星匣有两把锁，两人各开自己颜色的那把。')}
-<div class="rn-locks">${lock('p1')}<span class="rn-chest-art pg-emblem"><span class="pg-emb-ic">${isvg('n-chest', { size: 96 })}</span><i>星匣</i></span>${lock('p2')}</div>
-<div class="rn-foot" style="top:600px">${open ? `<div class="rn-res rn-panel">星盘日志：“……第 3 次跃迁失败。我们把坐标留在这里，给后来的人。”<br>两人各 +${st.gold} 金币</div>` : btn('一次点开（单人双控）', 'unlock', 'both')}</div>
-<div class="rn-foot" style="top:720px">${open ? btn('打开星匣 →', 'chestGo', null, { kind: 'pri' }) : ''}</div>${teamBadges(run)}`;
+<div class="pv-chest">${lock('p1')}<div class="pv-chest-c${open ? ' is-open' : ''}"><span class="pv-chest-ic">${isvg('n-chest', { size: 96 })}</span><b>星匣</b><i>${open ? '两把锁都开了' : '两把锁 · 两人各开一把'}</i></div>${lock('p2')}</div>
+<div class="rn-foot pv-chest-f">${open ? `<p class="pv-log"><span>星盘日志</span>“……第 3 次跃迁失败。我们把坐标留在这里，给后来的人。”</p><span class="pv-gold">${ic('coin', 20)}<span>两人各 +${st.gold}</span></span>` : btn('两把一起打开（单人双控）', 'unlock', 'both')}</div>
+<div class="rn-foot" style="top:716px">${open ? btn('打开星匣 →', 'chestGo', null, { kind: 'pri' }) : ''}</div>${teamBadges(run)}`;
   },
   act: {
     // 金币、星匣名字与品级按幕（acts.js）都在 commands.js
@@ -136,6 +150,8 @@ function offWhy(st, it) {
 export const pick = {
   render(A) {
     const run = A.run, st = A.step ? A.step() : run.step, P = run.P[st.pid], list = P.deck;   // 局域网：选牌可能在自己的车道里（A.step = 本机当前步骤）
+    const pr = pickPair(run, st);
+    if (pr) return pairHTML(A, st, pr);   // 单人双控的共修：两栏同屏
     const pages = Math.max(1, Math.ceil(list.length / PER));
     st.page = Math.max(0, Math.min(st.page || 0, pages - 1));
     const grid = list.slice(st.page * PER, st.page * PER + PER).map((it) => {
@@ -143,7 +159,7 @@ export const pick = {
       return `<div class="rn-pk-c${ok ? '' : ' is-dis'}${st.sel === it.u ? ' is-sel' : ''}" data-act="pkSel" data-arg="${it.u}"${ok ? '' : ` data-off="${esc(offWhy(st, it))}"`}>${cardHTML(it.id, it.up, { s: 0.78, for: st.pid })}</div>`;
     }).join('');
     const sel = list.find((c) => c.u === st.sel);
-    let cmp = '<div class="rn-pk-ph">从左边选一张</div>';
+    let cmp = `<div class="rn-pk-ph pv-pk-ph">${isvg('deck', { size: 48 })}<span>从左边选一张</span></div>`;
     if (sel) {
       if (st.mode === 'upgrade') cmp = `<div class="rn-pk-two"><div><span>升级前（现在）</span>${cardHTML(sel.id, false, { s: 0.92 })}</div>${ic('arrowR', 30)}<div><span>升级后</span>${cardHTML(sel.id, true, { s: 0.92 })}</div></div>`;
       else if (st.mode === 'give') cmp = `<div class="rn-pk-two"><div><span>交出去</span>${cardHTML(sel.id, sel.up, { s: 0.92 })}</div>${ic('arrowR', 30)}<div><span>到${esc(nm(A, other(st.pid)))}牌组时（自动升级）</span>${cardHTML(sel.id, true, { s: 0.92 })}</div></div>`;
@@ -152,39 +168,77 @@ export const pick = {
     const verb = { upgrade: '确认升级', remove: '确认删除', give: '交给' + nm(A, other(st.pid)), swap: '换掉这张' }[st.mode];
     return `${veil()}${topBar(run, '选牌')}<div class="rn-hdr is-light is-left"><h2>${esc(st.title)}</h2><p>${esc(st.sub || '')} · ${esc(nm(A, st.pid))}的牌组 ${list.length} 张</p></div>
 <div class="rn-pk-grid" data-ts="runPick">${grid}</div>
-<div class="rn-pager rn-pk-pg">${btn('◀ 上一页', 'pkPage', -1, { sm: true, off: st.page > 0 ? '' : '已经是第一页' })}<span class="rn-num">${st.page + 1} / ${pages}</span>${btn('下一页 ▶', 'pkPage', 1, { sm: true, off: st.page < pages - 1 ? '' : '已经是最后一页' })}<span class="rn-dim">每页 10 张，不滚动</span></div>
+<div class="rn-pager rn-pk-pg rn-onscene">${btn('◀ 上一页', 'pkPage', -1, { sm: true, off: st.page > 0 ? '' : '已经是第一页' })}<span class="rn-num">${st.page + 1} / ${pages}</span>${btn('下一页 ▶', 'pkPage', 1, { sm: true, off: st.page < pages - 1 ? '' : '已经是最后一页' })}</div>
 <div class="rn-pk-cmp rn-panel ts-${st.by}"><h3>${{ upgrade: '升级比较', remove: '删除', give: '信物交换', swap: '以物易物' }[st.mode]}</h3>${cmp}
 <div class="rn-row">${btn(esc(verb), 'pkGo', null, { kind: 'pri', off: sel ? '' : '先在左边选一张' })}${st.optional ? btn(st.mode === 'give' ? '不交' : '不选了', 'pkSkip') : ''}</div></div>${teamBadges(run)}`;
   },
   act: {
-    // 操作者 = st.by（缺省牌组主人）；结算在 flow.applyPick（commands.js pkGo 调）
-    pkSel(A, u) { A.cmd({ t: 'pkSel', pid: pickBy(A), u: +u }); },
-    pkPage(A, d) { A.cmd({ t: 'pkPage', pid: pickBy(A), d: +d }); },
-    pkGo(A) { A.cmd({ t: 'pkGo', pid: pickBy(A) }); },
-    pkSkip(A) { A.cmd({ t: 'pkSkip', pid: pickBy(A) }); },
+    // 操作者 = st.by（缺省牌组主人）；结算在 flow.applyPick（commands.js pkGo 调）。共修两栏：第二栏的 data-arg 带 "1:" 前缀，确认 / 不选了带 both
+    pkSel(A, u) { const s = String(u), k = s.startsWith('1:'); A.cmd(Object.assign({ t: 'pkSel', pid: pickBy(A), u: +(k ? s.slice(2) : s) }, k ? { k: 1 } : {})); },
+    pkPage(A, d) { const s = String(d), k = s.startsWith('1:'); A.cmd(Object.assign({ t: 'pkPage', pid: pickBy(A), d: +(k ? s.slice(2) : s) }, k ? { k: 1 } : {})); },
+    pkGo(A, a) { A.cmd(Object.assign({ t: 'pkGo', pid: pickBy(A) }, a === 'both' ? { both: true } : {})); },
+    pkSkip(A, a) { A.cmd(Object.assign({ t: 'pkSkip', pid: pickBy(A) }, a === 'both' ? { both: true } : {})); },
   },
 };
+/* —— 单人双控的共修：两栏选牌器（主流程 §5 灰盒未做项）。两人各替对方升 1 张联动牌，同屏各挑一张、一次确认；只列能升级的联动牌，每栏 8 张一页 ——
+ * 局域网里两张选牌各进各的车道（各在自己的电脑上挑），不走这里。 */
+const PER2 = 8;
+function pairCol(A, s, k, x) {
+  const P = A.run.P[s.pid], list = P.deck.filter((it) => okCard(s, it)), pre = k ? '1:' : '';
+  const pages = Math.max(1, Math.ceil(list.length / PER2));
+  s.page = Math.max(0, Math.min(s.page || 0, pages - 1));
+  const grid = list.slice(s.page * PER2, s.page * PER2 + PER2).map((it) => `<div class="rn-pk-c pk2-c${s.sel === it.u ? ' is-sel' : ''}" data-act="pkSel" data-arg="${pre}${it.u}">${cardHTML(it.id, it.up, { s: 0.66, for: s.pid })}</div>`).join('');
+  const sel = P.deck.find((c) => c.u === s.sel);
+  const after = sel ? `<div class="pk2-after"><span>升级后</span>${cardHTML(sel.id, true, { s: 0.8, for: s.pid })}</div>` : `<div class="pk2-after is-empty"><span>${list.length ? '点左边一张，这里看升级后' : '这一栏不用选'}</span></div>`;
+  const pager = pages > 1 ? `<div class="pk2-pg">${btn('◀', 'pkPage', pre + '-1', { sm: true, off: s.page > 0 ? '' : '已经是第一页' })}<span class="rn-num">${s.page + 1} / ${pages}</span>${btn('▶', 'pkPage', pre + '1', { sm: true, off: s.page < pages - 1 ? '' : '已经是最后一页' })}</div>` : '';
+  const status = sel ? '已选：' + cardName(sel.id) : list.length ? `可选 ${list.length} 张` : '没有能升级的联动牌';
+  return `<div class="pk2-col rn-panel ts-${s.by}" style="left:${x}px" data-ts="pickCol" data-pid="${s.by}"><div class="rn-rcol-h">${nameChip(s.by, nm(A, s.by), `替${nm(A, s.pid)}升级`)}<span class="rn-rstatus${sel ? ' is-done' : ''}">${esc(status)}</span></div>
+<div class="pk2-body"><div class="pk2-grid">${grid || `<p class="pk2-none">${esc(nm(A, s.pid))}的牌组里没有能升级的联动牌</p>`}</div>${after}</div>${pager}</div>`;
+}
+function pairHTML(A, st, pr) {
+  const run = A.run, need = [st, pr].filter((s) => s.sel == null && pairCan(run, s));
+  return `${veil()}${topBar(run, '共修')}<div class="rn-hdr is-light"><h2>共修 · 两人各替对方升级 1 张联动牌</h2><p>只列能升级的联动牌（刻印、引爆、伏星、给搭档格挡、连携、挺身、呼应、输送、双人卡）· 两栏各挑一张，一起确认</p></div>
+${pairCol(A, st, 0, 56)}${pairCol(A, pr, 1, 824)}<div class="rn-foot" style="top:742px">${btn('确认两人的升级', 'pkGo', 'both', { kind: 'pri', off: need.length ? `${need.map((s) => nm(A, s.by)).join('、')}还没选` : '' })}${st.optional && pr.optional ? btn('都不升了', 'pkSkip', 'both') : ''}</div>${teamBadges(run)}`;
+}
 const pickStep = (A) => (A.step ? A.step() : A.run.step);
 const pickBy = (A) => pickStep(A).by || pickStep(A).pid;
 /** 选牌步骤。mode：upgrade / remove / give；by = 谁在操作（颜色）；linked = 只列联动牌（共修）。 */
 export function mkPick(o) { return Object.assign({ t: 'pick', page: 0, sel: null, optional: true, linked: false }, o); }
 
 /* ======================= 归途星图碎片 / 虫洞 ======================= */
+/* 归途星图碎片 / 虫洞（UI 美术 2026-11-21）：页面底的透镜门就是"虫洞门"，碎片与过场文字直接站在场景上（不再是靛色大面板 + 四个描边圆）。
+ * 星图四段 = 透镜门外一圈四段弧（同归途星图页 meta_screen 的星盘语言）：点亮 = 泥金弧 + 柔光，未点亮 = 淡瓷白点线。 */
+const FRAG_C = [800, 400], FRAG_R = 190;
+function fragRing(n) {
+  const [cx, cy] = FRAG_C, R = FRAG_R;
+  const pt = (r, a) => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)].map((v) => v.toFixed(1));
+  const arc = (r, a0, a1) => { const [x0, y0] = pt(r, a0), [x1, y1] = pt(r, a1); return `M${x0},${y0}A${r},${r} 0 0 1 ${x1},${y1}`; };
+  return `<svg class="pv-fring" viewBox="0 0 1600 900" aria-hidden="true">${[1, 2, 3, 4].map((i) => {
+    const a0 = -135 + (i - 1) * 90 + 7, a1 = a0 + 76, mid = (a0 + a1) / 2, lit = i <= n, [lx, ly] = pt(R + 46, mid);
+    return `<g class="pv-fseg${lit ? ' is-lit' : ''}${i === n ? ' is-new' : ''}" data-seg="${i}"><path class="g" d="${arc(R, a0, a1)}"/><path class="l" d="${arc(R, a0, a1)}"/>`
+      + `<text x="${lx}" y="${(+ly + 7).toFixed(1)}">${lit ? esc(actOf(i).name) : `第 ${i} 段`}</text></g>`;
+  }).join('')}</svg>`;
+}
 export const frag = {
+  sceneParams: () => ({ V: FRAG_C, dial: [FRAG_C[0], FRAG_C[1], 0], plate: 132, lens: 1, halo: 1 }),
   render(A) {
     const run = A.run, n = actOf(run.act).frag, left = ['', '三', '两', '一', ''][n] || '';   // 本幕点亮第 n 段（acts.js frag）
-    return `${veil()}${topBar(run, '归途星图')}${hdr(`归途星图碎片 ${n} / 4`, '守门者倒下后，虫洞门里飘出一段归途星图（两人共享这一片；同时点亮局外的归途星图）')}
-<div class="rn-segs is-big">${[1, 2, 3, 4].map((i) => `<span class="rn-seg${i <= n ? ' is-lit' : ''}"><i>${i <= n ? esc(actOf(i).name) : '？'}</i></span>`).join('')}</div>
-<div class="rn-foot" style="top:520px"><div class="rn-res rn-panel">${n >= 4 ? '“星图拼完整了。回家的星径，就在眼前。”' : `“……还差${left}段。下一颗星球，在虫洞的那一头。”`}</div></div>
-<div class="rn-foot" style="top:680px">${btn('穿越虫洞 →', 'fragGo', null, { kind: 'pri' })}</div>${teamBadges(run)}`;
+    return `${veil()}${topBar(run, '归途星图')}${hdr('归途星图碎片', '守门者倒下后，虫洞门里飘出一段归途星图（两人共享这一片；同时点亮局外的归途星图）')}
+${fragRing(n)}<div class="pv-fcore" data-ts="runFrag"><span class="ui-t-eyebrow">归途星图</span><b class="ui-num">${n}<span class="of"> / 4</span></b><i>${esc(actOf(n).name)} · 已点亮</i></div>
+<p class="pv-quote">${n >= 4 ? '“星图拼完整了。回家的星径，就在眼前。”' : `“……还差${left}段。下一颗星球，在虫洞的那一头。”`}</p>
+<div class="rn-foot" style="top:716px">${btn('穿越虫洞 →', 'fragGo', null, { kind: 'pri' })}</div>${teamBadges(run)}`;
   },
   act: { fragGo(A) { A.cmd({ t: 'fragGo', pid: me(A) }); } },   // flow.takeFrag（commands.js）；局域网两人都点才走
 };
 export const worm = {
+  sceneParams: () => ({ V: [800, 300], dial: [800, 300, 0], plate: 196, lens: 1, halo: 1 }),
   render(A) {
     const run = A.run, W = actOf(run.act).worm, next = flow.hasNextAct(run);   // 过场文案按幕（acts.js worm）
-    return `${veil()}${topBar(run, '虫洞')}<div class="rn-worm rn-panel"><span class="rn-worm-ring"></span><b>穿越虫洞${next ? ` · 前往第 ${run.act + 1} 幕` : ''}</b>${W.lines.map((t) => `<p>${esc(t)}</p>`).join('')}<p class="rn-dim">${PIDS.map((p) => `${esc(nm(A, p))} +${flow.wormholeHealOf(run, p)}`).join(' · ')} 生命（${flow.wormholeHealOf && run.asc && ascWormNote(run) ? ascWormNote(run) : '穿越时回满'}；持有伊瑟之心只回已损失的 50%）</p></div>
-<div class="rn-foot" style="top:680px">${btn('跳过过场 →', 'wormGo', null, { kind: 'pri' })}</div>${teamBadges(run)}`;
+    const note = flow.wormholeHealOf && run.asc && ascWormNote(run) ? ascWormNote(run) : '穿越时回满';
+    const heal = PIDS.map((p) => `<span class="pv-heal ts-${p}">${bustHTML(run.P[p].ch, nm(A, p), 32, 'pv-heal-av')}<span>${esc(nm(A, p))}</span><b class="ui-num">+${flow.wormholeHealOf(run, p)}</b>${ic('heart', 18)}</span>`).join('');
+    return `${veil()}${topBar(run, '虫洞')}<div class="rn-worm pv-worm" data-ts="runWorm"><b class="pv-worm-t">穿越虫洞${next ? ` · 前往第 ${run.act + 1} 幕` : ''}</b>${W.lines.map((t) => `<p>${esc(t)}</p>`).join('')}
+<div class="pv-heals">${heal}</div><p class="pv-worm-n">生命：${esc(note)}；持有伊瑟之心只回已损失的 50%</p></div>
+<div class="rn-foot" style="top:740px">${btn(next ? `抵达第 ${run.act + 1} 幕 →` : '走出虫洞 →', 'wormGo', null, { kind: 'pri' })}</div>${teamBadges(run)}`;
   },
   act: {
     wormGo(A) { A.cmd({ t: 'wormGo', pid: me(A) }); },   // 回血 → 有下一幕就进着陆，否则通关结算（flow.leaveWorm，commands.js）；局域网两人都点才走
@@ -197,24 +251,32 @@ const actName = (n) => `第${CN[n] || n}幕`;
 export const result = {
   render(A) {
     const run = A.run, R = run.result || { win: false, floors: 0, pts: 0 }, S = run.st;
+    // 结算（UI 美术 2026-11-21，设计系统 v2）：每人一块瓷面板 = 头（胸像 + 名签 + 到达）+ 四个读数 → 生命曲线（靛嵌片里的面积图）→ 最近入组 / 遗物（平底标签，不再是描边小方块）
+    const CW = 824, CH = 92;
     const spark = (p) => {
-      const l0 = run.P[p].hpLog, l = l0.length > 1 ? l0 : [l0[0] != null ? l0[0] : run.P[p].hp, l0[0] != null ? l0[0] : run.P[p].hp], mx = Math.max(...l, run.P[p].maxHp);
-      const pts = l.map((v, i) => `${Math.round((i * 440) / Math.max(1, l.length - 1))},${Math.round(60 - (v / mx) * 56)}`).join(' ');
-      return `<svg class="rn-spark ts-${p}" width="440" height="62" viewBox="0 0 440 62" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+      const P = run.P[p], l0 = P.hpLog, l = l0.length > 1 ? l0 : [l0[0] != null ? l0[0] : P.hp, l0[0] != null ? l0[0] : P.hp], mx = Math.max(...l, P.maxHp);
+      const xy = l.map((v, i) => [Math.round((i * CW) / Math.max(1, l.length - 1)), Math.round(CH - 6 - (v / mx) * (CH - 14))]);
+      const line = xy.map((q) => q.join(',')).join(' '), area = `0,${CH} ${line} ${CW},${CH}`, last = xy[xy.length - 1];
+      return `<div class="pv-spark ts-${p}"><span class="pv-spark-k">生命曲线 · 每场战斗 / 营地后</span><svg viewBox="0 0 ${CW} ${CH}" width="${CW}" height="${CH}" aria-hidden="true"><polygon class="a" points="${area}"/><polyline class="l" points="${line}"/><circle class="d" cx="${last[0]}" cy="${last[1]}" r="4"/></svg></div>`;
     };
+    const stat = (k, v) => `<span class="pv-rstat"><i>${k}</i><b class="ui-num">${v}</b></span>`;
     const per = (p) => {
       const P = run.P[p], last = P.deck.slice(-6).reverse();
-      return `<div class="rn-res-p rn-panel ts-${p}"><div class="pg-res-h">${bustHTML(P.ch, nm(A, p), 56, 'pg-res-av')}${nameChip(p, nm(A, p), p === 'p1' ? '1P' : '2P', true)}</div>
-<p>到达：<b>${actName(R.act || run.act)} 第 ${R.floor != null ? R.floor : run.floor} 层</b> · 生命 <b>${P.hp} / ${P.maxHp}</b> · 倒下 <b>${S.downs[p]}</b> 次</p><p class="rn-dim">生命曲线（每场战斗 / 营地后）</p>${spark(p)}
-<p>牌组 <b>${P.deck.length}</b> 张 · 最近入组</p><div class="rn-mchips">${last.map((c) => `<span class="ts-r-${(cardDef(c.id) || {}).rarity || 'common'}">${esc(cardName(c.id, c.up))}</span>`).join('')}</div>
-<p>遗物 <b>${P.relics.length}</b></p><div class="rn-mchips">${P.relics.map((r) => `<span class="ts-r-${r.rarity || 'common'}" data-tipr="${esc(r.id || r.key || r.name)}">${relicIcon(r, { size: 16 })}${esc(r.name)}${r.res ? ' ✦✦' : ''}</span>`).join('')}</div></div>`;
+      const cards = last.map((c) => `<span class="ui-tag pv-ctag ts-r-${(cardDef(c.id) || {}).rarity || 'common'}"><i class="pv-rdot"></i>${esc(cardName(c.id, c.up))}</span>`).join('');
+      const relics = P.relics.map((r) => `<span class="ui-tag pv-rtag ts-r-${r.rarity || 'common'}" data-tipr="${esc(r.id || r.key || r.name)}">${relicIcon(r, { size: 20 })}<span>${esc(r.name)}</span>${r.res ? '<em>共鸣</em>' : ''}</span>`).join('');
+      return `<div class="rn-res-p pv-res-p ui-p1 ts-${p}"><div class="pv-res-h">${bustHTML(P.ch, nm(A, p), 56, 'pg-res-av')}<div class="pv-res-id"><span class="ui-p3 is-pc">${esc(nm(A, p))} <small>${p === 'p1' ? '1P' : '2P'}</small></span><i>到达 ${actName(R.act || run.act)} · 第 ${R.floor != null ? R.floor : run.floor} 层</i></div>`
+        + `<div class="pv-rstats">${stat('生命', `${P.hp}<span class="of">/${P.maxHp}</span>`)}${stat('倒下', S.downs[p])}${stat('牌组', P.deck.length)}${stat('遗物', P.relics.length)}</div></div>${spark(p)}`
+        + `<div class="pv-res-row"><span class="pv-res-k">最近入组</span><div class="pv-tags">${cards || '<span class="pv-none">没有新牌</span>'}</div></div>`
+        + `<div class="pv-res-row"><span class="pv-res-k">遗物</span><div class="pv-tags">${relics || '<span class="pv-none">没有遗物</span>'}</div></div></div>`;
     };
-    return `${veil()}<div class="rn-hdr is-light" style="top:20px"><h2>${R.win ? (R.allClear ? `通关 · 已走完全部 ${R.act} 幕（当前版本） · ${esc(flow.bossName(run))}倒下了` : `第${CN[R.act] || R.act}幕通过 · ${esc(flow.bossName(run))}倒下了`) : `旅程中断 · ${actName(R.act || run.act)} 第 ${R.floor != null ? R.floor : run.floor} 层`}</h2><p>${run.story && run.story.ending ? `结局 · ${esc(ENDING_NAME[run.story.ending.end] || '')} · ` : ''}失败与胜利同一个页面 · 人 / 所得 / 配合 / 账</p></div>
-<div class="rn-res-l" data-ts="runResult">${per('p1')}${per('p2')}</div>
-<div class="rn-res-r"><div class="rn-panel rn-res-box"><h3>配合（只展示，不评分）</h3><div class="rn-stat">
-<span>赠予出去 / 被搭档收下</span><b>${S.gifts.p1 + S.gifts.p2} / ${S.giftTaken.p1 + S.giftTaken.p2}</b><span>替搭档付钱</span><b>${S.buyFor.p1 + S.buyFor.p2}</b><span>合购共鸣遗物</span><b>${S.coBuy}</b><span>守夜 / 共修</span><b>${S.watch} / ${S.cotrain}</b></div></div>
+    const title = R.win ? (R.allClear ? `通关 · 已走完全部 ${R.act} 幕 · ${esc(flow.bossName(run))}倒下了` : `第${CN[R.act] || R.act}幕通过 · ${esc(flow.bossName(run))}倒下了`) : `旅程中断 · ${actName(R.act || run.act)} 第 ${R.floor != null ? R.floor : run.floor} 层`;
+    const sub = `${run.story && run.story.ending ? `结局 · ${esc(ENDING_NAME[run.story.ending.end] || '')} · ` : ''}${R.allClear ? '这是当前版本的最后一幕 · ' : ''}星图点已记进归途星图`;
+    const coop = [['赠予出去 / 被搭档收下', `${S.gifts.p1 + S.gifts.p2} / ${S.giftTaken.p1 + S.giftTaken.p2}`], ['替搭档付钱', S.buyFor.p1 + S.buyFor.p2], ['合购共鸣遗物', S.coBuy], ['守夜 / 共修', `${S.watch} / ${S.cotrain}`]];
+    return `${veil()}<div class="rn-hdr is-light pv-res-hdr${R.win ? ' is-win' : ''}"><h2>${title}</h2><p>${sub}</p></div>
+<div class="rn-res-l pv-res-l" data-ts="runResult">${per('p1')}${per('p2')}</div>
+<div class="rn-res-r pv-res-r"><div class="rn-panel rn-res-box"><h3>配合</h3><div class="rn-stat">${coop.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div><p class="pv-res-note">只展示，不评分</p></div>
 ${resultAccountHTML(run, R)}</div>
-<div class="rn-foot" style="top:800px">${btn('归途星图（局外成长）', 'toMeta')}${btn('再来一局', 'again', null, { kind: 'pri' })}${btn('主菜单', 'toTitle')}</div>`;
+<div class="rn-foot pv-res-f">${btn('归途星图', 'toMeta')}${btn('主菜单', 'toTitle')}${btn('再来一局', 'again', null, { kind: 'pri' })}</div>`;
   },
   act: {
     toMeta(A) { A.go('meta'); },

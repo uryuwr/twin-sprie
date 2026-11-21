@@ -40,6 +40,22 @@ export function createBattleBridge(ctrl) {
   info.className = 'rn-binfo';
   info.hidden = true;
 
+  /* 战斗里的"设置"（右上角 HUD.sysbtn 处，原型的重开 / 下一场在局内模式本来就藏起；星位盘 / 搭档面板从 y 58 起，不重叠）：
+   * 点了交给局内外壳打开设置浮层（本局 → 回到主页 等；防 SL v1 · 回到主页 2026-11-21） */
+  const menu = doc.createElement('button');
+  menu.type = 'button';
+  menu.className = 'ui-b2 ui-on-dark rn-bmenu';
+  menu.setAttribute('data-ts', 'runBattleMenu');
+  menu.title = '设置（本局：回到主页 / 重打本局 …）';
+  menu.innerHTML = '<span>设置</span>';
+  menu.hidden = true;
+  let onMenu = null;
+  menu.addEventListener('mousedown', (e) => e.preventDefault());
+  menu.addEventListener('click', (e) => { e.stopPropagation(); if (cur && onMenu) onMenu(); });
+
+  // 每接受一条战斗指令：交给局内（单人存档 / 局域网主机存档追加指令日志，防 SL v1）
+  if (ctrl.onCommand) ctrl.onCommand((cmd) => { if (cur && cur.onCmd) { try { cur.onCmd(cmd); } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[bridge] onCmd: ' + ((e && e.message) || e)); } } });
+
   ctrl.onIdle(() => {
     if (!cur || cur.result) return;
     const s = ctrl.vm().state;
@@ -48,6 +64,8 @@ export function createBattleBridge(ctrl) {
     const hp = {}, down = {};
     for (const pid of ['p1', 'p2']) { const p = s.players[pid]; hp[pid] = p ? Math.max(0, p.hp) : 0; down[pid] = !!(p && (p.down || p.hp <= 0)); }
     cur.result = { won, hp, down, passed: Object.assign({}, cur.cfg.hp || {}), turns: s.turn };
+    // 防 SL v1：胜负一出来就交给局内结算并存档（面板还没点也算数；刷新不能重打已经分出胜负的一场）
+    if (cur.onResult) { try { cur.onResult(cur.result); } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[bridge] onResult: ' + ((e && e.message) || e)); } }
     clearTimeout(panelT);
     panelT = setTimeout(() => showPanel(), MO.t5);   // 等战斗的胜负演出（消散 t5）播完再展开（UI 动效统一 §6.2 ③）
   });
@@ -81,28 +99,44 @@ export function createBattleBridge(ctrl) {
 
   return {
     /** 开一场局内战斗。cfg = core_adapter.battleConfig；step = 局内战斗步骤（kind / enc / tag）；onEnd(result)。
-     *  from = { mapX（地图卷动量，显示 px）, node（被点的节点键）}：从地图进来时给，放跃迁转场。 */
-    enter(cfg, step, onEnd, from) {
+     *  from = { mapX（地图卷动量，显示 px）, node（被点的节点键）}：从地图进来时给，放跃迁转场。
+     *  o（防 SL v1）：log = 存档里这一场已接受的指令（有就读档接着打：controller.resume 重放到刷新前那一刻）；
+     *  onResult(result) = 分出胜负那一刻（面板弹出之前）；onCmd(cmd) = 每接受一条指令。 */
+    enter(cfg, step, onEnd, from, o) {
+      o = o || {};
       if (!panel.parentNode) dom.ui.appendChild(panel);
       if (!info.parentNode) dom.ui.appendChild(info);
-      cur = { cfg, step, onEnd, result: null };
+      if (!menu.parentNode) dom.ui.appendChild(menu);
+      cur = { cfg, step, onEnd, result: null, onResult: o.onResult || null, onCmd: o.onCmd || null };
       panel.hidden = true;
-      const kind = { fight: '普通战', elite: '精英', boss: '首领', anomaly: '异变战' }[step.kind] || '战斗';   // anomaly：星蚀之夜 / 蚀光裂隙（亚种分布岗 2026-11-21）
+      const kind = { fight: '普通战', elite: '精英', boss: '首领', anomaly: '异变战', guard: '守关首领' }[step.kind] || '战斗';   // anomaly：星蚀之夜 / 蚀光裂隙（亚种分布岗 2026-11-21）
       info.textContent = kind + (step.tag ? ' · ' + step.tag : '');
       info.hidden = false;
+      menu.hidden = false;
       dom.stage.classList.add('ts-runmode');
       warpIn(cfg, from);
       dom.stage.style.visibility = '';
       ctrl.setActive(true);
-      ctrl.start(cfg);
+      if (o.log && o.log.length && ctrl.resume) ctrl.resume(cfg, o.log);
+      else ctrl.start(cfg);
     },
     hide() {
       clearTimeout(panelT);
       panel.hidden = true;
       info.hidden = true;
+      menu.hidden = true;
       ctrl.setActive(false);
       dom.stage.style.visibility = 'hidden';
     },
+    /** 中途离开这一场（回到主页）：收起画面并丢掉回调（结束面板 / 结算 / 指令日志都不再回调；读档时按指令日志重放回来）。 */
+    abort() {
+      cur = null;
+      this.hide();
+    },
+    /** 战斗里点"设置"时回调 fn()。 */
+    onMenu(fn) { onMenu = fn; },
+    /** 局内浮层盖在战斗上时：false = 战斗不收键盘 / 右键（Esc 交给浮层）。 */
+    setInput(on) { if (cur) ctrl.setActive(!!on); },
     /** 启动时：战斗舞台先藏起来（局内从主菜单开始）。 */
     park() {
       dom.stage.classList.add('ts-runmode');

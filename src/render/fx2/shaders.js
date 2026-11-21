@@ -173,7 +173,12 @@ void main(){
   vec4 o = shade(sd, heat, eo, 0.0, n, P1, vD, vec2(mod(rr, 16.0), floor(rr/16.0)), fl, vec3(1.0), vec3(1.0), 0.0);
   float dT = u * len * uKpx, dH = (1.0 - u) * len * uKpx;                // 到尾端 / 头端的设备像素
   float ends = smoothstep(0.0, 0.035, u) * smoothstep(1.0, 0.965, u) * smoothstep(1.0, 3.0, dT) * smoothstep(1.0, 3.0, dH);   // 两端渐隐：不出截断的方头（离端口 ≤ 1 设备 px 恒 0）
-  float sideV = smoothstep(1.0, 2.0, (1.0 - abs(v)) * W);              // 第三道保险：离几何两侧 ≤ 1 设备 px 恒 0（按像素算，不按比例：窄条带半分辨率时 |v| 0.8 就已是边上一像素）
+  // 第三道保险：离几何边 ≤ 1.5 设备 px 恒 0。像素距离取两种估计里小的那个：按参数算（(1−|v|)·W、u·len）+ 按屏幕导数算（(1−|v|)/fwidth(v)、u/fwidth(u)）——
+  // 后者直接量真实几何（急弯压窄、端口斜切、点距不均时参数估计会偏大，vfx_edges 查出的最后 1 像素就是这么漏的）；fwidth 是 |dx|+|dy|，只会把距离估小，偏保守
+  float fv = max(fwidth(v), 1e-4), fu = max(fwidth(u), 1e-6);
+  float dSide = min((1.0 - abs(v)) * W, (1.0 - abs(v)) / fv);
+  float dEnd = min(min(dT, dH), min(u, 1.0 - u) / fu);
+  float sideV = smoothstep(1.5, 2.5, dSide) * smoothstep(1.5, 3.0, dEnd);
   fragColor = o * vC.a * ends * sideV * vec4(vC.rgb, 1.0);
 }`;
 

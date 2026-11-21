@@ -28,6 +28,7 @@
  */
 
 let BANK = null, ctx = null, master = null, limiter = null;
+let SR = 0;                    // 音效的渲染采样率：预渲染在建 AudioContext 之前开始时取 48 kHz（与上下文不同时 BufferSource 自动重采样）
 const buses = {};
 const VOL = { master: 0.8, sfx: 1, ui: 0.8, amb: 0.7, music: 0.6 };
 let theme = 'arcane', jitterOn = true;
@@ -42,8 +43,8 @@ let ambCur = null, ambWant = null;
 const ambPending = new Set();  // 已排进队列 / 渲染中的环境
 let busyUntil = 0;
 
-const LANES = 4;               // 同时渲染的离线上下文数（渲染在音频线程上，4 条线约 1 秒的突发占用）
-const LANES_LAZY = 3;          // 懒加载包 / 音乐：最多 3 条，给游戏本身留余量
+const LANES = 2;               // 只在首次交互之后、界面 / 卡牌还没渲好时用两条线追一下；其余一律串行（LANES_LAZY）
+const LANES_LAZY = 1;          // 预渲染、懒加载包、音乐：串行，一次一个离线上下文（不和启动期的卡图 / 着色器编译、待机窗口抢 CPU）
 const PRE = 1.5;               // 环境循环的预卷（等混响、滤波、起音稳定后再取循环段）
 const TAIL = 0.8;              // 槽尾巴 = 混响 RT60 × 0.8（送混响 −8…−20 dB，RT60 前尾巴已在裁剪阈值以下）
 const AMB_RATE = 32000;        // 环境按 32 kHz 渲染（省 1/3；底噪没有 16 kHz 以上的内容），播放时浏览器自动重采样
@@ -58,12 +59,30 @@ if (yieldCh) { yieldCh.port1.onmessage = () => { const r = yieldQ.shift(); if (r
 const tick = () => new Promise((r) => { if (yieldCh) { yieldQ.push(r); yieldCh.port2.postMessage(0); } else setTimeout(r, 0); });
 
 /* ===================================================================== 初始化与总线 */
-function init(o = {}) {
-  if (ctx) { if (!hidden) ctx.resume(); return prerender(theme); }
+/** 装音色库与选择（preload / init 共用，只做一次） */
+function setup(o) {
+  if (BANK) return;
   BANK = o.bank || globalThis.TsSfxBank;
-  if (!BANK) throw new Error('sfx.init：缺少音色库（bank）');
+  if (!BANK) throw new Error('sfx：缺少音色库（bank）');
   if (o.theme && BANK.THEMES[o.theme]) theme = o.theme;
   if (o.jitter != null) jitterOn = !!o.jitter;
+  for (const d of BANK.SOUNDS) DEFS.set(d.id, d);
+  for (const a of BANK.AMBIENCE) AMBS.set(a.id, a);
+  for (const [id, v] of Object.entries(BANK.PICK || {})) if (!PICKS.has(id)) PICKS.set(id, v);
+  if (o.picks) for (const [id, v] of Object.entries(o.picks)) { const d = DEFS.get(id); if (d && (d.variants || 1) > 1 && (v === 'a' || v === 'b')) PICKS.set(id, v); }
+  if (o.ambience === false) ambOn = false;
+  if (!SR) SR = ctx ? ctx.sampleRate : 48000;
+}
+/** 页面就绪后的空闲期预渲染（音效补完 2026-11-21，性能门槛）：OfflineAudioContext 不需要用户手势，所以 core / atk / meta / act1 / const
+ *  在启动后的空闲期串行渲染（一次一个离线上下文，任务之间让出主线程），首次交互只建 AudioContext + resume，不再在交互那一刻集中渲染。 */
+function preload(o = {}) {
+  if (typeof OfflineAudioContext !== 'function') return Promise.resolve(null);
+  setup(o);
+  return prerender(theme);
+}
+function init(o = {}) {
+  if (ctx) { if (!hidden) ctx.resume(); return prerender(theme); }
+  setup(o);
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
   ctx = new AC({ latencyHint: 'interactive' });
   if (!hidden) ctx.resume();
@@ -76,13 +95,10 @@ function init(o = {}) {
   // 闪避节点：环境 / 音乐各一个（深度各自独立）
   for (const k of ['amb', 'music']) { const g = ctx.createGain(); g.gain.value = DUCK[k].hold; buses[k].connect(g); g.connect(master); DUCK[k].node = g; }
   buses.sfx.connect(master); buses.ui.connect(master);
-  for (const d of BANK.SOUNDS) DEFS.set(d.id, d);
-  for (const a of BANK.AMBIENCE) AMBS.set(a.id, a);
-  for (const [id, v] of Object.entries(BANK.PICK || {})) if (!PICKS.has(id)) PICKS.set(id, v);
-  if (o.picks) for (const [id, v] of Object.entries(o.picks)) { const d = DEFS.get(id); if (d && (d.variants || 1) > 1 && (v === 'a' || v === 'b')) PICKS.set(id, v); }
   if (o.volumes) for (const k of Object.keys(VOL)) if (o.volumes[k] != null) setVolume(k, o.volumes[k]);
   if (o.muted != null) setMuted(o.muted);
-  if (o.ambience === false) ambOn = false;
+  if (o.ambience != null) ambOn = o.ambience !== false;
+  if (ambWant) syncAmb();   // 环境可能在交互之前就渲染好了
   return prerender(theme);
 }
 
@@ -98,16 +114,19 @@ function enqueue(pri, fn) {
   });
 }
 function pumpQ() {
-  while (Q.length && qRunning < (Q[0].pri >= 2 ? LANES_LAZY : LANES)) {
+  while (Q.length && qRunning < (ctx && Q[0].pri < 2 ? LANES : LANES_LAZY)) {
     const j = Q.shift();
     qRunning++;
     (async () => {
       await tick();                     // 每个任务的建图单独占一个宏任务
       try { j.res(await j.fn()); } catch (e) { j.rej(e); }
-      finally { qRunning--; pumpQ(); }
+      finally { qRunning--; pumpQ(); if (!Q.length && !qRunning) { const w = idleWaiters.splice(0); for (const r of w) r(true); } }
     })();
   }
 }
+const idleWaiters = [];
+/** 渲染队列空了（预渲染全部完成、没有排队的任务）时 resolve；测试在量待机前等它 */
+function whenIdle() { return !Q.length && !qRunning ? Promise.resolve(true) : new Promise((r) => idleWaiters.push(r)); }
 
 /* ===================================================================== 预渲染（分包） */
 function setOf(th) {
@@ -116,7 +135,7 @@ function setOf(th) {
   return S;
 }
 function prerender(th) {
-  if (!ctx) return Promise.reject(new Error('sfx：先 init()'));
+  if (!BANK) return Promise.reject(new Error('sfx：先 preload() 或 init()'));
   const S = setOf(th);
   if (S.sfxReady) return S.sfxReady;
   S.sfxReady = renderPack(th, 'core');
@@ -161,7 +180,7 @@ function renderPack(th, pack) {
   return P.sfx;
 }
 function need(pack) {
-  if (!ctx || !BANK) return Promise.resolve(null);
+  if (!BANK) return Promise.resolve(null);
   const S = setOf(theme);
   if (!S.packs.has(pack)) renderPack(theme, pack);
   return S.packs.get(pack).all;
@@ -177,7 +196,7 @@ function timed(S, fn, tag) {
 }
 
 function offline(len, rate, ch = 2) {
-  const sr = rate || ctx.sampleRate;
+  const sr = rate || SR;
   const oac = new OfflineAudioContext({ numberOfChannels: ch, length: Math.ceil(len * sr), sampleRate: sr });
   const gcs = [];
   const host = { ctx: oac, gc: (node, t) => gcs.push([t, node]) };
@@ -291,7 +310,7 @@ async function loopify(buf, len, xf, S, tag) {
 
 /** 配乐岗的离线渲染：排进同一条队列（优先级 3），每个任务一个 OfflineAudioContext；结果按 id 缓存（cache: false 不缓存）。build(oac) 自己连到 oac.destination。 */
 function renderOffline(o) {
-  if (!ctx || !o || typeof o.build !== 'function' || !(o.len > 0)) return Promise.resolve(null);
+  if (!BANK || typeof OfflineAudioContext !== 'function' || !o || typeof o.build !== 'function' || !(o.len > 0)) return Promise.resolve(null);
   const S = setOf(theme), id = String(o.id || 'job' + qSeq), keepIt = o.cache !== false;
   if (keepIt && S.music.has(id)) return S.music.get(id);
   const p = enqueue(o.pri != null ? o.pri : 3, async () => {
@@ -533,7 +552,7 @@ const getVolume = (bus) => VOL[bus];
 /** 确保某个音效的某一版已渲染（没渲染过的现渲染，优先级最高，约几十毫秒）。返回 Promise<bool>。 */
 function ensure(id, v) {
   const d = DEFS.get(id) || (BANK && BANK.SOUNDS.find((s) => s.id === id));
-  if (!d || !ctx) return Promise.resolve(false);
+  if (!d || !BANK) return Promise.resolve(false);
   v = v === 'b' && (d.variants || 1) > 1 ? 'b' : 'a';
   const S = setOf(theme), key = v === 'b' ? id + '#b' : id;
   if (S.buf.has(key)) return Promise.resolve(true);
@@ -566,4 +585,4 @@ const list = () => (BANK ? BANK.SOUNDS.map((d) => ({ id: d.id, label: d.label, c
 const context = () => ctx;
 const musicBus = () => (ctx ? buses.music : null);
 
-export { init, need, packState, play, stop, ambience, setVolume, getVolume, setMuted, setHidden, setAmbienceEnabled, setVariant, getVariant, ensure, getTheme, setJitter, getJitter, prerender, stats, isReady, allReady, limiterReduction, state, list, context, musicBus, setKeepAlive, renderOffline, duck, duckHold, duckRelease, after, setUserIdle };
+export { preload, whenIdle, init, need, packState, play, stop, ambience, setVolume, getVolume, setMuted, setHidden, setAmbienceEnabled, setVariant, getVariant, ensure, getTheme, setJitter, getJitter, prerender, stats, isReady, allReady, limiterReduction, state, list, context, musicBus, setKeepAlive, renderOffline, duck, duckHold, duckRelease, after, setUserIdle };

@@ -209,7 +209,7 @@ export default async function (page, c) {
   await clickSel(page, '.sm-badge[data-team="p2"]');
   await page.waitForTimeout(450);
   const team2 = await page.evaluate(() => { const t = document.querySelector('.sm-team.is-on'); return t ? [...t.querySelectorAll('[data-ts="cstMini"]')].map((e) => e.dataset.code) : null; });
-  check(`${TAG} 头像小卡：菲儿的 G1–G3`, team2 && team2.join() === 'G1,G2,G3', team2);
+  check(`${TAG} 头像小卡：菲尔的 G1–G3`, team2 && team2.join() === 'G1,G2,G3', team2);
   await clickSel(page, '.sm-badge[data-team="p2"]');
 
   /* 5b. 地图的头像小卡（map.js 自己画徽章）也有三枚星座 */

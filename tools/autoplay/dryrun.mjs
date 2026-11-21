@@ -32,6 +32,7 @@ const { rngOf } = await import('../../src/run/rng.js');
 const { applyRunCmd } = await import('../../src/run/commands.js');
 
 const N = Number(process.argv[2] || 12), ACTS = Number(process.argv[3] || 1);
+const IDX0 = Math.max(0, Number(process.env.IDX0 || 0) | 0), FIRST = process.env.FIRST !== '0';   // 与浏览器场景同义：IDX0 = 第一个种子按第几个跑；FIRST=0 第一个种子也不是真实首局
 const SEEDS = process.env.SEED ? process.env.SEED.split(',').map(Number) : null;   // SEED=1,2,3：按浏览器同一组局种子空跑（路线 / 事件与真跑同源，战斗是假结果）
 const unq = (s) => (s == null ? null : s.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
 function inventory(html) {
@@ -42,7 +43,8 @@ function inventory(html) {
 }
 const COV = { types: new Set(), events: new Set(), evSt: new Set(), tags: new Set(), campN: 0 };
 let fails = 0;
-for (let g = 0; g < (SEEDS ? SEEDS.length : N); g++) {
+for (let g0 = 0; g0 < (SEEDS ? SEEDS.length : N); g0++) {
+  const g = g0 + IDX0;
   const A = { run: null, menu: { screen: null }, ov: null, gen: 0, fit: { k: 1 }, render() {}, renderOv() {}, toast() {}, gain() {} };
   A.R = () => rngOf(A.run);
   A.cmd = (c) => applyRunCmd(A.run, c, A);
@@ -50,7 +52,10 @@ for (let g = 0; g < (SEEDS ? SEEDS.length : N); g++) {
   A.screenName = () => (A.run ? (A.run.step ? A.run.step.t : 'map') : 'title');
   A.step = () => A.run.step;
   const chars = g % 2 ? { p1: 'gunner', p2: 'lutia' } : { p1: 'lutia', p2: 'gunner' };
-  A.run = flow.newRun(SEEDS ? SEEDS[g] : 1000 + g, chars, 'single');
+  // 与浏览器场景同口径（autoplay.mjs prepPage）：SEED= 模式下第 1 个种子是真实首局（局外存档清空 → 第一幕固定伊瑟），其余"玩过 1 局"
+  if (SEEDS && (g > 0 || !FIRST)) localStorage.setItem('ts_run_meta_v1', JSON.stringify({ pts: 0, segs: 0, runs: 1, best: 0, recentEv: [], recentBoss: [], tut: { v: 1, seen: {}, mode: 'off' } }));
+  else localStorage.removeItem('ts_run_meta_v1');
+  A.run = flow.newRun(SEEDS ? SEEDS[g0] : 1000 + g, chars, 'single');
   const evs = [];
   const mem = {};
   let steps = 0, waits = 0, last = '', battles = 0, out = '';
@@ -84,7 +89,8 @@ for (let g = 0; g < (SEEDS ? SEEDS.length : N); g++) {
     try { f(A, a.arg == null ? undefined : a.arg, null, null); } catch (e) { console.log('FAIL act 抛错', name, a.act, a.arg, e.message); fails++; break; }
   }
   if (!out) { console.log(`FAIL 第 ${g} 局没走完（${A.screenName()}，${steps} 步）`); fails++; }
-  console.log(`第 ${g} 局（种子 ${SEEDS ? SEEDS[g] : 1000 + g}）${out || '未完'} · ${steps} 步 · 战斗 ${battles} · 节点 ${nodes.join('')} · 事件 ${evs.join(' ')}`);
+  const bosses = (A.run.acts || []).map((a) => a.boss).concat((A.run.act || 1) <= ACTS ? [A.run.bossId] : []).filter(Boolean);
+  console.log(`第 ${g} 局（种子 ${SEEDS ? SEEDS[g0] : 1000 + g}）${out || '未完'} · ${steps} 步 · 战斗 ${battles} · 节点 ${nodes.join('')} · 首领 ${bosses.join(' ')} · 事件 ${evs.join(' ')}`);
 }
 console.log('节点类型：', [...COV.types].join(' '), '· 事件：', [...COV.events].join(','), '· 结构：', [...COV.evSt].join('/'));
 console.log('操作：', [...COV.tags].sort().join(' '));

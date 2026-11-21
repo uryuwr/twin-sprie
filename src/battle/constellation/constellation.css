@@ -26,6 +26,13 @@
 .ts-const-lb[data-lit="p1"] { color: var(--c-p1-ink); background: var(--c-p1); box-shadow: none; opacity: 1; }
 .ts-const-lb[data-lit="p2"] { color: var(--c-p2-ink); background: var(--c-p2); box-shadow: none; opacity: 1; }
 .ts-const-lb[data-blocked] { color: var(--debuff); background: var(--indigo); opacity: 0.6; text-decoration: line-through; }
+/* 终幕（终幕首领规则程序岗 2026-11-21）：潮位盘这一回合关闭的星位（压暗、虚线框）；归途星图永久点亮的星（金色外圈）；经纬盘本回合指定 / 不指定的图形；已找回的段 */
+.ts-const-lb[data-closed] { opacity: 0.35; box-shadow: inset 0 0 0 1px var(--text-on-indigo-dim); }
+.ts-const-lb[data-perm] { box-shadow: 0 0 0 2px var(--gold-bright); }
+.ts-const-star[data-perm] { stroke: var(--gold-bright); stroke-width: 1.5; }
+.ts-const-row[data-only] .ts-const-sn { color: var(--gold-bright); }
+.ts-const-row[data-off] { opacity: 0.45; }
+.ts-const-row[data-done] .ts-const-sn { color: var(--gold-bright); text-decoration: underline; }
 .ts-const-lb[data-pv="p1"] { box-shadow: 0 0 0 2px var(--c-p1); opacity: 1; }
 .ts-const-lb[data-pv="p2"] { box-shadow: 0 0 0 2px var(--c-p2); opacity: 1; }
 

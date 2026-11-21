@@ -86,11 +86,30 @@ export function arm(win = globalThis) {
   for (const t of evs) win.addEventListener(t, go, true);
   const doc = win.document;
   if (doc) doc.addEventListener('visibilitychange', () => { hiddenNow = !!doc.hidden; if (started) sfx.setHidden(doc.hidden); emitState(); });
-  onPowerSave((on) => { if (started) sfx.setAmbienceEnabled(!on); emitState(); });
+  onPowerSave((on) => { if (started || preloaded) sfx.setAmbienceEnabled(!on); emitState(); });
   // 无输入 40 s：环境底噪淡出（与舞台"无输入 40 秒自动静帧"同一口径）；监听只记时间戳（passive、捕获阶段），判定挂在音频时钟上，不用计时器
   for (const t of ['pointermove', 'pointerdown', 'keydown', 'wheel']) win.addEventListener(t, onInput, { capture: true, passive: true });
 }
 
+/** 页面就绪后的空闲期预渲染（main.js 在置 __ready 之后调；性能门槛 2026-11-21）：OfflineAudioContext 不需要用户手势，
+ *  core / atk / meta / act1 / const 在 requestIdleCallback 里开始、串行渲染（不和 __ready 前的卡图烘焙、着色器编译抢），
+ *  首次交互只建 AudioContext 并 resume。完成信号：idle()（window.__audio.idle()）。 */
+let preloaded = false, preRes = null;
+const preP = new Promise((r) => { preRes = r; });
+/** 空闲期预渲染开始（音色库装好、可以 renderOffline 了）时 resolve；配乐的首批曲目可以从这里开始排，不必等首次交互 */
+export const whenPreloaded = () => preP;
+export function preload() {
+  if (preloaded || !supported() || typeof globalThis.OfflineAudioContext !== 'function') return;
+  preloaded = true;
+  const go = () => {
+    try { sfx.preload({ bank, picks, ambience: !getPowerSave() }); for (const p of wanted) sfx.need(p); preRes(true); }
+    catch (e) { info.error = String(e && e.message || e); if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[audio] preload: ' + info.error); }
+  };
+  const ric = globalThis.requestIdleCallback;
+  if (typeof ric === 'function') ric(go, { timeout: 3000 }); else go();
+}
+/** 渲染队列空了（预渲染全部完成）时 resolve true；没有音频时立刻 resolve */
+export const idle = () => (started ? sfx.whenIdle() : preloaded ? preP.then(() => sfx.whenIdle()) : Promise.resolve(true));   // preload 在 requestIdleCallback 里才真正开始：先等它开始
 /** 建 AudioContext 并开始预渲染；返回 Promise（core 包音效全部可播时 resolve true）。要在用户手势里调用（arm 已经替你做了）。 */
 export function start() {
   if (started) return readyP;
@@ -165,7 +184,7 @@ function armIdle() {
 /** 渲染某个包（act1…act4 / const / atk / meta）；没 init 时先记下 */
 export function need(pack) {
   wanted.add(pack);
-  return started ? sfx.need(pack) : Promise.resolve(null);
+  return started || preloaded ? sfx.need(pack) : Promise.resolve(null);
 }
 
 /* —— 音乐总线（配乐岗） —— */
@@ -179,7 +198,7 @@ export function setMusicActive(on) {
   if (musicOn) duckHold('music', { amb: -5 }); else duckRelease('music');
 }
 export const musicActive = () => musicOn;
-export const renderOffline = (o) => (started && !urlNoMusic ? sfx.renderOffline(o) : Promise.resolve(null));
+export const renderOffline = (o) => ((started || preloaded) && !urlNoMusic ? sfx.renderOffline(o) : Promise.resolve(null));   // 不需要用户手势（OfflineAudioContext）
 export const duck = (o) => { if (started) sfx.duck(o || {}); };
 export const duckHold = (key, o) => sfx.duckHold(key, o || {});
 export const duckRelease = (key) => sfx.duckRelease(key);
@@ -247,5 +266,7 @@ export const testApi = () => ({
   packs: () => (started ? ['core', 'atk', 'meta', 'act1', 'act2', 'act3', 'act4', 'const'].reduce((o, p) => { o[p] = sfx.packState(p); return o; }, {}) : {}),
   need: (p) => need(p),
   allReady: () => (started ? sfx.allReady() : Promise.resolve(null)),
+  idle,
+  preloaded: () => preloaded,
   idleSeconds: (sec) => { idleS = sec > 0 ? sec : IDLE_S; if (idleCancel) { idleCancel(); idleCancel = null; } armIdle(); return idleS; },
 });

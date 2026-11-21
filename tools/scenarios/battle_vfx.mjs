@@ -1,6 +1,6 @@
 /* GPU 特效层验收（VFX 岗 2026-11-21；规范 doc/twin-spire/art/特效规范_v1.md §7）
  * 运行：node tools/run.mjs battle_vfx（W=1600 H=900 推荐；IGPU=1 走集显量帧耗，Q=mid 指定画质档）
- * 做什么：调试战斗（H1）换成特效测试牌组 → 露缇亚 星落斩 / 满月斩（稀有）、菲儿 玫瑰连发（罕见）/ 焰心爆破（稀有）逐张打出，
+ * 做什么：调试战斗（H1）换成特效测试牌组 → 露缇亚 星落斩 / 满月斩（稀有）、菲尔 玫瑰连发（罕见）/ 焰心爆破（稀有）逐张打出，
  *   在特效峰值定格截图（舞台 setActive(false)，画布保留最后一帧）；查：两个特效世界层挂上、出牌时有粒子、稀有收尾出现推镜 / 屏幕闪光、
  *   灼烧层数上来后敌人的常驻附着（边缘火）在、演完回到待机（≤ 30fps）、省电模式 rAF 0、模拟隐藏 rAF 0、没有运行错误；
  *   背靠背帧耗：待机 vs 特效峰值（同会话交替两轮，取中位）。
@@ -37,7 +37,7 @@ export default async function (page, c) {
   await open(page, 'enc=H1&seed=2&speed=1' + (process.env.Q ? '&quality=' + process.env.Q : ''));
   const ready = await page.waitForFunction(() => window.__tsStage && window.__tsStage.stats().ready && window.__tsStage.vfx, null, { timeout: 20000 }).then(() => true, () => false);
   check(`${TAG} 全局舞台与特效引擎就绪`, ready);
-  // 特效测试牌组：露缇亚（1P）/ 菲儿（2P），起手 5 张全在手里
+  // 特效测试牌组：露缇亚（1P）/ 菲尔（2P），起手 5 张全在手里
   await page.evaluate(() => window.__ts.restart({ seed: 2, enc: 'H1', decks: {
     p1: ['starMark', 'fullMoon', 'breakStar', 'meteorSlash', 'starDance'],
     p2: ['roseRapid', 'heartBlast', 'twinShot', 'tracer', 'roseRapid'],
@@ -98,7 +98,7 @@ export default async function (page, c) {
   // ① 露缇亚 星落斩（普通）：剑弧 + 星落刻印
   const a1 = await playAndHold('p1', 'starMark', 'v.counts.live + v.counts.strips >= 4', 'vfx_game_starMark');   // v2：剑弧是条带（counts.strips），不是粒子
   check(`${TAG} 星落斩：出牌时有粒子`, a1 && !a1.timeout && a1.peak > 0, a1);
-  // ② 菲儿 玫瑰连发（罕见）：枪口焰 + 焰尾子弹 + 每段灼烧
+  // ② 菲尔 玫瑰连发（罕见）：枪口焰 + 焰尾子弹 + 每段灼烧
   const a2 = await playAndHold('p2', 'roseRapid', 'v.counts.live >= 40', 'vfx_game_roseRapid');   // v2：A 风格少而精（每发约 20–25 个元素），峰值门槛 60 → 40
   check(`${TAG} 玫瑰连发：罕见档粒子峰值 > 普通档星落斩`, a2 && a1 && a2.peak > a1.peak, { rose: a2 && a2.peak, star: a1 && a1.peak });
   // ③ 灼烧附着：玫瑰连发之后敌人身上有灼烧 → 常驻边缘火（静止画面截一张）
@@ -129,7 +129,7 @@ export default async function (page, c) {
   await page.waitForFunction(() => !window.__tsStage.vfx.busy(), null, { timeout: 6000 }).catch(() => {});
   const zoomDom = await page.evaluate(() => { const el = document.querySelector('#ts-world'); return el ? el.style.scale || '' : 'none'; });
   check(`${TAG} 推镜收尾后 #ts-world 的缩放复原`, zoomDom === '' || zoomDom === '1', zoomDom);
-  // ⑤ 回合结束 → 敌人回合 → 菲儿 焰心爆破（稀有）
+  // ⑤ 回合结束 → 敌人回合 → 菲尔 焰心爆破（稀有）
   await page.evaluate(() => { window.__ts.dispatch({ type: 'endTurn', pid: 'p1' }); });
   await page.waitForTimeout(150);
   await page.evaluate(() => { window.__ts.dispatch({ type: 'endTurn', pid: 'p2' }); });
@@ -168,6 +168,101 @@ export default async function (page, c) {
   c.log('[bench]', JSON.stringify(report.bench));
   for (const k of ['starMark', 'roseRapid', 'fullMoon', 'heartBlast']) if (report.bench[k]) { const b = report.bench[k]; c.log(`[bench] ${k} 峰值帧 ${b.ms.toFixed(2)} ms（同一帧不画特效层 ${b.noVfx.toFixed(2)}，特效层 +${b.vfx.toFixed(2)}；粒子 ${b.live}）`); }
   if (process.env.IGPU && report.bench.heartBlast) check(`${TAG} 集显：稀有峰值帧的特效层增量 ≤ 1.2 ms`, report.bench.heartBlast.vfx <= 1.2, report.bench.heartBlast);
+  // ⑧ 敌人 / 首领出招专属母题（特效美术 2026-11-21；vfx_enemy.js）
+  //   a) 真实链路：失控哨兵 + 维护机（L1）两人结束回合 → 敌人回合真出招：fx 在 ENEMY_ACT 放预兆、每段 damage 出手 → 落点（cue 'foe' tell / hit / land 都出现）；
+  //   b) 首领大招帧（伊瑟 · 星核射线 / 千灯 · 灯焰 / 缄 · 渊寒 / 终幕经 · 断经）：在真实首领战的演员挂点上逐招放（独立播放器挂同一个特效引擎），特效最多那一帧定格，
+  //      同一帧画 / 不画特效层交替 3 轮取中位 → 整帧 ms（集显中档 ≤ 6 ms）；落点慢放期间演员渲染器速度 < 1（导演时钟：演员跟着慢）。
+  {
+    await page.evaluate(() => window.__ts.restart({ run: true, enc: 'L1', seed: 5 }));
+    await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors'); }, null, { timeout: 20000 }).catch(() => {});
+    await idle(page, 30000);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { const C = (window.__foeCues = { tell: 0, hit: 0, land: 0, keys: [] }); window.__tsStage.vfx.onCue((c) => { if (c && c.type === 'foe') { C[c.phase] = (C[c.phase] || 0) + 1; if (c.recipe && C.keys.indexOf(c.recipe.key + '.' + c.recipe.move) < 0) C.keys.push(c.recipe.key + '.' + c.recipe.move); } }); });
+    await page.evaluate(() => { window.__ts.dispatch({ type: 'endTurn', pid: 'p1' }); });
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { window.__ts.dispatch({ type: 'endTurn', pid: 'p2' }); });
+    await idle(page, 40000);
+    await page.waitForTimeout(600);
+    const cues = await page.evaluate(() => window.__foeCues);
+    report.foeChain = cues;
+    check(`${TAG} 敌人回合（L1）：精英出招走专属母题（预兆 + 出手 + 落点 cue 都有）`, cues.tell > 0 && cues.hit > 0 && cues.land > 0 && cues.keys.some((k) => k.indexOf('sentinel.') === 0), cues);
+    await checkErrors(page, `${TAG} 敌人回合`);
+
+    const ULTS = [['B1', 'ise', 'beam'], ['B2c', 'qiandeng', 'blaze'], ['B3', 'jian', 'abyssCold'], ['B4', 'warpLoom', 'snapWarp']];
+    report.foeUlt = {};
+    for (const [enc, key, move] of ULTS) {
+      await page.evaluate((enc) => window.__ts.restart({ run: true, enc, seed: 5 }), enc);
+      await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors'); }, null, { timeout: 20000 }).catch(() => {});
+      await idle(page, 30000);
+      await page.waitForTimeout(800);
+      // 先放一遍只看导演时钟：落点之后演员速度依次 = 0.02（顿帧）→ 0.55（慢放）→ 1（墙钟轮询，不定格）
+      const clock = await page.evaluate(async ([key, move]) => {
+        const { createVfxPlayer } = await import('/src/battle/fx/vfx_play.js');
+        const g = window.__tsStage, v = g.vfx, S = window.__ts.shown(), e = S.enemies.find((x) => x.alive && x.key === key), R = window.__tsActorRenderer;
+        if (!e || !R) return { missing: true };
+        const host = { anchor: (r, p, o) => v.anchor(r, p, o), scale: (r) => v.scaleOf(r), face: (r) => (r === 'p1' || r === 'p2' ? 1 : -1), cardDef: () => null, charOf: () => 'lutia',
+          foes: () => [e.id], allies: () => ['p1', 'p2'], light() {}, shake() {}, hitStop: (t) => [0, 40, 80, 120][t] || 0, stageLights: true, unitKey: () => key, intentOf: () => ({ target: 'p1' }), report() {} };
+        const pl = createVfxPlayer(v, host), seq = [];
+        pl.enemyAct({ eid: e.id, move, kind: 'attack' });
+        await new Promise((r) => setTimeout(r, 420));
+        const ev = { src: e.id, target: 'p1', kind: 'attack', amount: 26, hpLoss: 26, blocked: 0, hit: 1, hits: 1, hp: 30 };
+        pl.hit(ev, pl.stopFloor(ev));
+        const t0 = performance.now();
+        while (performance.now() - t0 < 900) { const sp = Math.round(R.speedNow * 100) / 100; if (!seq.length || seq[seq.length - 1] !== sp) seq.push(sp); await new Promise((r) => setTimeout(r, 8)); }
+        pl.enemyEnd({ eid: e.id });
+        return { seq };
+      }, [key, move]);
+      await page.waitForFunction(() => !window.__tsStage.vfx.busy(), null, { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const H = await page.evaluate(async ([key, move]) => {
+        const { createVfxPlayer } = await import('/src/battle/fx/vfx_play.js');
+        const g = window.__tsStage, v = g.vfx, S = window.__ts.shown(), e = S.enemies.find((x) => x.alive && x.key === key);
+        if (!e) return { missing: true };
+        const host = { anchor: (r, p, o) => v.anchor(r, p, o), scale: (r) => v.scaleOf(r), face: (r) => (r === 'p1' || r === 'p2' ? 1 : -1), cardDef: () => null, charOf: (p) => (p === 'p1' ? 'lutia' : 'gunner'),
+          foes: () => [e.id], allies: () => ['p1', 'p2'], light: (o) => g.light && g.light(o), shake() {}, hitStop: (t) => [0, 40, 80, 120][t] || 0, stageLights: true,
+          unitKey: () => key, intentOf: () => ({ target: 'p1' }), report: (err) => (window.__errors = window.__errors || []).push('foe ult: ' + (err && err.message || err)) };
+        const pl = createVfxPlayer(v, host), R = window.__tsActorRenderer;
+        let peak = 0, slowSpeed = 1; const speeds = new Set();
+        const f0 = performance.now();
+        pl.enemyAct({ eid: e.id, move, kind: 'attack' });
+        g.kick && g.kick();
+        await new Promise((r) => setTimeout(r, 420));
+        const ev = { src: e.id, target: 'p1', kind: 'attack', amount: 26, hpLoss: 26, blocked: 0, hit: 1, hits: 1, hp: 30 };
+        pl.hit(ev, pl.stopFloor(ev));
+        return await new Promise((res) => {
+          let at = performance.now();
+          const tick = () => {
+            const n = v.counts.live + v.counts.stripVerts / 60;
+            if (R && (v.timeScale < 1 || v.frozen)) { speeds.add(Math.round(R.speedNow * 100) / 100); if (R.speedNow < slowSpeed) slowSpeed = R.speedNow; }
+            if (n > peak) { peak = n; at = performance.now(); }
+            if (peak > 0 && performance.now() - at > 90) { g.setActive(false); return res({ peak: Math.round(peak), t: Math.round(performance.now() - f0), slowSpeed, speeds: [...speeds].sort(), zk: v.screenFx.zk }); }
+            if (performance.now() - f0 > 6000) { g.setActive(false); return res({ timeout: true, peak, slowSpeed }); }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      }, [key, move]);
+      const shot = path.join(SHOTS, `vfx_game_foe_${key}_${move}.png`);
+      await page.screenshot({ path: shot });
+      if (!H.missing && !H.timeout) H.bench = await page.evaluate(() => {
+        const g = window.__tsStage, on = [], off = [];
+        g.bench(20); g.debugVfx(true); g.bench(20); g.debugVfx(false);
+        for (let i = 0; i < 3; i++) { on.push(g.bench(30)); g.debugVfx(true); off.push(g.bench(30)); g.debugVfx(false); }
+        const med = (a) => a.sort((x, y) => x - y)[1];
+        return { ms: med(on), noVfx: med(off), vfx: med(on) - med(off), live: g.vfx.counts.live };
+      });
+      await page.evaluate(() => window.__tsStage.setActive(true));
+      await page.waitForFunction(() => !window.__tsStage.vfx.busy(), null, { timeout: 8000 }).catch(() => {});
+      report.foeUlt[key + '.' + move] = H;
+      c.log(`[bench] 敌人大招 ${key}.${move} 峰值帧 ${H.bench ? H.bench.ms.toFixed(2) : '—'} ms（特效层 +${H.bench ? H.bench.vfx.toFixed(2) : '—'}；元素 ${H.peak}；落点后演员速度 ${JSON.stringify(clock.seq)}）`);
+      check(`${TAG} 敌人大招 ${key}.${move}：在真实首领战里放得出来（峰值 > 0）`, !H.missing && !H.timeout && H.peak > 0, H);
+      H.clock = clock;
+      check(`${TAG} 敌人大招 ${key}.${move}：导演时钟——落点后演员速度 0.02（顿帧）→ 0.55（慢放）→ 1`, !!(clock.seq && clock.seq.indexOf(0.02) >= 0 && clock.seq.some((x) => x > 0.4 && x < 0.7) && clock.seq[clock.seq.length - 1] === 1 && clock.seq.indexOf(0.02) < clock.seq.findIndex((x) => x > 0.4 && x < 0.7)), clock);
+      if (process.env.IGPU && H.bench) check(`${TAG} 集显：敌人大招峰值帧整帧 ≤ 6 ms（${key}.${move}）`, H.bench.ms <= 6, H.bench);
+    }
+    await checkErrors(page, `${TAG} 敌人大招`);
+  }
+
   await checkErrors(page, `${TAG} 结束`);
   fs.writeFileSync(path.join(OUT, `game_perf_${process.env.IGPU ? 'igpu' : 'dgpu'}${process.env.Q ? '_' + process.env.Q : ''}.json`), JSON.stringify(report, null, 1));
 }

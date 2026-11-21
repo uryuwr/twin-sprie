@@ -13,7 +13,7 @@ export const CHARS = Object.freeze({
     flows: ['流星连斩 · 多段刻印', '星盾守誓 · 挺身与反击', '破晓终结 · 重引爆'],
   }),
   gunner: Object.freeze({
-    key: 'gunner', name: '菲儿', actor: 'gunner',
+    key: 'gunner', name: '菲尔', actor: 'gunner',
     tag: '双枪手 · 曳光转轮', tend: '装填、射出与持续灼烧',
     flows: ['持续灼烧', '转轮爆发', '引爆与支援'],
   }),
@@ -82,6 +82,7 @@ export const NODE_INFO = Object.freeze({
   D: ['分头行动', '一人逛商店、一人扎营，下一层汇合'],
   B: ['首领', '守门者·伊瑟：打开虫洞门'],
   X: ['暗域', '前方太暗，看不清是什么：走到 4 层以内才看得见（第三幕暗域）'],
+  G: ['守关首领', '织机的看守（终幕第 3 层，进终幕时就定好是哪一位）：金币 30–38 + 星匣 + 卡牌三选一（罕见 / 稀有各半）'],   // 终幕（src/run/finale.js）
   // 异变节点（亚种分布岗 2026-11-21，src/run/anomaly.js）：数字从 core STRONG 与 ECON 现算
   V: ['星蚀之夜', `异变战：三只星蚀强化亚种（生命 +${Math.round((STRONG.hp - 1) * 100)}%，头顶星蚀环）；胜利：金币 ${ECON.gold.elite[0]}–${ECON.gold.elite[1]} + 星匣 + 两人各一次稀有卡三选一。不想打可以绕路`],
 });

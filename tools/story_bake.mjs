@@ -40,7 +40,7 @@ const JOBS = [
   // 第一幕剧情美术（剧情美术接入岗 2026-11-21，work/pull_a1story/grid/*.png 网格图读数）
   { out: "lutia_calm", file: "角色_v1/lutia/lutia_face_calm.png", eye: [768, 493], chin: 707 },       // 与开心 v2 身体逐像素重合（平移 0,0）→ 直接用开心的取景，换表情时身体不动
   { out: "lutia_worried", file: "角色_v1/lutia/lutia_face_worried.png", eye: [727, 510], chin: 726 },  // 重摆了姿势（头右倾），单独读数
-  { out: "gunner_happy", file: "角色_v1/gunner/gunner_face_happy.png", eye: [764, 650], chin: 829 },   // 菲儿三张与得意身体逐像素重合 → 全用得意的取景
+  { out: "gunner_happy", file: "角色_v1/gunner/gunner_face_happy.png", eye: [764, 650], chin: 829 },   // 菲尔三张与得意身体逐像素重合 → 全用得意的取景
   { out: "gunner_resolute", file: "角色_v1/gunner/gunner_face_resolute.png", eye: [764, 650], chin: 829 },   // 节点 a1_face_gunner_firm（坚定）
   { out: "gunner_worried", file: "角色_v1/gunner/gunner_face_worried.png", eye: [764, 650], chin: 829 },
   { out: "npc_windElder", file: "第一幕_v1/a1_npc_elder.png", eye: [681, 375], chin: 578 },           // 牧风人长老

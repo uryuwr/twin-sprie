@@ -205,6 +205,7 @@ export function fight(enc, opts) {
     rules: { noCoop: !!prof.noCoop, maxTurns: enc.maxRounds || 40, trace: !!opts.debug, revealBoth: passive, ...(opts.rules || {}) },   // opts.rules：进阶的规则覆盖（run.mjs --check --asc N）
     // 静态检查（--check）：成长型敌人按力量封顶计（伊瑟只在阶段二成长）；可直接从首领阶段二开始
     sim: { worstStr: !!opts.worstStr, startPhase2: !!opts.startPhase2 },
+    ...(opts.echo ? { echo: opts.echo } : {}),   // 终幕·织机守卫的回响变体（--check 逐个扫；没给就不写，旧遭遇配置逐位不变）
   });
   while (S.phase === "player") botTurn(S, prof, passive);
   const st = S.stats, p1 = S.players.p1, p2 = S.players.p2;

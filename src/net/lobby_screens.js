@@ -2,16 +2,23 @@
  * 在 src/run/ui/screens/index.js 里覆盖 MENU_SCREENS 的 lobbyHost / lobbyJoin 占位，并新增 lanSelect。
  * 版式沿用主菜单已有的 rn-lobby / rn-kv / rn-seat（页面落地岗的类名），不新起视觉；联机专属的小块样式在 net.css。
  * 选角直接复用单人选角界面的 render（A.menu = {chars: 大厅状态, seat: 本机座位}），只把点击换成发给主机的意图。 */
-import { esc, btn } from '../run/ui/widgets.js';
+import { esc, btn, ic } from '../run/ui/widgets.js';   // ic = v2 图标（src/ui/icons.js），不用文字符号当图标
 import { MENU_SCREENS } from '../menu/screens.js';
 import { pickedAsc } from '../menu/meta_screen.js';
 import { loadLanSave, recentHosts } from './app_net.js';
 import { NET_VERSION, normCode } from './protocol.js';
 import { charName } from '../run/core_adapter.js';
+import { qrSVG } from './qr.js';
 
 const bg = () => '<div class="rn-pagebg"></div>';
 const back = (to) => `<div class="rn-back">${btn('返回', 'lanBack', to, { icon: 'arrowL', sm: true })}</div>`;
 const pn = (p) => (p === 'p1' ? '1P' : '2P');
+/** 建房页每次重绘（搭档加入、心跳）都会重算，地址不变就用上一次的 SVG（只缓存一份）。 */
+let qrLast = { url: '', svg: '' };
+function qrCache(url) {
+  if (qrLast.url !== url) qrLast = { url, svg: qrSVG(url, { ecl: 'M', px: 196, cls: 'net-qr-svg', title: '加入地址二维码：' + url }) };
+  return qrLast.svg;
+}
 
 function hostAddrs(N) {
   const port = N.info.port || (typeof location !== 'undefined' ? location.port : '') || '5299';
@@ -36,14 +43,16 @@ ${save ? `<div class="rn-kv"><span>局域网存档</span><b>${sv}</b></div><p cl
     const url = addrs.length ? `http://${addrs[0]}/?join=${code}` : '';
     const peer = N.peer;
     const err = N.err ? `<p class="net-err">${esc(N.err)}</p>` : '';
-    return `${bg()}${back('mode')}<div class="rn-hdr is-light"><h2>局域网 · 建房</h2><p>把房间码告诉搭档；搭档在另一台电脑的浏览器打开下面的地址就会自动入座</p></div>
-<div class="rn-lobby rn-panel" data-ts="runLobby">
+    // 二维码（局内流程 §7.2 / 审查 #39）：纯程序生成（src/net/qr.js，不引依赖），编码的就是上面那行加入地址，扫码打开 = 自动入座；拿不到局域网地址时不画
+    const qr = url ? `<figure class="net-qr" data-ts="lanQr" data-url="${esc(url)}">${qrCache(url)}<figcaption>扫码直达：打开即入座 2P</figcaption></figure>` : '';
+    return `${bg()}${back('mode')}<div class="rn-hdr is-light"><h2>局域网 · 建房</h2><p>把房间码告诉搭档；搭档在另一台设备的浏览器打开下面的地址（或扫右边的二维码）就会自动入座</p></div>
+<div class="rn-lobby rn-panel${qr ? ' has-qr' : ''}" data-ts="runLobby">${qr}
 <div class="rn-kv"><span>房间码</span><b class="net-code" data-ts="lanCode">${esc(code || '……')}</b>${code ? btn('复制加入地址', 'lanCopy', url, { sm: true, off: url ? '' : '还没拿到本机的局域网地址' }) : ''}</div>
 <div class="rn-kv"><span>搭档打开</span>${url ? `<b class="rn-addr" data-ts="lanUrl">${esc(url)}</b>` : '<span class="rn-dim">（正在查本机局域网地址…；拿不到时用"命令行里打印的地址 + 房间码"）</span>'}</div>
 ${addrs.length > 1 ? `<div class="rn-kv"><span>其它网卡</span><span class="rn-dim">${addrs.slice(1).map(esc).join(' · ')}</span></div>` : ''}
 <div class="rn-kv"><span>版本</span><b class="net-ver">${esc(NET_VERSION)}</b></div>
-<div class="rn-seat ts-p1"><i class="rn-dot"></i><b>1P</b><span>你（主机）· 已就绪 ✓</span></div>
-<div class="rn-seat ts-p2" data-ts="lanSeat2"><i class="rn-dot"></i><b>2P</b><span>${peer ? '已加入 · 版本一致 ✓' : N.everPeer ? '搭档断开了，等待重连…' : '等待加入…'}</span></div>
+<div class="rn-seat ts-p1"><i class="rn-dot"></i><b>1P</b><span>你（主机）· 已就绪</span>${ic('check', 18, 'net-ok-ic')}</div>
+<div class="rn-seat ts-p2" data-ts="lanSeat2"><i class="rn-dot"></i><b>2P</b><span>${peer ? '已加入 · 版本一致' : N.everPeer ? '搭档断开了，等待重连…' : '等待加入…'}</span>${peer ? ic('check', 18, 'net-ok-ic') : ''}</div>
 ${err}<div class="rn-row">${btn('进入选角色', 'lanToSelect', null, { kind: 'pri', off: peer ? '' : '还没有人加入：把房间码告诉搭档' })}${btn('关闭房间', 'lanBack', 'mode')}</div></div>`;
   },
   act: {

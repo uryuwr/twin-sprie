@@ -1,5 +1,5 @@
 /* 主菜单 = 主页② 星盘仪（页面落地 v1，美术策划 2026-11-21；草图 doc/twin-spire/ui/页面重设计_v2「主页② 星盘仪」，制作人选 ②；角色露出"盘前 Q 版"为【暂定·待制作人确认】）。
- * 构图：星盘仪居左（盘心 660,470，外缘 r 360），标题与菜单在右栏，两位旅人（露缇亚 1P、菲儿 2P）站在左下角的织星台残片上仰望星盘。
+ * 构图：星盘仪居左（盘心 660,470，外缘 r 360），标题与菜单在右栏，两位旅人（露缇亚 1P、菲尔 2P）站在左下角的织星台残片上仰望星盘。
  * 结构（由外到内）：盘冠 → 盘缘（白瓷厚边 + 两道描金 + 刻度 + 靛釉嵌片）→ 铭文带 → 内刻度环 → 底板（全局舞台 home 场景画的靛釉透镜）
  *   → 网环（偏心黄道环 + 七枚指星尖；两位主角的识别色星）→ 照准规（两片照准板，指向菜单刻度）→ 盘心。底板上画"归途"：四颗星球沿星径收向盘心，当前幕点亮。
  * 菜单（功能与旧主菜单一致）：继续旅程（无存档 = data-off，点了说原因）/ 新的旅程（→ 模式选择）/ 归途星图（→ 局外星图）/ 设置（覆盖层）。
@@ -13,6 +13,7 @@ import { charName } from '../run/core_adapter.js';
 import { getGlobalStage } from '../render/stage.js';
 import { MO, EASE4 } from '../battle/shared.js';
 import { codexSummary } from '../run/codex.js';
+import { toggleFs, fsSupported } from '../ui/session_guard.js';   // 主菜单"全屏游玩"入口（进度保护批 2026-11-21）
 import { homeSky } from './meta_screen.js';
 import { enterHomeCast, leaveHomeCast, homeHover, homeLayout, spotOf, standOf, feetOf } from './home_actors.js';   // 局外外观：主页星空
 
@@ -166,7 +167,7 @@ function menuOf() {
   const sv = flow.loadSave(), mt = flow.loadMeta();
   return MENU0.map((m) => {
     const o = Object.assign({}, m);
-    if (m.k === 'cont') { o.s = sv ? `第一幕 第 ${sv.floor} 层 · ${charName(sv.chars.p1)} + ${charName(sv.chars.p2)}` : '还没有存档'; if (!sv) o.off = '还没有存档：每个节点结束、回到地图时自动存档'; }
+    if (m.k === 'cont') { o.s = sv ? `${(sv.act || 1) >= 4 ? '终幕' : '第' + '一二三'[(sv.act || 1) - 1] + '幕'} 第 ${sv.floor} 层 · ${charName(sv.chars.p1)} + ${charName(sv.chars.p2)}` : '还没有存档'; if (!sv) o.off = '还没有存档：开局后每一步都会自动存档'; }
     if (m.k === 'frag') o.s = `局外成长 · 星图点 ${mt.pts} · 已点亮 ${mt.segs} / 4 段`;
     if (m.k === 'codex') { const cs = codexSummary(); o.s = `角色信息 · 卡牌图鉴 · 已录入 ${cs.got} / ${cs.total}`; }
     return o;
@@ -190,7 +191,7 @@ export const title = {
     // 人物：全局舞台的骨骼演员（home_actors.js），资源就绪后才上台（入场 = 一次性落下 + 淡入）；加载期间只有台面。.hv-hot = 悬停热区（无 data-act，点了没有副作用）
     const HL = homeLayout(), S1 = spotOf('p1', HL), S2 = spotOf('p2', HL);
     const sd = charsOn() ? `<span class="hv-hot" data-who="p1" style="left:${S1.x - 62}px;top:${S1.y - 222}px"></span><span class="hv-hot" data-who="p2" style="left:${S2.x - 62}px;top:${S2.y - 232}px;height:232px"></span>` : '';
-    return `<div class="hv-page" data-ts="runTitle"><svg class="hv-dial" viewBox="0 0 1600 900" aria-hidden="true">${dialSVG(1, MENU)}</svg>${ttl}${sd}${items}<p class="hv-ver">版本 ${esc(core.VERSION || '')}</p></div>`;
+    return `<div class="hv-page" data-ts="runTitle"><svg class="hv-dial" viewBox="0 0 1600 900" aria-hidden="true">${dialSVG(1, MENU)}</svg>${ttl}${sd}${items}${fsSupported(A.doc) ? '<button type="button" class="ui-b2 ui-on-dark hv-fs" data-act="fullscreen" data-ts="fsEnter" title="已经全屏时再点一次退出"><span>全屏游玩</span></button>' : ''}<p class="hv-ver">版本 ${esc(core.VERSION || '')}</p></div>`;
   },
   after(A, el) {
     const page = el.querySelector('.hv-page'); if (!page) return;
@@ -241,11 +242,12 @@ export const title = {
   act: {
     go(A, to) { A.go(to); },
     continue(A) {
-      const sv = flow.loadSave();
+      const sv = flow.loadSave();   // 防 SL v1：回到存档时的那一步（战斗回到刷新前那一刻）；旧版存档（v2）由 migrateRun 回到地图
       if (!sv) return;
-      sv.step = null; sv.steps = [];
       A.startRun(sv);
     },
+    // 全屏游玩：不在全屏 → 进入并记偏好（以后打开游戏第一次点击自动全屏）；已经全屏 → 退出并关掉偏好
+    fullscreen(A) { toggleFs(A.doc); },
   },
 };
 

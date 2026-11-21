@@ -367,7 +367,7 @@ console.log('① 14 场：胜 ' + wins + ' / 负 ' + losses + ' / 共 ' + totalC
 
 /* ======================= ⑥ 首领星位盘 + 合体技（伊瑟 B1 / 衡 B2）======================= */
 for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
-  const cfg = { enc, seed, run: true, hp: { p1: 400, p2: 400 }, chars: { p1: 'lutia', p2: 'gunner' }, names: { p1: '露缇亚', p2: '菲儿' },
+  const cfg = { enc, seed, run: true, hp: { p1: 400, p2: 400 }, chars: { p1: 'lutia', p2: 'gunner' }, names: { p1: '露缇亚', p2: '菲尔' },
     decks: { p1: core.CHARACTERS.lutia.deck.slice(), p2: core.CHARACTERS.gunner.deck.slice() } };
   const T = boot({ cfg, speed });
   const { ctrl, api, app } = T;

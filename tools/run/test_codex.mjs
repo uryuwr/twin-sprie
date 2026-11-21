@@ -1,7 +1,8 @@
 /* 星录（角色与卡牌图鉴）的纯 Node 单测：node tools/run/test_codex.mjs（约 1 秒，不开浏览器、不占槽位）。
  * 覆盖：解锁记录（见过即录入、起始牌默认、去重、只在有新卡时写、和局外存档共存、清空）、页签卡表、筛选 / 排序 / 进度（未录入不泄露费用）、
  *   打点（奖励 / 入组 / 商店货架与柜台 / 刷新 / 事件三选一）、界面渲染（五个页签 × 筛选组合：无 undefined / NaN、每个 data-act 有处理、
- *   未录入的卡不出现卡名、一页 ≤ 14 张、翻页夹住）、覆盖层（局内入口、卡牌详情、Esc 回到图鉴）、主页菜单第 5 项与头像小卡按钮。
+ *   未录入的卡不出现卡名、一页 ≤ 14 张、翻页夹住）、覆盖层（局内入口、卡牌详情、Esc 回到图鉴）、主页菜单第 5 项与头像小卡按钮；
+ *   敌人页（§5：击败记录与次数、条目覆盖、亚种 / 星蚀 / 首领阶段、立像覆盖、未录入不露名字与机制、翻页 / 换幕、局内覆盖层、无 rAF / 计时器）。
  * 输出逐条 FAIL，最后一行 PASS|FAIL；有失败退出码 1。SELFCHECK=1 故意造一条失败（坑 #51）。 */
 const mem = { _m: {}, n: 0, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this.n++; this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } };
 globalThis.localStorage = mem;
@@ -78,12 +79,12 @@ check('调试开关 ?codex=all 在 node 里为假', CX.codexAllFlag() === false)
 
 /* ---------- 2. 页签卡表 / 筛选 / 进度 ---------- */
 const tabs = CX.codexTabs();
-check('五个页签：露缇亚 / 菲儿 / 诺瓦 / 通用 / 双人', tabs.map((t) => t.name).join('/') === '露缇亚/菲儿/诺瓦/通用/双人', tabs.map((t) => t.name));
+check('六个页签：露缇亚 / 菲尔 / 诺瓦 / 通用 / 双人 / 敌人', tabs.map((t) => t.name).join('/') === '露缇亚/菲尔/诺瓦/通用/双人/敌人', tabs.map((t) => t.name));
 check('诺瓦锁定（core poolReady = false），其余开放', tabs.find((t) => t.k === 'nova').locked && tabs.filter((t) => t.locked).length === 1);
 const cnt = (k) => CX.tabCards(k).length;
 const expect = (k, f) => Object.keys(core.CARDS).filter((id) => !core.CARDS[id].token && f(core.CARDS[id])).length;
 check('露缇亚页 = 起始牌 + 卡池', cnt('lutia') === expect('lutia', (c) => c.char === 'lutia') && cnt('lutia') > 20, cnt('lutia'));
-check('菲儿页 = 起始牌 + 卡池', cnt('gunner') === expect('gunner', (c) => c.char === 'gunner') && cnt('gunner') > 20, cnt('gunner'));
+check('菲尔页 = 起始牌 + 卡池', cnt('gunner') === expect('gunner', (c) => c.char === 'gunner') && cnt('gunner') > 20, cnt('gunner'));
 check('通用页 = 三人共有起始 + 通用 + 诅咒', cnt('common') === expect('common', (c) => ['any', 'colorless', 'curse'].includes(c.char)), cnt('common'));
 check('双人页 = 双人卡池', cnt('duo') === expect('duo', (c) => c.char === 'duo') && cnt('duo') > 0, cnt('duo'));
 const L = CX.tabCards('lutia');
@@ -108,8 +109,8 @@ const pr = CX.progressOf(L, U);
 check('进度：总数 = 页签张数、已录 = 起始 + 1', pr.total === L.length && pr.got === L.filter((id) => core.CARDS[id].starter).length + 1, pr);
 check('进度按品级拆分，合计一致', Object.values(pr.by).reduce((s, b) => s + b.total, 0) === pr.total && Object.values(pr.by).reduce((s, b) => s + b.got, 0) === pr.got);
 const sum = CX.codexSummary(U);
-const openTotal = tabs.filter((t) => !t.locked).reduce((s, t) => s + cnt(t.k), 0);
-check('合计只算开放页签（诺瓦不计）', sum.total === openTotal, sum);
+const openTotal = tabs.filter((t) => !t.locked && t.kind !== 'enemy').reduce((s, t) => s + cnt(t.k), 0);
+check('合计只算开放的卡牌页签（诺瓦、敌人不计）', sum.total === openTotal, sum);
 check('来源一行：每张卡都有，奖励比例从 core 现算', L.every((id) => CX.sourceText(id).length > 3) && CX.sourceText('concert').includes(String(core.REWARD.sources.duo)));
 
 /* ---------- 3. 打点：奖励 / 入组 / 商店 / 事件 ---------- */
@@ -121,6 +122,7 @@ run.step = { t: 'battle', kind: 'fight', enc: 'E1', tag: '', bonus: 0 };
 flow.battleWon(run, { won: true, hp: { p1: 70, p2: 70 }, down: { p1: false, p2: false }, passed: { p1: 75, p2: 75 } }, null);
 const rw = run.step && run.step.t === 'reward' ? run.step : null;
 check('战斗后到奖励步骤', !!rw, run.step && run.step.t);
+check('战斗胜利 → 星录记下场上的敌人与击败次数（E1 = 浮游水母 ×2）', CX.seenEnemies().has('jelly') && CX.enemyKills().jelly === 2, CX.enemyKills());
 const offered = rw ? ['p1', 'p2'].flatMap((p) => rw.cols[p].opts.map((x) => x.id)) : [];
 U = CX.unlockedSet();
 check('奖励里出现过的卡全部录入（没选也算）', offered.length >= 3 && offered.every((id) => U.has(id)), offered);
@@ -178,6 +180,7 @@ function audit(name, html, S2, { lockedIds = [], unlockedIds = [] } = {}) {
   for (const id of unlockedIds) check(`已录入的卡显示卡名（${name}:${id}）`, html.includes(core.CARDS[id].name));
 }
 for (const t of tabs) {
+  if (t.kind === 'enemy') continue;   // 敌人页单独测（§5）
   const A = mkApp(); A.menu.cx = UI.cxState(t.k);
   const html = S.render(A);
   const ids = CX.tabCards(t.k), cells = (html.match(/data-ts="codexCard"/g) || []).length;
@@ -194,9 +197,9 @@ for (const t of tabs) {
   const A = mkApp(); A.menu.cx = UI.cxState('gunner');
   const html = S.render(A);
   const cfg = core.starterConfig('gunner');
-  check('菲儿页：起始遗物名', html.includes(core.selectors.relicView(cfg.relics[0]).name));
-  check('菲儿页：流派 G1–G3', html.includes('G1') && html.includes('G2') && html.includes('G3'));
-  check('菲儿页：起始牌组张数', html.includes(`起始牌组 ${cfg.deck.length} 张`));
+  check('菲尔页：起始遗物名', html.includes(core.selectors.relicView(cfg.relics[0]).name));
+  check('菲尔页：流派 G1–G3', html.includes('G1') && html.includes('G2') && html.includes('G3'));
+  check('菲尔页：起始牌组张数', html.includes(`起始牌组 ${cfg.deck.length} 张`));
 }
 // 操作：页签、筛选、升级版、翻页
 {
@@ -254,7 +257,7 @@ for (const t of tabs) {
   S.act.cxTab(A, 'gunner');
   check('星座筛选：切页签复位', A.menu.cx.fs === 'all');
   html = S.render(A);
-  check('星座筛选：菲儿页是 G1–G3', /data-arg="fs:G1"/.test(html) && /data-arg="fs:G3"/.test(html) && !/data-arg="fs:L1"/.test(html));
+  check('星座筛选：菲尔页是 G1–G3', /data-arg="fs:G1"/.test(html) && /data-arg="fs:G3"/.test(html) && !/data-arg="fs:L1"/.test(html));
   const gs = mkApp(); gs.menu.cx = UI.cxState('common'); const gh = S.render(gs);
   check('星座筛选：通用页没有星座按钮', !/data-ts="codexFlow"/.test(gh));
 }
@@ -282,6 +285,133 @@ for (const t of tabs) {
   const items = th.match(/data-ts="runMenu"/g) || [];
   check('主页菜单 5 项，含星录', items.length === 5 && /data-k="codex"[^>]*data-act="go" data-arg="codex"/.test(th));
   check('星录副标题带已录入数', /已录入 \d+ \/ \d+/.test(th));
+}
+
+/* ---------- 5. 敌人页（星录敌人页 2026-11-21）---------- */
+{
+  const CE = await import('../../src/run/codex_enemies.js');
+  const CEU = await import('../../src/menu/codex_enemy.js');
+  const { ENEMY_ART } = await import('../../src/run/data/codex_enemy_art.js');
+  const fs = await import('node:fs');
+  const ROOT = new URL('../../', import.meta.url);
+  // 5.1 记录：去重 + 击败次数（同场两只记 2）；只认 core 里有的键；和卡牌记录 / 星图点共存
+  reset();
+  flow.saveMeta(Object.assign(flow.loadMeta(), { pts: 11 }));
+  CX.seeCards(['concert']);
+  let fr = CX.seeEnemies(['jelly', 'jelly', 'stalker_night_ex', 'nope']);
+  check('敌人记录：返回新键（去重、跳过未知）', JSON.stringify(fr) === JSON.stringify(['jelly', 'stalker_night_ex']), fr);
+  check('敌人记录：击败次数按只数累计', CX.enemyKills().jelly === 2 && CX.enemyKills().stalker_night_ex === 1 && !('nope' in CX.enemyKills()), CX.enemyKills());
+  fr = CX.seeEnemies(['jelly']);
+  check('敌人记录：再打一场同种 → 次数 +1、不算新键', fr.length === 0 && CX.enemyKills().jelly === 3, CX.enemyKills());
+  check('敌人记录：卡牌记录与星图点不丢', CX.unlockedSet().has('concert') && flow.loadMeta().pts === 11);
+  const wBefore = mem.n; CX.seeEnemies(['nope']); CX.seeEnemies([]);
+  check('敌人记录：没有可记的键时不写存档', mem.n === wBefore, mem.n - wBefore);
+  // 旧存档只有 en（亚种分布岗攒的），没有 kc：见过的按 1 次兜底
+  mem.setItem(CX.META_KEY, JSON.stringify({ pts: 0, segs: 0, runs: 0, best: 0, codex: { v: 1, ids: [], en: ['spore'] } }));
+  check('旧存档（只有 en）：见过 = 至少 1 次', CE.killsOf('spore', CX.enemyKills(), CX.seenEnemies()) === 1 && CE.killsOf('jelly', CX.enemyKills(), CX.seenEnemies()) === 0);
+
+  // 5.2 条目覆盖：每个出现在遭遇里的敌人（不含部件、亚种、调试木桩）都在某一条里；首领按遭遇；亚种 / 星蚀强化挂在本种下
+  const B = CE.enemyBook();
+  const inEnc = new Set();
+  for (const id in core.ENCOUNTERS) {
+    const E = core.ENCOUNTERS[id];
+    if (E.pool && String(E.pool).startsWith('anomaly')) continue;
+    for (const [k] of E.list.concat(E.phase2List || [])) if (!core.ENEMIES[k].part) inEnc.add(k);
+  }
+  const covered = new Set(B.entries.flatMap((e) => e.keys.concat(e.phases ? e.phases.flatMap((p) => p.keys) : [])));
+  const miss = [...inEnc].filter((k) => !covered.has(k));
+  check('敌人页覆盖遭遇里的全部敌人（含首领阶段二）', miss.length === 0, miss);
+  check('部件 / 调试木桩不单列', !B.entries.some((e) => e.keys.some((k) => core.ENEMIES[k].part) || e.keys.includes('dummy')));
+  const subKeys = B.entries.flatMap((e) => e.subs.map((s) => s.key));
+  const subsIn = core.SUBSPECIES.filter((s) => core.ENEMIES[s.key]);
+  check('全部亚种都挂在本种下面', subsIn.every((s) => subKeys.includes(s.key) && B.byId[s.base] && B.byId[s.base].subs.some((x) => x.key === s.key)), subsIn.length);
+  const exKeys = Object.keys(core.ENEMIES).filter((k) => core.ENEMIES[k].strong);
+  check('全部星蚀强化亚种都挂在对应亚种上', exKeys.length > 0 && exKeys.every((k) => B.entries.some((e) => e.subs.some((s) => s.strong && s.strong.key === k))), exKeys.length);
+  check('亚种写了外观差异和机制', B.entries.every((e) => e.subs.every((s) => s.looks.length > 6 && s.mech.length > 6)));
+  check('档位和敌人定义一致（精英 / 首领 / 普通）', B.entries.every((e) => (e.tier === 'boss') === !!core.ENEMIES[e.keys[0]].boss && (e.tier === 'elite') === !!core.ENEMIES[e.keys[0]].elite));
+  for (const a of CE.CX_ACTS) {
+    const g = B.byAct[a];
+    const want = (t) => [...inEnc].filter((k) => !core.ENEMIES[k].boss && (t === 'elite') === !!core.ENEMIES[k].elite && B.byId[k] && B.byId[k].act === a).length;
+    const wantBoss = Object.values(core.ENCOUNTERS).filter((E) => E.tier === 'boss' && (E.act || 1) === a).length;
+    check(`第 ${a} 幕：首领条数 = 首领遭遇数（${wantBoss}）`, g.boss.length === wantBoss && wantBoss > 0, { b: g.boss.length });
+    check(`第 ${a} 幕：普通 / 精英条数与遭遇表一致`, g.normal.length === want('normal') && g.elite.length === want('elite'), { n: g.normal.length, e: g.elite.length });
+  }
+  const bosses = B.entries.filter((e) => e.tier === 'boss');
+  check('首领都有两个以上阶段，每段都有招式（经纬三段）', bosses.every((e) => e.phases.length >= 2 && e.phases.every((p) => p.moves.length > 0)) && B.byId['boss:B4'].phases.length === 3, bosses.filter((e) => e.phases.length < 2).map((e) => e.id));
+  check('意图摘要：每条都有招式、数字来自招式表', B.entries.every((e) => e.moves.length > 0) && B.byId.jelly.moves.join('|') === '放电 10|电涌 5 全体|漂浮 格挡 6' && B.byId.stalker.moves.includes('撕裂 4×2'), B.byId.jelly.moves);
+  check('被动说明来自关键词表', B.byId.stalker.passives[0].name === core.KEYWORDS.pairLock.name);
+  check('亚种进遭遇的说明从编排表现算', CE.subNote(1).includes(String(core.SUB_PLAN[1].from)) && CE.subNote(2).includes(String(Math.round(core.SUB_RULES[2].p * 100))));
+  check('星蚀说明的生命倍率从 core.STRONG 现算', CE.strongNote().includes(String(Math.round((core.STRONG.hp - 1) * 100))));
+
+  // 5.3 立像：每个条目 / 亚种 / 星蚀 / 首领阶段都有烘焙好的静帧（阶段二不换造型的退回阶段一）
+  const artKeys = [...new Set(B.entries.flatMap((e) => CE.slotsOf(e).concat(e.phases ? e.phases.flatMap((p) => p.arts.concat(p.keys)) : [])))];
+  const noArt = artKeys.filter((k) => !ENEMY_ART[k] && !(k.endsWith('_p2') && ENEMY_ART[k.slice(0, -3)]));
+  check(`立像尺寸表覆盖全部 ${artKeys.length} 个键（缺的跑 W=1600 H=900 node tools/run.mjs codex_bake）`, noArt.length === 0, noArt);
+  const noFile = Object.keys(ENEMY_ART).filter((k) => !fs.existsSync(new URL(`assets/codex/enemies/${k}.webp`, ROOT)));
+  check('立像文件都在 assets/codex/enemies/', noFile.length === 0, noFile);
+  check('立像尺寸合理（最长边 ≤ 360、脚底位置 0..1、像素比 r > 0）', Object.values(ENEMY_ART).every((a) => a.w > 8 && a.h > 8 && Math.max(a.w, a.h) <= 360 && a.fx >= 0 && a.fx <= 1 && a.r > 0.2 && a.r <= 3.2), Object.entries(ENEMY_ART).filter(([, a]) => !(a.r > 0.2 && a.r <= 3.2)).map(([k]) => k).slice(0, 5));
+
+  // 5.4 界面：未录入不露名字 / 机制，已录入露名字 / 击败次数；亚种外观 + 机制；星蚀单独标；首领阶段；精英同场
+  reset();
+  const A = mkApp(); A.menu.cx = UI.cxState('enemy');
+  let html = S.render(A);
+  audit('enemy-空', html, S);
+  const a1 = CE.actEntries(1);
+  check('敌人页：没打过任何敌人 → 全部剪影、写"在旅途中击败后"', html.includes(CEU.EN_LOCK) && !html.includes('浮游水母') && !html.includes('放电 10') && (html.match(/data-ts="codexEnemy"/g) || []).length === a1.length && !/data-ts="codexEnemy"[^>]*data-on="1"/.test(html));
+  check('敌人页：右上合计换成敌人进度', /data-kind="enemy" data-got="0" data-total="\d+"/.test(html) && html.includes('敌人已录入'));
+  check('敌人页：未录入只提示在哪类战斗里遇到、不画击败次数', html.includes('在第一幕的普通战里遇到') && !html.includes('data-ts="codexKills"'));
+  CX.seeEnemies(['jelly', 'jelly', 'jelly_deep', 'stalker', 'stalker_night_ex', 'sentinel', 'ise']);
+  html = S.render(A);
+  audit('enemy-第一幕', html, S);
+  check('敌人页：已录入的本种露名字、招式、击败次数', html.includes('浮游水母') && html.includes('放电 10') && /data-ts="codexKills" data-n="2"/.test(html));
+  check('敌人页：录入的亚种写外观差异和机制', html.includes(core.SUB_BY_KEY.jelly_deep.looks) && html.includes(core.SUB_BY_KEY.jelly_deep.mech));
+  check('敌人页：没录入的亚种不露名字和机制', !html.includes(core.SUB_BY_KEY.jelly_spark.name) && !html.includes(core.SUB_BY_KEY.jelly_spark.mech) && /data-ts="codexSub" data-key="jelly_spark" data-on="0"/.test(html));
+  check('敌人页：星蚀强化亚种单独一行（未录入 = 星蚀·？？？）', /data-ts="codexStrong" data-key="jelly_deep_ex" data-on="0"/.test(html) && html.includes('星蚀·？？？'));
+  check('敌人页：目录条列出本幕全部条目（普通 → 精英 → 首领）', [...html.matchAll(/data-ts="codexEnemy" data-id="([^"]+)"/g)].map((m) => m[1]).join(',') === a1.map((e) => e.id).join(','));
+  check('敌人页：没打过的条目不露名字（title 也是？？？）', !html.includes('浮岩巨兽') && !html.includes('天穹圣兽'));
+  S.act.cxESel(A, 'stalker'); html = S.render(A);
+  check('敌人页：点目录 → 换条目；本种见过、亚种只见过星蚀版', /data-ts="codexEnemyInfo" data-id="stalker" data-on="1"/.test(html) && /data-ts="codexStrong" data-key="stalker_night_ex" data-on="1"/.test(html) && html.includes(core.ENEMIES.stalker_night_ex.name) && /data-ts="codexSub" data-key="stalker_night" data-on="0"/.test(html));
+  S.act.cxESel(A, 'sentinel'); html = S.render(A);
+  audit('enemy-精英', html, S);
+  check('敌人页：精英 → 出没的遭遇卡（同场小立像）', html.includes('data-ts="codexEnc"') && html.includes('失控哨兵+维护机'));
+  S.act.cxESel(A, 'boss:B1'); html = S.render(A);
+  audit('enemy-首领', html, S);
+  check('敌人页：首领 → 阶段一 / 阶段二卡 + 星位盘一句', (html.match(/data-ts="codexPhase"/g) || []).length === 2 && html.includes('双月盘') && html.includes('阶段二'));
+  // 翻页：本幕上一种 / 下一种，夹住；换幕停在第一种
+  const iB1 = a1.findIndex((e) => e.id === 'boss:B1');
+  S.act.cxPage(A, 1); S.render(A);
+  check('敌人页：→ 下一种', A.menu.cx.es === a1[iB1 + 1].id, A.menu.cx.es);
+  for (let i = 0; i < a1.length + 2; i++) S.act.cxPage(A, 1);
+  html = S.render(A);
+  check('敌人页：翻到本幕最后一种夹住', A.menu.cx.es === a1[a1.length - 1].id && html.includes(`data-page="${a1.length - 1}" data-pages="${a1.length}"`), A.menu.cx.es);
+  S.act.cxEAct(A, 3); html = S.render(A);
+  audit('enemy-第三幕', html, S);
+  check('敌人页：换到第三幕 → 停在第一种', A.menu.cx.ea === 3 && A.menu.cx.es === CE.actEntries(3)[0].id && /data-ea="3"/.test(html));
+  S.act.cxTab(A, 'lutia'); S.act.cxTab(A, 'enemy');
+  check('敌人页：切走再回来，幕和条目还在', A.menu.cx.ea === 3 && A.menu.cx.es === CE.actEntries(3)[0].id);
+  // 全部录入（等同 ?codex=all 的显示）：每一幕每一种都渲染一遍，无 undefined / NaN、名字和亚种机制都在
+  CX.seeEnemies(artKeys.filter((k) => core.ENEMIES[k]));
+  let bad = 0;
+  for (const a of CE.CX_ACTS) for (const e of CE.actEntries(a)) {
+    A.menu.cx.ea = a; A.menu.cx.es = e.id;
+    const h = S.render(A);
+    if (/undefined|NaN|\[object Object\]/.test(h.replace(/data-[a-z-]+="[^"]*"/g, '')) || !h.includes(e.name) || e.subs.some((s) => !h.includes(s.mech))) bad++;
+  }
+  check('全部录入：三幕每一种都正常渲染（名字 / 亚种机制都在）', bad === 0, bad);
+  check('卡牌合计不受敌人页影响', CX.codexSummary(CX.unlockedSet()).total === openTotal);
+  // 局内覆盖层：切到敌人页签
+  const O = mkApp(); O.menu = { screen: null }; O.run = run; run.step = null;
+  overlayAct(O, 'codex', 'p1'); overlayAct(O, 'cxTab', 'enemy');
+  const oh = renderOverlay(O);
+  check('局内覆盖层：敌人页签', O.ov.tab === 'enemy' && oh.includes('data-ts="codexEnemyIdx"') && oh.includes('data-mode="ov"'));
+  overlayAct(O, 'cxESel', 'crystal');
+  check('局内覆盖层：目录点选（overlayAct 分发）', O.ov.es === 'crystal');
+  // 性能静态检查：敌人页只贴静帧——不起 rAF / 计时器、不加载演员；CSS 无常驻动画
+  const src = fs.readFileSync(new URL('src/menu/codex_enemy.js', ROOT), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  check('敌人页无 rAF / 计时器 / 演员加载', !/requestAnimationFrame|setInterval|setTimeout|loadActor|getActorRenderer/.test(src));
+  const css = fs.readFileSync(new URL('src/run/ui/codex.css', ROOT), 'utf8');
+  const ecss = css.slice(css.indexOf('—— 敌人页'));
+  check('敌人页样式：没有 infinite / animation、过渡只动 transform', ecss.length > 100 && !/infinite|animation\s*:/.test(ecss) && [...ecss.matchAll(/transition\s*:\s*([^;]+);/g)].every((m) => /^transform\b/.test(m[1].trim())), ecss.length);
 }
 
 console.log(`${fails ? 'FAIL' : 'PASS'} test_codex：${passes} 项通过，${fails} 项失败`);

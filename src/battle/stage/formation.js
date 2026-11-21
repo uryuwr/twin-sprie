@@ -3,6 +3,7 @@
  *   - 按遭遇列表顺序先排前排 E1 → E3 → E5，满了小型再进后排 E2 → E4；中型只进前排（前排满时把前排的小型挪去后排给它让位）。
  *   - 大型只放 lpos（占掉相邻前排槽，并让它身后的后排槽空出）；首领占首领槽，其余（分离肢体 / 部件）按 limbs 依次悬浮；
  *     look.guard 的部件浮在首领身前的 GUARD 位（缄的冰甲），look.beside 的部件站首领身边最近的前排槽（霍克的雪牙）（技术美术 2026-11-21）。
+ *     首领位被新的一段首领占了时，倒下的上一段首领（终幕经纬：经 → 维迦 → 经纬之心）留在首领位放完死亡动作，不去占部件位（终幕程序演员岗 2026-11-21）。
  *   - 死亡的敌人保留槽位，不重排（编队只在敌人名单变化时算一次）。
  *   - 名单中途变化（浮岩巨兽"积岩"重新长出新 id 的浮岩、召唤等）时传上一次的编队 prev：活着的老单位钉在原槽不动；
  *     新单位先进空槽，空槽不够再接替死者的槽（死者 opacity 0，不占画面）；死者最后排，原槽被占就留在原位置（不提示溢出）。
@@ -41,6 +42,13 @@ export const ENEMY_LOOK = Object.freeze({
   qianxu: Object.freeze({ cls: 'B', shape: 'blob' }),       // 守门者·千须
   hawk3: Object.freeze({ cls: 'B', shape: 'blob' }),        // 守门者·霜冠（霍克）
   snowfang: Object.freeze({ cls: 'M', shape: 'stalker', beside: true }),   //   └ 冰狼雪牙（部件，站在霍克身边的前排槽）
+  // 终幕首领（终幕程序演员岗 2026-11-21 登记；守关三选一阶段二换造型见 cast.js ENEMY_ACTORS_P2；经纬三段是三个独立敌人，依次占首领槽）
+  loomGuard: Object.freeze({ cls: 'B', shape: 'blob' }),    // 守关 · 织机守卫·回响（孢冠回响的寄生孢囊走 host 规则，站宿主身前）
+  starTide: Object.freeze({ cls: 'B', shape: 'blob' }),     // 守关 · 星潮·无昼
+  shuttleLord: Object.freeze({ cls: 'B', shape: 'blob' }),  // 守关 · 梭长·考线者
+  warpLoom: Object.freeze({ cls: 'B', shape: 'blob' }),     // 最终首领 · 经纬 阶段一「经」
+  vegaWeft: Object.freeze({ cls: 'B', shape: 'blob' }),     //   └ 阶段二「纬·维迦」（经倒下时生成）
+  loomHeart: Object.freeze({ cls: 'B', shape: 'blob' }),    //   └ 阶段三「织·经纬之心」（维迦倒下时生成）
   dummy: Object.freeze({ cls: 'M', shape: 'blob' }),
   // —— 第二幕（多幕框架 2026-11-21；体型按第二幕_v1 §3）——
   emberMoth: Object.freeze({ cls: 'S', shape: 'jelly' }),       // 灯烬蛾
@@ -145,6 +153,9 @@ export function formation(enemies, sc, prev) {
       const look = lookOf(e.key);
       if (look.cls === 'B' && !used.has('BOSS')) { putBoss(e, look); continue; }
       const p = !alive(e) && prev && prev.get(e.id);
+      // 倒下的上一段首领（经 → 维迦 → 经纬之心：新的一段生成时旧的已倒下）：留在原首领位放完死亡动作（看不见了也不挪），不去占部件位、也不缩成小型（终幕程序演员岗 2026-11-21）
+      if (p && p.key === e.key && p.slot === 'BOSS') { out.set(e.id, Object.assign({}, p)); continue; }
+      if (!alive(e) && look.cls === 'B') { out.set(e.id, { slot: 'BOSS', key: e.key, cls: 'B', look, fig: fig(sc.boss, ECLS.B, sc.boss.s, -1) }); continue; }   // 没有上次编队（读档重建）时同样叠在首领位
       if (p && p.key === e.key && !used.has(p.slot) && /^LIMB\d+$/.test(p.slot) && Number(p.slot.slice(4)) < sc.limbs.length) { putLimb(e, look, Number(p.slot.slice(4))); continue; }
       if (look.guard) {
         if (p && p.key === e.key && /^GUARD\d+$/.test(p.slot) && !used.has(p.slot)) { putGuard(e, look, Number(p.slot.slice(5))); continue; }

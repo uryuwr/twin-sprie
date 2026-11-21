@@ -233,8 +233,22 @@ export function createVfx(o) {
       SCR[key] = Object.assign({ t: 0, dur: 0.4, k: 1, x: 800, y: 450, r: 300, c: WHITE }, e);
     }
   }
-  function slow(k, dur) { T.slowK = k > 0 ? k : 1; T.slowLeft = Math.max(T.slowLeft, dur || 0); }
-  function freeze(ms) { T.freezeLeft = Math.max(T.freezeLeft, (ms || 0) / 1000); }
+  function slow(k, dur) { T.slowK = k > 0 ? k : 1; T.slowLeft = Math.max(T.slowLeft, dur || 0); warped(); }
+  function freeze(ms) { T.freezeLeft = Math.max(T.freezeLeft, (ms || 0) / 1000); warped(); }
+  /* —— 导演时钟（特效 v2 · 敌人母题 + 演员跟慢放，2026-11-21）：顿帧（freeze）与慢放（slow）是全场同一条时间扭曲；
+   *    特效按它推进，演员（stage/cast.js 订阅 onWarp → renderer 速度）和音效（audio/battle_view.js 用 wallOf 把"特效时间里的 at"换成墙钟）跟着走。
+   *    顿帧期间导演时间不走；之后慢放窗口里按 slowK 走；再之后 1:1。 */
+  const warpFns = [];
+  function warpState() { return { freeze: T.freezeLeft, slow: T.slowLeft, k: T.slowK }; }
+  function warped() { if (!warpFns.length) return; const w = warpState(); for (let i = 0; i < warpFns.length; i++) { try { warpFns[i](w); } catch (err) { report(err); } } }
+  /** 导演时间里 d 秒之后的那一刻，在墙钟上是几秒之后（按当前已知的顿帧 + 慢放）。 */
+  function wallOf(d) {
+    if (!(d > 0)) return d || 0;
+    let w = T.freezeLeft;
+    const slowDir = T.slowLeft * T.slowK;
+    if (T.slowLeft > 0 && T.slowK > 0 && T.slowK < 1) { if (d <= slowDir) return w + d / T.slowK; return w + T.slowLeft + (d - slowDir); }
+    return w + d;
+  }
 
   /* ───────── 单位状态（常驻附着，同 v1 接口） ───────── */
   function setUnit(ref, st) {
@@ -323,7 +337,7 @@ export function createVfx(o) {
     J.t = age; J.seed = e.seed; J.nScale = e.nScale; J.nScroll = e.nScroll; J.warp = e.warp; J.ringTh = e.ringTh; J.c2 = e.c2; J.lit = e.lit;
     pushJ();
   }
-  const PX = new Float32Array(130), PY = new Float32Array(130), PW = new Float32Array(130), GW = new Float32Array(130), NXa = new Float32Array(130), NYa = new Float32Array(130);
+  const PX = new Float32Array(130), PY = new Float32Array(130), PW = new Float32Array(130), GW = new Float32Array(130), CL = new Float32Array(130), NXa = new Float32Array(130), NYa = new Float32Array(130);
   const P0 = { x: 0, y: 0 };
   let sv = 0;
   function vtx(s, x, y, u, v, hw, ero, a, age, len) {
@@ -351,7 +365,7 @@ export function createVfx(o) {
       PX[m] = P0.x; PY[m] = P0.y; PW[m] = Math.max(0, s.width(ss, age, u)); m++;
     }
     if (m < 2) return;
-    let len = 0, wmax = 0; for (let i = 1; i < m; i++) len += Math.hypot(PX[i] - PX[i - 1], PY[i] - PY[i - 1]);
+    let len = 0, wmax = 0; CL[0] = 0; for (let i = 1; i < m; i++) { len += Math.hypot(PX[i] - PX[i - 1], PY[i] - PY[i - 1]); CL[i] = len; }
     for (let i = 0; i < m; i++) if (PW[i] > wmax) wmax = PW[i];
     if (len < 1) return;
     // 条带刚长出来（长度不到最大宽度的 3 倍）时按长度收窄：否则几个挤在一起的点、法线乱转，几何折成"蝴蝶结"，第一两帧冒出一团（vfx_edges 查出来的截断边）
@@ -378,7 +392,8 @@ export function createVfx(o) {
     for (let i = 0; i < m - 1; i++) {
       if (sv + 6 > ST_VMAX) return;
       // 内宽跟着几何收：急弯处几何被曲率上限压窄时，内宽 = 几何半宽 − PAD（片元按 内宽 + PAD 当几何宽算距离，两者不一致会把距离场压扁、抗锯齿宽度暴涨、主体色漏到轮廓上）
-      const u0 = i / (m - 1), u1 = (i + 1) / (m - 1), g0 = GW[i], g1 = GW[i + 1], w0 = Math.min(PW[i], g0 - STRIP_PAD), w1 = Math.min(PW[i + 1], g1 - STRIP_PAD);   // 可为负：几何比 PAD 还窄时片元仍按真几何宽算（W = 内宽 + PAD）
+      // u 按弧长（不按点序号）：片元用 u × 长度算到端口的像素距离，点距不均时按序号会把端口渐隐算错（vfx_edges 查出的头端漏边）
+      const u0 = CL[i] / len, u1 = CL[i + 1] / len, g0 = GW[i], g1 = GW[i + 1], w0 = Math.min(PW[i], g0 - STRIP_PAD), w1 = Math.min(PW[i + 1], g1 - STRIP_PAD);   // 可为负：几何比 PAD 还窄时片元仍按真几何宽算（W = 内宽 + PAD）
       const ax = PX[i] + NXa[i] * g0, ay = PY[i] + NYa[i] * g0, bx = PX[i] - NXa[i] * g0, by = PY[i] - NYa[i] * g0;
       const cx = PX[i + 1] + NXa[i + 1] * g1, cy = PY[i + 1] + NYa[i + 1] * g1, dx = PX[i + 1] - NXa[i + 1] * g1, dy = PY[i + 1] - NYa[i + 1] * g1;
       vtx(s, ax, ay, u0, 1, w0, ero, a, age, len); vtx(s, bx, by, u0, -1, w0, ero, a, age, len); vtx(s, cx, cy, u1, 1, w1, ero, a, age, len);
@@ -504,6 +519,7 @@ export function createVfx(o) {
     for (const k in SCR) SCR[k] = null;
     T.slowLeft = 0; T.freezeLeft = 0;
     stepScreen(0);
+    warped();   // 清场：演员等跟着导演时钟的也复原
   }
   function busy() { return act.length > 0 || strips.length > 0 || dists.length > 0 || !!impact || emitters.length > 0 || screenOut.active || T.freezeLeft > 0 || rimLive > 0; }
 
@@ -549,6 +565,9 @@ export function createVfx(o) {
     spawned() { return Object.assign({}, SPAWNED); },
     get time() { return T.t; }, get statusTime() { return T.statusT; },
     get timeScale() { return T.slowLeft > 0 ? T.slowK : 1; }, get frozen() { return T.freezeLeft > 0; },
+    /** 导演时钟：onWarp(fn) 订阅顿帧 / 慢放变化（fn({ freeze 秒, slow 秒, k })，返回退订）；warp() 当前剩余；wallOf(导演秒) → 墙钟秒。 */
+    onWarp(fn) { warpFns.push(fn); return () => { const i = warpFns.indexOf(fn); if (i >= 0) warpFns.splice(i, 1); }; },
+    warp: warpState, wallOf,
     busy, hasStatus() { return units.size > 0; },
     anchor(ref, part, out) { return anchorFn ? anchorFn(ref, part, out) : false; },
     scaleOf(ref) { return scaleFn ? scaleFn(ref) || 1 : 1; },
@@ -584,6 +603,9 @@ export function defaultPalette() {
     fire1: [1, 0.965, 0.816], fire2: [1, 0.608, 0.227], fire3: [1, 0.373, 0.541], fire4: [0.416, 0.141, 0.314],
     hit: [1, 0.965, 0.878], slash: [1, 0.851, 0.541], block: [0.561, 0.714, 1], vuln: [0.847, 0.659, 1], weak: [0.604, 0.639, 0.722],
     neutral: [0.69, 0.541, 0.247], soul: [0.78, 0.86, 1], brass: [0.78, 0.6, 0.32], ink: [0.114, 0.133, 0.271],
+    // 敌人 / 首领出招色系（与 tokens.css --fx-foe-* 同值）
+    foeWarn: [0.91, 0.227, 0.431], foeVoid: [0.545, 0.361, 0.965], foeFrost: [0.616, 0.608, 1], foeFlame: [0.753, 0.247, 0.643], foeEarth: [0.49, 0.435, 0.659],
+    foeSun: [1, 0.29, 0.416], foeSpore: [0.878, 0.361, 0.831], foeWind: [0.435, 0.49, 1], foeAbyss: [0.78, 0.306, 0.902],
   });
 }
 /** 深一档：离灰度拉开 1.35 倍再压到 0.8 亮度。 */
@@ -600,6 +622,8 @@ export const VFX_TOKEN_KEYS = Object.freeze({
   p1: '--c-p1', p2: '--c-p2', star0: '--ch-lutia-1', star1: '--ch-lutia-2', star2: '--fx-star-glow', starDeep: '--fx-star-deep', starGold: '--ch-lutia-3',
   fire1: '--fx-fire-1', fire2: '--fx-fire-2', fire3: '--fx-fire-3', fire4: '--fx-fire-4', hit: '--fx-hit', slash: '--fx-slash', block: '--block',
   vuln: '--fx-vuln', weak: '--fx-weak', neutral: '--gold', soul: '--soul', ink: '--fx-num-stroke',
+  foeWarn: '--fx-foe-warn', foeVoid: '--fx-foe-void', foeFrost: '--fx-foe-frost', foeFlame: '--fx-foe-flame', foeEarth: '--fx-foe-earth',
+  foeSun: '--fx-foe-sun', foeSpore: '--fx-foe-spore', foeWind: '--fx-foe-wind', foeAbyss: '--fx-foe-abyss',
 });
 export function paletteFromTokens(tokens, parse) {
   const p = defaultPalette();

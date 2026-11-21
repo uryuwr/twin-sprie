@@ -6,10 +6,11 @@
  *   局内：自己的意图直接 applyRunCmd（by = 'p1'）；客户端的意图 rcmd → applyRunCmd（by = 'p2'，冒名 / 越权拒绝 rrej）；
  *         接受后 seq + 1，广播 {rcmd, seq, cmd, sum}；分歧（地图 / 事件投票不一致）5 秒后主机自己发 mapWheel / evWheel。
  *   战斗：startBattle(cfg) → bstart 广播 → 返回主机战斗通道（battle_channel.js）。
- *   断线重连：搭档回来就补发 lobby 或 rsnap（+ 进行中的战斗 bstart + bsync）。回到地图时存档（主机存整份，客户端存副本）。
+ *   断线重连：搭档回来就补发 lobby 或 rsnap（+ 进行中的战斗 bstart + bsync）。每条指令之后存档（主机存整份，客户端存副本；防 SL v1：读档回到同一步）。
+ *   重打本局：一方 rstAsk → 另一方 rstAns 同意才执行；主机 RST_MS 内没等到回应就发 rstCancel{why: 'timeout'}。
  * 客户端（2P）：只发意图；收到编号指令按 seq 同序 applyRunCmd，比对稳定校验和；缺号 / 对不上就 rsyncReq，主机回整份 rsnap。 */
 import * as flow from '../run/flow.js';
-import { applyRunCmd, pendingSplit, onMap, unlane } from '../run/commands.js';
+import { applyRunCmd, pendingSplit, unlane, pendingRestart, RST_MS } from '../run/commands.js';
 import { initStory } from '../story/gate.js';
 import { charOpen } from '../run/core_adapter.js';
 import { cloneRun, runSum } from './protocol.js';
@@ -63,7 +64,7 @@ export function createHostSession(o) {
   const E = emitter(), T = o.timers || defaultTimers, core = o.core;
   const S = {
     role: 'host', pid: 'p1', partner: 'p2', code: '', token: '', peer: false, everPeer: false,
-    lobby: { chars: { p1: null, p2: null } }, run: null, seq: 0, bid: 0, battle: null, splitT: 0, splitAt: 0, partnerPres: null, desyncs: 0,
+    lobby: { chars: { p1: null, p2: null } }, run: null, seq: 0, bid: 0, battle: null, splitT: 0, splitAt: 0, rstT: 0, partnerPres: null, desyncs: 0,
   };
   let fx = o.fx || NOFX;
   const send = (m) => o.link.send(m);
@@ -99,7 +100,11 @@ export function createHostSession(o) {
         if (k2) apply({ t: k2 === 'map' ? 'mapWheel' : k2 === 'story' ? 'storyWheel' : 'evWheel', pid: 'host' }, 'host');   // 剧情选择支分歧 → storyWheel（剧情演出岗 2026-11-21）
       }, SPLIT_MS);
     } else if (!k && S.splitT) { T.clear(S.splitT); S.splitT = 0; S.splitAt = 0; }
-    if (S.run && onMap(S.run) && o.save) o.save(S.run, 'host');   // 两人都回到地图才存（先到地图的人在等搭档时不存）
+    // 重打本局的请求：RST_MS 内搭档没回应 → 主机发 rstCancel 取消
+    const rr = pendingRestart(S.run);
+    if (rr && !S.rstT) S.rstT = T.set(() => { S.rstT = 0; if (pendingRestart(S.run)) apply({ t: 'rstCancel', pid: 'host', why: 'timeout' }, 'host'); }, RST_MS);
+    else if (!rr && S.rstT) { T.clear(S.rstT); S.rstT = 0; }
+    if (S.run && o.save) o.save(S.run, 'host');   // 防 SL v1：每条指令之后都存（读档回到同一步；旧口径只在两人都回到地图时存）
   }
 
   /** 执行一条局内指令（by = 来源座位 'p1' | 'p2' | 'host'）。 */
@@ -163,13 +168,21 @@ export function createHostSession(o) {
       const seed = o.seed ? o.seed() : testRunSeed() || 1 + Math.floor(Math.random() * 999999);   // ?runseed=N：测试固定种子（src/run/test_seed.js）
       S.run = cloneRun(initStory(flow.newRun(seed, { p1: L.chars.p1, p2: L.chars.p2 }, 'net', opts && opts.asc ? { asc: opts.asc } : undefined)));   // 真入口开局：带剧情（src/story/gate.js initStory）
       S.seq = 0;
+      if (o.save) o.save(S.run, 'host');
       send({ k: 'rsnap', seq: 0, run: S.run });
       E.emit('run', { why: 'start' });
       return '';
     },
-    /** 读局域网存档继续（主机）。 */
+    /** 读局域网存档继续（主机）：回到存档时的同一步（防 SL v1）；没定下来的东西作废——屏障（两人重新点"继续"）、地图 / 事件投票、商店报价、重打请求。 */
     resumeRun(run) {
-      S.run = cloneRun(Object.assign(run, { mode: 'net', step: null, steps: [], mv: null }));   // 存档里的旧投票作废
+      Object.assign(run, { mode: 'net', mv: null, rst: null });
+      const st = run.step;
+      if (st && typeof st === 'object') {
+        if (st.bar) st.bar = null;
+        if (st.offers) st.offers = [];
+        if (st.t === 'event' && st.phase === 'choose') { st.votes = null; st.split = false; st.secret = null; }
+      }
+      S.run = cloneRun(run);
       S.lobby.chars = { p1: run.P.p1.ch, p2: run.P.p2.ch };
       S.seq = 0;
       if (S.peer) send({ k: 'rsnap', seq: 0, run: S.run });
@@ -188,18 +201,22 @@ export function createHostSession(o) {
     battleResult: () => (S.battle ? battleResult(S.battle.state(), S.battle.config()) : null),
     presence: (p) => pres(p),
     nudge: () => send({ k: 'pres', pid: 'p1', p: { nudge: true } }),
+    /** 主机点了"回到主页"（app_net.goHome 随后断开连接、不发 bye）：告诉搭档，停掉主机的裁决 / 超时计时器。 */
+    homeNotice() { if (S.splitT) { T.clear(S.splitT); S.splitT = 0; } if (S.rstT) { T.clear(S.rstT); S.rstT = 0; } send({ k: 'pres', pid: 'p1', p: { home: true } }); },
     splitLeft: () => (S.splitAt ? Math.max(0, S.splitAt - T.now()) : 0),
     /** 搭档回不来：这一局转为单人双控继续（单人本来就是一人操控两名角色，规则不变）。 */
     toSingle() {
       if (!S.run) return null;
       if (S.splitT) { T.clear(S.splitT); S.splitT = 0; }
+      if (S.rstT) { T.clear(S.rstT); S.rstT = 0; }
+      S.run.rst = null;   // 没人能确认了：重打请求作废（转为单人后要重打就在设置里再点一次）
       unlane(S.run);   // 两人各自车道里的选牌排回共享队列（单人双控依次走）
       S.run.mode = 'single'; S.run.mv = null;
       if (S.run.step && S.run.step.bar) S.run.step.bar = null;
       send({ k: 'bye' });
       return S.run;
     },
-    leave() { if (S.splitT) T.clear(S.splitT); send({ k: 'bye' }); },
+    leave() { if (S.splitT) T.clear(S.splitT); if (S.rstT) T.clear(S.rstT); send({ k: 'bye' }); },
   });
 }
 
@@ -227,7 +244,7 @@ export function createClientSession(o) {
       case 'rsnap': {
         const fresh = !S.run;
         S.run = m.run; S.seq = m.seq; S.waitSnap = false;
-        if (o.save && onMap(S.run)) o.save(S.run, 'client');
+        if (o.save) o.save(S.run, 'client');
         E.emit('run', { why: fresh ? 'start' : 'snap' });
         break;
       }
@@ -239,7 +256,7 @@ export function createClientSession(o) {
         S.seq = m.seq;
         if (!r.ok || runSum(S.run) !== m.sum) { askSnap(r.ok ? 'sum' : 'reject:' + r.reason); break; }
         if (pendingSplit(S.run)) { if (!S.splitSeen) S.splitSeen = T.now(); } else S.splitSeen = 0;
-        if (o.save && onMap(S.run)) o.save(S.run, 'client');
+        if (o.save) o.save(S.run, 'client');
         E.emit('run', { why: 'cmd', cmd: m.cmd });
         break;
       }

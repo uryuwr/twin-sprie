@@ -556,6 +556,8 @@ export function createFx(opts) {
   };
 
   HANDLERS[EV.ENEMY_ACT] = (ev, vm) => {
+    // 精英 / 首领出招的专属母题：预兆 + 施放（特效 v2 · 敌人母题，vfx_enemy.js）；之后每段 damage 由 player.hit 接着演
+    if (player) player.enemyAct(ev);
     // 出手的招式名飘一次（意图牌上只有图标和数字；招式名平时在意图牌的悬停浮窗里）
     const t = anchorOf(ev.eid, 'chest', vm);
     if (t && ev.label) {
@@ -565,7 +567,10 @@ export function createFx(opts) {
     return 0;
   };
 
+  HANDLERS[EV.ENEMY_ACT_END] = (ev) => { if (player) player.enemyEnd(ev); return 0; };
+
   HANDLERS[EV.TARGET_REVEAL] = (ev, vm) => {
+    if (player) player.reveal(ev);
     // 凝视：？ 揭晓：被选中的人胸口一圈白光向内收（实线由 stage 按 intent.target 画）
     const t = anchorOf(ev.target, 'chest', vm);
     if (t) dom.ring(t.x, t.y, 70 * scaleOf(ev.target, vm), 'is-unknown', true, 0);
@@ -695,7 +700,7 @@ export function createFx(opts) {
   const charCache = {}, knownUnits = new Set(), seenUnits = new Set();
   const NAME_CHAR = new Map();
   for (const k in CHARACTERS) if (CHARACTERS[k] && CHARACTERS[k].name) NAME_CHAR.set(CHARACTERS[k].name, k);
-  /** 出牌人的角色键（起始牌按它换主题与弹道）：开战配置的 chars → 战斗状态里的名字 → 席位缺省（1P 露缇亚、2P 菲儿）。 */
+  /** 出牌人的角色键（起始牌按它换主题与弹道）：开战配置的 chars → 战斗状态里的名字 → 席位缺省（1P 露缇亚、2P 菲尔）。 */
   function charOf(pid) {
     if (charCache[pid]) return charCache[pid];
     let ch = null;
@@ -716,6 +721,8 @@ export function createFx(opts) {
     cardDef: (id) => cardDef(id), charOf,
     /** 敌人的种类键（jelly / spore / crystal …）：敌人出手命中按种类换样式（特效 v2）。 */
     unitKey(ref) { const st = lastVm && lastVm.state; if (st && st.enemies) for (const e of st.enemies) if (e.id === ref) return e.key || null; return null; },
+    /** 敌人当前的意图（出手那一刻还在，出手完才置空）：敌人出招的预兆按它锁定点名的人。 */
+    intentOf(ref) { const st = lastVm && lastVm.state; if (st && st.enemies) for (const e of st.enemies) if (e.id === ref) return e.intent || null; return null; },
     foes() { const st = lastVm && lastVm.state, out = []; if (st && st.enemies) for (const e of st.enemies) if (e.alive) out.push(e.id); return out; },
     allies() { const st = lastVm && lastVm.state, out = []; for (const pid of ['p1', 'p2']) { const p = st && st.players && st.players[pid]; if (p && !p.down) out.push(pid); } return out; },
     light(o) { const g = gsv && globalThis.__tsStage; if (g && g.light) g.light(o); },

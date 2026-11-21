@@ -76,6 +76,13 @@ export default async function (page, c) {
   /* ---------------- A 首次交互 → init + 预渲染 ---------------- */
   let st = await audioState(page);
   check('首次交互前没有建 AudioContext', st.started === false && !st.ctx, st);
+  // 页面就绪后空闲期预渲染（不需要用户手势）：等队列空，确认首次交互前 core / atk / meta / act1 / const 已经渲完
+  const tPre = Date.now();
+  await A(page, () => window.__audio.idle());
+  const pre = await A(page, () => ({ pl: window.__audio.preloaded && window.__audio.preloaded() }));
+  st = await audioState(page);
+  console.log(`[audio] 空闲期预渲染：页面就绪后等队列空 ${Date.now() - tPre} ms（首次交互前，串行）`);
+  check('预渲染在首次交互之前完成，且没有建 AudioContext', pre.pl === true && st.started === false && !st.ctx, { pre, st });
   await hoverSel(page, '[data-act="settings"]');
   const tClick = Date.now();
   await page.click('[data-act="settings"]');
@@ -87,8 +94,7 @@ export default async function (page, c) {
   const longs = await A(page, () => window.__long.slice());
   console.log(`[audio] core 预渲染：界面 / 卡牌可播 ${S.ms.early} ms · 音效 ${S.ms.sfx} ms · 含主菜单环境 ${S.ms.total} ms（点击 → ready 墙钟 ${wall} ms）`
     + ` · 主线程累计 ${Math.round(S.main.total)} ms、最长一段 ${S.main.max.toFixed(1)} ms（${S.main.maxAt}）· 长任务 ${longs.length ? longs.join(', ') : '无'}`);
-  check('core 预渲染 < 3 s（台式机目标 1.5 s；测试时可能和别的浏览器抢 CPU）', S.ms.total < 3000, S.ms);
-  if (S.ms.total > 1500) warn('core 预渲染超过 1.5 s 目标', S.ms);
+  check('首次交互 → 全部 core 音效可播 ≤ 300 ms（交互那一刻只建上下文 + resume，不再集中渲染）', wall <= 300, { wall, ms: S.ms });
   // 其余包：atk / meta 自动跟上；act1–act4 / const 主动要一次（游戏里是进入那一幕时才要）
   const t1 = Date.now();
   await A(page, () => Promise.all(['atk', 'meta', 'act1', 'act2', 'act3', 'act4', 'const'].map((p) => window.__audio.need(p))));

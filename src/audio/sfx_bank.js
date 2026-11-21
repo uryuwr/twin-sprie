@@ -524,7 +524,7 @@ def({ id: 'card.reveal', cat: 'card', label: '亮牌', dur: 0.8, loud: -24, jit:
   T.sparkle(o, t + 0.12, 0.5, 0.06, 22, 28, 40);
 });
 
-/* —— 战斗 · 武器（v2：全部"命中帧起音"，hit = 0；在 damage 事件 = 演员出手帧播放） —— 露缇亚：冷青星辉的细剑；菲儿（gunner）：橙黄火焰的双枪 */
+/* —— 战斗 · 武器（v2：全部"命中帧起音"，hit = 0；在 damage 事件 = 演员出手帧播放） —— 露缇亚：冷青星辉的细剑；菲尔（gunner）：橙黄火焰的双枪 */
 def({ id: 'bt.slashLight', cat: 'atk', label: '露缇亚 · 挥剑 轻', dur: 0.45, rev: 'hall', loud: -18, variants: 2, jit: 0.6, hit: 0 }, (K, T, t, v) => {
   const o = K.bus(-0.1, 0.18);
   T.blade(o, t, 0.34, 31);                                                                       // 刃的"铮"（命中帧）
@@ -548,7 +548,7 @@ const shot = (K, T, t, pan, amp, fire) => {
   K.noise(o, { t: t + 0.004, dur: 0.35, color: 'pink', amp: amp * 0.45 * fire, a: 0.006, tau: 0.07, filters: [{ type: 'lowpass', f: 1800, f1: 500, ft: 0.25 }] });
   K.tone(o, { t, f: 2400, f1: 300, gt: 0.12, amp: amp * 0.18, a: 0.001, tau: 0.05 });   // 能量弹的呼啸
 };
-def({ id: 'bt.shot', cat: 'atk', label: '菲儿 · 开火（一发）', dur: 0.6, rev: 'hall', loud: -16, variants: 2, jit: 0.5, group: 'shot', max: 3, gap: 0.04, hit: 0 }, (K, T, t, v) => {
+def({ id: 'bt.shot', cat: 'atk', label: '菲尔 · 开火（一发）', dur: 0.6, rev: 'hall', loud: -16, variants: 2, jit: 0.5, group: 'shot', max: 3, gap: 0.04, hit: 0 }, (K, T, t, v) => {
   shot(K, T, t, -0.2, 0.6, v === 'b' ? 1.6 : 1);
   if (v === 'b') K.crackle(K.bus(-0.1, 0.15), t + 0.03, 0.35, 0.35, 3000);
 });
@@ -1205,6 +1205,122 @@ a3({ id: 'a3.pullBack', label: '拉回来', dur: 0.9, loud: -21, jit: 0.1 }, (K,
   T.swell(o, t, 0.25, 0.1, -12, 7);
   T.ping(o, t + 0.24, 0, 0.3, 0.6); T.ping(o, t + 0.3, 12, 0.28, 0.7);
   K.thump(o, { t: t + 0.24, f0: 180, f1: 80, len: 0.2, amp: 0.4 });
+});
+
+/* ===================================================================== 敌人 / 首领出招（特效美术 2026-11-21；src/audio/enemy_sfx.js 由敌人特效配方推出）
+ * atk 包（紧随 core 渲染）。② 魔导科技语言：能量扫频 / 低频推力 / 滤波噪声，不用玻璃 / 钟模态。敌方声像偏右（+0.3），冲击按落点（hit = 0 或命中那一下）。 */
+const foe = (o, build) => def(Object.assign({ pack: 'atk', cat: 'enemy', rev: 'hall', hit: 0, jit: 0.25 }, o), build);
+foe({ id: 'en.charge', label: '敌人 · 蓄力（预兆）', dur: 0.8, loud: -21, max: 2 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.3);
+  T.charge(o, t, 0.42, 0.1, -17, 2);
+  K.noise(o, { t, dur: 0.5, color: 'pink', amp: 0.3, a: 0.4, rel: 0.08, filters: [{ type: 'bandpass', f: 300, f1: 1800, ft: 0.45, q: 2 }] });
+});
+foe({ id: 'en.lock', label: '敌人 · 锁定', dur: 0.6, loud: -23 }, (K, T, t) => {
+  const o = K.bus(0.25, 0.2);
+  T.key(o, t, 0.3, -5);
+  T.zap(o, t + 0.05, 5, 12, 0.06, 0.12);
+  T.ping(o, t + 0.11, 2, 0.24, 0.45); T.ping(o, t + 0.2, 2, 0.18, 0.4);
+});
+foe({ id: 'en.sigil', label: '敌人 · 刻环 / 召唤', dur: 1.1, loud: -22 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.4);
+  T.swell(o, t, 0.5, 0.09, -19, -7);
+  K.thump(o, { t: t + 0.45, f0: 150, f1: 70, len: 0.3, amp: 0.4 });
+  const lp = bq(K.ctx); lp.type = 'lowpass'; lp.frequency.value = 600; lp.connect(o);
+  K.tone(lp, { t, f: N(-24), type: 'sawtooth', amp: 0.18, a: 0.3, hold: 0.25, rel: 0.4 });
+});
+foe({ id: 'en.windup', label: '敌人 · 蓄势（拉弓 / 抬臂 / 盘绕）', dur: 0.55, loud: -21 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.2);
+  K.whoosh(o, { t, len: 0.34, amp: 0.6, f0: 280, f1: 2600, q: 1.3, peak: 0.85 });
+  K.thump(o, { t: t + 0.3, f0: 200, f1: 110, len: 0.12, amp: 0.25 });
+});
+foe({ id: 'en.ring', label: '敌人 · 声纹 / 脉冲环', dur: 1.2, loud: -19, max: 2 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.45);
+  K.thump(o, { t, f0: 140, f1: 55, len: 0.45, amp: 0.45 });
+  T.ping(o, t, -12, 0.32, 0.8); T.ping(o, t + 0.09, -7, 0.26, 0.8); T.ping(o, t + 0.18, -5, 0.2, 0.9);
+});
+foe({ id: 'en.awaken', label: '首领 · 苏醒（转阶段）', dur: 2.2, loud: -14, max: 1, jit: 0, duck: [-6, 1.4], mduck: [-6, 1.4] }, (K, T, t) => {
+  const o = K.bus(0.25, 0.5);
+  T.swell(o, t, 0.6, 0.12, -24, -5);
+  T.boom(o, t + 0.55, 0.5, 1.1);
+  T.pad(o, t + 0.5, [-17, -12, -5], 0.12, 1.5, 0.15, 0.8);
+});
+foe({ id: 'en.bolt', label: '敌人 · 弹 / 落雨（出手）', dur: 0.45, loud: -20, max: 3, gap: 0.04 }, (K, T, t) => {
+  const o = K.bus(0.25, 0.15);
+  K.whoosh(o, { t, len: 0.16, amp: 0.55, f0: 900, f1: 3800, q: 1.6, peak: 0.25 });
+  K.tick(o, t, 0.25, 3000);
+});
+foe({ id: 'en.beam', label: '敌人 · 光束', dur: 0.8, loud: -16, max: 2 }, (K, T, t) => {
+  const o = K.bus(0.2, 0.3);
+  T.zap(o, t, 14, -10, 0.22, 0.3);
+  K.noise(o, { t, dur: 0.4, amp: 0.4, a: 0.004, hold: 0.12, rel: 0.22, filters: [{ type: 'bandpass', f: 2400, f1: 900, ft: 0.35, q: 1.4 }] });
+  K.thump(o, { t, f0: 170, f1: 60, len: 0.35, amp: 0.5 });
+});
+foe({ id: 'en.whip', label: '敌人 · 鞭 / 触须 / 锁链', dur: 0.5, loud: -17, hit: 0.1 }, (K, T, t) => {
+  const o = K.bus(0.15, 0.2);
+  K.whoosh(o, { t, len: 0.11, amp: 0.5, f0: 500, f1: 3200, q: 1.4, peak: 0.9 });
+  K.crack(o, t + 0.1, 0.5);
+  K.thump(o, { t: t + 0.1, f0: 190, f1: 80, len: 0.16, amp: 0.35 });
+});
+foe({ id: 'en.dive', label: '敌人 · 俯冲 / 砸落', dur: 1.1, loud: -15, hit: 0.24, max: 2 }, (K, T, t) => {
+  const o = K.bus(0.15, 0.35);
+  K.whoosh(o, { t, len: 0.26, amp: 0.6, f0: 3500, f1: 400, q: 1.1, peak: 0.8 });
+  T.boom(o, t + 0.24, 0.5, 0.8);
+});
+foe({ id: 'en.claw', label: '敌人 · 爪痕', dur: 0.5, loud: -17, max: 3 }, (K, T, t) => {
+  const o = K.bus(-0.1, 0.2);
+  for (let i = 0; i < 3; i++) K.noise(o, { t: t + i * 0.025, dur: 0.09, amp: 0.45, a: 0.002, tau: 0.03, filters: [{ type: 'bandpass', f: 4200 - i * 600, f1: 1800, ft: 0.08, q: 2.2 }] });
+  K.thump(o, { t, f0: 160, f1: 70, len: 0.18, amp: 0.35 });
+});
+foe({ id: 'en.slash', label: '敌人 · 斩弧 / 突刺 / 交叉', dur: 0.55, loud: -17, max: 3 }, (K, T, t) => {
+  const o = K.bus(-0.1, 0.22);
+  T.blade(o, t, 0.24, 22);
+  K.whoosh(o, { t: t - 0.0, len: 0.14, amp: 0.4, f0: 1600, f1: 5200, q: 1.8, peak: 0.15 });
+  K.thump(o, { t, f0: 150, f1: 65, len: 0.2, amp: 0.3 });
+});
+foe({ id: 'en.bite', label: '敌人 · 咬合', dur: 0.55, loud: -16, max: 2 }, (K, T, t) => {
+  const o = K.bus(-0.1, 0.2);
+  K.thump(o, { t, f0: 170, f1: 55, len: 0.3, amp: 0.7 });
+  K.noise(o, { t, dur: 0.06, amp: 0.5, a: 0.0005, tau: 0.01, filters: [{ type: 'bandpass', f: 1400, q: 1.5 }] });
+  K.crackle(o, t + 0.01, 0.16, 0.35, 1800, 1.4);
+  K.tick(o, t + 0.035, 0.3, 2500);
+});
+foe({ id: 'en.crush', label: '敌人 · 砸地 / 地刺', dur: 0.9, loud: -14, max: 2 }, (K, T, t) => {
+  const o = K.bus(0, 0.3);
+  T.boom(o, t, 0.45, 0.7);
+  K.crackle(o, t + 0.02, 0.35, 0.35, 1600, 1.2);
+  K.noise(o, { t, dur: 0.08, amp: 0.4, a: 0.0005, tau: 0.015, filters: [{ type: 'bandpass', f: 900, q: 1 }] });
+});
+foe({ id: 'en.implode', label: '敌人 · 内爆 / 吸 / 复生', dur: 0.75, loud: -18, hit: 0.2, max: 2 }, (K, T, t) => {
+  const o = K.bus(0.1, 0.3);
+  K.noise(o, { t, dur: 0.22, color: 'pink', amp: 0.5, shape: (p, t0, amp) => { p.setValueAtTime(0.0001, t0); p.exponentialRampToValueAtTime(amp, t0 + 0.2); p.linearRampToValueAtTime(0, t0 + 0.22); }, filters: [{ type: 'bandpass', f: 3000, f1: 400, ft: 0.2, q: 1.6 }] });
+  K.thump(o, { t: t + 0.2, f0: 160, f1: 50, len: 0.32, amp: 0.55 });
+  T.zap(o, t + 0.2, 0, -12, 0.08, 0.12);
+});
+foe({ id: 'en.splash', label: '敌人 · 水花 / 孢雾', dur: 0.75, loud: -19, max: 2 }, (K, T, t) => {
+  const o = K.bus(0.05, 0.3);
+  K.noise(o, { t, dur: 0.4, amp: 0.45, a: 0.003, tau: 0.09, filters: [{ type: 'lowpass', f: 2200, f1: 700, ft: 0.3 }] });
+  for (let i = 0; i < 4; i++) K.tone(o, { t: t + 0.03 + i * 0.045 + K.R() * 0.02, f: N(-5 + i * 3), f1: N(7 + i * 3), gt: 0.04, amp: 0.1, a: 0.002, tau: 0.03 });
+  K.thump(o, { t, f0: 130, f1: 60, len: 0.2, amp: 0.3 });
+});
+foe({ id: 'en.blaze', label: '敌人 · 冥灯火', dur: 0.85, loud: -19, max: 2 }, (K, T, t) => {
+  const o = K.bus(0.1, 0.3);
+  T.fire(o, t, 0.55, 0.32, 1800);
+  const lp = bq(K.ctx); lp.type = 'lowpass'; lp.frequency.value = 500; lp.connect(o);
+  K.tone(lp, { t, f: N(-26), type: 'sawtooth', amp: 0.2, a: 0.04, hold: 0.2, rel: 0.3 });
+});
+foe({ id: 'en.wave', label: '敌人 · 地面波 / 风暴（全场）', dur: 1.4, loud: -16, max: 1 }, (K, T, t) => {
+  const o = K.bus(0, 0.4);
+  K.noise(o, { t, dur: 1.1, color: 'brown', amp: 0.6, a: 0.12, hold: 0.25, rel: 0.6, filters: [{ type: 'lowpass', f: 900, f1: 260, ft: 0.9 }] });
+  K.whoosh(o, { t, len: 0.6, amp: 0.4, f0: 1800, f1: 300, q: 0.9, peak: 0.3 });
+  K.thump(o, { t, f0: 110, f1: 40, len: 0.6, amp: 0.4 });
+});
+foe({ id: 'en.ult', label: '敌人大招加层', dur: 2.0, loud: -13, max: 1, jit: 0.05, duck: [-5, 1], mduck: [-6, 0.9] }, (K, T, t) => {
+  const o = K.bus(0.15, 0.5);
+  T.boom(o, t, 0.6, 1.3);
+  const lp = bq(K.ctx); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 2; lp.connect(o);
+  K.tone(lp, { t, f: N(-24), type: 'sawtooth', amp: 0.18, a: 0.01, hold: 0.4, rel: 0.9 });
+  K.tone(lp, { t, f: N(-18), type: 'sawtooth', amp: 0.14, a: 0.01, hold: 0.4, rel: 0.9 });   // 三全音：不稳
+  K.whoosh(o, { t: t + 0.02, len: 0.9, amp: 0.3, f0: 4000, f1: 250, q: 1.1, peak: 0.12 });
 });
 
 const SOUNDS = Object.freeze(S.map((d) => Object.freeze(d)));

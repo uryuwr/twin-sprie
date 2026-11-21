@@ -1,0 +1,20 @@
+/* 进度保护（src/ui/session_guard.js）：主菜单"全屏游玩"入口、退出全屏后的"回到全屏"提示。
+ * 只动 transform / opacity，一次性动画（没有 infinite）；颜色 / 字号走令牌与 components.css 的 ui-b2 配方。 */
+
+/* 主菜单右上角的入口（#rn-stage 设计坐标 1600×900；标题在左、星盘在中，右上角空着） */
+.hv-fs { position: absolute; right: 32px; top: 24px; z-index: 3; }
+
+/* 退出全屏后右上角的"回到全屏"（盖在两个舞台之上；约 4 秒淡出，播完 hidden） */
+.ts-fs-hint { position: fixed; top: 16px; right: 16px; z-index: 9000; opacity: 0; }
+.ts-fs-hint[hidden] { display: none; }
+.ts-fs-hint.is-on { animation: ts-fs-hint 4600ms var(--ease-enter) forwards; }
+@keyframes ts-fs-hint {
+  0% { opacity: 0; transform: translateY(-8px); }
+  6% { opacity: 1; transform: none; }
+  82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-fs-hint.is-on { animation-name: ts-fs-hint-rm; }
+  @keyframes ts-fs-hint-rm { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+}

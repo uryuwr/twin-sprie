@@ -1,4 +1,4 @@
-/* cards 模块 · 程序卡图插画：菲儿（火焰、转轮、弹道）。技术美术 · 卡面程序插画 v1，2026-11-21。
+/* cards 模块 · 程序卡图插画：菲尔（火焰、转轮、弹道）。技术美术 · 卡面程序插画 v1，2026-11-21。
  * 火焰只用 fx2 的 fire 行（令牌 --fx-fire-1..4，方案 B 橙黄 + 粉红边缘，和战斗特效同源）；金属用 gold 行（黄铜 / 玫瑰铜的中性泥金）；格挡用 block 行。
  * 画法签名与构图禁区同 illust_lutia.js。 */
 import { ROW, TAU, Pth, cel, flat, bloom, shade, streak, quad, spark, dust, shape, groundSigil, blade, taperStroke, smoothClosed, named, ringBand, ticks, crescent } from './illust_kit.js';

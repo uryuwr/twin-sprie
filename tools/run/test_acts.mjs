@@ -22,7 +22,7 @@ const fx = { toast() {}, gain() {} };
 const N = Number(process.argv[2] || 20);
 const PIDS = ['p1', 'p2'];
 const J = (x) => JSON.stringify(x);
-const saveLoadSame = (run, tag) => { flow.saveRun(run); const l = flow.loadSave(); return check(`存读档一致：${tag}`, l && J(Object.assign({}, run, { step: null, steps: [] })) === J(l), tag); };
+const saveLoadSame = (run, tag) => { flow.saveRun(run); const l = flow.loadSave(); return check(`存读档一致：${tag}`, l && J(run) === J(l), tag); };   // 防 SL v1：整份存（含当前步骤与队列）
 
 /** 自动走完当前步骤（与 test_flow 同口径：战斗用假结果；奖励拿第一张；事件选第一个选项）。返回走到的步骤类型。 */
 function autoStep(run, st, seen) {
@@ -74,7 +74,7 @@ function walk(run, pol, stopBeforeBoss, seen) {
 }
 
 // ============ 1. 幕数据 ============
-check('已落地三幕（第三幕后先按通关结算，终幕接入时再改）', MAX_ACT === 3 && ACTS[1] && ACTS[2] && ACTS[3]);
+check('已落地四幕（终幕接入：第三幕虫洞后进终幕着陆，终幕首领后通关结算；终幕细节见 test_act4）', MAX_ACT === 4 && ACTS[1] && ACTS[2] && ACTS[3] && ACTS[4]);
 for (const n of [1, 2, 3]) {
   const A = actOf(n);
   check(`第 ${n} 幕：分区 = 层数 + 2`, A.regions.length === A.cols + 2, A.regions.length);
@@ -87,9 +87,9 @@ check('第二幕上限按 core RULES.actCaps[2]', J(core.RULES.actCaps && core.R
 check('第二幕事件 11 个 + 伏击', EVENTS_2.length === 11 && AMBUSH_2.ambush && eventsOfAct(2) === EVENTS_2 && ambushOf(2) === AMBUSH_2);
 check('事件 id 全局不重复', new Set(ALL_EVENTS.map((e) => e.id).concat([20, 220, 320])).size === ALL_EVENTS.length + 3);
 check('第三幕事件 11 个 + 伏击', EVENTS_3.length === 11 && AMBUSH_3.ambush && eventsOfAct(3) === EVENTS_3 && ambushOf(3) === AMBUSH_3);
-check('第三幕事件台词：露缇亚 / 菲儿都有', EVENTS_3.concat([AMBUSH_3]).every((e) => e.talk.lutia && e.talk.gunner));
+check('第三幕事件台词：露缇亚 / 菲尔都有', EVENTS_3.concat([AMBUSH_3]).every((e) => e.talk.lutia && e.talk.gunner));
 check('第三幕上限按 core RULES.actCaps[3]', J(core.RULES.actCaps && core.RULES.actCaps[3]) === J({ normal: 17, elite: 24, boss: 28 }) && J(actOf(3).caps) === J(core.RULES.actCaps[3]), core.RULES.actCaps);
-check('第二幕事件台词：露缇亚 / 菲儿都有', EVENTS_2.every((e) => e.talk.lutia && e.talk.gunner));
+check('第二幕事件台词：露缇亚 / 菲尔都有', EVENTS_2.every((e) => e.talk.lutia && e.talk.gunner));
 {
   const R = rngOf({ seed: 9, rs: { map: 99 } });
   const m = genMap(R, mapOpts(2));
@@ -103,7 +103,7 @@ for (let i = 0; i < N; i++) {
   const chars = i % 2 ? { p1: 'gunner', p2: 'lutia' } : { p1: 'lutia', p2: 'gunner' };
   const pol = (run, kids) => kids[Math.floor(rngOf({ seed, rs: { x: seed * 31 + run.path.length + run.act * 7 } }).rnd('x') * kids.length)];
   const run = flow.newRun(seed, chars, 'single');
-  check('开局在第一幕', run.act === 1 && run.v === 2 && run.map.act === 1);
+  check('开局在第一幕', run.act === 1 && run.v === flow.RUN_V && run.map.act === 1);
   const w1 = walk(run, pol, true, seen);
   check(`第 ${i} 局走到第一幕首领前`, w1 === 'boss', w1);
   // 首领战（假结果）
@@ -161,10 +161,15 @@ for (let i = 0; i < N; i++) {
   const cfg3 = battleConfig(run, run.step.enc, 1);
   flow.battleWon(run, { won: true, hp: { p1: 30, p2: 40 }, down: { p1: false, p2: false }, passed: cfg3.hp }, fx);
   g = 0;
-  while (run.step && run.step.t !== 'result' && g++ < 20) autoStep(run, run.step, seen);
-  check('第三幕首领后：碎片 3 / 4 → 通关结算（终幕接入前）', run.frags === 3 && run.step && run.step.t === 'result' && run.result.win && run.result.allClear, run.result);
-  check('结算按幕：到达第三幕、打倒 3 个首领、层数累加', run.result.act === 3 && run.result.cleared === 3 && run.result.floors === run.acts.reduce((t, a) => t + a.floors, 0) + run.path.length - 1, run.result);
+  while (run.step && run.step.t !== 'worm' && run.step.t !== 'result' && g++ < 20) autoStep(run, run.step, seen);
+  check('第三幕首领后：碎片 3 / 4 → 虫洞（终幕接入后不再直接结算）', run.frags === 3 && run.step && run.step.t === 'worm', run.step && run.step.t);
   check('第三幕打过的普通战数 ≥ 3', run.fightsDone - fights3 >= 3, run.fightsDone - fights3);
+  const out4 = flow.leaveWorm(run);
+  check('虫洞后进终幕', out4.next === 4 && run.act === 4 && run.map.act === 4 && run.acts.length === 3, out4);
+  check('终幕着陆：星径终点物资', run.step && run.step.t === 'box' && run.step.landing === 4 && run.step.items.every((it) => actOf(4).landing.supplies.includes(it.supply)), run.step);
+  const w4 = walk(run, pol, false, seen);
+  check(`第 ${i} 局走完终幕到通关结算`, w4 === 'result', w4);
+  check('终幕通关结算：碎片 4 / 4、打倒 4 个首领、层数累加', run.frags === 4 && run.result && run.result.win && run.result.allClear && run.result.act === 4 && run.result.cleared === 4 && run.result.floors === run.acts.reduce((t, a) => t + a.floors, 0) + run.path.length - 1, run.result);
 }
 console.log('步骤覆盖：', J(seen));
 
@@ -210,7 +215,7 @@ console.log('步骤覆盖：', J(seen));
   const run = flow.newRun(11, { p1: 'lutia', p2: 'gunner' });
   const v1 = JSON.parse(J(run)); v1.v = 1; delete v1.act; delete v1.actStart; delete v1.acts; delete v1.map.act;
   const m = flow.migrateRun(v1);
-  check('v1 存档迁移成第一幕 v2', m && m.v === 2 && m.act === 1 && m.map.act === 1 && Array.isArray(m.acts) && m.actStart.fights === 0);
+  check('v1 存档迁移成第一幕（当前版本，回到地图）', m && m.v === flow.RUN_V && m.step === null && m.act === 1 && m.map.act === 1 && Array.isArray(m.acts) && m.actStart.fights === 0);
   check('认不出的存档返回 null', flow.migrateRun({ v: 9 }) === null && flow.migrateRun(null) === null);
 }
 
@@ -293,7 +298,7 @@ function require211(run) { return (run.met || []).includes('soren'); }
     check('第三幕地图：第 8 列不放营地、精英 / 营地第 4 列起、商店第 3 列起', m.nodes.every((k) => { const c = colOf(m, k), t = m.type[k]; return !(t === 'C' && c === 8) && !(t === 'E' && c < 4) && !(t === 'C' && c < 4 && c !== 9) && !(t === 'S' && c < 3); }));
   }
   const run = to3(3300);
-  check('第三幕：MAX_ACT 内最后一幕', !flow.hasNextAct(run) && run.act === 3);
+  check('第三幕之后还有终幕', flow.hasNextAct(run) && run.act === 3);
   // 暗域
   const dv = darkView(run.map, 'S', actOf(3).dark, actOf(3).fixed);
   check('暗域：起点看得见第 1–4 列，第 5 列宝箱 / 第 9 列营地 / 首领始终可见', run.map.nodes.every((k) => { const c = colOf(run.map, k); return c <= 4 || c === 5 || c === 9 ? dv.type[k] === run.map.type[k] : dv.type[k] === 'X'; }) && dv.type.B === run.map.type.B);

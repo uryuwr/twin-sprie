@@ -14,6 +14,7 @@ import { NODE_INFO } from '../../data/run_data.js';
 import { colOf, laneOf, darkView } from '../../map.js';
 import * as PL from '../../plan.js';
 import * as flow from '../../flow.js';
+import { guardName, guardHint } from '../../finale.js';
 import { actInfo, actOf as actRow } from '../../acts.js';
 import { esc, charName, mixOf, KINDS, teamCstRow } from '../widgets.js';
 import { bustHTML } from '../portraits.js';
@@ -25,13 +26,13 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const easeEnter = (t) => 1 - Math.pow(1 - t, 3);
-const ICON = { S0: 'n-start', F: 'n-fight', Q: 'n-unknown', E: 'n-elite', S: 'n-shop', C: 'n-camp', T: 'n-chest', D: 'n-split', B: 'n-boss', V: 'n-eclipse', X: null };   // V = 异变节点「星蚀之夜」（src/run/anomaly.js）   // X = 暗域里看不清的节点（第三幕，map.darkView）：只画灰点
+const ICON = { S0: 'n-start', F: 'n-fight', Q: 'n-unknown', E: 'n-elite', S: 'n-shop', C: 'n-camp', T: 'n-chest', D: 'n-split', B: 'n-boss', V: 'n-eclipse', G: 'n-boss', X: null };   // G = 终幕守关首领（src/run/finale.js）   // V = 异变节点「星蚀之夜」（src/run/anomaly.js）   // X = 暗域里看不清的节点（第三幕，map.darkView）：只画灰点
 // 已落地的幕从 src/run/acts.js 取（幕名、分区、首领名的唯一来源）；第三幕 / 终幕先留地图预览（?act=3 / 4）用的占位分区，落地时同样改读 acts.js
 const ACT_INFO = {
   1: actInfo(1),
   2: actInfo(2),
   3: actInfo(3),
-  4: { r: 'Ⅳ', n: '织星者核心', region: ['星径落点', '白瓷巨环', '网格平台', '核心外环', '核心前庭', '虫洞门'], boss: '织星者核心' },
+  4: actInfo(4),   // 终幕已落地（终幕关卡岗 2026-11-21）
 };
 /** 幕：run.act（以后多幕）→ 调试 ?act= → 第一幕。 */
 function actOf(run) {
@@ -357,7 +358,7 @@ class MapCtl {
     const run = this.run, U = this.U, a = U.active, plan = run.plans[a], lan = isLan(this.A), T = team(run);
     const who = ['p1', 'p2'].map((p) => {
       const off = lan && p === 'p2';
-      return `<button type="button" class="ui-b2 sm-who ts-${p}${a === p ? ' is-on' : ''}${off ? ' is-off' : ''}" data-act="mapWho" data-arg="${p}"${off ? ' data-off="局域网：菲儿自己规划，你能看到她的琥珀星丝"' : ''}><i></i><span>${esc(flow.nameOf(run, p))}</span><small>${lan && p === 'p2' ? '搭档' : p === 'p1' ? '1P' : '2P'}</small></button>`;
+      return `<button type="button" class="ui-b2 sm-who ts-${p}${a === p ? ' is-on' : ''}${off ? ' is-off' : ''}" data-act="mapWho" data-arg="${p}"${off ? ' data-off="局域网：菲尔自己规划，你能看到她的琥珀星丝"' : ''}><i></i><span>${esc(flow.nameOf(run, p))}</span><small>${lan && p === 'p2' ? '搭档' : p === 'p1' ? '1P' : '2P'}</small></button>`;
     }).join('');
     let head, sub;
     if (plan.length) {
@@ -419,7 +420,7 @@ class MapCtl {
     if (pk === this.U.chip) pk = 'safe';
     this.run.plans.p2 = this.recs[pk].path.slice(); flow.toMap(this.run);
     this.paintState(); this.rebuildRoutes(true, 'p2'); this.renderBadges();
-    this.toast('菲儿钉了一条：' + this.recs[pk].cat.n, 1380, 772);
+    this.toast('菲尔钉了一条：' + this.recs[pk].cat.n, 1380, 772);
   }
 
   /* —— 推进 ↔ 总览 —— */
@@ -447,6 +448,7 @@ class MapCtl {
     const m = this.m, t = m.type[k];
     if (k === 'S') return '坠落点';
     if (k === 'B') return `首领 · ${flow.bossName(this.run) || ACT_INFO[actOf(this.run)].boss} · 第 ${m.cols + 1} 层${flow.bossHint(this.run) ? ' · ' + flow.bossHint(this.run) : ''}`;   // 多幕：按本局抽到的首领（flow.pickActBoss）
+    if (t === 'G') return `守关首领 · ${guardName(this.run)} · 第 ${colOf(m, k)} 层${guardHint(this.run) ? ' · ' + guardHint(this.run) : ''}`;   // 终幕：开幕抽好的守关首领，地图提前显示
     return `${(NODE_INFO[t] || [''])[0]} · 第 ${colOf(m, k)} 层 · 上数第 ${laneOf(k) + 1} 道`;
   }
   onHover(k) {
@@ -546,7 +548,7 @@ class MapCtl {
     A.mapGo = k; A.mapVotes = { p1: k }; this.drawPins();
     const kids = this.m.kids[run.pos], p2n = run.plans.p2[0], other = p2n && kids.includes(p2n) ? p2n : Math.random() < 0.6 ? k : kids[Math.floor(Math.random() * kids.length)];
     const g = A.gen;
-    setTimeout(() => { if (A.gen !== g) return; self.hoverRoute = [run.pos, other]; self.drawHover(); self.toastAt('菲儿在看这里', other); }, 600);
+    setTimeout(() => { if (A.gen !== g) return; self.hoverRoute = [run.pos, other]; self.drawHover(); self.toastAt('菲尔在看这里', other); }, 600);
     setTimeout(() => {
       if (A.gen !== g) return;
       A.mapVotes.p2 = other; self.drawPins(); self.hoverRoute = null; self.drawHover();
@@ -577,7 +579,7 @@ class MapCtl {
       html += `<button type="button" class="sm-badge ts-${p}${f < 0.4 ? ' is-low' : ''}${this.U.open === p ? ' is-open' : ''}" data-act="mapTeam" data-arg="${p}" data-team="${p}" style="left:${x}px;top:792px" title="${esc(name)}（点开看详情）">`
         + bustHTML(P.ch, name, 68, 'bd-av')
         + `<svg class="bd-ring" viewBox="0 0 84 84"><circle class="tr" cx="42" cy="42" r="38"/><circle class="hp" cx="42" cy="42" r="38" stroke-dasharray="${r1(C * f)} ${r1(C)}" transform="rotate(-90 42 42)"/><circle class="id" cx="42" cy="42" r="41.5"/></svg>`
-        + `<span class="bd-pin ui-p3"><em>${p === 'p1' ? '1P' : '2P'}</em></span>${has ? `<span class="bd-plan ui-p3">${isvg('plan', { size: 16 })}</span>` : ''}<span class="bd-hp">${P.hp} / ${P.maxHp}</span></button>`;
+        + `<span class="bd-pin ui-p3"><em>${p === 'p1' ? '1P' : '2P'}</em></span>${has ? `<span class="bd-plan ui-p3">${isvg('plan', { size: 16 })}</span>` : ''}<span class="bd-hp">${P.hp} / ${P.maxHp}</span>${run.prioOn && run.prio === p ? `<span class="bd-prio" data-ts="prioStar" data-pid="${p}" title="优先星：下次撞车时${esc(name)}先选，选完交给搭档">${isvg('prio', { size: 20 })}</span>` : ''}</button>`;   // 优先星：第一次真撞车后常驻（同 widgets.teamBadges，局内流程 §2.3）
       const mix = KINDS.map(([k, t]) => `<span class="sm-stat" title="构筑：${t}"><i>${t}</i>${mx[k]}</span>`).join('');
       html += `<div class="sm-team ui-p1 ts-${p}${this.U.open === p ? ' is-on' : ''}" data-for="${p}" style="${i ? 'right:120px' : 'left:120px'};bottom:24px">`
         + `<div class="tm-h"><span class="ui-p3 is-pc">${esc(name)} <small>${p === 'p1' ? '1P' : '2P'}</small></span><span class="tm-hpbar"><i style="width:${Math.round(f * 100)}%"></i></span><span class="ui-num">${P.hp}<span class="of">/${P.maxHp}</span></span></div>`

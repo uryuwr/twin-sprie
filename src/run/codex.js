@@ -52,22 +52,32 @@ export function seeCards(ids) {
   try { store().setItem(META_KEY, JSON.stringify(m)); } catch (e) { /* 存储被禁用：忽略 */ }
   return fresh;
 }
-/** 敌人记录（亚种分布岗 2026-11-21：给以后的星录敌人页攒数据；页面还没做，见 待确认清单「数值 / 构筑」）：
- *  打赢一场就把场上的敌人键（含亚种、星蚀强化亚种 _ex）记进 codex.en，去重；只在有新键时写一次。返回新记下的键。 */
+/** 敌人记录（亚种分布岗 2026-11-21 起攒；星录敌人页 2026-11-21 起显示，src/menu/codex_enemy.js）：
+ *  打赢一场就把场上的敌人键（含亚种、星蚀强化亚种 _ex）记进 codex.en（去重），并给每只的击败次数 codex.kc[键] +1（同场两只同种记 2）。
+ *  每场胜利写一次存档（一个节点一次，不在高频路径上）。返回新记下的键。 */
 export function seeEnemies(keys) {
   if (!keys || !keys.length) return [];
   const m = readMeta();
   if (!m) return [];
   const old = m.codex && Array.isArray(m.codex.en) ? m.codex.en : [];
-  const have = new Set(old), fresh = [];
-  for (const k of keys) { if (!core.ENEMIES[k] || have.has(k)) continue; have.add(k); fresh.push(k); }
-  if (!fresh.length) return [];
-  m.codex = Object.assign({ v: 1, ids: idsOf(m) }, m.codex, { en: [...have] });
+  const kc0 = m.codex && m.codex.kc && typeof m.codex.kc === 'object' ? m.codex.kc : {};
+  const have = new Set(old), fresh = [], kc = Object.assign({}, kc0);
+  let any = false;
+  for (const k of keys) {
+    if (!core.ENEMIES[k]) continue;
+    any = true;
+    kc[k] = ((kc[k] | 0) || 0) + 1;
+    if (!have.has(k)) { have.add(k); fresh.push(k); }
+  }
+  if (!any) return [];
+  m.codex = Object.assign({ v: 1, ids: idsOf(m) }, m.codex, { en: [...have], kc });
   try { store().setItem(META_KEY, JSON.stringify(m)); } catch (e) { /* 忽略 */ }
   return fresh;
 }
 /** 记录过的敌人键（Set）。 */
 export function seenEnemies() { const m = readMeta(); return new Set(m && m.codex && Array.isArray(m.codex.en) ? m.codex.en : []); }
+/** 击败次数 { 敌人键: 次数 }（旧存档只有 en、没有 kc 时为空对象；界面按"见过 = 至少 1 次"兜底）。 */
+export function enemyKills() { const m = readMeta(); const kc = m && m.codex && m.codex.kc; return kc && typeof kc === 'object' ? Object.assign({}, kc) : {}; }
 /** 清空星录（测试 / 调试用；"清空局外进度"会连同整份 meta 一起清掉）。 */
 export function resetCodex() {
   const m = readMeta();
@@ -86,10 +96,11 @@ export function unlockedSet() {
 }
 
 /* ---------- 页签与卡表 ---------- */
-/** 页签：三位角色（诺瓦锁定）+ 通用 + 双人。角色是否开放读 core 的 poolReady（和选角同一个判定）。 */
+/** 页签：三位角色（诺瓦锁定）+ 通用 + 双人 + 敌人。角色是否开放读 core 的 poolReady（和选角同一个判定）。 */
 export function codexTabs() {
   const ch = (k) => ({ k, kind: 'char', name: core.CHARACTERS[k] ? core.CHARACTERS[k].name : k, locked: !(core.CHARACTERS[k] && core.CHARACTERS[k].poolReady) });
-  return [ch('lutia'), ch('gunner'), ch('nova'), { k: 'common', kind: 'common', name: '通用', locked: false }, { k: 'duo', kind: 'duo', name: '双人', locked: false }];
+  return [ch('lutia'), ch('gunner'), ch('nova'), { k: 'common', kind: 'common', name: '通用', locked: false }, { k: 'duo', kind: 'duo', name: '双人', locked: false },
+    { k: 'enemy', kind: 'enemy', name: '敌人', locked: false }];   // 敌人页（2026-11-21）：数据 codex_enemies.js，界面 menu/codex_enemy.js；不进卡牌合计
 }
 export const tabOf = (k) => codexTabs().find((t) => t.k === k) || null;
 
@@ -150,7 +161,7 @@ export function progressOf(ids, unlocked) {
 export function codexSummary(unlocked) {
   const u = unlocked || unlockedSet();
   let got = 0, total = 0;
-  for (const t of codexTabs()) { if (t.locked) continue; const p = progressOf(tabCards(t.k), u); got += p.got; total += p.total; }
+  for (const t of codexTabs()) { if (t.locked || t.kind === 'enemy') continue; const p = progressOf(tabCards(t.k), u); got += p.got; total += p.total; }   // 卡牌合计（敌人另算：codex_enemies.enemyProgress）
   return { got, total };
 }
 

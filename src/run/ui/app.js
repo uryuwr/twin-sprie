@@ -19,6 +19,9 @@ import { renderOverlay, overlayAct } from './overlays.js';
 import { MO, EASE4 } from '../../battle/shared.js';
 import { safeInsets } from '../../battle/director.js';
 import { getGlobalStage } from '../../render/stage.js';
+/** 页面底的缺省参数（page 场景 = 隙光帷幕）：聚光在内容身后偏上、光从左上来、无透镜门、无暖光。 */
+const PAGE_PARAMS = Object.freeze({ V: [800, 430], L: [-80, -120], warm: 0, lens: 0, plate: 0, halo: 0, dial: [0, 0, 0] });
+const PAGE_SCENE = (() => { try { return /(?:^|[?&])pagebg=fold(?:&|$)/.test(String(globalThis.location && globalThis.location.search).slice(1)) ? 'pagefold' : 'page'; } catch (e) { return 'page'; } })();
 import { applyRunCmd, viewOf } from '../commands.js';
 
 const W = 1600, H = 900;
@@ -54,7 +57,7 @@ export function createRunApp(o) {
     /** 菜单界面切换（不在局内）。 */
     go(screen, extra) { A.run = null; A.menu = Object.assign({ screen }, extra || {}); A.ov = null; render(); },
     /** 开始 / 读入一局（之后由 run.step 决定界面）。 */
-    startRun(run) { A.run = run; A.ov = null; A.menu = { screen: null }; render(); },
+    startRun(run) { A.run = run; A.ov = null; A.menu = { screen: null }; savedJ = ''; render(); },
     /** 当前步骤走完 → 下一个步骤（没有就回地图）。 */
     next() { flow.nextStep(A.run); render(); },
     /** 局内指令（commands.js）：界面 act 一律调它。单人双控直接执行并重绘；局域网交给 A.net（主机执行后广播 / 客户端发给主机），重绘由联机层在结果回来时做。 */
@@ -98,8 +101,19 @@ export function createRunApp(o) {
   A.cue = (t, p) => fire(t, p || {});   // 旁路提示（声音）：联机等模块直接发，例如 A.cue('net', { kind: 'join' })（音效补完岗 2026-11-21）
 
   /* ---------- 渲染 ---------- */
+  /* ---------- 存档（防 SL v1）：每次重绘前存一次（内容没变不写）；战斗每接受一条指令、分出胜负时另存（enterBattle） ----------
+   * 只存单人双控（局域网由主机会话存，src/net/session.js）。sessionStorage ts.runLive = 本标签页正在一局里（刷新 / 被回收后自动接着走，main.js）。 */
+  let savedJ = '', liveOn = null;
+  function persist() {
+    const run = A.run, live = !!(run && run.mode === 'single' && !run.result);
+    if (live) savedJ = flow.saveRun(run, savedJ) || savedJ;
+    if (live !== liveOn) { liveOn = live; try { const ss = win.sessionStorage; if (live) ss.setItem('ts.runLive', '1'); else ss.removeItem('ts.runLive'); } catch (e) { /* 存储被禁用 */ } }
+  }
+  A.persist = persist;
+
   function render() {
     A.gen++;
+    persist();
     if (A.net && A.net.beforeRender) A.net.beforeRender();
     hideTip();
     if (A.story) { try { A.story.preRender(); } catch (e) { report('story.preRender', e); } }   // 剧情"跳过 / 精简"档：能直接看完的段落当场记看过（单人）
@@ -117,7 +131,11 @@ export function createRunApp(o) {
     if (!(S && S.stage)) {
       const gs = getGlobalStage();
       if (gs && gs.ok) {
-        const want = (S && S.scene) || 'page', P = Object.assign({ act: (A.run && A.run.act) || 1 }, S && S.sceneParams ? S.sceneParams(A) : null);
+        // 页面底 = page 场景（隙光帷幕，src/render/shaders_pages.js FS_VEIL）：每页从同一组缺省参数起（透镜门 / 暖光 / 聚光点不会从上一页带过来），模块的 sceneParams 只写自己要改的
+        // ?pagebg=fold：回旧的折隙页面底（只给对比用）
+        const pg = !(S && S.scene) || S.scene === 'page';
+        const want = pg ? PAGE_SCENE : S.scene;
+        const P = Object.assign({ act: (A.run && A.run.act) || 1 }, pg ? PAGE_PARAMS : null, S && S.sceneParams ? S.sceneParams(A) : null);
         if (gs.scene !== want) gs.setScene(want, P, { transition: 'fade', dur: 0.5 }); else gs.setParams(P, { dur: 0.3 });
       }
     }
@@ -149,6 +167,9 @@ export function createRunApp(o) {
   let ovWas = false;
   function renderOv() {
     ovl.innerHTML = A.ov ? renderOverlay(A) : '';
+    // 战斗里打开的浮层（战斗右上角"设置"）：局内舞台整体藏着，只把浮层层亮出来盖在战斗上；开着时战斗不收键盘 / 右键
+    ovl.style.visibility = battleOn && A.ov ? 'visible' : '';
+    if (battleOn && A.battle.setInput) A.battle.setInput(!A.ov);
     if (A.net && A.net.overlayChanged) A.net.overlayChanged();   // 局域网：搭档胶囊里显示"在看牌组"
     // 弹层"长出来"（UI 动效统一 §7）：刚打开时面板 .92 → 1 + 淡入（t3 · enter）；之后在弹层里翻页 / 切页签不重播
     const opened = !!A.ov && !ovWas; ovWas = !!A.ov;
@@ -158,6 +179,26 @@ export function createRunApp(o) {
 
   /* ---------- 战斗 ---------- */
   let battleOn = false;
+  // 战斗右上角"设置"：打开设置浮层的"本局"页签（回到主页 / 重打本局 …），盖在战斗上
+  if (A.battle && A.battle.onMenu) A.battle.onMenu(() => { if (!battleOn || !A.run) return; A.ov = { t: 'set', tab: 'run' }; renderOv(); });
+  /**
+   * 回到主页（设置 → 本局；防 SL v1 · 2026-11-21）：每一步都已存档，直接回主菜单，"继续旅程"接着这一步（战斗按指令日志重放回原处）。
+   * 局域网：主机 = 双方都回主页、房间保留（主机"继续上一局局域网存档"恢复，搭档自动回来）；客户端 = 自己退出房间回主页，主机按断线处理。
+   * 回到主页后不在局内：防误触拦截自动解除（session_guard.inRun）。
+   */
+  A.goHome = () => {
+    if (!A.run) return;
+    const lan = !!(A.net && A.net.active() && A.run.mode === 'net');
+    let host = false;
+    if (lan) host = !!A.net.goHome();
+    else persist();
+    if (battleOn || (A.battle.active && A.battle.active())) { battleOn = false; if (A.battle.abort) A.battle.abort(); else A.battle.hide(); }   // 战斗中离开：丢掉这一场的回调（读档时按指令日志重放回来）
+    A.ov = null;
+    A.go('title');
+    toast(!lan ? '进度已自动保存：可在主菜单「继续旅程」回来'
+      : host ? '进度已自动保存、房间保留：新的旅程 → 局域网 · 建房 →「继续上一局局域网存档」恢复，搭档会自动回来'
+        : '已退出房间回到主页：主机还在的话，重新加入同一个房间码就能回来');
+  };
   function enterBattle() {
     const st = A.run.step;
     if (A.net && A.net.active() && A.run.mode === 'net') {
@@ -172,22 +213,35 @@ export function createRunApp(o) {
     }
     if (st.started) return;          // 已在战斗中（重复 render）
     st.started = true;
-    A.run.battleSeq = (A.run.battleSeq || 0) + 1;
-    const seed = (A.run.seed * 1009 + A.run.battleSeq * 7919) >>> 0;
-    const cfg = battleConfig(A.run, st.enc, seed);
+    const run = A.run;
+    run.battleSeq = (run.battleSeq || 0) + 1;   // 只给界面用（地图的渲染键）；种子只看规则字段（flow.battleSeed：读档重进同一场种子不变）
+    const seed = flow.battleSeed(run);
+    const cfg = battleConfig(run, st.enc, seed);
     // 从地图点进来的（地图卷动量已知）：交给全局舞台放跃迁转场（统一渲染 v1）
     const from = scr.getAttribute('data-screen') === 'map' && Number.isFinite(A.mapX) ? { mapX: A.mapX, node: A.run.pos, gate: A.mapGate || null } : null;   // gate = 星图上被点的节点（页面落地 v1：跃迁从当前画面快照起）
     hideSelf();
     battleOn = true;
     fire('battle', { from: !!from, kind: st.kind, enc: st.enc });
+    // 防 SL v1：胜负一出来就结算并存档（提示先攒着，点"领取奖励 / 查看结算"回到局内时再放）；每接受一条指令追加进 st.blog 并存档
+    const q = [];
+    let settled = false;
+    const settle = (res) => {
+      if (settled || A.run !== run || run.step !== st) return;
+      settled = true;
+      const qfx = { toast: (...a) => q.push(['toast', a]), gain: (...a) => q.push(['gain', a]) };
+      if (res.won) flow.battleWon(run, res, qfx);
+      else flow.finishRun(run, false);
+      persist();
+    };
+    const onCmd = (cmd) => { if (A.run !== run || run.step !== st) return; (st.blog || (st.blog = [])).push(cmd); persist(); };
     A.battle.enter(cfg, st, (res) => {
       battleOn = false;
       A.battle.hide();
       showSelf();
-      if (res.won) flow.battleWon(A.run, res, A);
-      else flow.finishRun(A.run, false);
+      settle(res);
+      for (const [k, a] of q) A[k](...a);
       render();
-    }, from);
+    }, from, { log: st.blog || null, onResult: settle, onCmd });
   }
   function hideSelf() { stage.style.visibility = 'hidden'; stage.setAttribute('aria-hidden', 'true'); }
   function showSelf() { if (battleOn) return; stage.style.visibility = ''; stage.removeAttribute('aria-hidden'); }
@@ -216,9 +270,9 @@ export function createRunApp(o) {
     gainEl.style.left = (g.p === 'p2' ? 960 : 160) + 'px';
     const who = A.run ? flow.nameOf(A.run, g.p) : '';
     gainEl.innerHTML = (gic ? `<span class="rn-gain-ic">${relicIcon(g.item, { size: 40 })}</span>` : '') + `<h4><i class="rn-dot"></i>${g.res ? '两人' : esc(who)} 获得${esc(g.kind)}</h4><b>${esc(g.name)}</b><p>${esc(g.text || '')}</p>`;
-    gainEl.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    gainEl.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: MO.t2, easing: EASE4.enter });   // 动效统一：t2 · enter
     setTimeout(() => {
-      const a = gainEl.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(90px) scale(.3)', opacity: 0 }], { duration: 260, easing: 'ease-in' });
+      const a = gainEl.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(90px) scale(.3)', opacity: 0 }], { duration: MO.t3, easing: EASE4.exit });   // t3 · exit
       a.finished.then(() => { gainEl.className = 'rn-gain'; gainNext(); }, () => { gainOn = false; });
     }, gainQ.length > 2 ? 350 : gainQ.length ? 650 : 1100);
   }
@@ -336,6 +390,11 @@ export function createRunApp(o) {
     if (S && S.out) S.out(A, e);
   }
   function onKey(e) {
+    if (battleOn && A.ov) {   // 战斗里开着的设置浮层：Esc 只关它，其余键都不给战斗
+      if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) { A.ov = A.ov.back || null; renderOv(); fire('ovClose', {}); } }
+      else if (e.key === 'Tab') e.preventDefault();
+      return;
+    }
     if (battleOn || stage.style.visibility === 'hidden') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target, tag = t && t.tagName ? t.tagName.toUpperCase() : '';

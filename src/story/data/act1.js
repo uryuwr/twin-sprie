@@ -1,5 +1,5 @@
 /* 第一幕 · 翠澜星（设计：design/故事与第一幕_v2.md、第一幕_首领扩充_v1.md、地图事件_第一幕_v1.md）。
- * 口吻：露缇亚 沉稳认真；菲儿 活泼傲娇（自称"本小姐"）；诺瓦 天才、嘴上嫌麻烦、外冷内热；啾比 导航星盘，话多、爱报数。
+ * 口吻：露缇亚 沉稳认真；菲尔 活泼傲娇（自称"本小姐"）；诺瓦 天才、嘴上嫌麻烦、外冷内热；啾比 导航星盘，话多、爱报数。
  * 每个 P(...) 三种组合都要写（tools/run/test_story.mjs 校验）。K / NK = 精简档也保留的关键句。 */
 import { L, K, N, NK, P, B, W, C, CUT, SET, T } from '../script.js';
 
@@ -14,7 +14,7 @@ const open = {
     K('chubi', '啾、啾比——重启完成！两位星行者，生命体征……都还在！'),
     P({
       'lutia+gunner': [
-        L('lutia', '……菲儿？能动吗？', 'worried'),
+        L('lutia', '……菲尔？能动吗？', 'worried'),
         L('gunner', '咳、咳——本小姐当然能动！刚才那一下只是……只是落地姿势不太优雅。', 'hurt'),
         L('lutia', '你的手在抖。', 'calm'),
         K('gunner', '那是冷的！……你呢，没摔坏吧？', 'tsundere'),
@@ -163,7 +163,7 @@ const bossPre = {
       default: [K('boss', '……外来的线。止步。')],
     }),
     P({
-      'lutia+gunner': [K('lutia', '菲儿，跟紧我。', 'resolute'), K('gunner', '是你跟紧我！', 'smug')],
+      'lutia+gunner': [K('lutia', '菲尔，跟紧我。', 'resolute'), K('gunner', '是你跟紧我！', 'smug')],
       'lutia+nova': [K('nova', '我数到三。', 'serious'), K('lutia', '不用数。我知道你什么时候出手。', 'resolute')],
       'gunner+nova': [K('gunner', '星图师，算好了没？', 'smug'), K('nova', '算好了。你往前，我收尾。', 'serious')],
     }),

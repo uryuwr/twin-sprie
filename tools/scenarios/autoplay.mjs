@@ -32,14 +32,17 @@ const SPEED = Number(ENV.SPEED || 3) > 0 ? Number(ENV.SPEED || 3) : 3;
 const FIRST = ENV.FIRST !== '0';
 const VW = Number(ENV.W || 1280), VH = Number(ENV.H || 720);
 const STALL_MS = Number(ENV.STALL_MS || 40000);           // 这么久没有任何进展 = 卡死
-const SEED_MS = Number(ENV.SEED_MS || 40 * 60000);         // 单个种子的总时限
+const SEED_MS = Number(ENV.SEED_MS || 40 * 60000 * ACTS);  // 单个种子的总时限（每幕 40 分钟）
+// IDX0=k：本次第一个种子按"第 k 个种子"跑（选路偏好轮换、角色左右、商店 / 营地策略都按序号）。逐个种子分开跑、跑完让出槽位时用：
+//   SEED=1 → FIRST=0 IDX0=1 SEED=2 → IDX0=2 SEED=17，与一次跑 SEED=1,2,17 的路线同源（IDX0 > 0 时自动不是真实首局）
+const IDX0 = Math.max(0, Number(ENV.IDX0 || 0) | 0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(ROOT, 'work', 'autoplay');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => Date.now();
 
 /* 整轮覆盖统计（多个种子共享：选路优先没走过的节点类型） */
-const COV = { types: new Set(), events: new Set(), evSt: new Set(), tags: new Set(), screens: new Set(), bosses: new Set(), encs: new Set(), campN: 0 };
+const COV = { types: new Set(), typesAct: new Set(), evAct: new Set(), events: new Set(), evSt: new Set(), tags: new Set(), screens: new Set(), bosses: new Set(), encs: new Set(), campN: 0 };
 const REQUIRED = ['选角', '开局物资', '地图投票', '推荐路线', '钉计划', '普通战', '精英', '首领', '星位盘点亮', '合体技', '事件·共同决定', '事件·一人付出', '事件·暗选', '事件·各选各的',
   '商店·买卡', '商店·买遗物', '商店·删卡', '商店·代付', '营地·休憩', '营地·锻星', '营地·守夜', '营地·共修', '宝箱', '分头行动', '奖励·选卡', '奖励·跳过', '奖励·赠予', '碎片', '虫洞', '结算'];
 
@@ -47,7 +50,7 @@ const REQUIRED = ['选角', '开局物资', '地图投票', '推荐路线', '钉
 function newRec(seed, idx, mode) {
   const dir = path.join(OUT, String(seed) + (mode === 'lan' ? '_lan' : ''));
   fs.mkdirSync(dir, { recursive: true });
-  return { seed, idx, mode, dir, t0: now(), steps: [], n: 0, fails: [], warns: [], outcome: null, why: '', floors: 0, act: 1, nodes: [], events: [], tags: new Set(), audited: new Set(),
+  return { seed, idx, mode, dir, t0: now(), steps: [], n: 0, fails: [], warns: [], outcome: null, why: '', floors: 0, act: 1, nodes: [], nodesAct: {}, bossAct: {}, events: [], tags: new Set(), audited: new Set(),
     perf: { long: 0, longMax: 0, heapPeak: 0, idle: [] }, floorT: [], lastFloorAt: now(), lastProgress: now(), battles: 0, dumps: 0, cutErrs: 0 };
 }
 function stepLog(R, side, where, what, ms) {
@@ -219,14 +222,14 @@ async function onScreen(R, side, screen, ctx) {
   if (run && run.pos && run.map && run.pos !== side.lastPos) {
     if (side.lastPos !== undefined && run.pos !== 'S') {
       const t = run.map.type[run.pos];
-      if (t && side.name !== 'client') { COV.types.add(t); R.nodes.push(t); }   // 局域网两端都会进同一个节点：只按主机记一次
+      if (t && side.name !== 'client') { COV.types.add(t); R.nodes.push(t); const ak = run.act || 1; (R.nodesAct[ak] = R.nodesAct[ak] || []).push(t); COV.typesAct.add(ak + t); }   // 局域网两端都会进同一个节点：只按主机记一次
       if (side.name !== 'client') { R.floorT.push(now() - R.lastFloorAt); R.lastFloorAt = now(); }
       const tg = { F: '普通战', E: '精英', B: '首领', T: '宝箱', D: '分头行动', V: '星蚀之夜' }[t]; if (tg) tag(R, tg);
     }
     side.lastPos = run.pos;
   }
-  if (screen === 'event' && run && run.step) { const ev = eventById(run.step.ev); if (ev && side.name !== 'client') { COV.events.add(ev.id); R.events.push(ev.id); COV.evSt.add(ev.st); } }
-  if (screen === 'box' && run && run.step && run.step.supply) tag(R, '开局物资');
+  if (screen === 'event' && run && run.step) { const ev = eventById(run.step.ev); if (ev && side.name !== 'client') { COV.events.add(ev.id); R.events.push(ev.id); COV.evSt.add(ev.st); COV.evAct.add((run.act || 1) + ':' + ev.st + ':' + ev.id); } }
+  if (screen === 'box' && run && run.step && run.step.supply) tag(R, run.step.landing ? `第${run.act}幕着陆物资` : '开局物资');
   if (screen === 'select' || screen === 'lanSelect') tag(R, '选角');
   if (screen === 'frag') tag(R, '碎片');
   if (screen === 'worm') tag(R, '虫洞');
@@ -419,7 +422,7 @@ async function battle(R, sides) {
   const st0 = run0 && run0.step;
   const kind = (st0 && st0.kind) || 'fight';
   if (run0) { R.act = run0.act || 1; R.floors = (run0.acts || []).reduce((t, a) => t + (a.floors || 0), 0) + Math.max(0, (run0.path || []).length - 1); }
-  COV.encs.add(cfg.enc); if (kind === 'boss') COV.bosses.add(cfg.enc);
+  COV.encs.add(cfg.enc); if (kind === 'boss') { COV.bosses.add(cfg.enc); R.bossAct[R.act] = cfg.enc; }
   const bver = await host.page.evaluate(() => window.__ts.version());
   if (bver !== core.VERSION) { B0.verSkip = true; warnR(R, `规则核心版本漂移：浏览器 ${bver} ≠ node ${core.VERSION}（并行岗位改了数据；本场跳过 node 重放比对）`); }
   else B0.mirror = mirrorOf(cfg);
@@ -451,7 +454,8 @@ async function battle(R, sides) {
       if (S.const && S.const.lit && S.const.lit.some(Boolean)) tag(R, '星位盘点亮');
       if (s === host && !(await mirrorCheck(R, s, B0, `第 ${S.turn} 回合`))) { /* 已记失败，继续打 */ }
       // 战斗待机 CPU：每种战斗量一次，放在第 2 回合开头（避开开场预热的尾巴，性能工程/坑.md #43）
-      if (s === host && S.turn >= 2 && !R.idleDone[kind]) { R.idleDone[kind] = 1; await sleep(2500); await idleCpu(R, host, `${kind} ${cfg.enc} 第 ${S.turn} 回合`); }
+      // 每一幕各量一次（第二幕起是新敌人 / 新首领 / 新背景）
+      if (s === host && S.turn >= 2 && !R.idleDone[R.act + kind]) { R.idleDone[R.act + kind] = 1; await sleep(2500); await idleCpu(R, host, `第${R.act}幕 ${kind} ${cfg.enc} 第 ${S.turn} 回合`); }
       const d = B.battleDecide(S, s.seats, mem);
       const logN = (await s.page.evaluate(() => window.__ts.log().length));
       if (logN !== lastLogN) { lastLogN = logN; lastMove = now(); }
@@ -663,6 +667,7 @@ function summary(list) {
     console.log(`种子 ${R.seed}${R.mode === 'lan' ? '（联机）' : ''}：${{ clear: '通关', defeat: '打输', stuck: '卡死', error: '异常', timeout: '超时' }[R.outcome] || R.outcome} · ${R.why}`);
     console.log(`  层数 ${R.floors} · 用时 ${(R.ms / 60000).toFixed(1)} 分钟 · 平均每层 ${pct(R.floorT)} 秒 · 战斗 ${R.battles} 场 · 步数 ${R.n} · 失败项 ${R.fails.length} · 提示 ${R.warns.length}`);
     console.log(`  走过的节点：${R.nodes.join('')}（${types}）· 事件 id：${R.events.join(', ') || '无'}${R.storyIds ? ' · 剧情：' + [...R.storyIds].join(', ') : ''}${R.tips ? ' · 新手提示：' + [...R.tips].join(', ') : ''}`);
+    if (ACTS > 1) console.log(`  分幕：${Object.keys(R.nodesAct).map((k) => `第${k}幕 ${R.nodesAct[k].join('')}${R.bossAct[k] ? ' 首领 ' + R.bossAct[k] : ''}`).join(' · ')}`);
     console.log(`  覆盖：${[...R.tags].join('、')}`);
     console.log(`  性能：长任务（> 50 ms）${R.perf.long} 次（最长 ${R.perf.longMax} ms）· JS 堆峰值 ${(R.perf.heapPeak / 1048576).toFixed(1)} MB · 战斗待机 ${R.perf.idle.map((x) => `${x.label} 主线程 ${x.main}% / 全进程 ${x.proc}%`).join('；') || '未量'}`);
     if (R.fails.length) console.log('  失败：\n    ' + R.fails.slice(0, 12).join('\n    '));
@@ -670,12 +675,16 @@ function summary(list) {
   }
   const miss = REQUIRED.filter((t) => !COV.tags.has(t));
   console.log(`全部种子合计覆盖：节点类型 ${[...COV.types].map((t) => B.NODE_NAME[t] || t).join(' ')} · 事件 ${[...COV.events].join(', ')}（结构 ${[...COV.evSt].join(' / ')}）· 首领 ${[...COV.bosses].join(' ')} · 遭遇 ${COV.encs.size} 种 · 界面 ${[...COV.screens].join(' ')}`);
+  for (let a = 1; a <= ACTS; a++) { const ts = [...COV.typesAct].filter((x) => x[0] === String(a)).map((x) => x.slice(1)); const es = [...COV.evAct].filter((x) => x.startsWith(a + ':')).map((x) => x.slice(2)); console.log(`第 ${a} 幕：节点 ${ts.map((t) => B.NODE_NAME[t] || t).join(' ')} · 事件（结构:id）${es.join(' ')}`); }
   console.log(miss.length ? `没覆盖到：${miss.join('、')}` : '要求的节点 / 操作全部覆盖到了');
   if (miss.length && list.length >= 3) warn('覆盖不全', miss);
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, `summary_${MODE}.json`), JSON.stringify({ at: new Date().toISOString(), mode: MODE, acts: ACTS, speed: SPEED, viewport: [VW, VH],
-    seeds: list.map((R) => ({ seed: R.seed, outcome: R.outcome, why: R.why, floors: R.floors, minutes: +(R.ms / 60000).toFixed(2), perFloorSec: pct(R.floorT), battles: R.battles, steps: R.n, nodes: R.nodes.join(''), events: R.events, tags: [...R.tags], fails: R.fails, warns: R.warns, consoleWarn: R.consoleWarn || [], longAt: R.longAt || [], perf: R.perf, story: R.storyIds ? [...R.storyIds] : [], tips: R.tips ? [...R.tips] : [] })),
-    coverage: { types: [...COV.types], events: [...COV.events], evSt: [...COV.evSt], bosses: [...COV.bosses], encs: [...COV.encs], screens: [...COV.screens], tags: [...COV.tags], missing: miss } }, null, 1));
+  const sumJson = JSON.stringify({ at: new Date().toISOString(), mode: MODE, acts: ACTS, speed: SPEED, viewport: [VW, VH], idx0: IDX0,
+    seeds: list.map((R) => ({ seed: R.seed, nodesAct: R.nodesAct, bossAct: R.bossAct, outcome: R.outcome, why: R.why, floors: R.floors, minutes: +(R.ms / 60000).toFixed(2), perFloorSec: pct(R.floorT), battles: R.battles, steps: R.n, nodes: R.nodes.join(''), events: R.events, tags: [...R.tags], fails: R.fails, warns: R.warns, consoleWarn: R.consoleWarn || [], longAt: R.longAt || [], perf: R.perf, story: R.storyIds ? [...R.storyIds] : [], tips: R.tips ? [...R.tips] : [] })),
+    coverage: { types: [...COV.types], typesAct: [...COV.typesAct], evAct: [...COV.evAct], events: [...COV.events], evSt: [...COV.evSt], bosses: [...COV.bosses], encs: [...COV.encs], screens: [...COV.screens], tags: [...COV.tags], missing: miss } }, null, 1);
+  fs.writeFileSync(path.join(OUT, `summary_${MODE}.json`), sumJson);
+  // 逐个种子分开跑时各留一份（不被下一次覆盖）
+  fs.writeFileSync(path.join(OUT, `summary_${MODE}_a${ACTS}_s${list.map((R) => R.seed).join('-')}.json`), sumJson);
   console.log(`汇总已写 ${path.join(OUT, `summary_${MODE}.json`)}`);
 }
 
@@ -685,7 +694,7 @@ export default async function (page, c) {
   await page.context().addInitScript(U.initProbe);
   const origin = new URL(page.url()).origin;
   const list = [];
-  for (let i = 0; i < SEEDS.length; i++) list.push(await playSeed(page, origin, SEEDS[i], i, c));
+  for (let i = 0; i < SEEDS.length; i++) list.push(await playSeed(page, origin, SEEDS[i], IDX0 + i, c));
   summary(list);
   // run.mjs 末尾只看最后一页的 __errors：各种子已自己查过，这里清掉旧页的记录，免得重复判
 }

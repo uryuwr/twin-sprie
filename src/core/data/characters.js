@@ -22,7 +22,7 @@ export const CHARACTERS = Object.freeze({
     poolReady: false,
   }),
   gunner: Object.freeze({
-    key: 'gunner', name: '菲儿',
+    key: 'gunner', name: '菲尔',
     deck: Object.freeze(['strike', 'strike', 'defend', 'defend', 'defend', 'overwatch', 'twinShot', 'flare', 'chamber', 'rapidFire']),   // v1.4.1：护星 → 警戒射击（进攻向）；为守住"起始 4 张防御类"，1 张打击换成防御
     relic: 'tracerWheel', firstDet: 'twinShot', word: 'load',
     signature: Object.freeze(['twinShot', 'fullBarrage', 'coBurn', 'roseBloom']),

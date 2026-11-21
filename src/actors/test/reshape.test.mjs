@@ -23,7 +23,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 let pass = 0, fail = 0;
 const ok = (c, m, v) => { if (c) { pass++; return true; } fail++; console.log('FAIL ' + m + (v !== undefined ? '  → ' + JSON.stringify(v) : '')); return false; };
 const near = (a, b, e) => Math.abs(a - b) <= e;
-const gunner = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/actors/gunner/rig.json'), 'utf8'));
+// 程序比例方案 q 是按旧 4.4 头身图做的：2026-11-21 起旧图在 assets/actors/gunner_v2（运行时以 id gunner 加载，见 alt.js）；assets/actors/gunner 是 v4 新图，不启用 q
+const gunner = () => Object.assign(JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/actors/gunner_v2/rig.json'), 'utf8')), { id: 'gunner' });
 const CHIN = [760, 451];   // 原图下巴（work/actors/gunner_q/measure.mjs 的读数）
 
 /* ① 开关 */

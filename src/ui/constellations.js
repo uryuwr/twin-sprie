@@ -56,7 +56,7 @@ export const CST_SHAPES = Object.freeze({
 const FALLBACK = { pts: { a: [0.5, 0.08], b: [0.92, 0.5], c: [0.5, 0.92], d: [0.08, 0.5] }, order: ['a', 'b', 'c', 'd'], strokes: [{ p: ['a', 'b', 'c', 'd'], closed: true, arc: [0.5, 0.5, 0.42] }] };
 
 /* ---------- 数据：流派代号 / 角色 / 星位 ---------- */
-/** 全部流派：[{code, char}]，顺序 = CORE_PIECES 的书写顺序（露缇亚 L1–L3、菲儿 G1–G3）。 */
+/** 全部流派：[{code, char}]，顺序 = CORE_PIECES 的书写顺序（露缇亚 L1–L3、菲尔 G1–G3）。 */
 export function cstCodes() {
   const out = [];
   for (const [char, routes] of Object.entries(CORE_PIECES)) for (const code of Object.keys(routes)) out.push({ code, char });

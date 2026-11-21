@@ -21,7 +21,9 @@ export const REWARD = Object.freeze({
   rarity: Object.freeze({ normal: [63, 34, 3], elite: [50, 40, 10], boss: [0, 0, 100] }),
   // 按幕的品级曲线（第二幕_v1 §5.2 / 数值框架 §8.5；玩法系统 2026-11-21 加）：run.act 缺省或没有条目时用上面第一幕的常量，第一幕结果逐位不变
   byAct: Object.freeze({ 2: Object.freeze({ normal: [55, 38, 7], elite: [43, 42, 15], boss: [0, 0, 100] }),
-    3: Object.freeze({ normal: [47, 41, 12], elite: [36, 44, 20], boss: [0, 0, 100] }) }),   // 第三幕_v1 §5.2
+    3: Object.freeze({ normal: [47, 41, 12], elite: [36, 44, 20], boss: [0, 0, 100] }),   // 第三幕_v1 §5.2
+    // 终幕_v1 §5.2（终幕首领规则程序岗 2026-11-21）：守关首领 kind 'guard' = 0 / 50 / 50（软保底同精英口径：从普通挪到稀有）；终幕首领打完即通关，boss 档留着备用
+    4: Object.freeze({ normal: [30, 45, 25], elite: [30, 45, 25], boss: [0, 0, 100], guard: [0, 50, 50] }) }),
   pityStep: 1, pityCap: 10,            // 稀有软保底：一次奖励没出稀有 → 下次每格稀有 +1%，封顶 +10%，出稀有清零
   bias: 0.25, biasFrom: 4,             // 隐性偏置：第 4 场战斗结算起，每格独立 25% 换成缺的核心件（Q4 A）
   wordBudget: 1,                       // 每屏最多 1 张带新关键词的牌（审查 #32）
@@ -63,6 +65,7 @@ export function starterConfig(charKey) {
  * @param {{p1?: number, p2?: number}} [o.hp]       当前生命
  * @param {{p1?: string[], p2?: string[], shared?: string[]}} [o.relics]   缺省 = 各自起始遗物
  * @param {boolean} [o.firstBattle]                 每局第一战：首手固定各自的起始引爆牌（P13）
+ * @param {'B1'|'B1b'|'B1c'} [o.echo]               终幕·织机守卫回响的首领（本局第一幕打败的那位）；只在有值时写进配置（前三幕配置逐位不变）
  */
 export function battleConfig(o) {
   const c1 = CHARACTERS[o.chars.p1], c2 = CHARACTERS[o.chars.p2];
@@ -79,6 +82,7 @@ export function battleConfig(o) {
   if (o.firstBattle) cfg.firstHand = { p1: c1.firstDet, p2: c2.firstDet };
   if (o.rules) cfg.rules = o.rules;
   if (o.subs) cfg.subs = Object.assign({}, o.subs);   // 敌人亚种：{ 槽位下标: 亚种 key }（rollSubs 掷出）
+  if (o.echo) cfg.echo = o.echo;                        // 终幕·织机守卫的回响（G4a）
   return cfg;
 }
 
@@ -149,7 +153,7 @@ function rollWeighted(rng, weights) {
  * @param {Array}  run.deck                 当前牌组（id 或 {id, up}）
  * @param {number} run.battleNo             这是本局第几场战斗（1 起；这场的奖励）
  * @param {boolean} [run.eliteCleared]      已打过第一个精英（含本场就是精英）
- * @param {'normal'|'elite'|'boss'} [run.kind]   战斗类型（默认 normal）
+ * @param {'normal'|'elite'|'boss'|'guard'} [run.kind]   战斗类型（默认 normal；'guard' = 终幕守关首领，按 REWARD.byAct[4].guard，软保底同精英）
  * @param {number} [run.rarePity]           稀有软保底当前值（百分点，0–10）
  * @param {number} [run.act]               第几幕（缺省 1；按 REWARD.byAct 取品级曲线）
  * @param {string[]} [run.seen]             本局这名玩家已见过的关键词键（缺省 = 牌组里所有牌的关键词）

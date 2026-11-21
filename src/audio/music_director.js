@@ -35,7 +35,7 @@ export function intensityFor(b) {
   return 0;
 }
 /** 渲染排期（音效补完岗 2026-11-21 拆账：地图静止 CPU 3–16% 来自"进地图那一刻"开的渲染）。只在本来就在动 / 刚有交互的时刻开渲染：
- *  - 首次交互（引擎 started）：当前曲 + 本幕地图 + 胜负短乐句（warmFor(null)）
+ *  - 空闲期预渲染开始（whenPreloaded）或首次交互，先到者：当前曲 + 本幕地图 + 胜负短乐句（warmFor(null)）
  *  - 进战斗的跃迁开始（'scene' 带 battle）：这一场的战斗曲插队首；没渲过的话顺带本幕地图（读档续玩第二幕起时首次交互排的是第一幕）与商店 / 营地曲（跃迁 1.8 s + 开场演出里渲完）
  *  - 幕末虫洞 / 星图碎片过场：下一幕的地图曲 + 首领曲；最后一幕的虫洞 → 结局曲
  *  其余界面（地图、事件、奖励、商店、结算……都是静止画面）只放已经渲好 / 正在排的，不开新渲染（renderOk = false）。 */
@@ -60,18 +60,21 @@ export function createMusic(audio) {
   const apply = () => {
     if (off) return;
     const id = trackFor(scene, { prev });
-    if (id) eng.play(id, { noRender: started && !renderOk(scene) }); else eng.stop();   // 首次交互之前：排进队列，等引擎启动（那一刻就是首次交互）
+    if (id) eng.play(id, { noRender: started && !renderOk(scene) }); else eng.stop();   // 首批开排之前：排进队列（渲染等 whenPreloaded / whenStarted）
     if (started) for (const p of warmFor(scene)) eng.prefetch(p);
   };
-  // 首次交互：当前曲（play 已排）+ 本幕地图 + 胜负短乐句。只在局外 app 发过 scene 之后（?enc= 调试战斗没有 scene：不渲染任何曲目，
+  // 首批：当前曲（play 已排）+ 本幕地图 + 胜负短乐句——空闲期预渲染开始（whenPreloaded，页面就绪后的 requestIdleCallback，排在音效包之后、串行）
+  // 或首次交互时，取先到的。只在局外 app 发过 scene 之后（?enc= 调试战斗没有 scene：不渲染任何曲目，
   // 否则第一次点牌就开渲染，落进 battle_idle_perf 的 C 段，2026-11-21 实测全进程 44.85%）
   const firstWarm = () => {
     if (warmed || !started || !scene || off) return;
     warmed = true;
-    const a = scene.inRun ? clampAct(scene.act) : 1;
+    const a = scene.inRun ? clampAct(scene.act) : 1, cur = trackFor(scene, { prev });
+    if (cur) eng.play(cur);   // 当前曲（首次交互时就在的那个画面，常是主菜单）：可以渲
     for (const p of ['map' + a].concat(warmFor(null))) eng.prefetch(p);
   };
-  if (!off) audio.whenStarted().then(() => { started = true; if (scene) apply(); firstWarm(); });
+  const onReady = () => { if (started) return; started = true; if (scene) apply(); firstWarm(); };
+  if (!off) { audio.whenStarted().then(onReady); if (typeof audio.whenPreloaded === 'function') audio.whenPreloaded().then(onReady); }
   audio.on('scene', (s) => {
     prev = scene && scene.screen; scene = s;
     if (s && (s.battle || s.screen === 'battle')) { B.tier = (s.battle && s.battle.tier) || 'normal'; B.phase = 1; B.hp = null; B.down = null; eng.setIntensity(0); }

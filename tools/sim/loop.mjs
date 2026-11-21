@@ -195,7 +195,7 @@ const NO_COMBO = typeof process !== "undefined" && process.env.NO_COMBO === "1";
 /** --approx：用旧的星座近似（core 不开星座盘），给"模拟前后对比"用。 */
 export function setApprox(on) { APPROX = !!on; }
 export function fightLoop(encId, opts) {
-  const cfg = battleConfig({ enc: encId, seed: 0, chars: opts.chars, decks: opts.decks, hp: opts.hp, relics: opts.relics, firstBattle: opts.firstBattle, subs: opts.subs });   // subs：敌人亚种（runActLoop 用 rollSubs 掷）
+  const cfg = battleConfig({ enc: encId, seed: 0, chars: opts.chars, decks: opts.decks, hp: opts.hp, relics: opts.relics, firstBattle: opts.firstBattle, subs: opts.subs, echo: opts.echo });   // subs：敌人亚种（runActLoop 用 rollSubs 掷）；echo：终幕·织机守卫的回响（没给就不写）
   cfg.rng = opts.rng;
   cfg.rules = { noCoop: !!opts.prof.noCoop, maxTurns: 40, ...(APPROX ? { noConst: true } : {}), ...(opts.rules || {}) };
   const { state: S } = createBattle(cfg);
@@ -308,6 +308,8 @@ const supplyDefOf = (k) => ACT_SUPPLIES.find((s) => s.key === k) || (RELICS[k] ?
  *  中途营地 50%、商店 70%、第 6 列宝箱、门前营地、首领——与第一幕同一口径（第二幕_v1 §2.1：随机路线 普通 4.3 + 精英 1.0）。
  *  没有困难池的幕（终幕）：精英 1 + 营地 + 商店 + 门前营地 + 首领（数值框架 §8.6"只有 1 精英 + 首领，两次营地 + 商店"）。 */
 function makeRouteN(rng, A, noRelic, M) {
+  // 终幕（acts.js line：单线 营地 → 商店 → 守关首领 → 门前营地 → 经纬）：不耗随机数；回响事件不模拟（同前三幕：？事件都不进模拟，真人局略强）
+  if (A.line) return A.line.map((t, i) => (t === "C" ? (i === A.line.length - 1 ? "gate" : "rest") : t === "S" ? "shop" : t === "G" ? "G" : t)).concat(["B"]);
   if (!A.pools.hard || !A.pools.hard.length) return ["L", "rest", "shop", "gate", "B"];
   const normals = rngNext(rng) < 0.5 ? 4 : 5;
   const x = rngNext(rng), elites = elitesOf(x, M);
@@ -449,7 +451,7 @@ export function runActLoop(opts) {
       }
       continue;
     }
-    let enc, kind = "normal";
+    let enc, kind = "normal", echo;
     const fresh = (c) => { if (!(opts.noRepeat != null ? opts.noRepeat : A.noRepeat)) return c; const f = c.filter((k) => !encUsed.has(k)); return f.length ? f : c; };   // 本幕不重复（只换候选，随机消耗次数不变）
     if (step === "E") { const c = fresh(pool("easy").filter((k) => k !== last)); enc = pickFrom(rng, c); }
     else if (step === "H") { const c = fresh(pool("hard").filter((k) => k !== last)); enc = pickFrom(rng, c); }
@@ -461,6 +463,11 @@ export function runActLoop(opts) {
       if (!eliteOrder.length) c = c.filter((k) => k !== ban);
       enc = pickFrom(rng, c.length ? c : pool("elite"));
       eliteOrder.push(enc);
+    } else if (step === "G") {
+      kind = "guard";   // 终幕守关首领（三选一；opts.guard 固定）
+      const gp = pool("guard");
+      enc = opts.guard || (gp.length === 1 ? gp[0] : pickFrom(rng, gp));
+      if (enc === "G4a") echo = opts.echo || pickFrom(rng, ["B1", "B1b", "B1c"]);   // 织机守卫·回响：回响第一幕首领（模拟里第一幕固定伊瑟，这里按局内三选一轮换近似；opts.echo 固定）
     } else if (step === "B") {
       kind = "boss"; out.hpAtBoss = [hp.p1, hp.p2];
       const bp = pool("boss");
@@ -474,7 +481,7 @@ export function runActLoop(opts) {
     // core 的最大生命是全局 75：交给 core 的生命封顶 75，掉血按"交出去的 − 结束时"折回（flow.battleWon 同口径）
     const passed = { p1: Math.min(hp.p1, coreMax), p2: Math.min(hp.p2, coreMax) };
     const ar = asc ? ascBattleRules(asc, kind === "anomaly" ? "normal" : kind, act, battleNo, opts.ascOnly) : null;   // 进阶：敌人生命 / 伏星位 / 唤醒 / 合体技 / 横扫·凝视改写
-    const f = fightLoop(enc, { rng: rng, prof, chars, decks, hp: passed, relics, firstBattle: battleNo === 1, rules: ar ? Object.assign({}, rules, ar) : rules, subs });
+    const f = fightLoop(enc, { rng: rng, prof, chars, decks, hp: passed, relics, firstBattle: battleNo === 1, rules: ar ? Object.assign({}, rules, ar) : rules, subs, echo });
     out.fights++; out.redirects += f.redirects;
     out.log.push({ kind, enc, sub: subs ? Object.values(subs)[0] : null, subs, hpIn: [passed.p1, passed.p2], rounds: f.rounds, loss: [f.loss.A, f.loss.B], win: f.result === "win", dmg: [f.dmgBy.A, f.dmgBy.B], cons: f.constellations, combo: f.combo });
     if (f.result !== "win") { out.deathAt = enc; out.deathKind = kind; return out; }
@@ -484,6 +491,9 @@ export function runActLoop(opts) {
       p1: f.downEnd.A ? Math.round(maxHp.p1 * (M ? M.reviveHpPct : 0.2)) : Math.max(1, hp.p1 - (passed.p1 - f.hpEnd.A)),   // 进阶 8：战后复活 10%
       p2: f.downEnd.B ? Math.round(maxHp.p2 * (M ? M.reviveHpPct : 0.2)) : Math.max(1, hp.p2 - (passed.p2 - f.hpEnd.B)),
     };
+    if (kind === "guard") {   // 守关首领胜利（finale.guardDone 同口径）：星匣（守关品级）+ 精英金币 + 卡牌三选一（REWARD.byAct[4].guard，已升级 upReward）
+      if (useRelics) { relicBox(rng, chars, relics, A.relicW.guard.slice(), firstPick, lockRel, act); firstPick = firstPick === "p1" ? "p2" : "p1"; }
+    }
     if (kind === "elite") { eliteCleared = true; if (useRelics) { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act); firstPick = firstPick === "p1" ? "p2" : "p1"; } }
     if (kind === "boss") {
       out.clear = true;
@@ -493,7 +503,7 @@ export function runActLoop(opts) {
     // 异变遭遇的奖励（flow.battleWon 同口径）：星蚀之夜 = 精英金币 + 星匣（精英品级）+ 稀有卡三选一；蚀光裂隙 = 普通金币 + 稀有卡三选一
     const ARW = opts.anomRw || "full";   // 诊断：星蚀之夜奖励口径 full（星匣 + 稀有）/ relic（星匣 + 精英品级卡）/ rare（只稀有，无星匣）
     if (kind === "anomaly" && step === "V" && useRelics && ARW !== "rare") { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act); firstPick = firstPick === "p1" ? "p2" : "p1"; }
-    for (const pid of ["p1", "p2"]) gold[pid] += goldMid(kind === "elite" || (kind === "anomaly" && step === "V") ? "elite" : "fight");
+    for (const pid of ["p1", "p2"]) gold[pid] += goldMid(kind === "elite" || kind === "guard" || (kind === "anomaly" && step === "V") ? "elite" : "fight");
     for (const pid of ["p1", "p2"]) {
       const r = rollCardReward({ char: chars[pid], deck: decks[pid], battleNo, eliteCleared: eliteCleared || kind === "anomaly", kind: kind === "anomaly" ? (step === "V" && ARW === "relic" ? "elite" : "boss") : kind, rarePity: pity[pid], act }, rng, rwOpts);   // 异变战：稀有三选一（局内走事件口径，不受分层限制；这里开 T2 近似）
       pity[pid] = r.rarePity;

@@ -115,12 +115,13 @@ export const MASK = Object.freeze({
   metalC: 22, metalH: [50, 82], metalL: 62,                  // 金属固有色段：不可通行
   metalBorder: 0.25,                 // 桥接 / 自动种子：块边界一圈里金属像素占比 > 此值的不要（描金高光块）
   silverHole: 0.2,                   // 补洞：洞里银灰（C < 8、35 < L < 85）占比 > 此值的不填（星形发饰）
-  lineEnv: 0.05, lineIn: 0.55,       // ⑤b 被头发包着的描线
+  darkIn: 0.75,                      // ⑤e 大块暗部并入：边界里头发占比
+  lineEnv: 0.12, lineIn: 0.6,        // ⑤b 被头发包着的描线
   glowL: 92,                         // glow 带（刀光弧）里 L ≥ glowL 的算光，保留
   starClose: 0.05,                   // 星框内银灰闭运算半径（× F）
   starGray: 0.2,                     // 星块里银灰（非近白）像素占比下限：发丝高光几乎全是近白，靠这个排除
   starArea: 0.012,                   // 自动星形发饰：银灰连通块面积下限（× F²）
-  lockArea: 0.02, lockOpen: 0.5,     // 独立发束（见 ②b）
+  lockArea: 0.006, lockOpen: 0.3, lockNear: 0.8,    // 独立发束（见 ②b）
   shadowSkin: 0.3, shadowNear: 0.6,    // 发丝阴影块并入条件（见 ③b）
   bridgeNear: 0.5,                   // 桥接：块的边界（非透明的邻居）里至少这么多落在已选头发的 bridgePx 范围内（辫格四周都是头发；肩甲、领扣只有一侧挨头发）
   tau: 0.35,                         // 可通行阈值
@@ -253,14 +254,16 @@ export function hairMask(img, cfg = {}, P = MASK) {
   // ②b 飘在外面的独立发束：面积 ≥ lockArea·F²、平均色和主发块接近（ΔH ≤ 10°、ΔC ≤ 6、L ≥ 主发 − 12）、边界大半是透明（open ≥ lockOpen）
   if (comps.length) {
     const main = comps.filter((c) => c.taken).sort((a, b) => b.area - a.area)[0], F = cfg.eye ? cfg.chin - cfg.eye[1] : Q_F * scale;
-    if (main) for (const c of comps) if (!c.taken && c.area >= P.lockArea * F * F && Math.abs(c.H - main.H) <= 10 && Math.abs(c.C - main.C) <= 6 && c.L >= main.L - 12 && c.open >= P.lockOpen && c.metal <= 0.5) take(c);   // 发束外轮廓的棕描线也落在"金属"色段，这里只挡边界全是金属的块
+    const near = main ? dilate(grown, w, h, Math.round(P.lockNear * F)) : null;   // 发束离主发不远（远处同色的是链条 / 光效）
+    if (main) for (const c of comps) if (!c.taken && near[c.px[0]] && c.area >= P.lockArea * F * F && Math.abs(c.H - main.H) <= 14 && Math.abs(c.C - main.C) <= 8 && c.L >= main.L - 18 && c.open >= P.lockOpen && c.metal <= 0.5) take(c);   // 发束外轮廓的棕描线也落在"金属"色段，这里只挡边界全是金属的块
   }
   // ③ 跨描线桥接
   const br = Math.max(1, Math.round(P.bridgePx * scale));
   for (let it = 0; it < P.bridgeIter; it++) {
-    const ring = dilate(grown, w, h, br), cand = new Set(), add = [];
-    for (let i = 0; i < n; i++) if (ring[i] && !grown[i] && lab[i] >= 0 && !comps[lab[i]].taken && comps[lab[i]].metal <= P.metalBorder) cand.add(lab[i]);
-    for (const c of cand) { const b = comps[c].bd; let near = 0; for (const q of b) if (ring[q]) near++; if (!b.length || near >= b.length * P.bridgeNear) add.push(c); }
+    const ring = dilate(grown, w, h, br), ringW = dilate(grown, w, h, Math.max(br, Math.round(0.12 * (cfg.eye ? cfg.chin - cfg.eye[1] : Q_F * scale)))), cand = new Set(), add = [];
+    for (let i = 0; i < n; i++) if (ringW[i] && !grown[i] && lab[i] >= 0 && !comps[lab[i]].taken) cand.add(lab[i]);
+    // 边界多是"金属色"（深棕粗描线）的块：用宽环（0.12F）量，四周 ≥ 85% 都挨着头发（辫子的小格）才并；金饰只有一侧挨头发
+    for (const c of cand) { const b = comps[c].bd, mt = comps[c].metal > P.metalBorder, rg = mt ? ringW : ring; let near = 0; for (const q of b) if (rg[q]) near++; if (!b.length || near >= b.length * (mt ? 0.85 : P.bridgeNear)) add.push(c); }
     if (!add.length) break;
     for (const c of add) take(comps[c]);
   }
@@ -330,6 +333,27 @@ export function hairMask(img, cfg = {}, P = MASK) {
       m[i] = Math.max(m[i], 0.9);
     }
   }
+  // ⑤e 大块暗部（发丝阴影 / 背光处，C 20–25、L 45–60，落在"金属"色段，面积大到补洞和 ⑤b 都收不了）：
+  //     暗色 / 橙棕 / 描线像素的连通块，边界里非透明邻居 ≥ darkIn 是已选头发 → 整块并入。金饰的边界一大半是布料 / 皮肤，过不了。
+  {
+    const seen = new Uint8Array(n), st = [];
+    const ok = (i) => !grown[i] && m[i] < 0.85 && !keep[i] && !excl[i] && !face[i] && data[i * 4 + 3] >= 8 && (cls[i] === 5 || cls[i] === 7 || cls[i] === 3 || (wc[i] > 0 && wc[i] < P.tau));
+    for (let i = 0; i < n; i++) {
+      if (seen[i] || !ok(i)) continue;
+      const px = []; let g = 0, o = 0; st.push(i); seen[i] = 1;
+      while (st.length) {
+        const j = st.pop(); px.push(j); const x = j % w, y = (j / w) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const q = yy * w + xx; if (seen[q]) continue;
+          if (ok(q)) { seen[q] = 1; st.push(q); continue; }
+          if (data[q * 4 + 3] < 8) continue;
+          if (grown[q] || m[q] >= 0.85) g++; else o++;
+        }
+      }
+      if (g + o && g >= (g + o) * P.darkIn) for (const j of px) m[j] = Math.max(m[j], 0.9);
+    }
+  }
   // ⑤c 眉毛（浅金，和发色一起换）：眼线以上 0.12F–0.5F、眼两侧 ±F 的带内，发色段且有色度的非皮肤像素（brow 记下这条带，检查时不算金饰）
   const brow = new Uint8Array(n);
   if (cfg.eye && cfg.brows !== false) {
@@ -339,6 +363,16 @@ export function hairMask(img, cfg = {}, P = MASK) {
       const i = y * w + x; brow[i] = 2; if ( keep[i] || excl[i] || m[i] >= 0.85 || cls[i] === 4 || data[i * 4 + 3] < 8) continue;
       const [, A, B] = toLab(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]), C = Math.hypot(A, B), H = hueOf(A, B);
       if (H >= 55 && H <= 95 && C >= 14) m[i] = 0.85;
+    }
+  }
+  // ⑤d 强制染（force 多边形）：纱 / 光膜后面透出来的头发和皮肤同色、又被膜的描线切碎，长不进去——框内凡是发色段（hab 35–105、C ≥ 6、非皮肤色）的像素都染；也用于飘在脸侧、偏橙的细发梢
+  if (cfg.force || cfg.forceAll) {
+    const fz = polyMask(w, h, cfg.force, xf), fa = polyMask(w, h, cfg.forceAll, xf);
+    for (let i = 0; i < n; i++) if (fa[i]) fz[i] = 2;   // forceAll：连皮肤色也染（只框在确认没有皮肤的纱后头发上）
+    for (let i = 0; i < n; i++) {
+      if (!fz[i] || keep[i] || excl[i] || m[i] >= 0.9 || data[i * 4 + 3] < 8) continue;
+      const [, A, B] = toLab(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]), C = Math.hypot(A, B), H = hueOf(A, B);
+      if (H >= 35 && H <= 105 && C >= 6 && (cls[i] !== 4 || fz[i] === 2)) m[i] = 0.9;   // 框内只要不是皮肤色：橙棕的细发梢也收
     }
   }
   // ⑥ 羽化（排除区同样羽化）
@@ -414,6 +448,7 @@ const ACT_GOLD = ARTDIR + "锚点_v1/lutia_actor_gold/";
 const sdPart = (f) => ({ group: "actor", src: ACT_GOLD + f, out: "assets/actors/lutia/" + f, ...SD, eye: undefined, xform: { ox: 516, oy: 73, s: 0.34 } });
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const circ = (cx, cy, r, k = 28) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos((i / k) * Math.PI * 2), cy + r * Math.sin((i / k) * Math.PI * 2)]);
+const ell = (cx, cy, rx, ry, rot, k = 48) => { const a = (rot * Math.PI) / 180; return Array.from({ length: k + 1 }, (_, i) => { const t = (i / k) * Math.PI * 2, x = rx * Math.cos(t), y = ry * Math.sin(t); return [cx + x * Math.cos(a) - y * Math.sin(a), cy + x * Math.sin(a) + y * Math.cos(a)]; }); };
 /** 折线 → 等宽带状多边形（半宽 r），给细长的刀光弧 / 剑身做排除带。 */
 export function strokePoly(pts, r) {
   const L = [], R = [];
@@ -425,7 +460,7 @@ export function strokePoly(pts, r) {
 }
 // 每张图的手标提示（只在自动结果不干净时加）：exclude 硬排除 / protect 软保护 / seeds 补种子 / faceDx 脸区横移
 const HINTS = {
-  select_full: { exclude: [[[60, 290], [110, 280], [460, 520], [600, 600], [590, 690], [520, 700], [420, 640], [50, 330]]] },   // 剑格（金）+ 剑身
+  select_full: { force: [[[822, 250], [965, 250], [975, 425], [830, 425]]], exclude: [strokePoly([[60, 300], [250, 432], [440, 560]], 20), rect(420, 535, 520, 675)], seeds: [[300, 500], [250, 600], [380, 470], [200, 680]] },   // 剑身 + 剑格（金）；剑后面的长发补种子
   face_happy: { seeds: [[1356, 1086]], exclude: [[[340, 985], [420, 1080], [470, 1060], [480, 1190], [330, 1180], [295, 1160], [300, 1060]]] },   // 左肩甲（金，和发色同色同亮，直接贴着发丝）
   ub: { seeds: [[1160, 1000], [1150, 1050], [1000, 780], [985, 900], [1000, 555], [1067, 844], [955, 444], [1040, 700], [1144, 1044], [1170, 960], [1150, 1100], [1090, 1030], [1040, 1020], [1110, 1060]], glow: [strokePoly([[1033, -10], [1150, 67], [1233, 200], [1275, 367], [1285, 550], [1267, 750], [1233, 933], [1183, 1067], [1200, 1300]], 26), strokePoly([[1215, 510], [1150, 700], [1083, 833], [1017, 933], [917, 1033], [800, 1133], [667, 1200], [540, 1240], [420, 1256]], 26)] },   // 横穿头发的淡金刀光弧（两道）：和发色同色，带内只留 L ≥ 92 的光
   face_surprised: { exclude: [[[585, 920], [740, 920], [740, 1010], [700, 1060], [680, 1200], [640, 1200], [620, 1060], [585, 1010]]] },   // 领口金十字饰
@@ -436,6 +471,11 @@ const HINTS = {
   card_starChase: { exclude: [rect(655, 280, 750, 372), [[700, 360], [722, 382], [692, 432], [620, 462], [562, 467], [557, 428], [620, 413], [680, 383]]] },
   card_haloCounter: { exclude: [rect(700, 60, 1130, 600), rect(745, 565, 840, 670)] },
   card_oathCrown: { exclude: [circ(990, 420, 182), circ(340, 660, 128), rect(335, 765, 405, 845)] },
+  card_shieldBash: { exclude: [rect(630, 315, 770, 405), rect(585, 410, 625, 465), strokePoly([[630, 220], [680, 320], [730, 470], [810, 620]], 30)] },   // 盾面金星 + 金盾沿 + 肩甲小星
+  card_swordMomentum: { exclude: [rect(590, 400, 690, 515), rect(625, 640, 665, 690)] },   // 胸前竖剑的剑格 + 剑首（⑤e 并进来过）
+  card_starRing: { exclude: [strokePoly([[706, 60], [796, 56]], 9)] },   // 剑首 + 握柄金箍（贴着头发，被⑤e 并进来）
+  card_chainGuard: { force: [ell(925, 462, 165, 205, -8), [[1095, 260], [1160, 240], [1200, 520], [1110, 560]]], seeds: [[950, 330], [1000, 380], [1150, 350], [1210, 450], [1250, 520], [1100, 250], [880, 300], [1180, 600]], exclude: [rect(290, 385, 445, 465), rect(295, 275, 335, 315), circ(950, 490, 75), strokePoly(ell(925, 462, 182, 222, -8), 22), strokePoly(ell(925, 462, 150, 185, -8), 14), strokePoly(ell(925, 462, 115, 142, -8), 14), strokePoly(ell(925, 462, 80, 100, -8), 14), strokePoly([[1090, 380], [1180, 260], [1100, 230], [1030, 240]], 16), strokePoly([[830, 590], [760, 690], [650, 760]], 16)] },   // 剑格 + 剑首 + 金色星链结界（同心环 + 中心星 + 链条）
+  face_worried: { exclude: [rect(410, 1040, 600, 1245)] },   // 左肩甲（金）
   face_resolute: { exclude: [[[690, 1090], [800, 1090], [800, 1190], [690, 1190]]] },   // 胸口金星
 };
 export async function targets(ROOT) {
@@ -504,18 +544,18 @@ if (isMain) {
 
 // ———————————————————————— 对比页 ————————————————————————
 // 每类挑 2–3 张：原图 | 遮罩 | 银白 B（落地版），另附头部 1:1 放大；游戏内实拍放 img/battle_*.png 等（work/shots/hair_silver_*.png 拷来）。
-export const PAGE_PICK = [
+export function pagePick() { return [
   ["Q 版（战场骨骼小人）", ["sd", "actor_head", "actor_hair_back"]],
   ["立绘（选角卡）", ["select_full"]],
-  ["表情图（剧情 / 胸像）", ["face_happy", "face_resolute", "face_hurt"]],
+  ["表情图（剧情 / 胸像）", ["face_happy", "face_hurt", "face_worried"]],
   ["大招切入图", ["ub"]],
-  ["卡图", ["card_fullMoon", "card_starDance", "card_heavenFall"]],
-];
+  ["卡图（含 2026-11-21 第三轮精修：头顶发旋 / 辫子 / 剑格）", ["card_fallingStar", "card_breakStar", "card_swordMomentum", "card_starRing", "card_fullMoon", "card_chainGuard"]],
+]; }
 function buildPage(dir, T, U) {
   const IMG = path.join(dir, "img"); fs.mkdirSync(IMG, { recursive: true });
   for (const f of fs.readdirSync(IMG)) if (!/^shot_/.test(f)) fs.rmSync(path.join(IMG, f));
   let rows = "";
-  for (const [title, keys] of PAGE_PICK) {
+  for (const [title, keys] of pagePick()) {
     rows += `<section class="row"><h2>${title}</h2>`;
     for (const k of keys) {
       const t = T[k]; if (!t) continue;

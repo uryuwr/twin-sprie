@@ -21,7 +21,7 @@ const ok = (c, m, d) => { if (c) pass++; else { fail++; console.log('FAIL ' + m 
 if (process.env.SELFCHECK) ok(false, '自检：故意失败的一条');
 
 const codes = C.cstCodes();
-ok(codes.length === 6 && codes.map((c) => c.code).join() === 'L1,L2,L3,G1,G2,G3', '六个流派（露缇亚 L1–L3、菲儿 G1–G3）', codes);
+ok(codes.length === 6 && codes.map((c) => c.code).join() === 'L1,L2,L3,G1,G2,G3', '六个流派（露缇亚 L1–L3、菲尔 G1–G3）', codes);
 console.log('  星数：' + codes.map(({ code }) => code + ' ' + C.cstStars(code).length).join('，'));
 
 /* ① 骨架 / 令牌 / 分组 */
@@ -125,7 +125,7 @@ for (const [code, c] of col) {
   for (const [k, v] of prot) ok(de00(c, v) >= 15, `${code} 与 ${k} 拉得开（ΔE2000 ≥ 15）`, de00(c, v).toFixed(1));
 }
 for (let i = 0; i < col.length; i++) for (let j = i + 1; j < col.length; j++) ok(de00(col[i][1], col[j][1]) >= 20, `${col[i][0]} 与 ${col[j][0]} 两两拉得开（ΔE2000 ≥ 20）`, de00(col[i][1], col[j][1]).toFixed(1));
-// 冷暖：露缇亚的星座在冷色相（OKLab b < a 的偏蓝 / 绿 / 紫），菲儿的在暖色相（红 / 橙 / 粉）
+// 冷暖：露缇亚的星座在冷色相（OKLab b < a 的偏蓝 / 绿 / 紫），菲尔的在暖色相（红 / 橙 / 粉）
 const hue = (h) => { const [, a, b] = lab(h); const d = Math.atan2(b, a) * 180 / Math.PI; return d < 0 ? d + 360 : d; };
 for (const [code, c] of col) {
   const hh = hue(c), warm = hh < 75 || hh > 330;

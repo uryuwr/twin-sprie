@@ -285,12 +285,24 @@ const resetMeta = (m) => localStorage.setItem('ts_run_meta_v1', JSON.stringify(m
     check('选曲器：有 scene 后排首批（主菜单 → 第一幕地图 → 胜负短乐句）', order[0] === 'mus.menu.base' && ['mus.map1.base', 'mus.win.base', 'mus.lose.base'].every((k) => order.includes(k)) && !order.some((k) => /battle|elite|boss/.test(k)), order);
     order.length = 0;
     subs.scene({ scene: 'map', screen: 'map', act: 1, inRun: true, battle: null });
+    await new Promise((r) => setTimeout(r, 30));
+    const curMap = M.engine.state().cur;
     subs.scene({ scene: 'map', screen: 'shop', act: 1, inRun: true, battle: null });
     await new Promise((r) => setTimeout(r, 30));
-    check('选曲器：地图 / 商店（静止画面）不开新渲染', order.length === 0 && M.engine.state().cur === 'map1', [order, M.engine.state()]);
+    check('选曲器：地图换上已渲好的地图曲；商店（静止画面、营地曲没渲过）不开新渲染、地图曲继续', order.length === 0 && curMap === 'map1' && M.engine.state().cur === 'map1', [order, curMap, M.engine.state()]);
     subs.scene({ scene: 'fold', screen: 'battle', act: 1, inRun: true, battle: { enc: 'E1', tier: 'elite' } });
     await M.engine.whenReady('rest');
     check('选曲器：进精英战的跃迁 → 先渲精英曲，再渲营地曲', order[0] === 'mus.elite.base' && order.includes('mus.rest.base'), order);
+    // 空闲期预渲染（whenPreloaded）先于首次交互：首批照排，渲好后等首次交互才起播
+    let goS, goP, bus = null; const sP = new Promise((r) => { goS = r; }), pP = new Promise((r) => { goP = r; });
+    const fc = Object.assign({}, fa, { whenStarted: () => sP, whenPreloaded: () => pP, musicBus: () => bus, on: (t, f) => { subs[t] = f; }, onState() {} });
+    order.length = 0;
+    const M2 = DIR.createMusic(fc);
+    subs.scene({ scene: 'menu', screen: 'title', act: null, inRun: false, battle: null });
+    goP(); await new Promise((r) => setTimeout(r, 10)); await M2.engine.whenReady('lose');
+    check('选曲器：空闲期预渲染开始后就排首批（不等首次交互），但还不起播', ['mus.menu.base', 'mus.map1.base', 'mus.win.base'].every((k) => order.includes(k)) && M2.engine.state().cur === null, [order, M2.engine.state()]);
+    bus = {}; goS(); await new Promise((r) => setTimeout(r, 30));
+    check('选曲器：首次交互时接上主菜单曲', M2.engine.state().cur === 'menu', M2.engine.state());
   }
 }
 

@@ -99,7 +99,7 @@ test('映射表：core 的每种敌人都在 ENEMY_ACTORS 登记；非 null 的�
   const ids = [...new Set([...Object.values(HERO_ACTORS), ...Object.values(ENEMY_ACTORS).filter(Boolean).map((v) => v.split('~')[0])])];
   for (const id of ids) assert.ok(isProcActor(id) || fs.existsSync(path.join(DIR, id, 'rig.json')), id + ' 没有 assets/actors/' + id + '/rig.json，也不是程序演员');
   for (const id of ids.filter(isProcActor)) assert.ok(fs.existsSync(path.join(DIR, PROC_ACTORS[id].tpl, 'rig.json')), id + ' 借用的模板 ' + PROC_ACTORS[id].tpl + ' 没有资产');
-  assert.deepEqual(Object.entries(ENEMY_ACTORS).map(([, v]) => v && v.split('~')[0]).filter((v) => v && !isProcActor(v)).filter((v, i, a) => a.indexOf(v) === i).sort(), ['baoguan', 'behemoth', 'bellTower', 'cangyi', 'crystal', 'dawnHerald', 'haulGolem', 'hawk', 'hawk3', 'hengMoon', 'hengSun', 'hengUnion', 'huanmu', 'hunter', 'iceArmor', 'ise', 'jian', 'lampAcolyte', 'qiandeng', 'qianxu', 'rock', 'sentinel', 'snowfang', 'spore', 'stalker', 'stepLizard', 'wardenPuppet']);   // 第三幕首领程序占位（技术美术 2026-11-21）；第一幕苍翼 cangyi、孢冠 baoguan 生图入库（同日）；第二幕普通 / 精英 / 首领生图入库（第二幕技术美术 同日）
+  assert.deepEqual(Object.entries(ENEMY_ACTORS).map(([, v]) => v && v.split('~')[0]).filter((v) => v && !isProcActor(v)).filter((v, i, a) => a.indexOf(v) === i).sort(), ['baoguan', 'behemoth', 'bellTower', 'cangyi', 'crystal', 'dawnHerald', 'haulGolem', 'hawk', 'hawk3', 'hengMoon', 'hengSun', 'hengUnion', 'huanmu', 'hunter', 'iceArmor', 'ise', 'jian', 'lampAcolyte', 'loomGuard', 'loomHeart', 'qiandeng', 'qianxu', 'rock', 'sentinel', 'shuttleLord', 'snowfang', 'spore', 'stalker', 'starTide', 'stepLizard', 'vegaWeft', 'wardenPuppet', 'warpLoom']);   // 第三幕首领程序占位（技术美术 2026-11-21）；终幕首领（终幕程序演员岗 同日）；第一幕苍翼 cangyi、孢冠 baoguan 生图入库（同日）；第二幕普通 / 精英 / 首领生图入库（第二幕技术美术 同日）
   assert.deepEqual(Object.entries(ENEMY_ACTORS).filter(([, v]) => !v).map(([k]) => k).sort(), [], '每种敌人都有形象（生图或程序演员）');
   assert.deepEqual(HERO_ACTORS, { p1: 'lutia', p2: 'gunner' });
 });
@@ -383,7 +383,7 @@ test('按角色认人：局内选角把火枪少女排在 1P 时 1P 演火枪少
   const stg = createStage({ actors: { renderer: r, powerSave: true } });
   stg.mount(ctx);
   const st = mkState();
-  st.players.p1.name = '菲儿'; st.players.p2.name = '露缇亚';
+  st.players.p1.name = '菲尔'; st.players.p2.name = '露缇亚';
   stg.update(mkVm(st));
   assert.equal(actorEl(world, 'p1').getAttribute('data-skel'), 'gunner');
   assert.equal(actorEl(world, 'p2').getAttribute('data-skel'), 'lutia');
@@ -494,4 +494,88 @@ test('第三幕首领阶段二：缄 → 渊心、千须 → 深喉、霍克 →
   stg.destroy();
   assert.deepEqual(errors, []);
   r.dispose();
+});
+
+/* ---------------- 终幕首领（终幕程序演员岗 2026-11-21；dev/终幕首领_程序演员_v1.md）---------------- */
+const ACT4_ACTORS = ['loomGuard', 'loomGuard2', 'starTide', 'starTide2', 'shuttleLord', 'shuttleLord2', 'warpLoom', 'vegaWeft', 'loomHeart'];
+test('终幕首领映射：六个敌人 key 各有演员、三位守关有阶段二造型；资产都带程序占位标记 source: proc-act4；登场 / 换造型的演员带 transform', async () => {
+  const { ENEMY_LOOK } = await import('../index.js');
+  const { ENEMY_ACTORS_P2 } = await import('../cast.js');
+  const { ENEMY_GLYPH } = await import('../intent_lines.js');
+  for (const k of ['loomGuard', 'starTide', 'shuttleLord', 'warpLoom', 'vegaWeft', 'loomHeart']) {
+    assert.equal(ENEMY_ACTORS[k], k, k + ' 的演员'); assert.equal(ENEMY_LOOK[k].cls, 'B', k + ' 是首领体型'); assert.ok(ENEMY_GLYPH[k] && ENEMY_GLYPH[k] !== 'shard', k + ' 目标端符号（终幕不用晶芒）');
+  }
+  assert.deepEqual(['loomGuard', 'starTide', 'shuttleLord'].map((k) => ENEMY_ACTORS_P2[k]), ['loomGuard2', 'starTide2', 'shuttleLord2']);
+  for (const id of ACT4_ACTORS) {
+    const rig = JSON.parse(fs.readFileSync(path.join(DIR, id, 'rig.json'), 'utf8'));
+    assert.equal(rig.source, 'proc-act4', id + ' 程序占位标记（生成脚本据此不覆盖生图资产）');
+    assert.equal(rig.cls, 'B'); assert.equal(rig.range, 'ranged', id + ' 原地出手');
+  }
+  for (const id of ['loomGuard2', 'starTide2', 'shuttleLord2', 'vegaWeft', 'loomHeart']) assert.ok(JSON.parse(fs.readFileSync(path.join(DIR, id, 'rig.json'), 'utf8')).actions.transform, id + ' 有 transform');
+});
+
+test('终幕首领编队：守关 + 孢冠回响的寄生孢囊 → 首领槽 + 宿主身前（不溢出）；经 → 维迦 → 经纬之心依次占首领槽，倒下的上一段留在原位、不占部件位', async () => {
+  const { formation } = await import('../index.js');
+  const f1 = formation([E('b', 'loomGuard'), E('p', 'sporePod', { host: 'p1', owner: 'b' })], SC1);
+  assert.equal(f1.get('b').slot, 'BOSS'); assert.equal(f1.get('p').slot, 'HOST');
+  const g = f1.get('p').fig, pl = SC1.players.p1;
+  assert.ok(Math.abs(g.x - (pl.x + 105 * (pl.face || 1))) < 1 && g.y < pl.y, '孢囊在宿主身前偏上：' + g.x + ',' + g.y);
+  assert.ok(Math.abs(g.x - SC1.boss.x) > 300, '孢囊不压在首领身上');
+  for (const k of ['starTide', 'shuttleLord']) assert.equal(formation([E('b', k)], SC1).get('b').slot, 'BOSS');
+  // 经纬：三段是三个独立敌人（core spawn）；新的一段生成时旧的已倒下
+  const s1 = formation([E('w', 'warpLoom')], SC1);
+  const s2 = formation([E('w', 'warpLoom', { alive: false }), E('v', 'vegaWeft')], SC1, s1);
+  assert.equal(s2.get('v').slot, 'BOSS'); assert.equal(s2.get('w').slot, 'BOSS', '倒下的经留在首领位放完死亡动作');
+  assert.deepEqual(pt(s2.get('w').fig), pt(s1.get('w').fig)); assert.equal(s2.get('w').cls, 'B', '不缩成小型');
+  const s3 = formation([E('w', 'warpLoom', { alive: false }), E('v', 'vegaWeft', { alive: false }), E('h', 'loomHeart')], SC1, s2);
+  assert.equal(s3.get('h').slot, 'BOSS'); assert.equal(s3.get('v').slot, 'BOSS'); assert.equal(s3.get('h').fig.x, SC1.boss.x);
+  // 没有上次编队（读档重建）：倒下的前两段也叠在首领位，不占部件位
+  const s4 = formation([E('w', 'warpLoom', { alive: false }), E('v', 'vegaWeft', { alive: false }), E('h', 'loomHeart')], SC1);
+  assert.deepEqual(['w', 'v', 'h'].map((id) => s4.get(id).slot), ['BOSS', 'BOSS', 'BOSS']);
+  for (const m of [f1, s2, s3, s4]) for (const [, v] of m) assert.ok(v.slot !== 'X' && !/^LIMB/.test(v.slot), '不溢出、不占部件位：' + v.slot);
+});
+
+test('终幕首领阶段二：织机守卫 → 织网、星潮 → 大潮、梭长 → 终考（原地换演员）；经纬三段依次换演员', async () => {
+  const { r } = await mkRenderer(false);
+  await r.preload(['lutia', 'gunner', 'spore', ...ACT4_ACTORS]);
+  const doc = makeDoc();
+  const { ctx, world, errors } = mkCtx(doc);
+  const stg = createStage({ actors: { renderer: r, powerSave: true } });
+  stg.mount(ctx);
+  const st = mkState();
+  for (const [key, p2] of [['loomGuard', 'loomGuard2'], ['starTide', 'starTide2'], ['shuttleLord', 'shuttleLord2']]) {
+    st.enemies = [E('e1', key, { phase: 1, tide: 'ebb' }), ...(key === 'loomGuard' ? [E('e2', 'sporePod', { host: 'p1', owner: 'e1' })] : [])];
+    stg.update(mkVm(st, { rev: Math.random() }));
+    assert.equal(actorEl(world, 'e1').getAttribute('data-skel'), key);
+    if (st.enemies[1]) assert.equal(actorEl(world, 'e2').getAttribute('data-skel'), 'spore', '寄生孢囊复用孢子菇演员');
+    st.enemies[0].phase = 2; st.enemies[0].tide = 'flood'; st.enemies[0].examOk = 1;
+    stg.update(mkVm(st, { rev: Math.random() }));
+    assert.equal(actorEl(world, 'e1').getAttribute('data-skel'), p2);
+    assert.deepEqual(pt(ctx.services.anchor('e1', 'foot')), { x: 1230, y: 598 }, '站在首领槽');
+  }
+  st.enemies = [E('w', 'warpLoom')];
+  stg.update(mkVm(st, { rev: Math.random() }));
+  assert.equal(actorEl(world, 'w').getAttribute('data-skel'), 'warpLoom');
+  st.enemies = [E('w', 'warpLoom', { alive: false }), E('v', 'vegaWeft')];
+  stg.update(mkVm(st, { rev: Math.random() }));
+  assert.equal(actorEl(world, 'v').getAttribute('data-skel'), 'vegaWeft');
+  st.enemies = [E('w', 'warpLoom', { alive: false }), E('v', 'vegaWeft', { alive: false }), E('h', 'loomHeart')];
+  stg.update(mkVm(st, { rev: Math.random() }));
+  assert.equal(actorEl(world, 'h').getAttribute('data-skel'), 'loomHeart');
+  assert.deepEqual(pt(ctx.services.anchor('h', 'foot')), { x: 1230, y: 598 });
+  stg.destroy();
+  assert.deepEqual(errors, []);
+  r.dispose();
+});
+
+test('终幕机制提示 bossLevel：星潮涨潮 → 1、退潮 → 0；梭长考题合格 → 1；倒下 → 0（只读 core 状态）', async () => {
+  const { bossLevel } = await import('../index.js');
+  const st = { enemies: [] };
+  assert.equal(bossLevel(E('t', 'starTide', { tide: 'flood' }), st), 1);
+  assert.equal(bossLevel(E('t', 'starTide', { tide: 'ebb' }), st), 0);
+  assert.equal(bossLevel(E('t', 'starTide', { tide: 'flood', alive: false }), st), 0);
+  assert.equal(bossLevel(E('s', 'shuttleLord', { examOk: 1 }), st), 1);
+  assert.equal(bossLevel(E('s', 'shuttleLord', { examOk: 0 }), st), 0);
+  assert.equal(bossLevel(E('g', 'loomGuard'), st), null);
+  for (const id of ['starTide', 'starTide2', 'shuttleLord', 'shuttleLord2']) assert.ok(JSON.parse(fs.readFileSync(path.join(DIR, id, 'rig.json'), 'utf8')).actions.idle.p.levels.length >= 2, id + ' 有 idle.p.levels');
 });

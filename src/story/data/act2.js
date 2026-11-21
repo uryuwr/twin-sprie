@@ -103,7 +103,7 @@ const bossPre = {
     }),
     L('lampbearer', '……它、它不听我的？'),
     P({
-      'lutia+gunner': [K('lutia', '菲儿，这一仗是替这座城打的。', 'resolute'), K('gunner', '知道啦！本小姐会打得很温柔的！', 'smug')],
+      'lutia+gunner': [K('lutia', '菲尔，这一仗是替这座城打的。', 'resolute'), K('gunner', '知道啦！本小姐会打得很温柔的！', 'smug')],
       'lutia+nova': [K('nova', '别砸碎它。摆平它。', 'serious'), K('lutia', '嗯。一起。', 'resolute')],
       'gunner+nova': [K('gunner', '它比上一个大好多！', 'surprised'), K('nova', '大的东西，倒下的时候才好看。', 'smile')],
     }),
@@ -196,7 +196,7 @@ const events = {
     steps: [
       K('mahe', '我能替你们之中的一人祈一次福。秤的两端，由你们自己决定。'),
       P({
-        'lutia+gunner': [L('gunner', '给露缇亚！她总是挡在前面。', 'tsundere'), L('lutia', '……菲儿也常常挡在我前面。', 'calm')],
+        'lutia+gunner': [L('gunner', '给露缇亚！她总是挡在前面。', 'tsundere'), L('lutia', '……菲尔也常常挡在我前面。', 'calm')],
         'lutia+nova': [L('lutia', '给诺瓦吧。', 'calm'), L('nova', '我算过了，给你收益更高。……不过我听你的。', 'smile')],
         'gunner+nova': [L('gunner', '当然是给本小姐！', 'smug'), L('nova', '嗯，给她。不然她会吵一路。', 'calm')],
       }),

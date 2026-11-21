@@ -131,7 +131,7 @@ const STARTERS = {
   flare:     def({ id: 'flare',     name: '信号弹',   type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, mark: 1, up: { dmg: 9 } }),
   chamber:   def({ id: 'chamber',   name: '上膛',     type: 'skill',  rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'self', art: 'defend', fx: 'cast', block: 5, load: 2, up: { block: 8 } }),
   rapidFire: def({ id: 'rapidFire', name: '转轮速射', type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, fire: { dmg: 3 }, up: { dmg: 9 } }),
-  // v1.4.1（制作人：菲儿的伏星不该是替队友防御）：菲儿的起始伏星——进攻向，谁打身前角色她就开枪，顺手装填。
+  // v1.4.1（制作人：菲尔的伏星不该是替队友防御）：菲尔的起始伏星——进攻向，谁打身前角色她就开枪，顺手装填。
   // 不带火（Q11：第一场不出现火）。E = 5 伤害 + 装填 1 × 3.5 = 8.5 → ≈ 9.4 V；兜底装填 1（最小单位）
   overwatch: def({ id: 'overwatch', name: '警戒射击', type: 'trap', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'player', art: 'pinShot', fx: 'cast',
     trap: { when: 'attacked', dmg: 6, load: 1, fallback: { load: 1 } }, up: { trap: { when: 'attacked', dmg: 8, load: 1, fallback: { load: 1 } } } }),
@@ -333,7 +333,17 @@ const EVENT_CARDS = {
   emberSpark: def({ id: 'emberSpark', name: '灯烬', type: 'skill', rarity: 'common', char: 'colorless', eventOnly: true, cost: 0, target: 'self', art: 'defend', fx: 'cast', draw: 1, exhaust: true }),
 };
 
-export const CARDS = Object.freeze({ ...STARTERS, ...LUTIA, ...GUNNER, ...NOVA, ...COLORLESS, ...DUO, ...TOKENS, ...CURSES, ...STATUS, ...EVENT_CARDS });
+/* ======================================================================
+ * 终幕（终幕首领规则程序岗 2026-11-21；追加在表尾，前三幕的卡表顺序逐位不变）
+ *   pastEcho   状态牌「旧日回响」：纬·维迦的「回忆」两人各塞 1 张（写法同回声 echoCard）：0 费、消耗、打出抽 1；回合结束仍在手中失去 1 生命（不致死）
+ *   chubiAssist 衍生牌「啾比的助攻」：遗物老啾的齿轮每场开始放进手牌；0 费、抽 1、消耗；token：不进奖励 / 货架 / 星录
+ * ====================================================================== */
+const ACT4_CARDS = {
+  pastEcho:    def({ id: 'pastEcho',    name: '旧日回响',   type: 'status', rarity: 'common', char: 'status', token: true, cost: 0, target: 'self', art: 'curse', fx: 'cast', exhaust: true, draw: 1, endInHandHp: 1 }),
+  chubiAssist: def({ id: 'chubiAssist', name: '啾比的助攻', type: 'skill',  rarity: 'common', char: 'token', token: true, cost: 0, target: 'self', art: 'defend', fx: 'cast', draw: 1, exhaust: true }),
+};
+
+export const CARDS = Object.freeze({ ...STARTERS, ...LUTIA, ...GUNNER, ...NOVA, ...COLORLESS, ...DUO, ...TOKENS, ...CURSES, ...STATUS, ...EVENT_CARDS, ...ACT4_CARDS });
 
 /** 升级版（合并 up 覆盖后的完整定义；文案、结算都读它）。键 = 卡 id。 */
 export const CARDS_UP = Object.freeze(Object.fromEntries(Object.entries(CARDS).map(([k, c]) => {

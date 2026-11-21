@@ -25,7 +25,8 @@ export default async function (page, c) {
   });
   // 主页人物 v2：从首帧起盯着——主页上任何时刻都不许出现静态立绘 / Q 版图（只认骨骼演员）
   await page.addInitScript(() => {
-    const W = window; W.__homeStatic = [];
+    const W = window; W.__homeStatic = []; W.__lt = [];
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) W.__lt.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { /* 不支持 */ }
     const look = () => { for (const im of document.querySelectorAll('.hv-page img, img[src*="_sd"], img[src*="assets/ui/home"]')) W.__homeStatic.push(im.getAttribute('src')); };
     const go = () => { look(); new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true }); };
     if (document.documentElement) go(); else document.addEventListener('DOMContentLoaded', go);
@@ -41,6 +42,7 @@ export default async function (page, c) {
   }
   await page.reload();
   await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+  await page.evaluate(() => { window.__readyAt = performance.now(); });
 
   /* A 主页 */
   check('启动进主菜单', (await scr(page)) === 'title');
@@ -48,7 +50,7 @@ export default async function (page, c) {
   let S = await stage(page);
   check('全局舞台在画主页场景（home）', S && S.scene === 'home', S && S.scene);
   // 主页人物 v2：骨骼演员就绪 → 两位站在台面上；就绪前没有任何静态立绘；部件不脱节（锚点距离稳定）
-  const castReady = await page.waitForFunction(() => { const r = globalThis.__tsActorRenderer; if (!r) return false; const h = r.actors.filter((a) => /^home_/.test(a.ref) && a._visible()); return h.length === 2; }, null, { timeout: 15000 }).then(() => true, () => false);
+  const castReady = await page.waitForFunction(() => { const r = globalThis.__tsActorRenderer, HL = window.__homeLayout; if (!r || !HL || !HL.ready) return false; return r.actors.filter((a) => /^home_/.test(a.ref) && a._visible()).length === 2; }, null, { timeout: 15000 }).then(() => true, () => false);   // ready = 排版量完、上台补间结束
   check('主页：两位骨骼演员上台（home_p1 / home_p2）', castReady);
   check('主页：首帧到演员就绪之间没有渲染静态立绘', await page.evaluate(() => window.__homeStatic.length === 0), await page.evaluate(() => window.__homeStatic.slice(0, 3)));
   const joints = [];
@@ -68,25 +70,27 @@ export default async function (page, c) {
   check('主页演员部件不脱节：6 帧里 脚—胸 / 胸—头 关节距离偏差 ≤ 12%，脚底不漂（≤ 4px）', jr.every((x) => x.n === 6 && x.fcDev <= 0.12 && x.chDev <= 0.12 && x.footDrift <= 4), jr);
   const feet = await page.evaluate(() => { const g = window.__tsStage; const st = g.params.stand, f = g.params.feet; return { st, f, r: globalThis.__tsActorRenderer.actors.filter((a) => /^home_/.test(a.ref)).map((a) => { const o = { x: 0, y: 0 }; a.getAnchor('foot', o); return [Math.round(o.x), Math.round(o.y)]; }) }; });
   check('主页：两位脚底落在织星台顶面内、接触阴影对准脚底（≤ 6px）', feet.st && feet.r.every(([x, y], i) => Math.hypot((x - feet.st[0]) / feet.st[2], (y - feet.st[1]) / feet.st[3]) < 0.95 && Math.hypot(x - feet.f[i * 2], y - feet.f[i * 2 + 1]) <= 6), feet);
-  // 星盘仪不裁人物：枪口点不在星盘仪圆内；两人包围盒（含枪 / 剑 / 马尾，实测 6 帧）和星盘仪不相交；排版时的空隙 ≥ 24px
+  // 星盘仪不裁人物：枪口点不在星盘仪圆内；两人实际不透明剪影（逐行左右端，含枪 / 剑 / 马尾，由舞台读 scratch 的 α，6 帧）离星盘仪外圈 ≥ 24px（取整容差 1）；排版空隙 ≥ 24px
+  //（2026-11-21 程序演员岗：主页排版改按剪影 HOME_GAP_MODE 'shape'，断言同口径；包围盒的空角不算）
   const dg = [];
   for (let i = 0; i < 6; i++) {
-    dg.push(await page.evaluate(() => {
-      const r = globalThis.__tsActorRenderer, V = r.view, HL = window.__homeLayout, d = HL && HL.dial, B = new Float32Array(4), o = { x: 0, y: 0 };
-      if (!d) return null;
-      let gap = Infinity, mz = null;
-      for (const a of r.actors.filter((x) => /^home_/.test(x.ref))) {
-        a._box(B);
-        const x0 = B[0] / V.pk + V.rx, y0 = B[1] / V.pk + V.ry, x1 = B[2] / V.pk + V.rx, y1 = B[3] / V.pk + V.ry;
-        const cx = Math.max(x0, Math.min(d.x, x1)), cy = Math.max(y0, Math.min(d.y, y1));
-        gap = Math.min(gap, Math.hypot(d.x - cx, d.y - cy) - d.r);
-        if (a.ref === 'home_p2' && a.getAnchor('muzzle', o)) mz = Math.hypot(d.x - o.x, d.y - o.y) - d.r;
-      }
-      return { gap: Math.round(gap), mz: mz == null ? null : Math.round(mz), planned: Math.round(HL.gap), L: HL.L };
-    }));
+    dg.push(await page.evaluate(() => new Promise((res) => {
+      const g = window.__tsStage, r = globalThis.__tsActorRenderer, V = r.view, HL = window.__homeLayout, d = HL && HL.dial, o = { x: 0, y: 0 };
+      if (!d || !g.measureActor) { res(null); return; }
+      const hs = r.actors.filter((x) => /^home_/.test(x.ref)), out = {};
+      let left = hs.length;
+      const fin = () => {
+        let gap = Infinity;
+        for (const a of hs) { const R = out[a.ref]; if (!R) continue; for (const [y, a0, a1] of R) { const yy = y / V.pk + V.ry, x0 = a0 / V.pk + V.rx, x1 = a1 / V.pk + V.rx, cx = Math.max(x0, Math.min(d.x, x1)); gap = Math.min(gap, Math.hypot(d.x - cx, d.y - yy) - d.r); } }
+        const p2 = hs.find((a) => a.ref === 'home_p2'), mz = p2 && p2.getAnchor('muzzle', o) ? Math.hypot(d.x - o.x, d.y - o.y) - d.r : null;
+        res({ gap: Math.round(gap), mz: mz == null ? null : Math.round(mz), planned: Math.round(HL.gap), L: HL.L, n: Object.values(out).filter(Boolean).length });
+      };
+      for (const a of hs) g.measureActor(a, (b, R) => { out[a.ref] = b && R && R.length ? R : null; if (--left === 0) fin(); });
+      setTimeout(() => { if (left > 0) { left = -1; fin(); } }, 1500);
+    })));
     await page.waitForTimeout(250);
   }
-  check('主页：枪口点不在星盘仪圆内、两人包围盒与星盘仪不相交（6 帧）；排版空隙 ≥ 24px', dg.every((x) => x && x.gap > 0 && x.mz != null && x.mz > 0) && dg[0].planned >= 24, dg.slice(0, 2));
+  check('主页：枪口点不在星盘仪圆内、两人实际剪影离星盘仪外圈 ≥ 24px（6 帧）；排版空隙 ≥ 24px', dg.every((x) => x && x.n === 2 && x.gap >= 23 && x.mz != null && x.mz > 0) && dg[0].planned >= 24, dg.slice(0, 2));
   check('主菜单五项（含星录）', await page.evaluate(() => document.querySelectorAll('[data-ts="runMenu"]').length === 5));
   await c.shot('title');
   const t0 = await page.evaluate(() => document.querySelector('.ali-r').style.transform);
@@ -95,8 +99,20 @@ export default async function (page, c) {
   const t1 = await page.evaluate(() => document.querySelector('.ali-r').style.transform);
   check('悬停"归途星图"：照准规转过去', t0 !== t1 && /rotate\(0deg\)/.test(t1), { t0, t1 });
   await c.shot('title_hover');
-  // 待机要在第一次点击之前量：第一次点击会唤醒声音模块（建 AudioContext + 分片预渲染，约数秒的高占用，不属于主页）
+  // 待机要在第一次点击之前量：第一次点击会唤醒声音模块（建 AudioContext + 分片预渲染，约数秒的高占用，不属于主页）。
+  // 另外 __ready 之后的空闲期会预渲染音效与配乐（OfflineAudioContext，串行）：真实玩家停在主页时早就渲完了 → 等音效队列空、配乐不在渲 / 不排队再量
+  const aud = await page.evaluate(() => new Promise((res) => {
+    const t0 = performance.now(), lim = 30000;
+    const music = () => { const m = window.__music && window.__music.state ? window.__music.state() : null; return !m || (!m.rendering && !(m.queued && m.queued.length)); };
+    const poll = () => { if (music() || performance.now() - t0 > lim) res({ ms: Math.round(performance.now() - t0), music: music() }); else setTimeout(poll, 200); };
+    const a = window.__audio && window.__audio.idle ? window.__audio.idle() : Promise.resolve(true);
+    Promise.race([a, new Promise((r) => setTimeout(r, lim))]).then(poll);
+  }));
+  c.log('音频 / 配乐空闲', JSON.stringify(aud));
+  const lt = await page.evaluate(() => { const rd = window.__readyAt || 0; const L = window.__lt.filter((x) => x[0] >= rd); return { n: L.length, max: L.reduce((m, x) => Math.max(m, x[1]), 0), sum: L.reduce((m, x) => m + x[1], 0) }; });
+  c.log('__ready 之后到音频空闲的长任务（> 50ms）', JSON.stringify(lt));
   await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
   const ct = await cpu();
   check('主页待机：主线程 ≤ 3%（舞台 30fps 星潮）', ct.cpu <= 3, ct);
   c.log('主页待机', JSON.stringify(ct), JSON.stringify((await stage(page)).stats));

@@ -239,7 +239,7 @@ export const PAINT = {
     x.fillStyle = C.core; star4(x, cx, cy, 6); x.fill();
     dots(x, R, 10, (r) => [cx + (r - 0.5) * 110, cy + (R() - 0.5) * 90], C.thread, 0.3, 0.8, 0.25, 0.6);
   },
-  // v1.5 连环弹巢：正面的转轮弹巢，六个弹膛里焰弹亮着（新装进去的两发最亮），外圈一道旋转残影；火色只用菲儿的 g1–g3
+  // v1.5 连环弹巢：正面的转轮弹巢，六个弹膛里焰弹亮着（新装进去的两发最亮），外圈一道旋转残影；火色只用菲尔的 g1–g3
   nest(x, R) {
     const cx = 84, cy = 60, R0 = 34;
     glowPass(x, 5, 0.35, () => { x.strokeStyle = C.g2; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, R0 + 6, -2.6, 0.4); x.stroke(); });

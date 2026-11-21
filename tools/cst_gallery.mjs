@@ -25,7 +25,7 @@ const rows = C.cstCodes().map(({ code, char }) => {
   const stars = C.cstStars(code), n = stars.length, t = C.cstTopology(code, n);
   const lit = stars.map((_, i) => i < 3);
   const cards = ['core', 'fin', 'sup'].map((r) => `<div><b>${ROLE_NAME[r]}</b> ${stars.map((s, i) => s.role === r ? `<span class="nm">${i + 1}. ${esc(CARDS[s.id] ? CARDS[s.id].name : s.id)}</span>` : '').join('')}</div>`).join('');
-  return `<tr><td class="id"><span class="code">${code}</span><b>${esc(cstName(code))}</b><small>${char === 'lutia' ? '露缇亚' : '菲儿'} · ${n} 颗星</small><small class="hex">${esc(tok('--cst-' + code))}</small></td>
+  return `<tr><td class="id"><span class="code">${code}</span><b>${esc(cstName(code))}</b><small>${char === 'lutia' ? '露缇亚' : '菲尔'} · ${n} 颗星</small><small class="hex">${esc(tok('--cst-' + code))}</small></td>
 <td class="g">${C.cstSVG(code, { size: 24, disc: true })}${C.cstSVG(code, { size: 32, mark: 0, disc: true })}${C.cstSVG(code, { size: 48, disc: true })}</td>
 <td class="g dark">${C.cstSVG(code, { size: 30, lit, pv: 3, disc: true })}<span class="cap">3 / ${n} · 金圈 = 选这张会点亮</span></td>
 <td class="g dark big">${C.cstSVG(code, { size: 84, lit: stars.map(() => true), formed: true })}</td>

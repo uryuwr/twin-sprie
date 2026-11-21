@@ -9,16 +9,23 @@
  *   host.shake(lv) / host.hitStop(档) → ms  震屏（档 1–3）/ 导演命中档的顿帧时长
  *   host.tier                               强制档（小样三档对比用：'common' | 'uncommon' | 'rare'；缺省按卡的品级）
  *   host.lead                               弹道飞行时长（秒，缺省 0.06 = fx 的 T.shotLead）
+ *   host.unitKey(ref) / host.intentOf(eid)  敌人的种类键 / 当前意图（{ target: 'p1'|'p2'|'both'|'?' }）：精英 / 首领出招按 vfx_enemy.js 的专属配方演
+ * 敌人出招（特效 v2 · 敌人母题，2026-11-21）：enemyAct（预兆 + 施放，跟敌人挂点）→ 每段 damage 走 enemyHit（出手 → 飞行 lead → 冲击 + 余韵；大招加屏幕级）
+ *   → enemyEnd；没有专属配方的普通敌人照旧走 enemyHit 母题（按种类换形，金白斩击色）。
  */
 import { makeRng, hashStr, deepen, R } from '../../render/vfx.js';
 import { MOTIFS, flightOf } from './vfx_motifs.js';
 import { recipeFor, TIER } from './vfx_recipes.js';
+import { FOE, FAM, FAM_PAL, foeRecipe } from './vfx_enemy.js';
+import { ENEMIES } from '../../core/data/enemies.js';
 
 const WHITE = [1, 1, 1];
 const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const isPid = (r) => r === 'p1' || r === 'p2';
 const deepOf = (c) => deepen(c, 0.85);
 const other = (p) => (p === 'p1' ? 'p2' : 'p1');
+/** 敌人大招的屏幕级（比玩家稀有收尾 TIER.rare.post 轻一档；不放冲击帧）。 */
+export const FOE_ULT = Object.freeze({ flash: 0.22, dim: 0.12, zoom: 1.03, zoomMs: 360, slow: 0.55, slowMs: 160, ms: 460 });
 
 /** 主题色：core 芯（亮）/ body 主体（深一档，亮底上读得出）/ glow 辉光（中）/ halo 外晕（浅）/ ember 余烬 / ink 暗托（大爆点下面垫一层，亮底上托出亮色）。 */
 export function themeColors(theme, pal, pid) {
@@ -55,6 +62,7 @@ export function createVfxPlayer(vfx, host) {
   const tierOf = (rec) => { const f = vfx.forceTier || host.tier; return TIER[f && TIER[f] ? f : rec ? rec.rarity : 'common']; };   // 强制档：引擎 forceTier（小样 / 调试）或 host.tier
 
   /* —— 当前正在结算的牌 —— */
+  let curE = null;  // 正在出手的精英 / 首领：{ eid, move, rec, T, budget, rnd, aoeDone, ultDone, ultTgt, hitN, tgts }
   let cur = null;   // { uid, id, pid, rec, T, left, rnd, hitN, aoeDone, rareDone, unc, gun }
 
   /** 建母题上下文。ref = 目标（单位或伏星位）。 */
@@ -116,6 +124,113 @@ export function createVfxPlayer(vfx, host) {
     vfx.emit({ delay: sec, dur: 0.0001, tick() { try { fn(); } catch (e) { report(e); } return false; } });
   }
   function report(e) { if (host.report) host.report(e); else if (typeof console !== 'undefined') console.error(e); }
+
+  /* ───────── 敌人 / 首领出招（vfx_enemy.js） ───────── */
+  /** 敌人母题上下文：src = 敌人胸口，at = 被打的玩家（没有就是敌人自己），A(part) = 敌人挂点的现取函数。 */
+  function ectx(o) {
+    const pal = vfx.palette, T = o.T, q = vfx.q, eid = o.eid, rec = o.rec;
+    const src = pt(eid, 'chest') || { x: 1100, y: 450 };
+    const srcFoot = pt(eid, 'foot') || { x: src.x, y: src.y + 120 };
+    const at = o.ref ? pt(o.ref, 'hit') || pt(o.ref, 'chest') || src : src;
+    const atFoot = o.ref ? pt(o.ref, 'foot') || { x: at.x, y: at.y + 100 } : srcFoot;
+    const fc = pal[FAM_PAL[rec.fam]] || pal.slash, main = FAM[rec.fam] != null ? FAM[rec.fam] : R.slash, acc = FAM[rec.acc] != null ? FAM[rec.acc] : R.smoke;
+    const es = host.scale(eid) || 1;
+    const C = {
+      vfx, pal, T, ord: T.ord, tk: T.k * q.k, rnd: o.rnd, budget: o.budget,
+      th: { core: pal.hit, body: deepen(fc), glow: fc, halo: fc, ember: fc, ink: pal.ink || [0.114, 0.133, 0.271] },
+      rw: { main, light: main, accent: acc, smoke: R.smoke, ember: main },
+      eid, es, ef: host.face(eid) || -1, face: host.face(eid) || -1, s: o.ref ? host.scale(o.ref) || 1 : es,
+      src, srcFoot, at, atFoot, ref: o.ref || null, hit: (o.hit | 0) - 1, hits: o.hits | 0, lead: 0,
+      pid: null, mateId: null, mate: null, char: null, mateChar: null, mz: null, mz2: null, grip: null, markRow: R.slash, markRow2: null,
+      A(part) { return (out) => { if (!host.anchor(eid, part, out)) { out.x = src.x; out.y = src.y; } return out; }; },
+      /** 这一招点名的人（预兆的锁定落在他们胸口）。 */
+      tgts() { const out = []; for (const r of o.tgts || []) { const c = pt(r, 'chest'); if (c) out.push({ x: c.x, y: c.y, s: host.scale(r) || 1 }); } return out; },
+      /** 没倒下的两人：胸口 + 脚底 + 缩放（风暴扫腰腿高度用）。 */
+      allyPts() { const out = []; for (const r of host.allies()) { const c = pt(r, 'chest'); if (!c) continue; const f = pt(r, 'foot') || { x: c.x, y: c.y + 100 }, h = pt(r, 'head'); out.push({ ref: r, x: c.x, y: c.y, fy: f.y, hy: h ? h.y : 0, s: host.scale(r) || 1 }); } return out; },
+      /** 别人的脸：不是这一段目标的那位玩家的头锚点（出手路径要从它下面绕过去，见 vfx_enemy.js avoidCtrl）。 */
+      obst() { const out = []; for (const r of host.allies()) { if (r === o.ref) continue; const h = pt(r, 'head'); if (h) out.push({ x: h.x, y: h.y, s: host.scale(r) || 1 }); } return out; },
+      foes() { return []; },
+      allies() { const out = []; for (const r of host.allies()) { const c = pt(r, 'chest'); if (c) out.push(c); } return out; },
+      n(base) {
+        const b = C.budget;
+        let n = Math.max(1, Math.round(base * C.tk));
+        if (b) n = Math.min(n, Math.max(0, b.cap - vfx.groupLive(b.g)));
+        return n;
+      },
+      light(x, y, c, k, r, dur) {
+        const b = C.budget;
+        if (b) { if (b.lights <= 0) return; b.lights--; }
+        host.light({ x, y, gy: y + 110, color: c, k: Math.min(k, T.lightK), r: Math.min(r, T.lightR), dur });
+      },
+      baseLight() {},
+    };
+    return C;
+  }
+  function runFoe(C, list) {
+    let lead = 0;
+    if (!list || !list.length) return 0;
+    for (const it of list) {
+      const fn = FOE[it.m];
+      if (!fn) { report(new Error('敌人母题不存在：' + it.m)); continue; }
+      try { const r = fn(C, it.a || {}); if (r > lead) lead = r; } catch (e) { report(e); }
+    }
+    return lead;
+  }
+  /** 敌人出手（ENEMY_ACT）：有专属配方的精英 / 首领放预兆 + 施放；记下本招，给之后每段 damage 用。 */
+  function enemyAct(ev) {
+    curE = null;
+    if (!ev || !ev.eid || vfx.muteAttacks) return;
+    const key = host.unitKey ? host.unitKey(ev.eid) : null;
+    const rec = foeRecipe(key, ev.move, ENEMIES);
+    if (!rec) return;
+    const T = TIER[rec.tier] || TIER.uncommon;
+    const iv = host.intentOf ? host.intentOf(ev.eid) : null, t = iv && iv.target;
+    const tgts = t === 'p1' || t === 'p2' ? [t] : t === 'both' ? host.allies() : [];
+    curE = { eid: ev.eid, key, move: ev.move, rec, T, budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights }, rnd: makeRng(hashStr(key + '|' + ev.move + '|' + ev.eid)),
+      aoeDone: false, ultDone: false, ultTgt: null, hitN: 0, tgts };
+    const C = ectx({ eid: ev.eid, rec, T, rnd: curE.rnd, budget: curE.budget, tgts });
+    vfx.cue({ type: 'foe', phase: 'tell', ev, at: C.src, src: C.src, lead: 0, tier: T.key || null, theme: rec.fam, recipe: rec });
+    runFoe(C, rec.tell);
+    runFoe(C, rec.self);
+  }
+  function enemyEnd(ev) { if (curE && (!ev || ev.eid === curE.eid)) curE = null; }
+  /** 凝视揭晓：预兆里有锁定的招，揭晓时把准星补到被选中的人身上。 */
+  function reveal(ev) {
+    if (!curE || !ev || ev.eid !== curE.eid || vfx.muteAttacks) return;
+    const lk = curE.rec.tell.find((x) => x.m === 'lock');
+    if (!lk) return;
+    curE.tgts = [ev.target];
+    FOE.lock(ectx({ eid: curE.eid, rec: curE.rec, T: curE.T, rnd: curE.rnd, budget: curE.budget, tgts: curE.tgts }), lk.a || {});
+  }
+  /** 敌人一段伤害：出手（光束 / 弹 / 鞭从挂点打出）→ 飞行 lead → 冲击 + 余韵；大招第一次落点加屏幕级。返回落点推迟的毫秒。 */
+  function enemyHit(ev, stop) {
+    const E = curE, rec = E.rec, T = E.T;
+    E.hitN++;
+    const C = ectx({ eid: E.eid, rec, T, rnd: E.rnd, budget: E.budget, ref: ev.target, hit: ev.hit, hits: ev.hits, tgts: E.tgts });
+    if (!E.aoeDone && rec.aoe.length) { E.aoeDone = true; runFoe(C, rec.aoe); }
+    const lead = Math.min(0.24, runFoe(C, rec.shot));
+    C.lead = lead;
+    vfx.cue({ type: 'foe', phase: 'hit', ev, at: C.at, src: C.src, lead, tier: T.key || null, theme: rec.fam, recipe: rec });
+    const blocked = !((ev.hpLoss | 0) > 0) && (ev.blocked | 0) > 0;
+    later(lead, () => {
+      vfx.cue({ type: 'foe', phase: 'land', ev, at: C.at, src: C.src, lead, tier: T.key || null, theme: rec.fam, recipe: rec });
+      runFoe(C, rec.hit);
+      if (blocked) MOTIFS.blockedHit(C);
+      else runFoe(C, rec.after);
+      if (rec.p.ult && !E.ultDone && !blocked) { E.ultDone = true; foeUlt(C, rec); }
+      if (stop > 0) vfx.freeze(stop);
+    });
+    return Math.round(lead * 1000);
+  }
+  /** 敌人大招的屏幕级：比玩家稀有收尾轻一档——柔压暗 + 色系闪光 + 推镜 1.03 + 慢放 0.55×（演员跟着慢，见 stage/cast.js）+ 震屏 2 档；不放冲击帧。 */
+  function foeUlt(C, rec) {
+    const fc = vfx.palette[FAM_PAL[rec.fam]] || vfx.palette.slash, x = C.at.x, y = C.at.y;
+    vfx.screen({ flash: { x, y, r: 380, k: FOE_ULT.flash, c: deepen(fc, 0.6), dur: FOE_ULT.ms / 1000 }, dim: { k: FOE_ULT.dim, dur: FOE_ULT.ms / 1000 },
+      zoom: { x, y, k: FOE_ULT.zoom, dur: FOE_ULT.zoomMs / 1000, hold: 0.2 } });
+    vfx.slow(FOE_ULT.slow, FOE_ULT.slowMs / 1000);
+    if (host.shake) host.shake(2);
+    C.light(x, y, fc, C.T.lightK * 0.8, C.T.lightR, 420);
+  }
 
   /* ───────── 事件 ───────── */
   /** 出牌（CARD_PLAY）：记下配方与本卡预算；放施放类母题；伏星牌放"盖下"。 */
@@ -179,11 +294,13 @@ export function createVfxPlayer(vfx, host) {
    */
   function hit(ev, stop) {
     const tgt = ev.target;
+    if (curE && ev.src === curE.eid && ev.kind === 'attack' && !vfx.muteAttacks) return enemyHit(ev, stop);
     if (!cur || ev.src !== cur.pid || ev.kind !== 'attack') {
       if (ev.cause === 'combo') { comboHit(ev, stop); return 0; }
       if (ev.cause === 'burn' && (ev.hpLoss | 0) > 0 && !vfx.muteAttacks) {   // 灼烧结算：目标身上一小团火光（不是金白斩击闪）
         const Cb = ctx({ T: TIER.common, theme: 'fire', ref: tgt, rnd: makeRng(hashStr('burn' + tgt + (ev.hp | 0))) });
         MOTIFS.flameHit(Cb, { size: 0.6 });
+        if (stop > 0) vfx.freeze(stop);   // 导演时钟：特效和演员同一个顿帧
         return 0;
       }
       // 敌人出手 / 荆棘 / 直接伤害：通用命中
@@ -290,6 +407,7 @@ export function createVfxPlayer(vfx, host) {
   /** 格挡（BLOCK）：本卡给的格挡按配方样式（护盾 / 光环 / 双人盾）；伏星 / 星魂 / 被动给的走护盾普通档。 */
   function block(ev) {
     if (!(ev.delta > 0) || vfx.muteAttacks) return;
+    if (curE && ev.target === curE.eid && curE.rec.self.some((x) => x.m === 'guard')) return;   // 本招自己的护甲母题已经演了（色系六角框）
     const own = cur && ev.cause === 'card' && ev.src === cur.pid ? cur : null;
     const style = own && own.rec.block.length ? own.rec.block[0].m : 'shield';
     const fn = style === 'halo' ? MOTIFS.halo : style === 'duoShield' ? MOTIFS.duoShield : MOTIFS.shield;
@@ -342,6 +460,11 @@ export function createVfxPlayer(vfx, host) {
 
   /** 本段（收尾段）顿帧下限（ms）：稀有卡收尾段至少导演 3 档；只在掉血时（全挡住不顿帧）。 */
   function stopFloor(ev) {
+    if (curE && ev && ev.src === curE.eid && ev.kind === 'attack' && curE.rec.p.ult && (ev.hpLoss | 0) > 0 && host.hitStop) {   // 敌人大招：第一个被打的人、最后一段，导演 3 档
+      if ((ev.hit | 0) < (ev.hits | 0) && ev.hits > 1) return 0;
+      if (curE.ultTgt == null) curE.ultTgt = ev.target;
+      return ev.target === curE.ultTgt ? host.hitStop(3) | 0 : 0;
+    }
     if (!cur || !ev || ev.src !== cur.pid || ev.kind !== 'attack' || !((ev.hpLoss | 0) > 0)) return 0;
     const last = (ev.hit | 0) >= (ev.hits | 0) || !(ev.hits > 1);
     if (!last || !cur.T.stop || !host.hitStop) return 0;
@@ -349,13 +472,15 @@ export function createVfxPlayer(vfx, host) {
   }
 
   return {
-    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor,
+    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal,
+    /** 测试 / 自检用：敌人母题上下文（vfx_edges / 小样逐招演）。 */
+    _ectx: ectx, get currentFoe() { return curE; },
     /** 测试 / 自检用：建母题上下文（tools/vfx_edges.mjs 逐个母题渲染查矩形边）。 */
     _ctx: ctx,
     death: (ev) => simple('death', ev.target),
     down: (ev) => simple('down', ev.pid),
     revive: (ev) => simple('revive', ev.pid, ev.by),
     get current() { return cur; },
-    clear() { cur = null; },
+    clear() { cur = null; curE = null; },
   };
 }

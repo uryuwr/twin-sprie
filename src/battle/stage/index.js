@@ -53,6 +53,9 @@ export function bossLevel(e, st) {
     if (!sib || !sib.alive) return 1;
     return (e.nextPlus > 0 ? 1 : 0) - (sib.nextPlus > 0 ? 1 : 0);
   }
+  // 终幕（终幕程序演员岗 2026-11-21）：星潮 = 接下来是涨潮（e.tide 'flood'）→ 浪涌高；梭长 = 本回合考题已合格（e.examOk）→ 颔首。只读 core 状态
+  if (e.key === 'starTide') return e.alive && e.tide === 'flood' ? 1 : 0;
+  if (e.key === 'shuttleLord') return e.alive && e.examOk ? 1 : 0;
   return null;
 }
 

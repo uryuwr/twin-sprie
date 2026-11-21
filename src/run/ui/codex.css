@@ -130,3 +130,71 @@
 
 /* —— 头像小卡（局内）：三个次按钮（牌组 / 遗物 / 星录）收窄内边距才放得进 420 宽 —— */
 .sm-team .tm-acts > .ui-b2 { padding: 0 var(--sp-3); }
+
+/* —— 敌人页（方案 C 图志页，src/menu/codex_enemy.js；草图 doc/twin-spire/ui/星录敌人页_v1/）——
+ * 竖向预算（右栏 536 高）：内边距 18 + 名字行 52 + 间距 10 + 招式 / 机制 / 出没三行 ≈ 130（首领：提示 + 两条长被动 ≈ 140）+ 间距 10 + 亚种小标 30 + 间距 10 + 卡 254 + 内边距 18 ≈ 532–542 → 首领两条长被动时最紧（第一版 22 / 12 时超 2 px，codex 场景报出）。
+ * 立像只是 <img>（静帧，tools/scenarios/codex_bake.mjs 烘焙）；未录入 = 同一张图的静态剪影，filter 不做动画。 */
+.cx-ept { position: relative; flex: none; display: block; overflow: hidden; border-radius: var(--radius-m); background: linear-gradient(180deg, var(--indigo-2) 0%, var(--indigo) 78%); }
+.cx-ept::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: 3%; height: 10%; border-radius: 50%; background: radial-gradient(farthest-side, rgba(201, 212, 242, 0.3), rgba(201, 212, 242, 0) 100%); }
+.cx-ept img { position: absolute; display: block; -webkit-user-drag: none; pointer-events: none; }
+.cx-ept.is-sil img { filter: brightness(0) invert(0.16) sepia(0.4) hue-rotate(195deg); opacity: 0.85; }
+.cx-ept.is-big { border-radius: var(--radius-l); }
+.cx-ept.is-th, .cx-ept.is-xs { border-radius: var(--radius-s); }
+.cx-eq { position: absolute; left: 0; right: 0; top: 50%; margin-top: -0.625em; text-align: center; font: var(--fw-title) 40px/1.25 var(--font-title); font-style: normal; color: rgba(243, 238, 227, 0.55); pointer-events: none; }
+.cx-ept.is-big .cx-eq { font-size: 96px; }
+.cx-ept.is-th .cx-eq, .cx-ept.is-xs .cx-eq { font-size: 22px; }
+
+/* 目录条：幕分段 + 本幕全部条目（普通 | 精英 | 首领） */
+.cx-eidx { left: 40px; top: 100px; width: 1520px; height: 92px; padding: 10px 20px; display: flex; align-items: center; gap: 18px; }
+.cx-eacts { flex: none; }
+.cx-eacts > button { min-width: 0; padding: 0 var(--sp-4); }
+.cx-esep { align-self: stretch; flex: none; width: 0; border-left: var(--line-w) solid var(--line); }
+.cx-egrp { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.cx-erow { display: flex; gap: 6px; }
+.cx-eth { position: relative; width: 56px; height: 56px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; cursor: pointer; }
+.cx-eth::after { content: ''; position: absolute; left: -3px; right: -3px; top: -4px; bottom: -4px; }   /* 命中区 62 × 64：左右只外扩到相邻格的空隙一半 */
+.cx-eth .cx-ept { width: 56px; height: 56px; }
+.cx-eth.is-on .cx-ept { box-shadow: var(--focus-ring); }
+.cx-eth:hover .cx-ept { transform: translateY(-2px); transition: transform calc(var(--mo-t2) * var(--mo-k, 1)) var(--ease-enter); }
+.cx-en { position: absolute; right: 3px; bottom: 2px; font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); font-style: normal; color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 0 5px var(--text-halo-dark); pointer-events: none; }
+
+/* 大立像 + 右栏 */
+.cx-eport { left: 40px; top: 208px; width: 480px; height: 536px; }
+.cx-einfo { left: 544px; top: 208px; width: 1016px; height: 536px; padding: 18px 24px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.cx-einfo > * { flex: none; }
+.cx-ehead { display: flex; align-items: center; gap: var(--sp-3); height: 52px; }
+.cx-etg { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--radius-s); background: var(--surf-2); color: var(--text-dim); font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); white-space: nowrap; }
+.cx-etg.is-elite { background: var(--indigo); color: var(--gold-bright); }
+.cx-etg.is-boss { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 -2px 0 var(--danger); }
+.cx-etg.is-ex { background: var(--indigo); color: var(--text-on-indigo); gap: 6px; }
+.cx-etg.is-ex::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--indigo-3), inset 0 0 0 3px var(--indigo), 0 0 6px 1px rgba(201, 212, 242, 0.7); }
+.cx-ekill { margin-left: auto; display: inline-flex; align-items: baseline; gap: var(--sp-2); white-space: nowrap; }
+.cx-ekill .cx-k { display: inline; }
+.cx-ekill .ui-num { font-size: var(--fs-num-l); line-height: var(--lh-tight); color: var(--text); }
+.cx-ekill.is-s { margin-left: 0; }
+.cx-ekill.is-s .ui-num { font-size: var(--fs-num); }
+.cx-erows { display: grid; grid-template-columns: 56px 1fr; column-gap: var(--sp-3); row-gap: var(--sp-2); align-items: start; }
+.cx-erows > .cx-k { padding-top: 6px; }
+.cx-erows > .cx-etx { padding-top: 3px; }
+.cx-echips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-echip { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: var(--radius-s); background: var(--surf-2); font: var(--fw-body) var(--fs-xs)/1 var(--font-ui); white-space: nowrap; }
+.cx-epass { display: flex; flex-direction: column; gap: 2px; }
+.cx-etx { margin: 0; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text); }
+.cx-etx b { margin-right: var(--sp-2); font-weight: var(--fw-em); }
+.cx-etx i { margin-right: 6px; font-style: normal; color: var(--text-dim); }
+.cx-etx.is-dim { color: var(--text-dim); }
+.cx-esubh { display: flex; align-items: baseline; gap: var(--sp-3); padding-top: 10px; border-top: var(--line-w) solid var(--line); }
+.cx-esubs { display: flex; gap: 20px; }
+.cx-esub { width: 474px; height: 254px; padding: 12px 14px; border-radius: var(--radius-m); background: var(--surf-2); display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.cx-esub > * { flex: none; }
+.cx-esub.is-enc { height: auto; }
+.cx-esubs.is-n3 { gap: 16px; }
+.cx-esubs.is-n3 .cx-esub { width: 312px; }
+.cx-esubs.is-n3 .cx-esub-top { height: 80px; }
+.cx-esub-top { display: flex; gap: var(--sp-3); height: 104px; }
+.cx-esub-id { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cx-enm-s { font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); color: var(--text); }
+.cx-eex { display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; }
+.cx-eex .cx-ept { width: 40px; height: 40px; }
+.cx-eencs { display: flex; gap: 10px; }
+.cx-epager { left: 544px; width: 1016px; }

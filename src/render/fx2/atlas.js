@@ -10,7 +10,7 @@
  * 本文件不 import 任何东西（游戏与小样共用）。
  */
 
-export const ATLAS = 1024, NOISE = 256, RAMP_W = 256, RAMP_ROWS = 16;
+export const ATLAS = 1024, NOISE = 256, RAMP_W = 256, RAMP_ROWS = 32;   // 渐变条 32 行：0–15 玩家 / 机制，16–24 敌人色系（palette.js R）
 /** 距离场的量程：四边形半宽的 0.25（大格 32 px、小格 16 px）。 */
 export const SPREAD_U = 0.25;
 

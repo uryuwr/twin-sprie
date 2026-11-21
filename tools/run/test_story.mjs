@@ -118,7 +118,7 @@ for (const B of allBeats) S.walkSteps(B.beat.steps, (it) => { if (it.choice) all
 for (const B of allBeats) S.walkSteps(B.beat.steps, (it) => { if (it.when && it.when.pick) check(`${B.id} 引用的选择支存在 ${it.when.pick}`, allChoices.has(it.when.pick.includes('#') ? it.when.pick : B.id + '#' + it.when.pick), it.when.pick); });
 
 /* 每段 × 三种组合 × 各首领 × 完整 / 精简 × 各结局：都能走完，文本里没有残留占位符 */
-const NAME = { lutia: '露缇亚', gunner: '菲儿', nova: '诺瓦' };
+const NAME = { lutia: '露缇亚', gunner: '菲尔', nova: '诺瓦' };
 const SEATS = [['lutia', 'gunner'], ['gunner', 'lutia'], ['lutia', 'nova'], ['nova', 'gunner']];
 let walks = 0;
 for (const B of allBeats) {

@@ -1,9 +1,10 @@
 /* 覆盖层：牌组查看（两人 × 牌组 / 遗物，16 张一页，分页不滚动）、设置（页签；本局：保存并回主菜单 / 放弃本局）、确认框。
  * Esc / 右键空白 / "关闭"只关栈顶一层（A.ov.back = 下面那层）。 */
-import { esc, btn, cardHTML, relicHTML, charName } from './widgets.js';
+import { esc, btn, ic, cardHTML, relicHTML, charName } from './widgets.js';
 import { cardDef } from '../core_adapter.js';
 import * as flow from '../flow.js';
 import { getPowerSave, setPowerSave } from '../../battle/stage/cast.js';
+import { getGlobalStage, QUALITY_KEY } from '../../render/stage.js';   // 画质档（设置 → 画质，UI 美术 2026-11-21）
 import { getCutinMode, setCutinMode, CUTIN_MODES, CUTIN_MODE_LABEL } from '../../render/cutin/settings.js';
 import { getSettings as audioSettings, setSetting as setAudio, variants as audioVariants, setVariant as setAudioVariant, resetVariants as resetAudioVariants } from '../../audio/index.js';
 import { codexOverlayHTML, codexAct } from '../../menu/codex.js';
@@ -12,6 +13,7 @@ import { tipsMode, setTipsMode, resetTips, seenCount } from '../../tutorial/stor
 import { getStoryMode, setStoryMode, STORY_MODES, STORY_MODE_LABEL, getStoryTyping, setStoryTyping, STORY_TYPES, STORY_TYPE_LABEL } from '../../story/settings.js';
 import { STORY_META } from '../../story/settings.js';
 import { ENDING_NAME } from '../../story/gate.js';
+import { fsPref, setFsPref, fsSupported } from '../../ui/session_guard.js';   // 全屏游玩（防 SL v1 同批：进度保护）
 
 const PER = 16;
 const TYPE_ORDER = ['attack', 'skill', 'power', 'trap', 'curse'];
@@ -19,7 +21,8 @@ const TYPE_ORDER = ['attack', 'skill', 'power', 'trap', 'curse'];
 export function renderOverlay(A) {
   const o = A.ov;
   if (o.t === 'cf') {
-    return `<div class="rn-ov"><div class="rn-cf rn-panel"><b>${esc(o.text)}</b><div class="rn-row">${btn('取消', 'ovClose')}${btn(esc(o.yesLabel || '确认'), o.yes, null, { kind: 'pri' })}</div></div></div>`;
+    // o.no / o.noLabel：取消也要发指令的确认（局域网"搭档想重打本局"）；o.sub：确认框第二行小字
+    return `<div class="rn-ov"><div class="rn-cf rn-panel" data-ts="runConfirm"><b>${esc(o.text)}</b>${o.sub ? `<p class="rn-dim">${esc(o.sub)}</p>` : ''}<div class="rn-row">${btn(esc(o.noLabel || '取消'), o.no || 'ovClose')}${btn(esc(o.yesLabel || '确认'), o.yes, null, { kind: 'pri' })}</div></div></div>`;
   }
   if (o.t === 'set') return settingsHTML(A, o);
   if (o.t === 'codex' || o.t === 'cxCard') return codexOverlayHTML(A, o);   // 星录（图鉴）与卡牌详情：src/menu/codex.js
@@ -38,7 +41,7 @@ function deckHTML(A, o) {
     const pages = Math.max(1, Math.ceil(list.length / PER));
     o.page = Math.max(0, Math.min(o.page, pages - 1));
     body = `<div class="rn-dk-grid">${list.slice(o.page * PER, o.page * PER + PER).map((c) => cardHTML(c.id, c.up, { s: 0.86, for: o.pid })).join('')}</div>
-<div class="rn-pager">${btn('◀ 上一页', 'ovPage', -1, { sm: true, off: o.page > 0 ? '' : '已经是第一页' })}<span class="rn-num">${o.page + 1} / ${pages}</span>${btn('下一页 ▶', 'ovPage', 1, { sm: true, off: o.page < pages - 1 ? '' : '已经是最后一页' })}<span class="rn-dim">每页 16 张，分页不滚动</span></div>`;
+<div class="rn-pager">${btn('◀ 上一页', 'ovPage', -1, { sm: true, off: o.page > 0 ? '' : '已经是第一页' })}<span class="rn-num">${o.page + 1} / ${pages}</span>${btn('下一页 ▶', 'ovPage', 1, { sm: true, off: o.page < pages - 1 ? '' : '已经是最后一页' })}</div>`;
   }
   const tabs = ['p1', 'p2'].map((q) => btn(`${esc(charName(run.P[q].ch))}的牌组 ${run.P[q].deck.length}`, 'ovTab', q + ':cards', { kind: q, sm: true, on: o.pid === q && o.tab === 'cards' })
     + btn(`${esc(charName(run.P[q].ch))}的遗物 ${run.P[q].relics.length}`, 'ovTab', q + ':relic', { kind: q, sm: true, on: o.pid === q && o.tab === 'relic' })).join('');
@@ -50,7 +53,7 @@ function deckHTML(A, o) {
 const SET_ROWS = {
   // 省电模式：战斗角色待机静止（只在出手 / 受击时动），默认关；存 localStorage（cast.js setPowerSave），正在打的战斗立即切换
   // UI 视觉系统 v2：每行"名称 + 一句说明"在左、分段开关在右（说明从页底长句拆到各行）
-  show: [['演出速度', 'speed', ['1×', '1.5×', '2×'], '战斗演出的播放倍率；阅读类提示不受影响（原型只记录选择）'], ['减少动态', 'motion', ['关', '开'], '关掉震屏、闪白和循环动画，改为直接出现（原型只记录选择）'], ['省电模式', 'powerSave', ['关', '开'], '战斗里角色待机时不动，只在出手和受击时动；环境底噪和音乐也会关掉'], ['切入演出', 'cutin', CUTIN_MODES.map((m) => CUTIN_MODE_LABEL[m]), '双人卡、稀有卡、合体技、首领登场的特写；精简 = 只留合体技、首领与双人卡首次；演出中点击或按 Esc / 空格跳过'],
+  show: [['演出速度', 'speed', ['1×', '1.5×', '2×'], '战斗演出的播放倍率；阅读类提示不受影响（原型只记录选择）'], ['减少动态', 'motion', ['关', '开'], '关掉震屏、闪白和循环动画，改为直接出现（原型只记录选择）'], ['切入演出', 'cutin', CUTIN_MODES.map((m) => CUTIN_MODE_LABEL[m]), '双人卡、稀有卡、合体技、首领登场的特写；精简 = 只留合体技、首领与双人卡首次；演出中点击或按 Esc / 空格跳过'],
     // 流派星座（2026-11-21）：选卡时的星座徽章 / 点亮进度 / "拿了它就成型"、卡面的星座徽章；默认开，存 localStorage 'ts.cst'，局内随时生效（只改 <html data-cst>）
     ['星座成型提醒', 'cst', ['关', '开'], '选卡时显示这张卡属于哪个星座、点亮了几颗，卡面也显示星座徽章；星录里的星座筛选不受影响']],
   // 声音（音频岗 2026-11-21 接上效果；音效补完 2026-11-21 加音乐 + 音色细项）：五条滑条 [data-aset]（input 事件由 src/audio/run_audio.js 接，写 localStorage 'ts.audio'）+ 静音
@@ -59,6 +62,31 @@ const SET_ROWS = {
 };
 const segOf = (k, vals, cur) => `<span class="rn-segc">${vals.map((v) => btn(v, 'setVal', k + ':' + v, { sm: true, on: cur === v })).join('')}</span>`;
 const setRow = (label, desc, ctl) => `<div class="rn-set-row"><div class="rn-set-lb"><b>${label}</b>${desc ? `<span>${desc}</span>` : ''}</div>${ctl}</div>`;
+/* 设置 → 画质（UI 美术 2026-11-21）：高 / 中 / 低三档接全局舞台 setQuality（立即生效、存 localStorage 'ts.render.quality'）；省电模式从"显示"挪过来，和画质并排说清"各管什么"。
+ * 每档实际差别（数值来自 src/render/stage.js QUALITY、vfx_recipes TIER、cutin settings、敌人变体）写进说明区；低档时战场上的血条 / 意图牌 / 跳字退回界面层（DOM）画。 */
+const Q_LABEL = { high: '高', mid: '中', low: '低' };
+const Q_KEY = { 高: 'high', 中: 'mid', 低: 'low' };
+const Q_NOTE = {
+  high: '全分辨率环境 · 泛光与颗粒 · 战斗中景 / 前景装饰 · 特效粒子全量 · 切入演出带形变与光扫',
+  mid: '环境 3/4 分辨率 · 泛光与颗粒 · 不画中景 / 前景装饰 · 特效粒子 7 成 · 切入演出用平面立绘',
+  low: '环境半分辨率 · 关泛光与颗粒 · 特效粒子 4 成半 · 敌人不画花纹装饰；战场血条 / 意图牌 / 伏星位 / 跳字改由界面层（DOM）画：读数不变，不吃场景光、不跟镜头推拉',
+};
+function gfxHTML(A) {
+  const gs = getGlobalStage();
+  const on = !!(gs && gs.ok), cur = on ? gs.quality : null;
+  let stored = null;
+  try { stored = localStorage.getItem(QUALITY_KEY); } catch (e) { stored = null; }
+  const auto = !stored || stored === 'auto';
+  const seg = on ? `<span class="rn-segc">${['high', 'mid', 'low'].map((q) => btn(Q_LABEL[q], 'setVal', 'quality:' + Q_LABEL[q], { sm: true, on: cur === q })).join('')}</span>`
+    : `<span class="rn-segc">${['high', 'mid', 'low'].map((q) => btn(Q_LABEL[q], null, null, { sm: true, off: '当前是旧画面（这台电脑没有 WebGL2，或网址带了 ?render=legacy）：画质档不起作用' })).join('')}</span>`;
+  const qDesc = on ? `${auto ? `按这台电脑自动选了「${Q_LABEL[cur]}」` : '你手动选的档'}；切换立即生效，保存在本机；觉得卡就降一档` : '当前是旧画面，没有画质档';
+  const qRow = setRow('画质', qDesc, `<span class="rn-row">${seg}${on && !auto ? btn('恢复自动', 'setVal', 'quality:auto', { sm: true, title: '按这台电脑的显卡重新自动选档' }) : ''}</span>`);
+  const psRow = setRow('省电模式', '画质管画多精细，省电管不动时画不画：开了以后待机时角色与背景都停住（零动画帧），环境底噪和音乐也关掉', segOf('powerSave', ['关', '开'], A.settings.powerSave));
+  // 全屏游玩（玩法系统 · 进度保护批 2026-11-21，【暂定】）：默认关；开 = 现在进入全屏，之后每次打开游戏第一次点击时自动进入
+  const fsRow = setRow('全屏游玩', fsSupported(A.doc) ? '开 = 进入全屏，以后打开游戏第一次点击时自动全屏；Esc 照常关弹层（Chrome / Edge 长按 Esc 退出全屏）' : '这个浏览器不支持全屏', segOf('fs', ['关', '开'], fsPref() ? '开' : '关'));
+  const notes = on ? `<div class="rn-set-qnote ui-well" data-ts="qualityNote">${['high', 'mid', 'low'].map((q) => `<p class="${cur === q ? 'is-on' : ''}"><b>${Q_LABEL[q]}</b><span>${Q_NOTE[q]}</span></p>`).join('')}</div>` : '';
+  return `<div class="rn-set-rows">${qRow}${psRow}${fsRow}</div>${notes}`;
+}
 function settingsHTML(A, o) {
   A.settings = A.settings || { speed: '1×', motion: '关', vol: '80' };
   A.settings.powerSave = getPowerSave() ? '开' : '关';
@@ -67,7 +95,10 @@ function settingsHTML(A, o) {
   const keys = [['Tab', '战斗：切换操作的角色 · 商店：切换柜台付钱的人'], ['E', '结束回合（战斗）'], ['Esc', '关闭弹层 / 取消选中'], ['← →', '地图左右卷动（也可以拖动、滚轮）']];
   let body, foot = '';
   if (o.tab === 'run') {
-    body = A.run ? `<div class="rn-set-rows">${(A.run.mode === 'net' ? setRow('模式', '局域网：两台电脑各控一名角色（主机定序与存档）', `<span class="rn-chip">局域网 · ${A.net && A.net.pid === 'p1' ? '主机 1P' : '2P'}</span>`) : setRow('模式', '单人双控：一人操控两名角色（战斗里 Tab 切换）', `<span class="rn-chip">单人双控</span>`))}${setRow('归途星图', '首次击败每幕首领点亮一段', `<b class="rn-num">${A.run.frags || 0} / 4</b>`)}${setRow('本局', '每回到地图都会自动存档；"继续旅程"从最近一次回到地图时接着走', `<span class="rn-row">${btn('保存并回主菜单', 'saveQuit')}${btn('放弃本局', 'abandon', null, { cls: 'is-danger', off: A.run.mode === 'net' ? '局域网：放弃要两人都同意；先"保存并回主菜单"离开房间' : '' })}</span>`)}</div>` : '<p class="rn-dim">不在局内</p>';
+    body = A.run ? `<div class="rn-set-rows">${(A.run.mode === 'net' ? setRow('模式', '局域网：两台电脑各控一名角色（主机定序与存档）', `<span class="rn-chip">局域网 · ${A.net && A.net.pid === 'p1' ? '主机 1P' : '2P'}</span>`) : setRow('模式', '单人双控：一人操控两名角色（战斗里 Tab 切换）', `<span class="rn-chip">单人双控</span>`))}${setRow('归途星图', '首次击败每幕首领点亮一段', `<b class="rn-num">${A.run.frags || 0} / 4</b>`)}${restartRow(A)}${setRow('放弃本局', '按已到达的层数结算成星图点，不能撤销', btn('放弃本局', 'abandon', null, { cls: 'is-danger', off: A.run.mode === 'net' ? '局域网：放弃要两人都同意；先"回到主页"离开房间' : A.run.step && A.run.step.t === 'battle' ? '战斗中不能放弃本局：先回到主页，或打完这一场' : '' }))}</div>` : '<p class="rn-dim">不在局内</p>';
+  } else if (o.tab === 'gfx') {
+    body = gfxHTML(A);
+    foot = '画质与省电都保存在本机；局域网里两人各自设置';
   } else if (o.tab === 'sound') {
     const a = audioSettings();
     body = `<div class="rn-set-rows is-dense">${SET_ROWS.sound.map(([label, k]) => { const v = Math.round(a[k] * 100); return setRow(label, '', `<input type="range" class="rn-set-range" min="0" max="100" step="5" value="${v}" data-aset="${k}" aria-label="${label}"><b class="rn-num" data-aval>${v}</b>`); }).join('')}`
@@ -87,7 +118,7 @@ function settingsHTML(A, o) {
     try { got = (JSON.parse(localStorage.getItem(STORY_META) || 'null') || { endings: [] }).endings || []; } catch (e) { got = []; }
     body = `<div class="rn-set-rows">${setRow('剧情', '开场、着陆、首领战前后、虫洞过场与结局。精简 = 只留关键句；跳过 = 不放剧情（结局投票照常）。剧情中 Esc 跳过、L 回看、F 快进', segOf('story', STORY_MODES.map((m) => STORY_MODE_LABEL[m]), A.settings.story))}`
       + setRow('文字', '台词逐字出现，或整句一次出现（点击都能直接补全）', segOf('storyType', STORY_TYPES.map((m) => STORY_TYPE_LABEL[m]), A.settings.storyType))
-      + setRow('已达成的结局', '第一次达成某个结局时记在本机（只解锁剧情，不加数值）', `<span class="rn-row">${['home', 'stay', 'pact'].map((k) => `<span class="rn-chip${got.includes(k) ? ' is-ind' : ''}">${esc(ENDING_NAME[k])}${got.includes(k) ? ' ✓' : ''}</span>`).join('')}</span>`) + '</div>';
+      + setRow('已达成的结局', '第一次达成某个结局时记在本机（只解锁剧情，不加数值）', `<span class="rn-row">${['home', 'stay', 'pact'].map((k) => `<span class="rn-chip${got.includes(k) ? ' is-ind' : ''}">${got.includes(k) ? ic('check', 14) : ''}${esc(ENDING_NAME[k])}</span>`).join('')}</span>`) + '</div>';
     foot = '只影响本机怎么看；局域网里两人各自设置，进度仍然一起走';
   } else if (o.tab === 'ctl') {
     // 新手提示（新手教学岗 2026-11-21）：开 / 关 + 重置（存局外存档 ts_run_meta_v1.tut；显示放不下第 6 行，放在"操作"页第一行）
@@ -97,8 +128,20 @@ function settingsHTML(A, o) {
   } else {
     body = `<div class="rn-set-rows">${(SET_ROWS[o.tab] || []).map(([label, k, vals, desc]) => setRow(label, desc, segOf(k, vals, A.settings[k]))).join('')}</div>`;
   }
-  const tabs = [['show', '显示'], ['sound', '声音'], ['story', '剧情'], ['ctl', '操作'], ['run', '本局']].map(([k, n]) => `<button type="button" class="rn-set-tab${o.tab === k || (k === 'sound' && o.tab === 'soundAB') ? ' is-on' : ''}" data-act="setTab" data-arg="${k}"><span>${n}</span></button>`).join('');   // 字包 span：64 命中区的 ::after 不再被体检算成文字溢出（坑 VS10）
+  const tabs = [['show', '显示'], ['gfx', '画质'], ['sound', '声音'], ['story', '剧情'], ['ctl', '操作'], ['run', '本局']].map(([k, n]) => `<button type="button" class="rn-set-tab${o.tab === k || (k === 'sound' && o.tab === 'soundAB') ? ' is-on' : ''}" data-act="setTab" data-arg="${k}"><span>${n}</span></button>`).join('');   // 字包 span：64 命中区的 ::after 不再被体检算成文字溢出（坑 VS10）
   return `<div class="rn-ov"><div class="rn-ovp rn-panel is-set" data-ts="runSettings"><h3>设置</h3>${btn('', 'ovClose', null, { icon: 'close', cls: 'rn-ovx is-icon', title: '关闭（Esc）' })}<div class="rn-set-tabs">${tabs}</div>${body}<div class="rn-set-foot"><span class="rn-dim">${foot}</span></div></div></div>`;
+}
+
+/** 设置 · 本局的"重打本局"一行：局域网里有自己发起、等搭档确认的请求时换成"等待 + 撤回"。 */
+function restartRow(A) {
+  const run = A.run, lan = run.mode === 'net', me = lan && A.net ? A.net.pid : 'p1';
+  // 回到主页（普通次按钮，防 SL v1 · 2026-11-21）：每一步都已存档，直接回主菜单；战斗中也能点（回来按指令日志重放到原处）
+  const homeTip = lan ? (me === 'p1' ? '双方都回主页、房间保留；之后"继续上一局局域网存档"恢复' : '自己退出房间回主页；重新加入同一个房间码就能回来') : '进度已自动保存，可在主菜单「继续旅程」回来';
+  const home = btn('回到主页', 'saveQuit', null, { title: homeTip });
+  const desc = lan ? `每一步都自动存档（主机存）。回到主页：${homeTip}` : '每一步都自动存档：回到主页后在主菜单「继续旅程」接着这一步（战斗回到离开前那一刻）';
+  if (lan && run.rst && run.rst.by === me) return setRow('本局', `重打本局：等${esc(flow.nameOf(run, me === 'p1' ? 'p2' : 'p1'))}确认（30 秒内不回应就取消）`, `<span class="rn-row">${home}${btn('撤回重打', 'rstUndo', null, { sm: true })}</span>`);
+  const off = run.step && run.step.t === 'battle' ? '战斗中不能重打本局：打完这一场再说' : '';
+  return setRow('本局', desc, `<span class="rn-row">${home}${btn('重打本局', 'restart', null, { cls: 'is-danger', off, title: '放弃当前进度，用同一张星图、同样的角色和进阶从第一幕开头重来；这一局不结算星图点' })}</span>`);
 }
 
 /** 覆盖层的操作；处理了返回 true。 */
@@ -118,29 +161,36 @@ export function overlayAct(A, act, arg) {
       const i = String(arg).indexOf(':'), k = arg.slice(0, i), v = arg.slice(i + 1);
       A.settings[k] = v;
       if (k === 'powerSave') setPowerSave(v === '开');   // 写 localStorage + 通知当前战斗的演员渲染器
+      if (k === 'quality') { const gs = getGlobalStage(); if (gs && gs.ok) gs.setQuality(v === 'auto' ? 'auto' : Q_KEY[v] || 'high'); }   // 全局舞台：写 localStorage 'ts.render.quality' + 立即换档（世界层在低档自动退回 DOM）
       if (k === 'cutin') setCutinMode(CUTIN_MODES.find((m) => CUTIN_MODE_LABEL[m] === v) || 'all');   // 切入演出档（localStorage 'ts.cutin'）
       if (k === 'mute') setAudio('mute', v === '开');     // 写 localStorage 'ts.audio' + 立即生效
       if (k === 'cst') setCstRemind(v === '开', A.doc);   // 写 localStorage 'ts.cst' + <html data-cst>：卡面 / 选卡徽章立即藏起或出现
       if (k === 'story') setStoryMode(STORY_MODES.find((m) => STORY_MODE_LABEL[m] === v) || 'full');   // 剧情档（localStorage 'ts.story'）
       if (k === 'storyType') setStoryTyping(STORY_TYPES.find((m) => STORY_TYPE_LABEL[m] === v) || 'char');
       if (k === 'tips') { setTipsMode(v === '开'); if (v === '关' && A.tutor) A.tutor.hide(); }   // 新手提示开关（局外存档）
+      if (k === 'fs') setFsPref(v === '开', A.doc);   // 全屏游玩：写 localStorage 'ts.fullscreen'，点击当场进入 / 退出（Fullscreen API 要用户手势）
       A.renderOv();
       return true;
     }
     case 'tipsReset': resetTips(); A.renderOv(); A.toast('新手提示已重置：之后每条会重新说一次'); return true;
-    case 'saveQuit': {
-      const atMap = !A.run.step;
-      if (A.net && A.net.active() && A.run.mode === 'net') {   // 局域网：离开房间（主机的局域网存档在每次回到地图时已经存好，联机岗 2026-11-21）
-        const host = A.net.role === 'host';
-        A.net.leave(); A.ov = null; A.go('title');
-        A.toast(host ? '已离开房间：新的旅程 → 局域网 · 建房 →"继续上一局局域网存档"用原房间码重开' : '已离开房间：主机还在的话，重新加入同一个房间码就能回来');
-        return true;
-      }
-      if (atMap) flow.saveRun(A.run);
-      A.ov = null; A.go('title');
-      A.toast(atMap ? '已保存：主菜单"继续旅程"从这里接着走' : '已回主菜单："继续旅程"从最近一次回到地图时接着走');
+    // 回到主页（act 名沿用 saveQuit，老场景照常点得到）：app.js A.goHome（单人存档已是这一步；局域网主机 = 双方回主页、房间保留；客户端 = 自己退出房间）
+    case 'saveQuit': if (A.goHome) A.goHome(); else { flow.saveRun(A.run); A.ov = null; A.go('title'); } return true;
+    // 重打本局（防 SL v1，【暂定】同一种子重来、不结算局外进度）：二次确认 → 单人直接重来；局域网发请求，搭档同意才执行
+    case 'restart': {
+      const lan = A.run.mode === 'net';
+      A.ov = { t: 'cf', text: '重打本局？当前进度会丢失，从第一幕开头用同一张星图重新开始。', sub: `同样的角色、同样的进阶；这一局不结算星图点，星录已录入的保留${lan ? '。局域网：要搭档同意才会执行' : ''}`, yes: 'restartYes', yesLabel: lan ? '发起重打' : '重打本局', back: o };
+      A.renderOv();
       return true;
     }
+    case 'restartYes': {
+      const lan = A.run.mode === 'net';
+      A.ov = lan ? (o && o.back) || null : null;
+      A.renderOv();
+      A.cmd({ t: 'rstAsk', pid: 'p1' });   // 局域网的 pid 由会话按本机座位改写
+      return true;
+    }
+    case 'rstYes': case 'rstNo': A.ov = null; A.renderOv(); A.cmd({ t: 'rstAns', pid: 'p1', yes: act === 'rstYes' }); return true;
+    case 'rstUndo': A.cmd({ t: 'rstCancel', pid: 'p1' }); return true;
     case 'abandon': A.ov = { t: 'cf', text: '放弃本局？这一局按已到达的层数结算成星图点，不能撤销。', yes: 'abandonYes', yesLabel: '放弃本局', back: o }; A.renderOv(); return true;
     case 'abandonYes': A.ov = null; flow.finishRun(A.run, false); A.render(); return true;
     default: return false;

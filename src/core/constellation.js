@@ -32,6 +32,17 @@
  *   combo: {id, name, pct? | dmg, cost, clearBlock, clearStr}   合体技：对本体造成 floor(当前阶段最大生命 × 比例)（或固定 dmg）直接伤害；
  *                       比例缺省按幕取 RULES.comboPct[act]（comboPctOf），写了 pct 才覆盖；文案里的 {pct} 现填百分数；
  *                       两人各付 cost 能量（按下时付，取消时退回）；clearBlock / clearStr 先清本体格挡 / 力量
+ *   —— 终幕（终幕首领规则程序岗 2026-11-21；都"配置有才生效"，没配置的盘状态 / 事件逐位不变）——
+ *   gate: {key, open: {星位 id: 值}}   星位按盘主状态开关（星潮「潮位盘」：中心只在 e.tide === 'flood' 时开放）：动态 closed（关闭的下标）开盘时与
+ *                       每个己方回合开始重算，有变化发 constGate；关闭的星位不能点亮（同占位），已亮的照常留着
+ *   cycle: [图形 id]    每个己方回合轮换一个"指定图形"（梭长「经纬盘」）：动态 only / cyc，这一回合只有 only 能成立；开盘那一回合 = 第一个图形，
+ *                       之后每个敌方回合清盘时轮到下一个（constGate 带 only / cyc）
+ *   permanent: true     永久连星（经纬之心「归途星图」）：图形成立后它的星位永久点亮（动态 perm，保留颜色、不熄灭、不计龄），可被别的图形共用；
+ *                       每个图形一生只成立一次（动态 segs），不受 perTurn 限制，一次点亮可同时成立多个；constForm 带 perm / segs、cleared 为空
+ *   combo.pctFull       全部图形都成立后的合体技比例（归途星径：第 3 段起 pct，四段全亮 pctFull）；comboPctNow 一处判定
+ *   shape.fx 另有       healBoth（两人各回 N 生命）| clearBlock（盘主失去全部格挡）| energyBoth（两人本回合各 +N 能量，不计输送）
+ *   开盘时的遗物（终幕）：经纬罗盘（共鸣 centerLit：中心星位已点亮为两人中生命较低者的颜色）、星图碎屑（个人 constPrelit N：持有者颜色预先点亮 N 颗外圈星位，
+ *                       按 o1 → o6 取第一颗空位，不耗随机数）；预亮的星不判连星
  *
  * 点亮规则（同一套给规则、预览、模拟）：
  *   候选 = 未亮、且 match 命中的星位；排除"会把某个图形补满但图形只有一种颜色"的星位（图形的最后一颗星只能由缺的那种颜色点亮，
@@ -47,6 +58,7 @@ export const CONST_EV = Object.freeze({
   COMBO_FIRE: 'comboFire', // { eid, id, name, by: [pid], dmg }          合体技发动（随后是清格挡 / 清力量 / damage{cause: 'combo'}）
   BLOCK: 'constBlock',      // { blocked: [下标], cause: 'spore'|'det'|'form'|'combo' }   占位变化（孢冠的孢子）：之后的 blocked 全量
   SEEN: 'constSeen',        // { seen: [下标] }                            暗星盘（缄）：显形的星位全量（= 开局可见 ∪ 亮星 ∪ 亮星的相邻星位，亮星变化后重算）
+  GATE: 'constGate',        // { closed: [下标] | null, only: 图形 id | null, cyc? }   关闭的星位（gate，潮位盘：己方回合开始）/ 下一个己方回合唯一能成立的图形（cycle，经纬盘：敌方回合清盘时）全量
 });
 
 const PIDS = ['p1', 'p2'];
@@ -64,9 +76,13 @@ export function newBoard(cfg, e) {
     ...(cfg.spores ? { blocked: [] } : {}),
     ...(cfg.rotate ? { rot: 0 } : {}),
     ...(cfg.dark ? { seen: (cfg.dark.start || []).map((id) => idxOf(cfg, id)).filter((i) => i >= 0).sort((a, b) => a - b) } : {}),
+    ...(cfg.gate ? { closed: [] } : {}),
+    ...(cfg.cycle ? { only: cfg.cycle[0], cyc: 0 } : {}),
+    ...(cfg.permanent ? { perm: [], segs: [] } : {}),
   };
 }
-const isBlocked = (st, i) => !!(st.blocked && st.blocked.includes(i));
+const isBlocked = (st, i) => !!((st.blocked && st.blocked.includes(i)) || (st.closed && st.closed.includes(i)));   // 孢子占位 / gate 关闭：都不能点亮
+const isPerm = (st, i) => !!(st.perm && st.perm.includes(i));
 /** 暗星盘：第 i 颗还没显形（亮着的一律显形）。 */
 export const isHidden = (cfg, st, i) => !!(cfg && cfg.dark && st && st.seen && !st.seen.includes(i) && !(st.lit && st.lit[i]));
 
@@ -129,6 +145,8 @@ const complete = (st, sh, idx) => shapeOk(sh, colsOf(st, idx, -1, null), true);
 
 /** 这个图形本回合还能不能成立（perTurn / twins）。 */
 export function canForm(cfg, st, sh) {
+  if (cfg.permanent) return !(st.segs || []).includes(sh.id);   // 永久连星：每个图形一生一次，不受每回合上限
+  if (st.only != null && sh.id !== st.only) return false;       // 指定图形（经纬盘）：这一回合只有它能成立
   if (st.turn.length < (cfg.perTurn || 1)) return true;
   for (const [a, b] of cfg.twins || []) {
     if (a === sh.id && st.turn.includes(b) && !st.turn.includes(a)) return true;
@@ -145,6 +163,7 @@ export function chooseSlot(cfg, st, pid, pred, allow) {
     if (allow ? !allow.includes(i) : !pred(slotMatch(cfg, st, i))) continue;
     let blocked = false, key = [3, 99, 1, i];
     for (const sh of cfg.shapes) {
+      if (cfg.permanent && st.segs && st.segs.includes(sh.id)) continue;   // 已成立的永久图形不再参与判断
       const idx = shapeIdx(cfg, sh);
       if (!idx.includes(i)) continue;
       const left = idx.filter((j) => j !== i && !st.lit[j]).length;
@@ -163,9 +182,21 @@ function cmpKey(a, b) { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) re
 
 /** 一张牌会点亮哪些星位（纯函数，不改状态）：info = {paid, type, det, mark}。返回 [{slot, cause}]（按结算顺序，模拟逐颗点亮）。 */
 export function planLights(cfg, st, pid, info) {
-  const s = { lit: st.lit.slice(), turn: st.turn.slice(), blocked: st.blocked ? st.blocked.slice() : null, rot: st.rot || 0 };
+  const s = { lit: st.lit.slice(), turn: st.turn.slice(), blocked: st.blocked ? st.blocked.slice() : null, rot: st.rot || 0,
+    closed: st.closed || null, only: st.only != null ? st.only : null, segs: st.segs ? st.segs.slice() : null };
   const out = [];
   if (info.det && s.blocked && s.blocked.length) s.blocked.shift();   // 引爆先清 1 颗占位
+  // 预演成立（熄灭图形，后面的点亮可以再用这些星位；永久盘不熄、记段、同一颗可同时成立多个）
+  const formSim = (i, rec) => {
+    for (const sh of cfg.shapes) {
+      const idx = shapeIdx(cfg, sh);
+      if (!idx.includes(i) || !complete(s, sh, idx) || !canForm(cfg, s, sh)) continue;
+      s.turn.push(sh.id);
+      if (cfg.permanent) s.segs.push(sh.id); else for (const j of idx) s.lit[j] = null;
+      rec.forms = (rec.forms || []).concat(sh.id);
+      if (!cfg.permanent) break;
+    }
+  };
   const tryOne = (pred, cause) => {
     const i = chooseSlot(cfg, s, pid, pred);
     if (i < 0) return;
@@ -173,28 +204,13 @@ export function planLights(cfg, st, pid, info) {
     out.push({ slot: i, cause });
     const dust = info.dust && !s.dustDone;
     if (dust) s.dustDone = true;
-    // 预演成立（熄灭图形，后面的点亮可以再用这些星位）
-    for (const sh of cfg.shapes) {
-      const idx = shapeIdx(cfg, sh);
-      if (!idx.includes(i) || !complete(s, sh, idx) || !canForm(cfg, s, sh)) continue;
-      s.turn.push(sh.id);
-      for (const j of idx) s.lit[j] = null;
-      out[out.length - 1].forms = (out[out.length - 1].forms || []).concat(sh.id);
-      break;
-    }
+    formSim(i, out[out.length - 1]);
     if (dust) {
       const j = chooseSlot(cfg, s, pid, null, adjOf(cfg, i));
       if (j >= 0) {
         s.lit[j] = { by: pid, age: 0 };
         out.push({ slot: j, cause: 'dust' });
-        for (const sh of cfg.shapes) {
-          const idx = shapeIdx(cfg, sh);
-          if (!idx.includes(j) || !complete(s, sh, idx) || !canForm(cfg, s, sh)) continue;
-          s.turn.push(sh.id);
-          for (const k of idx) s.lit[k] = null;
-          out[out.length - 1].forms = [sh.id];
-          break;
-        }
+        formSim(j, out[out.length - 1]);
       }
     }
   };
@@ -215,7 +231,37 @@ export function openBoard(X, K, ENEMIES, e) {
   if (!cfg || S.const || S.rules.noConst) return;
   S.const = newBoard(cfg, e);
   if (K.relicNum && PIDS.some((pid) => K.relicNum(S, S.players[pid], 'starDust'))) S.const.dust = { p1: 0, p2: 0 };   // 维迦的星屑：每人每场一次
+  if (cfg.gate) S.const.closed = gateClosed(cfg, e);
+  prelight(S, K, cfg, S.const);
   K.emit(X, CONST_EV.OPEN, { board: JSON.parse(JSON.stringify(S.const)) });
+}
+
+/** 开盘时的预亮（终幕遗物；都不耗随机数、不判连星）：经纬罗盘（共鸣 centerLit）中心星位点亮为两人中生命较低者的颜色（同生命取 1P）；
+ *  星图碎屑（个人 constPrelit N）持有者颜色按 o1 → o6 点亮第一颗空着、没被关的外圈星位。暗星盘随后重算显形（快照里带着，不另发事件）。 */
+function prelight(S, K, cfg, st) {
+  let any = false;
+  if (K.sharedRelic && K.sharedRelic(S, 'centerLit')) {
+    const ci = cfg.slots.findIndex((s) => s.match && s.match.det);
+    const al = PIDS.map((pid) => S.players[pid]).filter((p) => !p.down);
+    const lo = al.length ? al.reduce((a, b) => (b.hp < a.hp ? b : a)) : null;
+    if (ci >= 0 && lo && !st.lit[ci]) { st.lit[ci] = { by: lo.id, age: 0 }; any = true; }
+  }
+  for (const pid of PIDS) {
+    const p = S.players[pid];
+    let n = K.relicNum ? K.relicNum(S, p, 'constPrelit') : 0;
+    if (!n || p.down) continue;
+    for (const id of ['o1', 'o2', 'o3', 'o4', 'o5', 'o6']) {
+      if (n <= 0) break;
+      const i = idxOf(cfg, id);
+      if (i < 0 || st.lit[i] || isBlocked(st, i)) continue;
+      st.lit[i] = { by: pid, age: 0 }; n--; any = true;
+    }
+  }
+  if (any && cfg.dark && st.seen) {
+    const set = new Set(st.seen);
+    for (let i = 0; i < st.lit.length; i++) if (st.lit[i]) { set.add(i); for (const j of adjOf(cfg, i)) set.add(j); }
+    st.seen = [...set].sort((a, b) => a - b);
+  }
 }
 
 /** 一张牌结算完：按规则点亮星位、判星座、给星座技。info = {paid, type, det, mark}。 */
@@ -231,7 +277,7 @@ export function onCard(X, K, ENEMIES, p, info) {
       const idx = shapeIdx(cfg, sh);
       if (!idx.includes(i) || !complete(st, sh, idx) || !canForm(cfg, st, sh)) continue;
       form(X, K, cfg, st, owner, sh, idx);
-      break;
+      if (!cfg.permanent) break;   // 永久盘：这一颗补满的图形都成立（不受每回合上限）
     }
   };
   const light = (pred, cause) => {
@@ -286,10 +332,17 @@ function form(X, K, cfg, st, owner, sh, idx) {
   st.turn.push(sh.id);
   st.formed++;
   S.stats.constellations++;
-  for (const j of idx) st.lit[j] = null;
+  const perm = !!cfg.permanent;
+  if (perm) {   // 永久连星：星位永久点亮（保留颜色），记段
+    st.segs.push(sh.id);
+    for (const j of idx) if (!st.perm.includes(j)) st.perm.push(j);
+    st.perm.sort((a, b) => a - b);
+  } else for (const j of idx) st.lit[j] = null;
   const unlock = !st.unlocked && st.formed >= comboAtOf(S, cfg);
   if (unlock) st.unlocked = true;
-  K.emit(X, CONST_EV.FORM, { shape: sh.id, name: sh.name, by, formed: st.formed, unlocked: st.unlocked, cleared: idx.slice(), twin });
+  K.emit(X, CONST_EV.FORM, perm
+    ? { shape: sh.id, name: sh.name, by, formed: st.formed, unlocked: st.unlocked, cleared: [], twin, perm: st.perm.slice(), segs: st.segs.slice() }
+    : { shape: sh.id, name: sh.name, by, formed: st.formed, unlocked: st.unlocked, cleared: idx.slice(), twin });
   syncSeen(X, K, cfg, st);   // 暗星盘：连成的星清掉，附近重新变暗
   const fx = sh.fx || {};
   if (fx.suppress && owner.alive) {
@@ -298,6 +351,9 @@ function form(X, K, cfg, st, owner, sh, idx) {
   }
   if (fx.blockBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) K.addBlock(X, q, fx.blockBoth, null, 'passive', X.bd ? [{ k: 'const', label: '星座 · ' + sh.name, v: fx.blockBoth }] : null); }
   if (fx.drawBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) K.drawN(X, q, fx.drawBoth); }
+  if (fx.healBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) X.H.heal(q, fx.healBoth); }            // 归途星图·翠澜
+  if (fx.energyBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) X.H.gainEnergy(q, fx.energyBoth); }  // 归途星图·织星（自己的能量，不计输送）
+  if (fx.clearBlock && owner.alive) X.H.clearBlock(owner);                                                                // 归途星图·暮阶
   if (fx.dmg && owner.alive) K.hurtEnemy(X, owner, fx.dmg);
   if (fx.land && owner.alive && owner.high) K.setStatus(X, owner, 'high', 0, null);
   if (fx.clearBlocked && st.blocked && st.blocked.length) { st.blocked = []; K.emit(X, CONST_EV.BLOCK, { blocked: [], cause: 'form' }); }
@@ -319,7 +375,7 @@ export function onEnemyTurn(X, K, ENEMIES) {
   let changed = st.turn.length > 0 || st.ready.p1 || st.ready.p2;
   for (let i = 0; i < st.lit.length; i++) {
     const l = st.lit[i];
-    if (!l) continue;
+    if (!l || isPerm(st, i)) continue;   // 永久点亮的星（归途星图）不熄、不计龄
     changed = true;
     if (l.age + 1 >= keep) st.lit[i] = null; else st.lit[i] = { by: l.by, age: l.age + 1 };
   }
@@ -330,6 +386,8 @@ export function onEnemyTurn(X, K, ENEMIES) {
   const rotN = cfg && cfg.rotate ? cfg.rotate.length : 0;
   if (rotN && owner && owner.alive) { st.rot = ((st.rot || 0) + 1) % rotN; changed = true; }
   if (changed) K.emit(X, CONST_EV.RESET, { lit: JSON.parse(JSON.stringify(st.lit)), ready: { p1: false, p2: false }, ...(rotN ? { rot: st.rot } : {}) });
+  // 指定图形（梭长「经纬盘」cycle）：清盘的同时轮到下一个图形（盘主活着才转），发 constGate 全量
+  if (cfg && cfg.cycle && owner && owner.alive) { st.cyc = (st.cyc || 0) + 1; st.only = cfg.cycle[st.cyc % cfg.cycle.length]; K.emit(X, CONST_EV.GATE, gatePayload(st)); }
   if (cfg) syncSeen(X, K, cfg, st);   // 暗星盘：熄灭的星附近重新变暗
   // 占位（孢子）：按顺序盖住没被盖的星位
   const sp = cfg && cfg.spores;
@@ -344,6 +402,30 @@ export function onEnemyTurn(X, K, ENEMIES) {
     if (ch) { st.blocked.sort((a, b) => a - b); K.emit(X, CONST_EV.BLOCK, { blocked: st.blocked.slice(), cause: 'spore' }); }
   }
 }
+
+/** 己方回合开始（engine.startTurn 抽完牌后调用）：按盘主状态重算关闭的星位（gate，星潮「潮位盘」；潮汐在敌方回合结束时翻转）；
+ *  有变化才发 constGate 全量。指定图形的轮换（cycle）在 onEnemyTurn 清盘时做（开盘那一回合 = 第一个图形）。没配置 gate 的盘什么都不做。 */
+export function onTurnStart(X, K, ENEMIES) {
+  ENEMIES_REF.d = ENEMIES;
+  const S = X.S, st = S.const;
+  if (!st) return;
+  const cfg = boardCfg(ENEMIES, st);
+  if (!cfg || !cfg.gate) return;
+  const owner = S.enemies.find((x) => x.id === st.eid);
+  let ch = false;
+  if (cfg.gate) {
+    const c = gateClosed(cfg, owner);
+    if (!st.closed || c.length !== st.closed.length || c.some((v, k) => v !== st.closed[k])) { st.closed = c; ch = true; }
+  }
+  if (ch) K.emit(X, CONST_EV.GATE, gatePayload(st));
+}
+/** gate：{key, open: {星位 id: 值}} —— 盘主 e[key] 不等于该值时这颗星位关闭（不能点亮；已亮的照常留着）。 */
+function gateClosed(cfg, owner) {
+  const out = [];
+  for (const id of Object.keys(cfg.gate.open)) { const i = idxOf(cfg, id); if (i >= 0 && (!owner || owner[cfg.gate.key] !== cfg.gate.open[id])) out.push(i); }
+  return out.sort((a, b) => a - b);
+}
+const gatePayload = (st) => ({ closed: st.closed ? st.closed.slice() : null, only: st.only != null ? st.only : null, ...(st.cyc != null ? { cyc: st.cyc } : {}) });
 
 /** 合体技指令的校验（validate 调用；返回拒绝原因键或 null）。R = REJECT 表。 */
 export function checkCombo(S, ENEMIES, cmd, R) {
@@ -376,7 +458,7 @@ export function doCombo(X, K, ENEMIES, p, on, EVN) {
   if (!both) return;
   const owner = S.enemies.find((x) => x.id === st.eid);
   const c = cfg.combo;
-  const dmg = c.dmg != null ? c.dmg : Math.floor(owner.maxHp * comboPctOf(S, c));
+  const dmg = c.dmg != null ? c.dmg : Math.floor(owner.maxHp * comboPctNow(S, cfg, st));
   st.used = true;
   st.ready = { p1: false, p2: false };
   S.stats.combo = (S.stats.combo || 0) + 1;
@@ -403,6 +485,13 @@ export function comboPctOf(S, c) {
   return t && t[S.act || 1] != null ? t[S.act || 1] : 0.22;
 }
 
+/** 现在按下的合体技比例：写了 pctFull 且全部图形都成立过（永久盘 segs 满）时用它（归途星径 20% → 25%），否则 comboPctOf。 */
+export function comboPctNow(S, cfg, st) {
+  const c = cfg && cfg.combo;
+  if (c && c.pctFull != null && st && st.segs && st.segs.length >= cfg.shapes.length) return c.pctFull;
+  return comboPctOf(S, c);
+}
+
 /** 显示用：盘的完整视图（静态 + 动态），给 selectors.constellationView。 */
 export function boardView(ENEMIES, S) {
   const st = S.const, cfg = boardCfg(ENEMIES, st);
@@ -411,15 +500,33 @@ export function boardView(ENEMIES, S) {
     id: cfg.id, name: cfg.name, eid: st.eid,
     slots: cfg.slots.map((s, i) => {
       const a = slotAt(cfg, st, i), hid = isHidden(cfg, st, i);   // 暗星盘：没显形的星位只给位置，标签 '?'、不给 match
-      return { i, id: s.id, label: hid ? '?' : a.label, x: s.x, y: s.y, match: hid ? null : a.match, lit: st.lit[i] ? st.lit[i].by : null, blocked: isBlocked(st, i), ...(cfg.dark ? { hidden: hid } : {}) };
+      return { i, id: s.id, label: hid ? '?' : a.label, x: s.x, y: s.y, match: hid ? null : a.match, lit: st.lit[i] ? st.lit[i].by : null,
+        blocked: !!(st.blocked && st.blocked.includes(i)), ...(cfg.dark ? { hidden: hid } : {}),
+        ...(cfg.gate ? { closed: !!(st.closed && st.closed.includes(i)) } : {}), ...(cfg.permanent ? { perm: isPerm(st, i) } : {}) };
     }),
-    shapes: cfg.shapes.map((sh) => ({ id: sh.id, name: sh.name, slots: shapeIdx(cfg, sh), text: sh.text || '', formedThisTurn: st.turn.includes(sh.id) })),
+    shapes: cfg.shapes.map((sh) => ({ id: sh.id, name: sh.name, slots: shapeIdx(cfg, sh), text: sh.text || '', formedThisTurn: st.turn.includes(sh.id),
+      ...(cfg.cycle ? { only: st.only === sh.id } : {}), ...(cfg.permanent ? { done: !!(st.segs && st.segs.includes(sh.id)) } : {}) })),
     formed: st.formed, comboAt: comboAtOf(S, cfg), unlocked: st.unlocked, used: st.used,
     ready: { p1: st.ready.p1, p2: st.ready.p2 },
-    combo: cfg.combo ? { id: cfg.combo.id, name: cfg.combo.name, cost: cfg.combo.cost || 0, pct: comboPctOf(S, cfg.combo),
-      text: (cfg.combo.text || '').replace('{pct}', Math.round(comboPctOf(S, cfg.combo) * 100) + '%') } : null,
+    combo: cfg.combo ? comboInfo(S, cfg, st) : null,
     perTurn: cfg.perTurn || 1, turnFormed: st.turn.length,
     rotates: !!cfg.rotate, rot: st.rot || 0,
     dark: !!cfg.dark, modes: cfg.shapes.some((sh) => sh.mode) ? cfg.shapes.map((sh) => sh.mode || 'two') : null,
+    ...(cfg.gate ? { gate: true } : {}), ...(cfg.cycle ? { only: st.only } : {}),
+    ...(cfg.permanent ? { permanent: true, segs: st.segs ? st.segs.length : 0, segMax: cfg.shapes.length } : {}),
   };
+}
+/** 合体技的显示信息（boardView / comboView）：pct = 现在按下的比例；有 pctFull 时另给全亮比例与两档伤害（现在放 N、等全亮放 M）。 */
+function comboInfo(S, cfg, st) {
+  const c = cfg.combo, pctNow = comboPctNow(S, cfg, st);
+  const owner = S.enemies.find((x) => x.id === st.eid);
+  const pc = (v) => Math.round(v * 100) + '%';
+  const o = { id: c.id, name: c.name, cost: c.cost || 0, pct: pctNow,
+    text: (c.text || '').replace('{pct}', pc(c.pct != null ? c.pct : pctNow)).replace('{pctFull}', c.pctFull != null ? pc(c.pctFull) : '') };
+  if (c.pctFull != null) {
+    o.pctFull = c.pctFull;
+    o.full = !!(st.segs && st.segs.length >= cfg.shapes.length);
+    if (owner && c.dmg == null) { o.dmgNow = Math.floor(owner.maxHp * pctNow); o.dmgFull = Math.floor(owner.maxHp * c.pctFull); }
+  }
+  return o;
 }

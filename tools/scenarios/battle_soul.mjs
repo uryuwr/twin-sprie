@@ -17,7 +17,7 @@ import {
 } from './battle_lib.mjs';
 
 const decks = () => ({ p1: core.STARTER_DECK.p1.slice(), p2: core.STARTER_DECK.p2.slice() });
-// 调试入口（?enc=）开战时带角色名（1P 露缇亚 / 2P 菲儿，从 CHARACTERS 取；UI 动效统一落地 2026-11-21 修诊断 #11）：node 侧同一份配置，校验和才对得上
+// 调试入口（?enc=）开战时带角色名（1P 露缇亚 / 2P 菲尔，从 CHARACTERS 取；UI 动效统一落地 2026-11-21 修诊断 #11）：node 侧同一份配置，校验和才对得上
 const names = () => ({ p1: core.CHARACTERS.lutia.name, p2: core.CHARACTERS.gunner.name });
 
 /** ① 的指令序列：返回 {cmds, fatal（让 1P 倒下的那条指令下标）, sumBefore, sumAfter}。 */

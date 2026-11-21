@@ -24,7 +24,8 @@
  * 第二幕首领（技术美术 2026-11-21）：huanmu / qiandeng / hengSun / hengMoon / hengUnion 先是 work/act2_boss_art/build_actors.mjs 的程序占位，
  *   同日换成生图演员（work/act2_art/build.mjs，id 不变；占位脚本遇到生图资产会跳过）；
  *   ENEMY_ACTORS_P2 = 首领阶段二换造型的演员（一起预载），stage 在 e.phase 变成 2 的那一次用 replaceActor 原地换（cast.p2Of(key)）。
- *   说明 doc/twin-spire/dev/第二幕首领_程序演员_v1.md；第三幕（jian / iceArmor / qianxu / hawk3 / snowfang，阶段二 jian2 / qianxu2 / hawk32）同法，见 dev/第三幕首领_程序演员_v1.md。
+ *   说明 doc/twin-spire/dev/第二幕首领_程序演员_v1.md；第三幕（jian / iceArmor / qianxu / hawk3 / snowfang，阶段二 jian2 / qianxu2 / hawk32）同法，见 dev/第三幕首领_程序演员_v1.md；
+ *   终幕（loomGuard / starTide / shuttleLord，阶段二 loomGuard2 / starTide2 / shuttleLord2；经纬三段 warpLoom / vegaWeft / loomHeart）见 dev/终幕首领_程序演员_v1.md。
  */
 import { createActorRenderer, createSkeletalActorFactory, actorIdOf, urlSource, mapSource, DEFAULT_VIEW_RECT, ASSET_ROOT, procSource, isProcActor } from '../../actors/index.js';
 import { CHARACTERS, SUBSPECIES, ENEMIES } from '../../core/index.js';
@@ -78,6 +79,14 @@ const ENEMY_ACTORS_BASE = Object.freeze({
   qianxu: 'qianxu',     // 守门者·千须（阶段一须林；阶段二深喉见 ENEMY_ACTORS_P2）
   hawk3: 'hawk3',       // 守门者·霜冠 · 霍克（阶段二冰冠解冻见 ENEMY_ACTORS_P2）
   snowfang: 'snowfang', //   └ 冰狼雪牙（部件）
+  // —— 终幕首领（work/act4_boss_art/build_actors.mjs，终幕程序演员岗 2026-11-21；dev/终幕首领_程序演员_v1.md）——
+  //    织机守卫 / 梭长 / 经 / 维迦 = 生图到位前的程序占位（整目录替换，键不变）；星潮、经纬之心 = 代码即正式形象。经纬三段是三个独立敌人，依次站首领位
+  loomGuard: 'loomGuard',     // 守关 · 织机守卫·回响（阶段二织网见 ENEMY_ACTORS_P2；孢冠回响的 sporePod 复用 spore，站宿主身前）
+  starTide: 'starTide',       // 守关 · 星潮·无昼（阶段二大潮见 ENEMY_ACTORS_P2）
+  shuttleLord: 'shuttleLord', // 守关 · 梭长·考线者（阶段二终考见 ENEMY_ACTORS_P2）
+  warpLoom: 'warpLoom',       // 最终首领 · 经纬 阶段一「经」
+  vegaWeft: 'vegaWeft',       // 最终首领 · 阶段二「纬·维迦」（生成时补播 transform：光丝聚拢）
+  loomHeart: 'loomHeart',     // 最终首领 · 阶段三「织·经纬之心」（生成时补播 transform：环一道道展开）
   dummy: 'dummy',       // 木桩（调试；程序演员）
   // —— 第二幕（程序演员：灯烬蛾 / 灯笼精 / 沙脊鳐 / 机关弩车 / 执灯使的灯笼 = 代码画；持灯学徒 / 砂阶蜥 / 巡卫偶 / 执灯使 / 鸣钟机楼 / 拽阶巨偶 =
   //    生图 + 单图程序网格与权重（work/act2_art/build.mjs，2026-11-21；钟摆、缆绳是代码画的附加件；执灯使背后的灯笼擦掉了，由部件敌人 heraldLantern 演）——
@@ -116,6 +125,9 @@ export const ENEMY_ACTORS_P2 = Object.freeze({
   jian: 'jian2',          // 缄 · 渊心（第三幕）
   qianxu: 'qianxu2',      // 千须 · 深喉
   hawk3: 'hawk32',        // 霜冠 · 冰冠解冻（冰冠碎成三块、冰团化去一截）
+  loomGuard: 'loomGuard2',     // 终幕 · 织机守卫 · 织网（换上后补播 transform：经纬网张开、多一对梭）
+  starTide: 'starTide2',       // 终幕 · 星潮 · 大潮（身后再起一道浪、远侧的臂扬起）
+  shuttleLord: 'shuttleLord2', // 终幕 · 梭长 · 终考（冠环展开成经纬盘、升起第二枚梭）
 });
 
 /** 要预载的演员（去重，跳过 null）。extra = 另外要一起预载的映射（阶段二演员表）。 */
@@ -289,25 +301,54 @@ export function createCast(o) {
     syncVisible();
   }
 
-  /* 顿帧（UI 动效统一 · 导演 HIT 表）：命中那一刻把演员时间压到几乎停住 ms 毫秒（不能用 setSpeed(0)：0 = 快进到结局），
-   * 到点恢复成 vm.speed；冻结期间 sync 只记目标速度不写。一次性计时器，不起循环。 */
-  let want = 1, frozen = 0;
+  /* 导演时钟（顿帧 + 慢放，特效 v2 · 敌人母题 / 演员跟慢放 2026-11-21）：
+   *   顿帧（UI 动效统一 · 导演 HIT 表）：命中那一刻把演员时间压到几乎停住 ms 毫秒（不能用 setSpeed(0)：0 = 快进到结局）；
+   *   慢放：稀有卡收尾 / 合体技 / 敌人大招的特效慢放（vfx.slow）演员一起慢——订阅全局舞台特效引擎的 onWarp（同一条时间扭曲：先顿帧、再慢放、再 1:1）。
+   *   一条时间线 { 顿帧到几时, 慢放到几时, 慢放倍率 }，演员速度 = vm.speed × 当前段倍率；到段尾一次性计时器切下一段，不起循环。
+   *   sync 只记目标速度，按时间线写。 */
+  let want = 1, timer = 0;
+  const TL = { f: 0, s: 0, k: 1 };   // 墙钟毫秒（performance.now）
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const FREEZE_K = 0.02;
+  function applyClock() {
+    if (r.disposed) return;
+    if (timer) { clearTimeout(timer); timer = 0; }
+    const t = now();
+    let k = 1, next = 0;
+    if (t < TL.f) { k = FREEZE_K; next = TL.f; }
+    else if (t < TL.s) { k = TL.k; next = TL.s; }
+    r.setSpeed(want > 0 ? want * k : want);
+    if (next) timer = setTimeout(applyClock, Math.max(1, next - t + 1));
+  }
   function sync(vm) {
     if (!vm || typeof vm.speed !== 'number' || r.disposed) return;
+    if (want === vm.speed && !timer) return r.setSpeed(want);   // 值没变渲染器自己跳过
     want = vm.speed;
-    if (!frozen) r.setSpeed(want);
+    applyClock();
   }
   const canFreeze = !o.renderer;   // 注入的渲染器（单测假时钟）不顿帧：恢复计时器走真时钟，假时钟里会一直停着
   function freeze(ms) {
     if (!canFreeze || !(ms > 0) || r.disposed || !(want > 0)) return;
-    if (frozen) clearTimeout(frozen);
-    r.setSpeed(want * 0.02);
-    frozen = setTimeout(() => { frozen = 0; if (!r.disposed) r.setSpeed(want); }, ms);
+    const t = now();
+    TL.f = Math.max(TL.f, t + ms);
+    if (TL.s > t && TL.s < TL.f) TL.s = TL.f;
+    applyClock();
   }
+  /** 特效引擎的时间扭曲（剩余顿帧秒、剩余慢放秒、慢放倍率）→ 演员时间线（取更长的那一个，不缩短已有的顿帧）。 */
+  function warp(w) {
+    if (!canFreeze || !w || r.disposed) return;
+    const t = now();
+    if (!(w.freeze > 0) && !(w.slow > 0)) { if (TL.s > t && TL.f <= t) { TL.s = t; applyClock(); } return; }   // 清场：慢放立刻结束（顿帧留给自己的计时器）
+    if (w.freeze > 0) TL.f = Math.max(TL.f, t + w.freeze * 1000);
+    if (w.slow > 0 && w.k > 0 && w.k < 1) { TL.s = Math.max(TL.s, Math.max(TL.f, t + w.freeze * 1000) + w.slow * 1000); TL.k = w.k; }
+    applyClock();
+  }
+  const offWarp = gs && gs.vfx && typeof gs.vfx.onWarp === 'function' ? gs.vfx.onWarp(warp) : null;
 
   function destroy() {
     if (offPS) offPS();
-    if (frozen) { clearTimeout(frozen); frozen = 0; }
+    if (timer) { clearTimeout(timer); timer = 0; }
+    if (offWarp) offWarp();
     if (mo) { mo.disconnect(); mo = null; }
     if (rzT) { clearTimeout(rzT); rzT = 0; }
     if (own && !gs && win && win.removeEventListener) win.removeEventListener('resize', onResize);
@@ -321,6 +362,8 @@ export function createCast(o) {
 
   return {
     factory, wants, ready, refit, sync, freeze, destroy, syncVisible, setAct,
+    /** 测试：演员时间线（导演时钟）与当前倍率。 */
+    clock: () => ({ freezeUntil: TL.f, slowUntil: TL.s, k: TL.k, want, speed: r.speedNow != null ? r.speedNow : null }),
     /** 统一渲染的全局舞台（旧画面为 null）。 */
     get stage() { return gs; },
     get unified() { return !!gs; },

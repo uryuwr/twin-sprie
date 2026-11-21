@@ -2,7 +2,7 @@
  * 运行：node tools/run.mjs act3_flow（1280×720）；W=1600 H=900 node tools/run.mjs act3_flow 再跑一次。
  * 走：第二幕首领胜利 → 碎片 2 / 4 → 虫洞过场（写明前往第 3 幕）→ 第三幕着陆「冰面上的信标」→ 第三幕地图（Ⅲ 渊冰星、暗域：远处节点是灰点、
  *   顶栏写明"暗域"）→ 第三幕普通战（敌人是第三幕的、演员有形象、顶栏第三幕、状态牌卡面能显示）→ 第三幕事件（id ≥ 301）
- *   → 第三幕宝箱（霜港殖民塔）→ 存档 → 整页刷新 → 继续旅程回到第三幕 → 第三幕首领胜利 → 碎片 3 / 4 → 虫洞 → 通关结算（3 幕）。
+ *   → 第三幕宝箱（霜港殖民塔）→ 存档 → 整页刷新 → 继续旅程回到第三幕 → 第三幕首领胜利 → 碎片 3 / 4 → 虫洞 → 终幕着陆（MAX_ACT = 4 起；终幕流程见 act4_flow）。
  * 每屏查：不滚动、按钮点得到、__errors 为空；截图 work/shots/act3_flow_<尺寸>_*.png。 */
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, textOverflow } from './battle_lib.mjs';
 
@@ -143,7 +143,7 @@ export default async function (page, c) {
   }
   check(`${TAG} 第三幕事件（id ≥ 301）`, evId >= 301, evId);
   const ev = await page.evaluate(() => (document.querySelector('[data-ts="runEvent"]') || {}).textContent || '');
-  check(`${TAG} 事件有菲儿 / 露缇亚的台词`, /菲儿/.test(ev) && /露缇亚/.test(ev), ev.slice(0, 160));
+  check(`${TAG} 事件有菲尔 / 露缇亚的台词`, /菲尔/.test(ev) && /露缇亚/.test(ev), ev.slice(0, 160));
   await shot(page, c, '第三幕事件 ' + evId, 'event_' + evId);
 
   /* 6. 第三幕宝箱（霜港殖民塔） */
@@ -168,7 +168,7 @@ export default async function (page, c) {
   const rl = await page.evaluate(() => ({ act: window.__run.app.run && window.__run.app.run.act, nm: (document.querySelector('.sm-top .nm') || {}).textContent }));
   check(`${TAG} 刷新后继续旅程回到第三幕`, rl.act === 3 && rl.nm === '渊冰星', rl);
 
-  /* 8. 第三幕首领胜利 → 碎片 3 / 4 → 虫洞 → 通关结算（终幕接入前，第三幕之后按通关处理） */
+  /* 8. 第三幕首领胜利 → 碎片 3 / 4 → 虫洞 → 终幕着陆（终幕接入后；终幕的通关结算在 act4_flow） */
   await page.evaluate(() => {
     const R = window.__run, A = R.app, flow = R.flow, run = A.run;
     run.steps = []; run.step = { t: 'battle', kind: 'boss', enc: run.bossId, tag: '' };
@@ -184,10 +184,10 @@ export default async function (page, c) {
   await page.waitForFunction(() => window.__run.screen() === 'worm', null, { timeout: 5000 }).catch(() => {});
   await shot(page, c, '虫洞过场（第三幕末）', 'worm3');
   await clickSel(page, '[data-act="wormGo"]');
-  await page.waitForFunction(() => window.__run.screen() === 'result', null, { timeout: 8000 }).catch(() => {});
-  const res = await page.evaluate(() => ({ s: window.__run.screen(), h: (document.querySelector('.rn-hdr h2') || {}).textContent, r: window.__run.app.run && window.__run.app.run.result }));
-  check(`${TAG} 第三幕通关结算：按幕显示（3 幕、3 个首领）`, res.s === 'result' && res.r && res.r.act === 3 && res.r.cleared === 3 && res.r.allClear && /通关/.test(res.h || ''), res);
-  await shot(page, c, '通关结算', 'result');
+  await page.waitForFunction(() => window.__run.app.run && window.__run.app.run.act === 4, null, { timeout: 8000 }).catch(() => {});
+  const res = await page.evaluate(() => { const r = window.__run.app.run; return { s: window.__run.screen(), act: r && r.act, landing: r && r.step && r.step.landing, acts: r && r.acts.length }; });
+  check(`${TAG} 第三幕虫洞后进终幕着陆（星径终点）`, res.s === 'box' && res.act === 4 && res.landing === 4 && res.acts === 3, res);
+  await shot(page, c, '终幕着陆（第三幕之后）', 'to_act4');
 
   check(`${TAG} 控制台没有 error`, con.error.length === 0, con.error.slice(0, 5));
   if (con.warn.length) warn(`${TAG} 控制台警告 ${con.warn.length} 条`, con.warn.slice(0, 6));

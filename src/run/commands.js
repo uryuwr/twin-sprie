@@ -16,16 +16,19 @@ import * as flow from './flow.js';
 import { rngOf } from './rng.js';
 import * as SH from './shop.js';
 import { removePrice } from './rules_local.js';
-import { cardName, plainText, transferWhy } from './core_adapter.js';
+import { cardName, plainText, transferWhy, isCurse, isLinked } from './core_adapter.js';
 import { eventById, resolveEvent, resolveVotes, resolveClaims, needWhy } from './events.js';
 import { ECON } from './data/run_data.js';
 import { actOf } from './acts.js';
-import { STORY_CMDS, storySplit } from '../story/cmds.js';   // 剧情演出：storyDone / storyForce / storyVote / storyWheel / storyEnd（剧情演出岗 2026-11-21）
+import { STORY_CMDS, storySplit } from '../story/cmds.js';
+import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / storyForce / storyVote / storyWheel / storyEnd（剧情演出岗 2026-11-21）
 
 /** 局内指令修订号：指令语义变了就 +1（进联机版本串，两端不一致不能入座）。
  *  2：每人自己的当前步骤（viewOf / run.lanes / 先去地图投票 / rtake，零碎交互岗 2026-11-21）。
- *  3：剧情演出指令 story*（run.story：看过的段落、选择支、结局投票；剧情演出岗 2026-11-21）。 */
-export const RUN_REV = 3;
+ *  3：剧情演出指令 story*（run.story：看过的段落、选择支、结局投票；剧情演出岗 2026-11-21）。
+ *  4：重打本局 rstAsk / rstAns / rstCancel（run.rst 待确认的请求；玩法系统 · 防 SL v1 2026-11-21）。
+ *  5：首局第 0 层 step.mine（每人只能挑自己面前的 2 件）、共享柜台"意向 + 优先星"want / 撞车交接（st.want、run.prioOn；玩法系统兼联机岗 2026-11-21）。 */
+export const RUN_REV = 5;
 
 const { other, PIDS } = flow;
 const isPid = (p) => p === 'p1' || p === 'p2';
@@ -111,6 +114,16 @@ export function unlane(run) {
   return run;
 }
 
+/* ---------- 单人双控的共修：两栏选牌器（主流程 §5 灰盒未做项；局域网里两张选牌各进各的车道，不走这里） ---------- */
+/** st 是"替搭档升级联动牌"的选牌、队列下一张正好是搭档替自己挑的那张 → 返回那一张（第二栏），否则 null。只在单人双控成立。 */
+export function pickPair(run, st) {
+  if (!run || net(run) || !st || st.t !== 'pick' || st.mode !== 'upgrade' || !st.linked || !isPid(st.by)) return null;
+  const n = run.steps && run.steps[0];
+  return n && n.t === 'pick' && n.mode === 'upgrade' && n.linked && n.by === other(st.by) && n.pid === other(st.pid) ? n : null;
+}
+/** 共修那一栏有没有能升级的联动牌（没有就不要求选）。 */
+export const pairCan = (run, s) => run.P[s.pid].deck.some((x) => !x.up && !isCurse(x.id) && isLinked(x.id));
+
 /* ---------- 收货（商店 / 报价共用） ---------- */
 function deliver(run, w, payer, to, isRelic, fx) {
   if (isRelic) flow.addRelic(run, to, flow.relicItem(w.id), fx);
@@ -146,6 +159,22 @@ function mapVotes(run) {
 }
 function goNode(run, k, fx) { run.mv = null; flow.enterNode(run, k, fx); }
 
+/* ---------- 重打本局（防 SL v1；设计 doc/twin-spire/design/存档与防SL_v1.md §5） ----------
+ * 同一种子、同一对角色、同一进阶、同一份开局局外快照，从第一幕开头重来（flow.restartRun）；不结算星图点、不写局外进度（等同放弃不结算）。
+ * 单人双控：rstAsk 直接执行（界面先弹二次确认）。局域网：rstAsk 挂一份待确认的请求 run.rst = {by}，搭档 rstAns 同意才执行；
+ * 拒绝 / 发起人撤回 / 主机 RST_MS 内没等到回应（主机发 rstCancel{why: 'timeout'}）就取消。执行 = 原地换掉 run 的全部字段（两端同序，校验和一致）。 */
+export const RST_MS = 30000;
+const RST_WHY = (run) => (run.result ? '这一局已经结算了' : run.step && run.step.t === 'battle' ? '战斗中不能重打本局：打完这一场再说' : '');
+function doRestart(run, fx) {
+  const fresh = flow.restartRun(run);
+  if (run.story) initStory(fresh);   // 原局带剧情（真入口开局）→ 新局也带，从开场重新放（看过的不记，重打 = 从头来）
+  for (const k of Object.keys(run)) delete run[k];
+  Object.assign(run, fresh);
+  fx.toast('重打本局：从第一幕开头、同一张星图重新开始');
+}
+/** 局域网：现在有没有待确认的重打请求（主机据此挂超时）。 */
+export const pendingRestart = (run) => (run && run.mode === 'net' && run.rst ? run.rst : null);
+
 /* ======================================================================
  * 指令表：t → { step: 步骤类型（'map' = 在地图上）, owner(run, c, st) → 'p1'|'p2'|'any'|'host', run(run, c, st, fx) → {ok, reason} }
  * owner 只在局域网生效（主机校验 cmd.pid）；单人双控一人可以替两个角色下指令。
@@ -157,6 +186,7 @@ const H = {
     run(run, c, st) {
       if (!isPid(c.who) || !Number.isInteger(c.i) || !st.items[c.i]) return no('没有这件');
       const o = other(c.who);
+      if (st.mine && !(st.mine[c.who] || []).includes(c.i)) return no(`这件在${nm(run, o)}面前：每人从自己的 2 件里挑 1 件`);   // 首局第 0 层
       if (!net(run) && st.own[o] === c.i) return no(`这件已经给了${nm(run, o)}`);
       st.own[c.who] = st.own[c.who] === c.i ? null : c.i;
       unbar(run, st, c.who);
@@ -188,7 +218,7 @@ const H = {
       if (st.own.p1 === st.own.p2) {
         // 撞车：持优先星的一方先拿；另一方从剩下的里再选，优先星随即交给他
         const win = run.prio || 'p1', lose = other(win), name = (flow.relicItem(st.items[st.own[win]].id) || flow.supplyDef(st.items[st.own[win]].supply) || {}).name || '这件';
-        st.own[lose] = null; b[lose] = false; run.prio = lose; st.clash = (st.clash || 0) + 1;
+        st.own[lose] = null; b[lose] = false; run.prio = lose; run.prioOn = true; st.clash = (st.clash || 0) + 1;   // prioOn：第一次真撞车后优先星才常驻头像徽章（局内流程 §2.3）
         fx.toast(`撞车：${nm(run, win)}持优先星，先拿「${name}」；优先星交给${nm(run, lose)}，${nm(run, lose)}从剩下的里再选`);
         return ok();
       }
@@ -307,18 +337,43 @@ const H = {
     },
   },
 
-  /* —— 选牌器（升级 / 删卡 / 交换）：操作者 = st.by（缺省 = 牌组主人） —— */
+  /* —— 选牌器（升级 / 删卡 / 交换）：操作者 = st.by（缺省 = 牌组主人） ——
+   * 单人双控的共修：两张"替对方升级联动牌"的选牌连在一起（pickPair）时两栏同屏：c.k = 1 指第二栏（队列里那一张），pkGo / pkSkip 带 both 一次结算两栏。 */
   pkSel: {
     step: 'pick', owner: (run, c, st) => st.by || st.pid,
-    run(run, c, st) { if (!run.P[st.pid].deck.some((x) => x.u === c.u)) return no('牌组里没有这张'); st.sel = c.u; return ok(); },
+    run(run, c, st) {
+      const tg = c.k === 1 ? pickPair(run, st) : st;
+      if (!tg) return no('没有第二栏');
+      if (!run.P[tg.pid].deck.some((x) => x.u === c.u)) return no('牌组里没有这张');
+      tg.sel = c.u;
+      return ok();
+    },
   },
   pkPage: {
     step: 'pick', owner: (run, c, st) => st.by || st.pid,
-    run(run, c, st) { if (c.d !== 1 && c.d !== -1) return no('翻页方向不对'); st.page = (st.page || 0) + c.d; st.sel = null; return ok(); },
+    run(run, c, st) {
+      const tg = c.k === 1 ? pickPair(run, st) : st;
+      if (!tg) return no('没有第二栏');
+      if (c.d !== 1 && c.d !== -1) return no('翻页方向不对');
+      tg.page = (tg.page || 0) + c.d; tg.sel = null;
+      return ok();
+    },
   },
   pkGo: {
     step: 'pick', owner: (run, c, st) => st.by || st.pid,
     run(run, c, st, fx) {
+      if (c.both) {
+        const pr = pickPair(run, st);
+        if (!pr) return no('没有第二栏');
+        for (const s of [st, pr]) if (!run.P[s.pid].deck.some((x) => x.u === s.sel) && pairCan(run, s)) return no(`${nm(run, s.by)}那一栏还没选（替${nm(run, s.pid)}升哪张）`);
+        for (const s of [st, pr]) {
+          const card = run.P[s.pid].deck.find((x) => x.u === s.sel);
+          const msg = card ? flow.applyPick(run, s, card) : '';
+          if (msg) fx.toast(msg.replace(/^!/, ''), msg[0] === '!');
+        }
+        donePick(run, st); donePick(run, pr);
+        return ok();
+      }
       const card = run.P[st.pid].deck.find((x) => x.u === st.sel);
       if (!card) return no('先在左边选一张');
       // 车道里的商店删卡：商店还是共享步骤 run.step（不在 run.steps 里），交给 applyPick 记"删过 / 替搭档付过"
@@ -331,7 +386,12 @@ const H = {
   },
   pkSkip: {
     step: 'pick', owner: (run, c, st) => st.by || st.pid,
-    run(run, c, st) { if (!st.optional) return no('这一步要选一张'); donePick(run, st); return ok(); },
+    run(run, c, st) {
+      if (!st.optional) return no('这一步要选一张');
+      if (c.both) { const pr = pickPair(run, st); if (!pr) return no('没有第二栏'); donePick(run, st); donePick(run, pr); return ok(); }
+      donePick(run, st);
+      return ok();
+    },
   },
 
   /* —— 归途星图碎片 / 虫洞（同步：两人都看完或跳过才走） —— */
@@ -358,6 +418,18 @@ const H = {
       const r = SH.buy(run, st, c.where, c.i, payer, to, nameFn(run));
       if (!r.ok) return no(r.why);
       deliver(run, r.w, payer, to, r.isRelic, fx);
+      if (r.clash) fx.toast(`撞车：两人都想买，${nm(run, payer)}持优先星先买下；优先星交给${nm(run, other(payer))}`);
+      return ok();
+    },
+  },
+  // 共享柜台"想买"（意向，局内流程 §3.1）：切换；搭档看得见；撞同一件时看优先星（规则在 shop.js clashWhy / buy）
+  want: {
+    step: 'shop', owner: (run, c) => c.pid,
+    run(run, c, st) {
+      if (!isPid(c.pid) || !Number.isInteger(c.i)) return no('没有这件商品');
+      const why = SH.wantWhy(run, st, c.where, c.i, c.pid);
+      if (why) return no(why);
+      SH.toggleWant(st, c.where, c.i, c.pid);
       return ok();
     },
   },
@@ -424,6 +496,7 @@ const H = {
       if (!net(run)) { flow.nextStep(run); return ok(); }
       st.left = st.left || { p1: false, p2: false };
       st.left[c.pid] = true;
+      SH.dropWants(st, c.pid);   // 离店 = 自己在柜台上的"想买"作废（局内流程 §3.1 对照表）
       barrier(run, st, c.pid, () => flow.nextStep(run));
       return ok();
     },
@@ -702,6 +775,43 @@ const H = {
     },
   },
 
+  /* —— 重打本局（单人直接执行；局域网要搭档确认） —— */
+  rstAsk: {
+    step: '*', shared: true, owner: (run, c) => c.pid,
+    run(run, c, st, fx) {
+      const why = RST_WHY(run);
+      if (why) return no(why);
+      if (!net(run)) { doRestart(run, fx); return ok(); }
+      if (run.rst && run.rst.by === c.pid) return no('已经发起了：等搭档确认');
+      if (run.rst) { doRestart(run, fx); return ok(); }   // 两人先后都点了"重打"= 同意
+      run.rst = { by: c.pid };
+      fx.toast(`${nm(run, c.pid)}想重打本局：等${nm(run, other(c.pid))}确认（${RST_MS / 1000} 秒内不回应就取消）`);
+      return ok();
+    },
+  },
+  rstAns: {
+    step: '*', shared: true, owner: (run) => (run.rst ? other(run.rst.by) : 'any'),
+    run(run, c, st, fx) {
+      if (!run.rst) return no('没有待确认的重打请求');
+      if (c.pid === run.rst.by) return no('要由搭档来确认');
+      if (!c.yes) { const by = run.rst.by; run.rst = null; fx.toast(`${nm(run, other(by))}没有同意重打：继续这一局`); return ok(); }
+      const why = RST_WHY(run);
+      if (why) { run.rst = null; return no(why); }
+      doRestart(run, fx);
+      return ok();
+    },
+  },
+  rstCancel: {
+    step: '*', shared: true, owner: (run) => (run.rst ? run.rst.by : 'any'),
+    run(run, c, st, fx) {
+      if (!run.rst) return no('没有待确认的重打请求');
+      const by = run.rst.by;
+      run.rst = null;
+      fx.toast(c.why === 'timeout' ? `${nm(run, other(by))}没有回应：重打本局已取消` : `${nm(run, by)}撤回了重打请求`);
+      return ok();
+    },
+  },
+
   /* —— 剧情演出（src/story/cmds.js；剧情门按共享步骤现算，看过的记在 run.story） —— */
   ...STORY_CMDS,
 };
@@ -765,7 +875,7 @@ export function actOwner(run, screen, act, arg, viewer) {
   switch (screen + '.' + act) {
     case 'box.boxGive': case 'reward.rpick': case 'reward.rgift': case 'camp.camp': case 'camp.two': case 'event.evEach': return isPid(first) ? first : null;
     case 'reward.rskip': case 'reward.ungift': case 'chest.unlock': case 'shop.shopRefresh': case 'shop.op': case 'map.mapWho': return isPid(a) ? a : null;
-    case 'shop.buy': { const parts = a.split(':'); return isPid(parts[2]) ? parts[2] : null; }
+    case 'shop.buy': case 'shop.want': { const parts = a.split(':'); return isPid(parts[2]) ? parts[2] : null; }
     case 'pick.pkSel': case 'pick.pkPage': case 'pick.pkGo': case 'pick.pkSkip': return st ? st.by || st.pid : null;
     case 'split.splitBuy': case 'split.splitRemove': case 'split.splitLeave': return st && st.shopPid ? st.shopPid : null;
     case 'split.splitCamp': return st && st.shopPid ? other(st.shopPid) : null;

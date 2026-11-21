@@ -58,7 +58,8 @@ function simulate(m, path, team) {
   path.forEach(function (k) {
     let t = m.type[k], i;
     if (t === 'F') for (i = 0; i < 2; i++) h[i] -= 7;
-    else if (t === 'E' || t === 'V') for (i = 0; i < 2; i++) h[i] -= 15;   // V = 异变战「星蚀之夜」：掉血按精英估（亚种分布岗 2026-11-21，模拟两人合计 p50 见设计文档 §5）
+    else if (t === 'E' || t === 'V') for (i = 0; i < 2; i++) h[i] -= 15;
+    else if (t === 'G') for (i = 0; i < 2; i++) h[i] -= 20;   // 终幕守关首领：按首领档估   // V = 异变战「星蚀之夜」：掉血按精英估（亚种分布岗 2026-11-21，模拟两人合计 p50 见设计文档 §5）
     else if (t === 'Q') for (i = 0; i < 2; i++) h[i] -= 1.5;
     else if (t === 'C') for (i = 0; i < 2; i++) h[i] = Math.min(mx[i], h[i] + mx[i] * 0.3);
     else if (t === 'D') { i = h[0] / mx[0] <= h[1] / mx[1] ? 0 : 1; h[i] = Math.min(mx[i], h[i] + mx[i] * 0.3); }

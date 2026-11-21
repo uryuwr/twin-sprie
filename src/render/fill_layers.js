@@ -125,28 +125,37 @@ void main(){
 const hsh = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const avoid = (x, y) => (x > 300 && x < 1350 && y > 280 && y < 470 ? 0.35 : 1);
 /** 第 act 幕的粒子表：[x, y, 半径, 朝向, [r,g,b], α（负 = 短线）]。 */
-export function fillParticles(t, act, cols) {
-  const out = [];
-  const kind = { 1: 'seed', 2: 'ember', 3: 'snow', 4: 'mote' }[act] || 'seed';
+const KIND = { 1: 'seed', 2: 'ember', 3: 'snow', 4: 'mote' };
+const XS = [120, 260, 540, 700, 980, 1180, 1400, 1520], YS = [140, 300, 90, 180, 120, 210, 300, 150];
+/** 粒子直接写进预分配的 P（x, y, 尺寸, 角度）/ C（r, g, b, α）：帧里零分配（世界层迁 GPU 收尾 2026-11-21：原来每帧新建 22 个数组）。返回粒子数（≤ 32）。 */
+export function fillParticlesInto(t, act, cols, P, C) {
+  const kind = KIND[act] || 'seed';
+  let n = 0;
+  const put = (x, y, s, r, c, a) => { const o = n * 4; P[o] = x; P[o + 1] = y; P[o + 2] = s; P[o + 3] = r; C[o] = c[0]; C[o + 1] = c[1]; C[o + 2] = c[2]; C[o + 3] = a; n++; };
   for (let i = 0; i < 14; i++) {
     if (kind === 'snow') {        // 海雪：从穹顶缓慢落下，微微横飘（圆点）
       const per = 16 + 8 * hsh(i), ph = (t / per + hsh(i + 9)) % 1;
       const x = 80 + hsh(i + 3) * 1440 + 30 * Math.sin(t * 0.4 + i), y = -20 + ph * 700;
-      out.push([x, y, 2.2 + 1.2 * hsh(i + 5), 0, cols.thread, 0.6 * Math.sin(Math.PI * ph) * avoid(x, y)]);
+      put(x, y, 2.2 + 1.2 * hsh(i + 5), 0, cols.thread, 0.6 * Math.sin(Math.PI * ph) * avoid(x, y));
     } else {                      // 草籽 / 灯烬 / 微粒：从右下往左上（隙口）漂（短线）
       const per = 14 + 8 * hsh(i), ph = (t / per + hsh(i + 9)) % 1;
       const x = 1640 - ph * 1700, y = 640 - ph * 520 + 60 * Math.sin(t * 0.6 + i * 2.1) + (hsh(i + 3) - 0.5) * 300;
       const c = kind === 'ember' ? cols.accent : kind === 'mote' ? cols.gold : cols.seed;
       const a = Math.min(0.85, 0.77 * Math.sin(Math.PI * ph)) * avoid(x, y);
-      out.push([x, y, 2.6 + 0.9 * hsh(i + 5), Math.atan2(-0.31, -1) + 0.25 * Math.sin(t + i), c, kind === 'ember' ? a : -a]);
+      put(x, y, 2.6 + 0.9 * hsh(i + 5), Math.atan2(-0.31, -1) + 0.25 * Math.sin(t + i), c, kind === 'ember' ? a : -a);
     }
   }
-  const XS = [120, 260, 540, 700, 980, 1180, 1400, 1520], YS = [140, 300, 90, 180, 120, 210, 300, 150];
   for (let i = 0; i < 8; i++) {   // 共享淡金微粒：穹顶与两侧壁，慢闪
     const tw = 0.5 + 0.5 * Math.sin(t * (0.7 + 0.3 * hsh(i + 20)) + i * 1.7);
-    out.push([XS[i] + 8 * Math.sin(t * 0.2 + i), YS[i] + 6 * Math.sin(t * 0.17 + i * 2), 3.0, 0, cols.gold, 0.75 * tw * avoid(XS[i], YS[i])]);
+    put(XS[i] + 8 * Math.sin(t * 0.2 + i), YS[i] + 6 * Math.sin(t * 0.17 + i * 2), 3.0, 0, cols.gold, 0.75 * tw * avoid(XS[i], YS[i]));
   }
-  return out.slice(0, 32);
+  return Math.min(n, 32);
+}
+/** 同上，返回数组（小样 / 单测用；游戏帧里用 fillParticlesInto）。 */
+export function fillParticles(t, act, cols) {
+  const P = new Float32Array(128), C = new Float32Array(128), n = fillParticlesInto(t, act, cols, P, C), out = [];
+  for (let i = 0; i < n; i++) { const o = i * 4; out.push([P[o], P[o + 1], P[o + 2], P[o + 3], [C[o], C[o + 1], C[o + 2]], C[o + 3]]); }
+  return out;
 }
 
 function compile(gl, vs, fs) {
@@ -166,6 +175,8 @@ export function attachFillLayers(gs, o) {
   const noise = (o && o.noiseTex) || (() => null);
   let prog = null, glRef = null, t = 0, colKey = '', cols = null;
   const P = new Float32Array(128), C = new Float32Array(128), TMP = { x: 0, y: 0 };
+  /** 舞台 restored() 两种情况都会调：上下文真恢复（旧程序失效）/ 第一次建演员渲染器（程序好好的）。只在前者重建。 */
+  function lostProg() { if (prog && glRef && !glRef.isProgram(prog.part.p)) prog = null; }
   function ensure(gl) {
     if (prog && glRef === gl) return prog;
     glRef = gl;
@@ -205,12 +216,12 @@ export function attachFillLayers(gs, o) {
   const layers = [
     {
       id: 'fill-particles', scenes: ['battle'], order: 'over',
+      prewarm(gl) { ensure(gl); },   // 舞台着色器就绪时先编（第一场战斗首帧不再同步编译三个填充程序）
       update(dt) { if (!gs.still) t += dt; },
       draw(pass) {
         const gl = pass.gl; if (!gl || gs.params.fill3 === 0) return;
         const q = ensure(gl).part; palette(gl);
-        const list = fillParticles(t, +actKey(gs.params.act), cols), n = list.length;
-        for (let i = 0; i < n; i++) { const e = list[i]; P.set([e[0], e[1], e[2], e[3]], i * 4); C.set([e[4][0], e[4][1], e[4][2], e[5]], i * 4); }
+        const n = fillParticlesInto(t, +actKey(gs.params.act), cols, P, C);   // 写进预分配的 P / C，帧里零分配
         const X = xf(pass);
         gl.useProgram(q.p);
         gl.uniform4fv(q.u.uP, P.subarray(0, n * 4)); gl.uniform4fv(q.u.uC, C.subarray(0, n * 4));
@@ -219,17 +230,17 @@ export function attachFillLayers(gs, o) {
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.BLEND);
       },
-      restored() { prog = null; },
+      restored: lostProg,
     },
     {
       id: 'fill2-under', scenes: ['battle'], order: 'under',
       draw(pass) { if (!high() || !pass.gl) return; ensure(pass.gl); palette(pass.gl); fullPass(pass, prog.under, [[20, 180, 230, 260], [1390, 130, 210, 240], [790, 80, 150, 110]]); },
-      restored() { prog = null; },
+      restored: lostProg,
     },
     {
       id: 'fill2-over', scenes: ['battle'], order: 'over',
       draw(pass) { if (!high() || !pass.gl) return; ensure(pass.gl); palette(pass.gl); fullPass(pass, prog.over, [[0, 540, 420, 360], [1180, 540, 420, 360]]); },
-      restored() { prog = null; },
+      restored: lostProg,
     },
   ];
   const offs = layers.map((L) => gs.addLayer(L));

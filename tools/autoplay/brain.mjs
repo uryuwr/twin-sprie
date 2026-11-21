@@ -90,15 +90,18 @@ const PREF = [
 if (typeof process !== 'undefined' && process.env.AP_PREF) Object.assign(PREF, JSON.parse(process.env.AP_PREF));   // 调试：换路线偏好
 /**
  * 从 pos 出发选下一步：枚举到首领的全部路线，按"偏好 + 本轮没覆盖的类型 + 血线"打分，取最好那条的第一个节点。
- * cov = { types: Set }（整轮测试共享），hpFrac = 两人里较低的生命比例。
+ * cov = { types: Set }（整轮测试共享），hpFrac = 两人里较低的生命比例；act / elitesAct = 第几幕、本幕已打过几场精英。
  */
-export function chooseNode(map, pos, seedIdx, cov, hpFrac) {
+export function chooseNode(map, pos, seedIdx, cov, hpFrac, act = 1, elitesAct = 0) {
   const kids = map.kids[pos] || [];
   if (!kids.length) return { node: null, path: [] };
   const W = Object.assign({}, PREF[seedIdx % PREF.length]);
   if (cov && cov.evSt && cov.evSt.size < 4) W.Q += 1.6;   // 事件的四种结构（共同决定 / 一人付出 / 暗选 / 各选各的）还没见全：多走 ？
   if (hpFrac < 0.5) { W.E -= 2.2; W.V = (W.V || 0) - 2.2; W.C += 2.5; W.F -= 0.3; }
   if (hpFrac < 0.3) { W.E -= 4; W.V = (W.V || 0) - 4; W.C += 3; W.T += 0.5; }
+  // 第二幕起精英明显更疼（2026-11-21 第二幕验收：种子 1 打完一场精英 19/32 血又被地图逼进第二场精英，团灭在第 7 层、没见到首领）：
+  // 本幕见过一场精英就不再主动找，血线不满时多找营地——目标是把流程走到首领，精英覆盖一场就够
+  if (act >= 2) { if (elitesAct >= 1) W.E -= 2.5; if (hpFrac < 0.8) { W.E -= 1.2; W.C += 0.8; } }
   let best = null, bs = -Infinity, n = 0;
   const walk = (k, path) => {
     if (n > 6000) return;
@@ -277,6 +280,16 @@ function pickStep(o, q, st, mine) {
   const by = st.by || st.pid;
   if (!mine(by)) return wait('等搭档选牌');
   const deck = o.run.P[st.pid].deck, f = PICK_PRI[st.mode] || PICK_PRI.swap;
+  // 单人双控的共修两栏（commands.pickPair，玩法系统兼联机岗 2026-11-21）：两栏各挑一张（第二栏 data-arg 带 "1:"），再点"确认两人的升级"（data-arg both）
+  if (q.get('pkGo', 'both') || q.all('pkSel', /^1:/).length) {
+    const pr = o.run.steps && o.run.steps[0], deck2 = pr ? o.run.P[pr.pid].deck : [];
+    const best2 = (list, dk, pre) => list.map((e) => { const it = dk.find((d) => pre + d.u === e.arg); return it ? { arg: e.arg, s: f(it.id, it.up), id: it.id } : null; }).filter(Boolean).sort((a, b) => a.s - b.s)[0];
+    if (st.sel == null) { const b = best2(q.all('pkSel', /^\d+$/), deck, ''); if (b) return click('pkSel', b.arg, `共修两栏 · 左栏点 ${cardName(b.id)}`); }
+    if (pr && pr.sel == null) { const b = best2(q.all('pkSel', /^1:/), deck2, '1:'); if (b) return click('pkSel', b.arg, `共修两栏 · 右栏点 ${cardName(b.id)}`); }
+    if (q.get('pkGo', 'both')) return click('pkGo', 'both', '共修两栏 · 一起确认');
+    if (q.get('pkSkip', 'both')) return click('pkSkip', 'both', '共修两栏 · 都不升了');
+    return wait('共修两栏 · 没有可点的');
+  }
   const vis = q.all('pkSel').map((e) => { const it = deck.find((d) => String(d.u) === e.arg); return it ? { u: e.arg, s: f(it.id, it.up), id: it.id } : null; }).filter(Boolean).sort((a, b) => a.s - b.s);
   const cur = deck.find((d) => d.u === st.sel);
   const best = vis[0];
@@ -299,6 +312,8 @@ function shopStep(o, q, st, mine) {
     ? [
       ['card', () => { const e = q.get('buy', new RegExp(`^sh${me}:\\d+:${me}:${me}$`)); return e && click('buy', e.arg, `商店 · ${me} 买自己货架的卡`); }],
       ['op', () => (op !== me ? { kind: 'key', key: 'Tab', why: '商店 · Tab 切换付钱的人' } : null)],
+      // 局域网的柜台：先挂"想买"、再点买下（共享柜台"意向 + 优先星"，玩法系统兼联机岗 2026-11-21）
+      ['want', () => { const e = q.get('want', new RegExp(`^cr:\\d+:${me}$`)); return e && click('want', e.arg, `商店 · ${me} 柜台遗物挂"想买"`); }],
       ['relic', () => { const e = q.get('buy', new RegExp(`^cr:\\d+:${me}:${me}$`)); return e && click('buy', e.arg, `商店 · ${me} 买遗物`); }],
       ['rm', () => (op === me && q.get('rm', 'self') ? click('rm', 'self', `商店 · ${me} 删卡`) : null)],
     ]
@@ -463,7 +478,8 @@ function mapStep(o, q) {
   }
   if (lan && run.mv && run.mv.at === run.pos && run.mv[o.me]) return wait('地图 · 已投 · 等搭档');
   const hpFrac = Math.min(...PIDS.map((p) => run.P[p].hp / run.P[p].maxHp));
-  const ch = chooseNode(run.map, run.pos, seedIdx, cov, hpFrac);
+  const elitesAct = Math.max(0, (run.elitesDone || 0) - ((run.actStart && run.actStart.elites) || 0));
+  const ch = chooseNode(run.map, run.pos, seedIdx, cov, hpFrac, run.act || 1, elitesAct);
   if (!ch.node) return wait('地图 · 没有可达节点');
   // 第 2 次进地图：M 打开总览、点路线上更远的一个节点钉进计划，再 M 回来（键盘 + 钉计划）
   if (mem.mapN >= 1 && !mem.pinNode && ch.path.length >= 3 && !lan) { mem.pinNode = ch.path[2]; return { kind: 'key', key: 'm', why: '地图 · M 键打开星图总览' }; }

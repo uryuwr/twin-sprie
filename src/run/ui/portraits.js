@@ -1,7 +1,7 @@
 /* 人物肖像资源（选角与局内页背景，美术策划 2026-11-21）：tools/select_bake.mjs 按"眼—下巴"统一取景烘焙的 webp（显示尺寸 × 2）。
  *   card：选角卡 320×470 全身取景；bust：圆形胸像 128×128（选中区 112、头像徽章 68 都用它等比缩）。
  *   诺瓦只有锁定态的压暗剪影；牧风人同伴没有图（选角卡用程序剪影 WIND_SIL）。 */
-const u = (f) => new URL('../../../assets/ui/select/' + f + '.webp', import.meta.url).href;
+const u = (f) => new URL(`../../../assets/ui/select/${f}.webp`, import.meta.url).href;
 export const PORTRAIT = Object.freeze({
   lutia: Object.freeze({ card: u('lutia_card'), bust: u('lutia_bust') }),
   gunner: Object.freeze({ card: u('gunner_card'), bust: u('gunner_bust') }),

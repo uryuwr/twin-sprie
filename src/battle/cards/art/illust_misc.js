@@ -208,6 +208,33 @@ export const MISC = {
     glintAt(x, cx, cy, 16, M);
     for (let i = 0; i < 8 + tier * 4; i++) { const a = (R() - 0.5) * 1.6, r = 20 + R() * 70; spark(x, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.9 + R() * 1.2, M, 0.85); }
   },
+  // 旧日回响（终幕 · 纬·维迦塞的状态牌）：一枚半透明的黄铜星盘残影（维迦六十年的记忆）悬在中间，一圈圈环纹荡开、越往外越淡，旁边几颗褪色的星
+  pastEcho(x, R, tier) {
+    const cx = 84, cy = 60;
+    shade(x, 86, cy, 70, 0.55);
+    bloom(x, cx, cy, 46, M, 0.34);
+    [30, 48, 68].forEach((r, i) => cel(x, shape(cx, cy, r, 0, (p) => { p.arc(0, 0, 1, 0.2, TAU - 0.2); p.arc(0, 0, 1 - 0.06 / (1 + i * 0.5), TAU - 0.2, 0.2, true); p.closePath(); }), M, { d: 0.4, h: 0.3, a: 0.85 - i * 0.22, lw: 0.4 }));
+    astrolabe(x, cx, cy, 22, 0.7);
+    [[cx + 38, cy - 28, 8, 0.6], [cx - 42, cy + 22, 6.5, 0.45], [cx + 30, cy + 30, 5, 0.35]].forEach(([px, py, s, a]) => glintAt(x, px, py, s, M, { a }));
+    for (let i = 0; i < 8 + tier * 4; i++) { const a = R() * TAU, r = 28 + R() * 46; spark(x, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.85, 0.9 + R() * 1.2, M, 0.8); }
+  },
+
+  /* ───── 衍生（不进任何池）───── */
+  // 啾比的助攻（终幕「老啾的齿轮」每场塞一张）：圆滚滚的小星盘机器啾比从左下飞来，身后一道速度光带，朝右上抛出一张发光的牌（机器没有脸，只有一颗镜头星光）
+  chubiAssist(x, R, tier) {
+    const cx = 66, cy = 70, kx = 116, ky = 40;
+    shade(x, 86, 60, 68, 0.5);
+    bloom(x, cx, cy, 42, GD, 0.3);
+    streak(x, quad([18, 104], [34, 92], [cx - 18, cy + 8], 10), TH, 0.9, 0.7);
+    cel(x, shape(cx - 14, cy - 17, 9, -0.55, (p) => blade(p, -Math.PI / 2, 0, 1, 0.42, 0.3)), GD, { d: 0.5, h: 0.4 });
+    cel(x, shape(cx + 14, cy - 17, 9, 0.55, (p) => blade(p, -Math.PI / 2, 0, 1, 0.42, 0.3)), GD, { d: 0.5, h: 0.4 });
+    cel(x, shape(cx, cy, 20, 0, (p) => p.arc(0, 0, 1, 0, TAU)), GD, { d: 1, h: 0.6, core: shape(cx - 5, cy - 6, 7, 0, (p) => p.arc(0, 0, 1, 0, TAU)), ct: 0.8 });
+    cel(x, shape(cx, cy, 27, -0.35, (p) => ringBand(p, 1, 0.07, 0, 0.3)), TH, { d: 0.4, h: 0.3, a: 0.9 });
+    glintAt(x, cx + 6, cy - 2, 6, TH);
+    streak(x, quad([cx + 20, cy - 12], [92, 48], [kx - 12, ky + 4], 10), TH, 0.8, 0.6);
+    cel(x, shape(kx, ky, 15, 0.35, (p) => { p.moveTo(-0.5, -1); p.lineTo(0.5, -1); p.quadraticCurveTo(0.62, -1, 0.62, -0.86); p.lineTo(0.62, 0.86); p.quadraticCurveTo(0.62, 1, 0.5, 1); p.lineTo(-0.5, 1); p.quadraticCurveTo(-0.62, 1, -0.62, 0.86); p.lineTo(-0.62, -0.86); p.quadraticCurveTo(-0.62, -1, -0.5, -1); p.closePath(); }), TH, { d: 0.6, h: 0.5, core: shape(kx, ky, 6, 0.35, (p) => star4(p, 0.3)), ct: 0.9 });
+    for (let i = 0; i < 8 + tier * 4; i++) { const a = R() * TAU, r = 10 + R() * 22; spark(x, kx + Math.cos(a) * r, ky + Math.sin(a) * r, 0.9 + R() * 1.3, TH, 0.9); }
+  },
 
   /* ───── 诺瓦（星图师：黄铜星盘 + 星图光丝）───── */
   // 观星（起始 · 技能）：悬浮的黄铜星盘投出星图光丝，连到右边几颗被标记的星；星盘下一圈淡淡的格挡光

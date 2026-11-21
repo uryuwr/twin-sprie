@@ -12,6 +12,7 @@ import * as flow from '../run/flow.js';
 import { eventById } from '../run/events.js';
 import { cardName, relicDef } from '../run/core_adapter.js';
 import { NODE_INFO } from '../run/data/run_data.js';
+import { PARTNER_FIRST } from '../tutorial/tips.js';
 
 const SCR_TEXT = { map: '在地图上', reward: '选卡中', box: '在分东西', shop: '在逛商店', camp: '在营地', pick: '在挑牌', event: '在看事件', chest: '在开宝箱', split: '分头行动中',
   frag: '在看星图碎片', worm: '在看虫洞过场', result: '在看结算', battle: '战斗中', lanSelect: '在选角色', lobbyHost: '在房间里', lobbyJoin: '在房间里', title: '在主菜单' };
@@ -73,7 +74,8 @@ export function createNetUi(o) {
     const p = N.partnerPres;
     if (!N.peer) return '离线';
     if (!p) return '在线';
-    return (p.ov && OV_TEXT[p.ov]) || SCR_TEXT[p.scr] || '在线';
+    const base = (p.ov && OV_TEXT[p.ov]) || SCR_TEXT[p.scr] || '在线';
+    return !p.ov && p.tip && PARTNER_FIRST[p.tip] ? PARTNER_FIRST[p.tip] : base;   // 主流程 §9：搭档第一次遇到某个概念 → 本机胶囊一行小字
   }
 
   function capHTML() {
@@ -157,7 +159,9 @@ export function createNetUi(o) {
         const name = o2.where === 'cr' ? (relicDef(w.id) || {}).name : cardName(w.id);
         what = `${nm(o2.from)}想送你「${name || ''}」（${o2.price} 金，${nm(o2.from)}付）`;
       }
-      return `<div class="net-pcard"><p>${esc(what)}</p><div class="net-row">${btn(o2.kind === 'cobuy' ? '同意合购' : '收下', 'offerY:' + o2.id, 'is-pri')}${btn(o2.kind === 'cobuy' ? '不了' : '婉拒', 'offerN:' + o2.id)}</div>${list.length > 1 ? `<small>还有 ${list.length - 1} 份等你回应</small>` : ''}</div>`;
+      // 对方已离店（局内流程 §3.1 对照表）："收下 / 婉拒"弹在他当前所在的界面（多半是地图）；不回应先挂着，商店这一步结束（两人都离店）时视为婉拒、不扣钱
+      const away = st && st.t === 'shop' && aheadOf(run, N.pid) ? '<small data-ts="netOfferAway">你已离开商队：在这里收下也算数；两人都离店前不回应 = 婉拒，不扣钱</small>' : '';
+      return `<div class="net-pcard" data-ts="netOffer"><p>${esc(what)}</p><div class="net-row">${btn(o2.kind === 'cobuy' ? '同意合购' : '收下', 'offerY:' + o2.id, 'is-pri')}${btn(o2.kind === 'cobuy' ? '不了' : '婉拒', 'offerN:' + o2.id)}</div>${away}${list.length > 1 ? `<small>还有 ${list.length - 1} 份等你回应</small>` : ''}</div>`;
     }
     // 先到地图上的人收到迟到的赠予（局内流程 §2.2："已经离开的一方在他当前所在的界面问'换成这张？'，出发前不回应 = 不换"）
     if (st && st.t === 'reward' && aheadOf(run, N.pid)) {

@@ -54,7 +54,7 @@ export default async function (page, c) {
   };
   c.log('[wui_perf]', JSON.stringify({ main: out.main, all: out.all, jsMs: out.jsMs }));
   check('待机：世界层开着时不重建（builds/s = 0）', rounds.every((x) => x.on.builds === 0), rounds.map((x) => x.on.builds));
-  check('待机：世界层不加循环（rAF/s 开关相同 ±2）', rounds.every((x) => Math.abs(x.on.raf - x.off.raf) <= 2), rounds.map((x) => [x.off.raf, x.on.raf]));
+  check('待机：世界层不加循环（开着的 rAF/s 不多于关掉 + 2）', rounds.every((x) => x.on.raf <= x.off.raf + 2), rounds.map((x) => [x.off.raf, x.on.raf]));
   const vp = page.viewportSize();
   fs.writeFileSync(path.join(OUT, `idle_ab_${process.env.IGPU ? 'igpu' : 'dgpu'}_${vp.width}x${vp.height}.json`), JSON.stringify(out, null, 1));
   await checkErrors(page, 'wui_perf');

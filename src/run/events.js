@@ -20,6 +20,7 @@ import { relicDef, transferWhy, isCurse, cardDef, CURSE_ID } from './core_adapte
 import * as core from '../core/index.js';
 import { EVENTS_2, AMBUSH_2, EVENT_RELICS_2 } from './events_act2.js';
 import { EVENTS_3, AMBUSH_3, EVENT_RELICS_3 } from './events_act3.js';
+import { EVENTS_4 } from './events_act4.js';   // 终幕回响事件（进节点前抽，src/run/finale.js echoBefore；终幕关卡岗 2026-11-21）
 import { metaEventsFor, metaEventById } from './events_meta.js';   // 局外解锁的事件（归途星图「前人的足迹」档）
 
 export const EV_ST = Object.freeze({
@@ -170,13 +171,13 @@ export const AMBUSH = Object.freeze({ id: 20, name: '草丛伏击', loc: '潮汐
     { k: 'A', label: '迎战', desc: '打一场普通战（正常战斗奖励）', fx: [{ op: 'fight', bonus: 0 }] },
     { k: 'B', label: '引开它们', who: true, whoTxt: '引开', desc: '出面的人 −9 生命，不用打；搭档趁机搜刮掠食者的巢：+20 金币', fx: [{ op: 'hp', n: -9, to: 'who' }, { op: 'gold', n: 20, to: 'partner' }] }] });
 
-const BY_ID = new Map(EVENTS.concat([AMBUSH], EVENTS_2, [AMBUSH_2], EVENTS_3, [AMBUSH_3]).map((e) => [e.id, e]));
+const BY_ID = new Map(EVENTS.concat([AMBUSH], EVENTS_2, [AMBUSH_2], EVENTS_3, [AMBUSH_3], EVENTS_4).map((e) => [e.id, e]));
 export const eventById = (id) => BY_ID.get(id) || metaEventById(id) || EVENTS[0];
 /** 某一幕的？事件池 / 伏击（没有专属池的幕回落第一幕）。 */
-const ACT_EVENTS = { 2: EVENTS_2, 3: EVENTS_3 }, ACT_AMBUSH = { 2: AMBUSH_2, 3: AMBUSH_3 };
+const ACT_EVENTS = { 2: EVENTS_2, 3: EVENTS_3, 4: EVENTS_4 }, ACT_AMBUSH = { 2: AMBUSH_2, 3: AMBUSH_3 };   // 终幕没有？节点、没有伏击（回响事件走 pickEcho）
 export const eventsOfAct = (act) => ACT_EVENTS[act | 0] || EVENTS;
 export const ambushOf = (act) => ACT_AMBUSH[act | 0] || AMBUSH;
-export const ALL_EVENTS = Object.freeze(EVENTS.concat(EVENTS_2, EVENTS_3));
+export const ALL_EVENTS = Object.freeze(EVENTS.concat(EVENTS_2, EVENTS_3, EVENTS_4));
 export const ALL_AMBUSH = Object.freeze([AMBUSH, AMBUSH_2, AMBUSH_3]);
 
 /** 有没有能拿去"以物易物"的牌（非起始、非诅咒、在卡表里）。 */
@@ -187,7 +188,22 @@ const COND = {
   metSoren: (run) => (run.met || []).includes('soren'),
   metLan: (run) => (run.met || []).includes('lan'),                 // 第三幕「澜的潜冰」：遇见过澜（暗海垂钓 / 灯窟的晚餐）
   gold60: (run) => ALL.some((p) => run.P[p].gold >= 60),            // 第三幕「锚-7 的维修口」：有人金币 ≥ 60
+  // 终幕回响事件（终幕_v1 §4）：条件读本局经历
+  eventRelic: (run) => ALL.some((p) => run.P[p].relics.some((r) => r.event || (core.RELICS[r.id || r.key] && core.RELICS[r.id || r.key].source === 'event'))),   // 「回响·风铃」：带着事件遗物
+  downed: (run) => !!(run.st && run.st.downs && run.st.downs.p1 + run.st.downs.p2 > 0),                                // 「星魂的记忆」：本局有人倒下过
+  gifted: (run) => !!(run.st && run.st.gifts && run.st.gifts.p1 + run.st.gifts.p2 > 0),                                // 「没送出的礼物」：本局赠予过
+  gold50: (run) => ALL.some((p) => run.P[p].gold >= 50),                                                                // 「最后的星辉」
+  hawkSpoke: (run) => (run.acts || []).some((a) => a.act === 3 && a.boss === 'B3c'),                                   // 「回响·誓约」：第三幕打的是霜冠·霍克
 };
+/** 倒下次数多的那位（同数看优先星）：终幕「星魂的记忆」的"被救的人"。 */
+export const mostDowned = (run) => { const d = (run.st && run.st.downs) || { p1: 0, p2: 0 }; return d.p1 === d.p2 ? run.prio || 'p1' : d.p1 > d.p2 ? 'p1' : 'p2'; };
+/** 终幕回响事件（终幕_v1 §4）：进第 col 层节点前抽 1 个。池 = 本幕回响事件里本局没用过、层数窗口与条件都满足的；带 echo 的（读本局经历）权重 ×2。
+ *  没有满足的返回 null（跳过）。只在有候选时消耗 run.rs.event 一次。 */
+export function pickEcho(run, R, col) {
+  const pool = eventsOfAct(run.act).filter((e) => !(run.evUsed || []).includes(e.id) && eventAllowed(run, e, col));
+  if (!pool.length) return null;
+  return R.wpick('event', pool.map((e) => [e, (e.w || 10) * (e.echo ? 2 : 1)]));
+}
 /** 能不能在第 col 层出现（不看"本局用过"）。 */
 export function eventAllowed(run, ev, col) {
   if (ev.cols && col != null && (col < ev.cols[0] || col > ev.cols[1])) return false;
@@ -253,6 +269,8 @@ function targets(to, ctx) {
   if (to === 'partner') return ctx.who ? [flow.other(ctx.who)] : [];
   if (to === 'self') return ctx.self ? [ctx.self] : [];
   if (to === 'dyn') return ctx.dyn ? [ctx.dyn] : [];
+  if (to === 'downed') return ctx.downed ? [ctx.downed] : [];                   // 终幕「星魂的记忆」：被救的人
+  if (to === 'savior') return ctx.downed ? [flow.other(ctx.downed)] : [];       // 救人的搭档
   if (to === 'p1' || to === 'p2') return [to];
   return [];
 }
@@ -283,6 +301,7 @@ function applyOps(run, R, ops, ctx, out, fx) {
       case 'maxHp': ps.forEach((p) => { const P = run.P[p]; P.maxHp = Math.max(1, P.maxHp + o.n); P.hp = Math.max(1, Math.min(P.maxHp, P.hp + o.n)); }); if (ps.length) out.res.push(`${who2(run, ps)}最大生命 ${o.n >= 0 ? '+' : '−'}${Math.abs(o.n)}`); break;   // 第三幕「维迦的录音」有 −4（不致死）
       case 'gold': ps.forEach((p) => { run.P[p].gold += o.n; }); if (ps.length) out.res.push(`${who2(run, ps)} +${o.n} 金币`); break;
       case 'pay': ps.forEach((p) => { run.P[p].gold = Math.max(0, run.P[p].gold - o.n); }); if (ps.length) out.res.push(`${who2(run, ps)}付 ${o.n} 金币`); break;
+      case 'payPct': ps.forEach((p) => { const n = Math.floor(run.P[p].gold * o.pct); run.P[p].gold -= n; out.res.push(`${flow.nameOf(run, p)}付 ${n} 金币`); }); break;   // 终幕「最后的星辉」：付全部 / 一半
       case 'relic': {
         const r = eventRelicItem(o.key);
         if (r.res) flow.addRelic(run, ps[0] || 'p1', r, fx); else ps.forEach((p) => flow.addRelic(run, p, r, fx));
@@ -307,10 +326,10 @@ function applyOps(run, R, ops, ctx, out, fx) {
         break;
       }
       case 'cardPick': {
-        const per = {}; ps.forEach((p) => { per[p] = rollCards(run, R, p, o.rar, !!o.own); });
+        const per = {}; ps.forEach((p) => { per[p] = rollCards(run, R, p, o.rar, !!o.own || o.from === 'partner', o.from === 'partner' ? run.P[flow.other(p)].ch : null); });   // from 'partner'：搭档的卡池（终幕「没送出的礼物」，标志牌除外）
         const rn = o.rar === 'rare' ? '稀有' : '罕见';
         out.after.push(flow.mkReward(`${ctx.title || '事件'} · ${rn}卡三选一`, 'card', 0, per));
-        out.res.push(`${who2(run, ps).replace('两人各', '两人各')}得到${rn}卡三选一${o.own ? '（自己的卡池）' : ''}`);
+        out.res.push(`${who2(run, ps).replace('两人各', '两人各')}得到${rn}卡三选一${o.from === 'partner' ? '（搭档的卡池）' : o.own ? '（自己的卡池）' : ''}`);
         break;
       }
       case 'upRand': ps.forEach((p) => { const n = upgradeRandom(run, R, p, o.n); out.res.push(n.length ? `${flow.nameOf(run, p)}的「${n.join('」「')}」升级了` : `${flow.nameOf(run, p)}没有能升级的牌`); }); break;
@@ -362,7 +381,7 @@ export function resolveEvent(run, R, ev, choice, fx) {
     const o = ev.opts.find((x) => x.k === choice.k);
     if (!o) throw new Error(`事件 ${ev.id} 没有选项 ${choice.k}`);
     if (o.who && !choice.who) throw new Error(`事件 ${ev.id} 选项 ${o.k} 要指定谁来`);
-    const ctx = { who: o.who ? choice.who : null, dyn: o.dyn || null, title };
+    const ctx = { who: o.who ? choice.who : null, dyn: o.dyn || null, title, downed: ev.cond === 'downed' ? mostDowned(run) : null };
     if (ctx.who) out.res.push(`${flow.nameOf(run, ctx.who)}：“我${o.whoTxt || '来'}。”`);
     applyOps(run, R, o.fx, ctx, out, fx);
   } else {

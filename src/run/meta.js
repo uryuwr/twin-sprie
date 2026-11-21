@@ -87,13 +87,13 @@ export const DIAL_SKINS = Object.freeze([
  * 阈值曲线见设计文档 §2.3（work/meta_v1/meta_curve.mjs：中位玩家约 2 / 3 / 4 / 6 / 7 / 9 / 11 局到各档；外观在后面给高进阶留目标）。
  */
 export const UNLOCKS = Object.freeze([
-  { id: 'cards1', pts: 15, kind: 'cards', name: '星河 · 第一卷', text: '露缇亚 3 张、菲儿 3 张新卡进奖励池（第二幕起出现）', list: CARD_TIERS.cards1 },
+  { id: 'cards1', pts: 15, kind: 'cards', name: '星河 · 第一卷', text: '露缇亚 3 张、菲尔 3 张新卡进奖励池（第二幕起出现）', list: CARD_TIERS.cards1 },
   { id: 'supply1', pts: 35, kind: 'supply', name: '星舟货舱', text: '坠毁的星舟多两种开局物资：星舟救生索、伏星工具匣', list: SUPPLY_UNLOCK },
   { id: 'relics1', pts: 60, kind: 'relics', name: '星匣 · 前人遗物', text: '回响音叉、护星徽记、双子星轨进遗物池', list: RELIC_TIERS.relics1 },
-  { id: 'cards2', pts: 90, kind: 'cards', name: '星河 · 第二卷', text: '露缇亚 3 张、菲儿 3 张、双人 1 张新卡进奖励池', list: CARD_TIERS.cards2 },
+  { id: 'cards2', pts: 90, kind: 'cards', name: '星河 · 第二卷', text: '露缇亚 3 张、菲尔 3 张、双人 1 张新卡进奖励池', list: CARD_TIERS.cards2 },
   { id: 'events1', pts: 125, kind: 'events', name: '前人的足迹', text: '两个新的？事件：前人的营火（第一幕）、铜衣客的星图残页（第二幕）', list: EVENT_UNLOCK },
   { id: 'relics2', pts: 165, kind: 'relics', name: '星匣 · 织星者的工艺', text: '双星和弦、织星者棱镜、坠星剑穗进遗物池', list: RELIC_TIERS.relics2 },
-  { id: 'cards3', pts: 210, kind: 'cards', name: '星河 · 第三卷', text: '露缇亚 2 张、菲儿 2 张、双人 1 张新卡进奖励池', list: CARD_TIERS.cards3 },
+  { id: 'cards3', pts: 210, kind: 'cards', name: '星河 · 第三卷', text: '露缇亚 2 张、菲尔 2 张、双人 1 张新卡进奖励池', list: CARD_TIERS.cards3 },
   { id: 'dialFrost', pts: 270, kind: 'cos', name: '星盘配色 · 渊冰霜蓝', text: '主页星盘仪与归途星图换成霜蓝配色', list: ['frost'] },
   { id: 'dialDusk', pts: 340, kind: 'cos', name: '星盘配色 · 暮阶铜金', text: '主页星盘仪与归途星图换成铜金配色', list: ['dusk'] },
   { id: 'dialDuo', pts: 420, kind: 'cos', name: '星盘配色 · 双星对拍', text: '两人识别色交替的星盘配色', list: ['duo'] },

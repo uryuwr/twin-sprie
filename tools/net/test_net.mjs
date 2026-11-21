@@ -8,7 +8,7 @@
 // 输出逐条 FAIL，最后一行 PASS|FAIL；有失败退出码 1。
 import * as core from '../../src/core/index.js';
 import * as flow from '../../src/run/flow.js';
-import { applyRunCmd, cmdOwner, actOwner, viewOf, aheadOf, laneOf, onMap, unlane, pendingSplit } from '../../src/run/commands.js';
+import { applyRunCmd, cmdOwner, actOwner, viewOf, aheadOf, laneOf, onMap, unlane, pendingSplit, RST_MS, pickPair } from '../../src/run/commands.js';
 import { removePrice } from '../../src/run/rules_local.js';
 import { rngOf } from '../../src/run/rng.js';
 import { battleConfig } from '../../src/run/core_adapter.js';
@@ -19,6 +19,8 @@ import { encode, decode, validate, runSum, NET_VERSION, stableStringify, cloneRu
 import { HB_VISIBLE, HB_MISS, ROOM_GRACE } from '../../src/net/consts.js';
 
 globalThis.localStorage = { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } };
+// 局外进度"玩过 1 局"：第 0 层走共享桌面（意向 + 撞车 + 优先星）；首局第 0 层（每人挑自己面前的 2 件）在第 4d 段单独测
+globalThis.localStorage.setItem('ts_run_meta_v1', JSON.stringify({ runs: 1 }));
 let fails = 0, passes = 0;
 const check = (name, ok, info) => { if (ok) passes++; else { fails++; if (fails < 60) console.log('FAIL ' + name, info === undefined ? '' : JSON.stringify(info).slice(0, 400)); } return !!ok; };
 if (process.env.SELFCHECK === '1') check('自检：故意失败一条', false);
@@ -206,7 +208,7 @@ function playGame(seed, opt) {
   let bKey = '';
   let guard = 0, battles = 0, clashes = 0, splits = 0, offers = 0, giftsSent = 0, dropped = false, droppedBattle = false, corrupt = false, corruptB = false;
   // 每人自己的当前步骤：先到地图投票（奖励 / 商店）、迟到赠予换牌、车道并行、车道中途断线
-  const par = { aheadVote: 0, lateGift: 0, parallel: 0, laneVote: 0, laneDrop: 0, shopLane: 0, rewards: 0, camps: 0 };
+  const par = { aheadVote: 0, lateGift: 0, parallel: 0, laneVote: 0, laneDrop: 0, shopLane: 0, rewards: 0, camps: 0, counter: 0 };
   const sameView = () => JSON.stringify(viewOf(host.run, 'p1')) === JSON.stringify(viewOf(client.run, 'p1')) && JSON.stringify(viewOf(host.run, 'p2')) === JSON.stringify(viewOf(client.run, 'p2'));
   /** 车道里的选牌：操作者挑一张（升级挑能升的；没有就跳过）。 */
   const doLane = (p) => {
@@ -241,7 +243,7 @@ function playGame(seed, opt) {
         doLane('p2');
         if (!host.run.step && laneOf(host.run, 'p1').length && !laneOf(host.run, 'p2').length) {
           check(`[${seed}] 先挑完的人回到地图（搭档还在挑）`, viewOf(host.run, 'p2') === null && viewOf(host.run, 'p1').t === 'pick' && !onMap(host.run));
-          check(`[${seed}] 搭档还在挑牌时不存档（存档 = 两人都回到地图）`, saves.host === saved);
+          check(`[${seed}] 搭档还在挑牌时也存档（防 SL v1：每条指令后都存，车道一起进档）`, saves.host !== saved && runSum(JSON.parse(saves.host)) === runSum(host.run) && laneOf(JSON.parse(saves.host), 'p1').length > 0);
           const pos = host.run.pos, k = wantNode(host.run);
           cmdAs('p2', { t: 'vote', node: k }); settle();
           check(`[${seed}] 先回地图的人先投票：记下、不出发`, host.run.pos === pos && host.run.mv && host.run.mv.p2 === k && sameView());
@@ -445,8 +447,25 @@ function playGame(seed, opt) {
         const of = (host.run.step.offers || [])[0];
         if (of) { offers++; const g = host.run.P.p2.gold; cmdAs('p1', { t: 'offerAns', id: of.id, yes: true }); settle(); check(`[${seed}] 代付：收下才扣钱`, host.run.P.p2.gold < g); }
       }
-      const ci = st.cr.findIndex((x) => !x.sold && core.RELICS && false);
+      // 共享柜台"意向 + 优先星"（玩法系统兼联机岗 2026-11-21）：两人都挂"想买"同一件 → 没有优先星的一方买被拒 → 持优先星的一方买下、优先星交出；两端校验和一致
+      const cw = st.cc.findIndex((x) => !x.sold);
+      if (cw >= 0) {
+        cmdAs('p1', { t: 'want', where: 'cc', i: cw }); cmdAs('p2', { t: 'want', where: 'cc', i: cw }); settle();
+        check(`[${seed}] 柜台意向：两人都挂了"想买"，两端看到的一样`, st.want && st.want.p1.includes('cc:' + cw) && st.want.p2.includes('cc:' + cw) && runSum(client.run) === runSum(host.run), st.want);
+        const hold = host.run.prio || 'p1', lose = hold === 'p1' ? 'p2' : 'p1', price = st.cc[cw].price;
+        if (host.run.P.p1.gold >= price + 5 && host.run.P.p2.gold >= price + 5) {
+          const rl = rejects[lose === 'p1' ? 'h' : 'c'].length;
+          cmdAs(lose, { t: 'buy', where: 'cc', i: cw, to: lose }); settle();
+          check(`[${seed}] 柜台撞车：没有优先星的一方买被拒（说清等谁）`, rejects[lose === 'p1' ? 'h' : 'c'].length === rl + 1 && /优先星/.test(rejects[lose === 'p1' ? 'h' : 'c'][rl] || '') && !st.cc[cw].sold, rejects[lose === 'p1' ? 'h' : 'c'][rl]);
+          cmdAs(hold, { t: 'buy', where: 'cc', i: cw, to: hold }); settle();
+          check(`[${seed}] 柜台撞车：持优先星的一方买下，优先星交给对方、头像常驻`, st.cc[cw].sold && st.cc[cw].to === hold && host.run.prio === lose && host.run.prioOn === true && !st.want.p1.includes('cc:' + cw) && !st.want.p2.includes('cc:' + cw) && runSum(client.run) === runSum(host.run), { prio: host.run.prio, want: st.want });
+          par.counter++;
+        } else { cmdAs('p1', { t: 'want', where: 'cc', i: cw }); cmdAs('p2', { t: 'want', where: 'cc', i: cw }); settle(); check(`[${seed}] 柜台意向：再点一次撤掉`, !st.want.p1.length && !st.want.p2.length); }
+      }
+      const cr2 = st.cr.findIndex((x) => !x.sold && !(core.RELICS[x.id] && core.RELICS[x.id].res));
+      if (cr2 >= 0) { cmdAs('p1', { t: 'want', where: 'cr', i: cr2 }); settle(); }
       cmdAs('p1', { t: 'leaveShop' }); settle();
+      check(`[${seed}] 离开商队：自己的"想买"作废`, !(st.want && st.want.p1 && st.want.p1.length));
       if (run.steps.length === 0) check(`[${seed}] 1P 离开商队：先到地图，2P 还在逛`, aheadOf(host.run, 'p1') && viewOf(host.run, 'p1') === null && viewOf(host.run, 'p2') === st && sameView());
       if (host.run.P.p2.gold >= removePrice(host.run, 'p2', 'p2') && !st.rm.p2) {
         cmdAs('p2', { t: 'rm', who: 'self' }); settle();
@@ -506,8 +525,8 @@ function playGame(seed, opt) {
   check(`[${seed}] 断线重连、快照重同步都走到`, dropped && corrupt && droppedBattle && corruptB, { dropped, corrupt, droppedBattle, corruptB });
   check(`[${seed}] 先完成的人先去地图投票（奖励）`, par.aheadVote >= 1, par);
   check(`[${seed}] 没有坏报文`, W.bad() === 0, W.bad());
-  check(`[${seed}] 主机存档 = 回到地图时的 run`, !!saves.host && !!saves.client);
-  console.log(`  局 ${seed}：先到地图 ${par.aheadVote} · 迟到赠予换牌 ${par.lateGift} · 同时挑牌 ${par.parallel} · 挑牌时先投 ${par.laneVote} · 车道断线 ${par.laneDrop} · 商店删卡车道 ${par.shopLane}`);
+  check(`[${seed}] 主机存档 = 最新的 run、客户端副本 = 同一份（防 SL v1：每条指令后都存）`, !!saves.host && !!saves.client && runSum(JSON.parse(saves.host)) === runSum(host.run) && runSum(JSON.parse(saves.client)) === runSum(client.run));
+  console.log(`  局 ${seed}：先到地图 ${par.aheadVote} · 迟到赠予换牌 ${par.lateGift} · 同时挑牌 ${par.parallel} · 挑牌时先投 ${par.laneVote} · 车道断线 ${par.laneDrop} · 商店删卡车道 ${par.shopLane} · 柜台撞车 ${par.counter}`);
   console.log(`  局 ${seed}：战斗 ${battles} 场 · 分歧 ${splits} · 撞车 ${clashes} · 赠予 ${giftsSent} · 代付报价 ${offers} · 局内对账 ${sumChecks} 次 · 战斗对账 ${bSumChecks} 次 · 局内报文 seq ${host.S.seq} · 结束于 ${host.run.step ? host.run.step.t : 'map'}（第 ${host.run.act || 1} 幕）· 步骤 ${JSON.stringify(stepsSeen)}`);
   return { host, client, stepsSeen, battles, splits, offers, par };
 }
@@ -520,7 +539,7 @@ for (let g = 0; g < N; g++) {
   for (const k of Object.keys(r.par)) seen['par.' + k] = (seen['par.' + k] || 0) + r.par[k];
 }
 if (N >= 4) for (const s of ['box', 'map', 'battle', 'reward', 'shop', 'camp', 'event', 'split', 'chest', 'frag', 'worm']) check('走到过步骤 ' + s, !!seen[s], seen);   // 覆盖统计要默认的 4 局（每局选路偏好不同）；选牌在局域网里走车道（下面 par.*）
-if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'par.laneVote', 'par.laneDrop']) check('走到过 ' + s, !!seen[s], seen);
+if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'par.laneVote', 'par.laneDrop', 'par.counter']) check('走到过 ' + s, !!seen[s], seen);
 
 /* ====================== 4. 单人双控同一套指令 + 确定性 ====================== */
 {
@@ -551,6 +570,82 @@ if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'p
   check('actOwner：奖励栏按钮归栏主', actOwner(r2, 'reward', 'rgift', 'p2:1') === 'p2' && actOwner(r2, 'shop', 'buy', 'shp1:0:p2:p1') === 'p2');
   const rr = applyRunCmd(r2, { t: 'mapWheel', pid: 'p1' }, fx, { by: 'p1' });
   check('只有主机能发星盘裁决', !rr.ok);
+}
+
+/* ====================== 4d. 首局第 0 层 + 共享柜台"意向 + 优先星" + 单人共修两栏（玩法系统兼联机岗 2026-11-21） ====================== */
+{
+  const fx = { toast() {}, gain() {} };
+  const go = (run, c, by) => applyRunCmd(run, c, fx, by ? { by } : undefined);
+  const LS = globalThis.localStorage, keep = LS.getItem('ts_run_meta_v1');
+  LS.removeItem('ts_run_meta_v1');   // 首局（局外 0 局）
+  const r1 = flow.newRun(41, { p1: 'lutia', p2: 'gunner' }, 'net'), s1 = flow.newRun(41, { p1: 'lutia', p2: 'gunner' }, 'single');
+  if (keep != null) LS.setItem('ts_run_meta_v1', keep);
+  const b1 = r1.step;
+  check('首局第 0 层：4 件、每人面前 2 件（交错下标）、没有共鸣物资', b1.t === 'box' && b1.items.length === 4 && JSON.stringify(b1.mine) === '{"p1":[0,2],"p2":[1,3]}' && b1.items.every((it) => !flow.supplyDef(it.supply).res), b1);
+  check('首局第 0 层：同种子单人 / 局域网同一桌', JSON.stringify(s1.step.items) === JSON.stringify(b1.items));
+  check('首局第 0 层：不能挑搭档面前的', !go(r1, { t: 'boxGive', pid: 'p2', who: 'p2', i: 0 }, 'p2').ok && !go(r1, { t: 'boxGive', pid: 'p1', who: 'p1', i: 1 }, 'p1').ok);
+  check('首局第 0 层：各挑自己面前的', go(r1, { t: 'boxGive', pid: 'p1', who: 'p1', i: 2 }, 'p1').ok && go(r1, { t: 'boxGive', pid: 'p2', who: 'p2', i: 1 }, 'p2').ok);
+  const cr1 = cloneRun(r1);
+  go(r1, { t: 'boxTake', pid: 'p1' }, 'p1'); go(r1, { t: 'boxTake', pid: 'p2' }, 'p2');
+  check('首局第 0 层：两人都收下就走，不会撞车、优先星不出现', r1.step !== b1 && !r1.prioOn && !b1.clash);
+  check('首局第 0 层：快照（存档 / 重连）后已挑的保持已挑', cr1.step.own.p1 === 2 && cr1.step.own.p2 === 1 && JSON.stringify(cr1.step.mine) === JSON.stringify(b1.mine));
+  const sOk = go(s1, { t: 'boxGive', pid: 'p1', who: 'p1', i: 0 }).ok && go(s1, { t: 'boxGive', pid: 'p2', who: 'p2', i: 3 }).ok && go(s1, { t: 'boxTake', pid: 'p1' }).ok;
+  check('首局第 0 层：单人双控照样一次收下', sOk && (!s1.step || s1.step.t !== 'box'));
+  const r2 = flow.newRun(41, { p1: 'lutia', p2: 'gunner' }, 'net');
+  check('第二局起第 0 层回到共享桌面（没有 mine）', r2.step.t === 'box' && !r2.step.mine);
+
+  // 共享柜台：意向 + 优先星（规则 shop.js wantWhy / clashWhy / buy）
+  const mkShopRun = (mode) => { const r = flow.newRun(43, { p1: 'lutia', p2: 'gunner' }, mode); r.steps = []; r.step = flow.mkShop(r, rngOf(r)); r.P.p1.gold = r.P.p2.gold = 900; r.prio = 'p1'; return r; };
+  const n = mkShopRun('net'), st = n.step;
+  check('柜台意向：货架上的不用挂意向', !go(n, { t: 'want', pid: 'p1', where: 'shp1', i: 0 }, 'p1').ok);
+  const resI = st.cr.findIndex((w) => core.RELICS[w.id] && core.RELICS[w.id].res);
+  if (resI >= 0) check('柜台意向：共鸣遗物走合购，不挂意向', !go(n, { t: 'want', pid: 'p1', where: 'cr', i: resI }, 'p1').ok);
+  check('柜台意向：不能替搭档挂', !go(n, { t: 'want', pid: 'p1', where: 'cc', i: 0 }, 'p2').ok);
+  go(n, { t: 'want', pid: 'p1', where: 'cc', i: 0 }, 'p1'); go(n, { t: 'want', pid: 'p2', where: 'cc', i: 0 }, 'p2');
+  const no2 = go(n, { t: 'buy', pid: 'p2', where: 'cc', i: 0, to: 'p2' }, 'p2');
+  check('柜台撞车：优先星不在手上 → 被拒，原因写清等谁', !no2.ok && /优先星在露缇亚手上/.test(no2.reason) && !st.cc[0].sold, no2);
+  const g1 = n.P.p1.gold, y1 = go(n, { t: 'buy', pid: 'p1', where: 'cc', i: 0, to: 'p1' }, 'p1');
+  check('柜台撞车：持优先星的买下 → 优先星交给对方、常驻、意向清掉', y1.ok && st.cc[0].sold && n.P.p1.gold < g1 && n.prio === 'p2' && n.prioOn === true && !st.want.p1.length && !st.want.p2.length && st.clash === 1, { prio: n.prio, want: st.want });
+  go(n, { t: 'want', pid: 'p2', where: 'cc', i: 1 }, 'p2');
+  const y2 = go(n, { t: 'buy', pid: 'p1', where: 'cc', i: 1, to: 'p2' }, 'p1');
+  check('柜台：买给想要它的搭档不算撞车（报价）', y2.ok && n.prio === 'p2' && (st.offers || []).length === 1, y2);
+  const off = (st.offers || [])[0];
+  if (off) go(n, { t: 'offerAns', pid: 'p2', id: off.id, yes: true }, 'p2');
+  check('柜台：收下后成交，优先星不动', st.cc[1].sold && st.cc[1].to === 'p2' && n.prio === 'p2');
+  const pi = st.cr.findIndex((w) => !(core.RELICS[w.id] && core.RELICS[w.id].res));
+  go(n, { t: 'want', pid: 'p2', where: 'cr', i: pi }, 'p2');
+  check('柜台：只有自己想要时直接买下，优先星不动', go(n, { t: 'buy', pid: 'p2', where: 'cr', i: pi, to: 'p2' }, 'p2').ok && n.prio === 'p2' && st.clash === 1);
+  const pj = st.cr.findIndex((w, j) => j !== pi && !w.sold && !(core.RELICS[w.id] && core.RELICS[w.id].res));
+  if (pj >= 0) {
+    go(n, { t: 'want', pid: 'p1', where: 'cr', i: pj }, 'p1'); go(n, { t: 'want', pid: 'p1', where: 'cr', i: pj }, 'p1');
+    check('柜台意向：再点一次撤掉', !st.want.p1.includes('cr:' + pj));
+    go(n, { t: 'want', pid: 'p1', where: 'cr', i: pj }, 'p1'); go(n, { t: 'leaveShop', pid: 'p1' }, 'p1');
+    check('离开商队：自己的意向作废、不能再挂', !st.want.p1.length && !go(n, { t: 'want', pid: 'p1', where: 'cr', i: pj }, 'p1').ok);
+  }
+  const cn = cloneRun(n);
+  check('柜台意向进校验和、随快照走', runSum(cn) === runSum(n) && JSON.stringify(cn.step.want) === JSON.stringify(st.want));
+  const sg = mkShopRun('single');
+  check('单人双控：柜台点了直接买（不挂意向也不撞车）', go(sg, { t: 'buy', pid: 'p2', where: 'cc', i: 0, to: 'p2' }).ok && sg.prio === 'p1' && !sg.prioOn);
+
+  // 单人双控的共修：两栏同屏（commands.pickPair），一次确认两栏；局域网不走这里（各进各的车道）
+  const sc = flow.newRun(44, { p1: 'lutia', p2: 'gunner' }, 'single');
+  sc.steps = []; sc.step = flow.mkCamp(false);
+  go(sc, { t: 'camp', pid: 'p1', who: 'p1', k: 'cotrain' }); go(sc, { t: 'camp', pid: 'p2', who: 'p2', k: 'cotrain' }); go(sc, { t: 'campGo', pid: 'p1' });
+  const a1 = sc.step, a2 = pickPair(sc, a1);
+  check('单人共修：两张选牌连成一对（1P 替 2P、2P 替 1P）', !!(a1 && a1.t === 'pick' && a2 && a1.by === 'p1' && a1.pid === 'p2' && a2.by === 'p2' && a2.pid === 'p1'), a1);
+  const up = (P) => P.deck.find((x) => !x.up && core.CARDS[x.id] && core.CARDS[x.id].linked);
+  const u1 = up(sc.P.p2), u2 = up(sc.P.p1);
+  if (a2 && u1 && u2) {
+    const sel1 = go(sc, { t: 'pkSel', pid: 'p1', u: u1.u }).ok, half = go(sc, { t: 'pkGo', pid: 'p1', both: true });
+    check('单人共修：只选一栏不能确认（说清谁还没选）', sel1 && !half.ok && /还没选/.test(half.reason) && sc.step === a1, half);
+    check('单人共修：第二栏用 k = 1 选', go(sc, { t: 'pkSel', pid: 'p1', k: 1, u: u2.u }).ok && a2.sel === u2.u);
+    check('单人共修：一次确认两栏都升级、两步都走完', go(sc, { t: 'pkGo', pid: 'p1', both: true }).ok && u1.up && u2.up && sc.step !== a1 && sc.step !== a2);
+  } else check('单人共修：起始牌组里有联动牌可升', false, { a2: !!a2, u1: !!u1, u2: !!u2 });
+  const nc = flow.newRun(44, { p1: 'lutia', p2: 'gunner' }, 'net');
+  nc.steps = []; nc.step = flow.mkCamp(false);
+  for (const p of ['p1', 'p2']) go(nc, { t: 'camp', pid: p, who: p, k: 'cotrain' }, p);
+  go(nc, { t: 'campGo', pid: 'p1' }, 'p1'); go(nc, { t: 'campGo', pid: 'p2' }, 'p2');
+  check('局域网共修：不成对（两张选牌各进各的车道）', laneOf(nc, 'p1').length === 1 && laneOf(nc, 'p2').length === 1 && !pickPair(nc, laneOf(nc, 'p1')[0]));
 }
 
 /* ====================== 4b. 每人自己的当前步骤：车道 / 先到地图的边界（零碎交互岗 2026-11-21） ====================== */
@@ -636,6 +731,89 @@ if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'p
     if (of) check('商店：1P 在地图上"收下"（offerAns 看共享步骤）', go(r, { t: 'offerAns', pid: 'p1', id: of.id, yes: true }, 'p1').ok && !(r.step.offers || []).length);
     check('商店："回商店"（取消准备）= 回来接着逛', go(r, { t: 'unbar', pid: 'p1' }, 'p1').ok && viewOf(r, 'p1') === r.step && !r.step.left.p1);
   }
+}
+
+/* ====================== 4c. 重打本局 + 主机读档回到同一步（防 SL v1，玩法系统 2026-11-21） ======================
+ * 一方发起 → 另一方确认才执行（主机权威）；拒绝 / 撤回 / 超时（主机 RST_MS 后发 rstCancel）取消；执行后两端校验和一致、等于原局开局。
+ * 主机"继续上一局"：存档里的当前步骤原样回来，没定下来的屏障 / 投票作废。 */
+{
+  const W = makeWorld(5);
+  const saves = { host: null, client: null };
+  const toasts = { h: [], c: [] };
+  const HL = W.link({ role: 'host', ver: NET_VERSION }), CL = W.link({ role: 'join', ver: NET_VERSION });
+  const host = createHostSession({ link: HL, core, timers: W.T, seed: () => 321, fx: { toast: (m) => toasts.h.push(m), gain() {} }, save: (run) => { saves.host = JSON.stringify(run); } });
+  const client = createClientSession({ link: CL, core, timers: W.T, fx: { toast: (m) => toasts.c.push(m), gain() {} }, save: (run) => { saves.client = JSON.stringify(run); } });
+  const rej = { h: [], c: [] };
+  host.on('reject', (r) => rej.h.push(r.reason)); client.on('reject', (r) => rej.c.push(r.reason));
+  HL.open(); W.flush(); CL.query.room = host.S.code; CL.open(); W.flush();
+  host.lobbyPick('lutia'); W.flush(); client.lobbyPick('gunner'); W.flush();
+  check('重打：主机出发', host.startRun() === '' && (W.flush(), !!client.run));
+  check('重打：开局即存档（主机）', !!saves.host && runSum(JSON.parse(saves.host)) === runSum(host.run));
+  const start = stableStringify(host.run), startSum = runSum(host.run);
+  const same = () => runSum(host.run) === runSum(client.run);
+  // 造一点进度（主机直接改 + 主动下发快照）
+  host.run.P.p1.gold += 50; host.run.floor = 2; host.resync(); W.flush();
+  check('重打：有进度、两端一致', runSum(host.run) !== startSum && same());
+  // ① 主机发起 → 客户端看到请求 → 客户端拒绝：取消，进度不变
+  host.cmd({ t: 'rstAsk' }); W.flush();
+  check('重打：主机发起后两端都看到待确认的请求', host.run.rst && host.run.rst.by === 'p1' && client.run.rst && client.run.rst.by === 'p1' && same());
+  const rb = rej.h.length; host.cmd({ t: 'rstAns', yes: true }); W.flush();
+  check('重打：发起人不能替搭档确认', rej.h.length === rb + 1 && !!host.run.rst);
+  client.cmd({ t: 'rstAns', yes: false }); W.flush();
+  check('重打：搭档拒绝 → 取消、进度不变', !host.run.rst && host.run.P.p1.gold === JSON.parse(start).P.p1.gold + 50 && same() && toasts.c.some((t) => /没有同意重打/.test(t)));
+  // ② 主机发起 → 撤回
+  host.cmd({ t: 'rstAsk' }); W.flush(); host.cmd({ t: 'rstCancel' }); W.flush();
+  check('重打：发起人撤回 → 取消', !host.run.rst && !client.run.rst && same());
+  // ③ 客户端发起 → 主机 RST_MS 内不回应 → 超时取消（主机发 rstCancel why: timeout）
+  client.cmd({ t: 'rstAsk' }); W.flush();
+  check('重打：客户端发起，主机看到请求', host.run.rst && host.run.rst.by === 'p2');
+  W.advance(RST_MS - 10); W.flush();
+  check('重打：超时之前请求还在', !!host.run.rst);
+  W.advance(20); W.flush();
+  check('重打：超时 → 主机取消、两端一致', !host.run.rst && !client.run.rst && same() && toasts.h.some((t) => /没有回应/.test(t)));
+  // ④ 客户端发起 → 主机同意：执行；两端都等于原局开局（逐位），存档跟着换
+  client.cmd({ t: 'rstAsk' }); W.flush();
+  host.cmd({ t: 'rstAns', yes: true }); W.flush();
+  check('重打：同意 → 两端都回到原局开局（逐位一致）', stableStringify(host.run) === start && runSum(client.run) === startSum && same(), [runSum(host.run), startSum]);
+  check('重打：主机存档 / 客户端副本都换成新开局', runSum(JSON.parse(saves.host)) === startSum && runSum(JSON.parse(saves.client)) === startSum);
+  check('重打：超时计时器已清（不会在新局里误发取消）', !host.S.rstT);
+  // ⑤ 两人先后都点"重打" = 同意
+  host.run.P.p2.gold += 7; host.resync(); W.flush();
+  host.cmd({ t: 'rstAsk' }); W.flush(); client.cmd({ t: 'rstAsk' }); W.flush();
+  check('重打：两人都发起 = 同意，执行', runSum(host.run) === startSum && same());
+  // ⑥ 战斗中不能发起
+  const bt = cloneRun(host.run); bt.step = { t: 'battle', kind: 'fight', enc: 'E1', tag: '' };
+  const rbt = applyRunCmd(bt, { t: 'rstAsk', pid: 'p2' }, null, { by: 'p2' });
+  check('重打：战斗中拒绝', !rbt.ok && /战斗中/.test(rbt.reason), rbt);
+  check('重打：owner 表（回应归对方、撤回归发起人）', (() => { const r = cloneRun(host.run); r.rst = { by: 'p1' }; return cmdOwner(r, { t: 'rstAns', pid: 'p2' }) === 'p2' && cmdOwner(r, { t: 'rstCancel', pid: 'p1' }) === 'p1'; })());
+  // ⑧ 主机"回到主页"（防 SL v1 · 2026-11-21）：先告诉搭档 → 断开连接、不发 bye（房间保留）→ 新的主机会话带原房间码 / 凭据读档 → 客户端自动回到同一步
+  {
+    const pres = []; client.on('pres', (p) => pres.push(p));
+    host.cmd({ t: 'rstAsk' }); W.flush();
+    host.homeNotice(); W.flush();
+    check('回到主页：客户端收到"主机回主页了"', pres.some((p) => p && p.home));
+    check('回到主页：主机的重打超时计时器停掉', !host.S.rstT);
+    const snapH = JSON.stringify(host.run), q = Object.assign({}, HL.query);
+    HL.drop(); W.flush();
+    check('回到主页：客户端看到主机断开（不是关房）', client.S.host === false && !rej.c.some((r) => /hostGone/.test(String(r))));
+    const HL3 = W.link(q);
+    const host3 = createHostSession({ link: HL3, core, timers: W.T, save: () => {} });
+    HL3.open(); host3.resumeRun(flow.migrateRun(JSON.parse(snapH))); W.flush();
+    check('回到主页后"继续上一局"：原房间码、客户端自动回来、两端同一步', host3.S.code === q.room && host3.S.peer && runSum(client.run) === runSum(host3.run) && client.run.step && client.run.step.t === JSON.parse(snapH).step.t, { code: [host3.S.code, q.room], peer: host3.S.peer });
+    check('回到主页后"继续上一局"：没回应的重打请求作废', host3.run.rst === null && client.run.rst === null);
+  }
+  // ⑦ 主机读档（"继续上一局"）：回到存档时的同一步；屏障 / 投票作废
+  const hr = host.run;
+  hr.step = { t: 'reward', title: 't', kind: 'card', gold: 0, cols: { p1: { opts: [{ id: 'strike', gave: false, up: false }], recv: null, pick: 'strike', done: true, none: false, locked: false }, p2: { opts: [{ id: 'strike', gave: false, up: false }], recv: null, pick: null, done: false, none: false, locked: false } }, withdrawn: { p1: false, p2: false }, bar: { p1: true, p2: false } };
+  hr.mv = { at: hr.pos, p1: 'x', p2: null, split: false };
+  const snapJ = JSON.stringify(hr);
+  const W2 = makeWorld(6);
+  const H2L = W2.link({ role: 'host', ver: NET_VERSION });
+  const host2 = createHostSession({ link: H2L, core, timers: W2.T, save: () => {} });
+  H2L.open(); W2.flush();
+  host2.resumeRun(flow.migrateRun(JSON.parse(snapJ)));
+  check('主机读档：回到存档时的同一步（奖励页、选择还在）', host2.run.step && host2.run.step.t === 'reward' && host2.run.step.cols.p1.pick === 'strike');
+  check('主机读档：屏障 / 地图投票 / 重打请求作废（两人重新确认）', !host2.run.step.bar && host2.run.mv === null && host2.run.rst === null && host2.run.mode === 'net');
 }
 
 /* ====================== 5. 真 WebSocket（tools/lan/ws.mjs）冒烟：本机随机端口，node 自带的 WebSocket 客户端 ====================== */

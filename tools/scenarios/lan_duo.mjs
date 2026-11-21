@@ -4,17 +4,24 @@
  * 路线（两端都用真鼠标点界面；战斗里的出牌用 __ts.dispatch，由 node 侧用同一份 core 算贪心指令）：
  *   A 主机：主菜单 → 新的旅程 → 局域网 · 建房 → 开新房间 → 拿到房间码
  *   B 客户端：打开 /?join=房间码 → 自动入座 → 进局域网选角；主机看到 2P 已加入 → 进入选角色
- *   C 选角：主机选露缇亚；客户端也点露缇亚被拒（不能选同一个）→ 选菲儿；客户端的"出发"挂 data-off；主机出发 → 两端同时进开局物资
+ *   C 选角：主机选露缇亚；客户端也点露缇亚被拒（不能选同一个）→ 选菲尔；客户端的"出发"挂 data-off；主机出发 → 两端同时进开局物资
  *   D 物资：主机页上 2P 的按钮挂 data-off；两人各给自己一件 → 主机先点"收下"→ 主机先到地图（每人自己的当前步骤）、客户端还在物资页且等待条不盖"收下"（四种窗口 + 文字折行）→ 客户端点"收下"→ 两端在地图
  *   E 地图投票：两端点"开始推进"；主机点一个可达节点 → 客户端看到主机的投票针 → 客户端点同一个 → 一起进战斗
  *   F 战斗：两端 vm.mode = lan、本机座位 p1 / p2；客户端看不到主机的手牌（只有张数）；主机选中一张牌 → 客户端看到"预备中"；
  *           两人同时出牌（Promise.all 两端各发一条）、各自结束回合 → 敌人行动；每轮两端战斗校验和一致；打到分出胜负
  *   G 胜利 → 两端各点"领取奖励"→ 奖励：主机把一个选项送给 2P → 客户端看到第 4 个选项并选它 → 主机点继续 → 主机先到地图并投票（不出发、奖励还没入组）→ 客户端点继续 → 2P 牌组多了那张；两端在地图、客户端看到主机先投的针
  *   H 营地并行（零碎交互岗 2026-11-21）：主机直接造一个营地并下发快照 → 两人都选锻星 → 主机先点"结算"（等待条不盖"结算"，四种窗口 + 文字折行）→ 客户端点"结算"→ 两端同时进各自的选牌页
- *     → 客户端先挑完回地图、先投票（不出发）→ 主机挑完回地图、点同一个节点 → 一起进战斗；局内校验和一致
+ *     → 客户端先挑完回地图、先投票（不出发）→ 主机挑完回地图
+ *   I 重打本局（防 SL v1，玩法系统 2026-11-21）：主机 设置 → 本局 → 重打本局 → 二次确认 → 客户端弹"想重打本局"确认、主机显示"等确认 + 撤回"
+ *     → 客户端同意 → 两端回到第一幕开头（同一张星图、同一批物资，局内校验和 = 开局时）→ 收下物资 → 点同一个节点 → 一起进战斗（"第二场"检查照旧）
+ *   A+ 建房二维码（玩法系统兼联机岗 2026-11-21）：二维码画的就是加入地址（DOM 里的 path = node 侧 qr.js 同一段文字的输出），不压面板里的行；客户端用二维码里的 ?join= 打开 = 扫码直达
+ *   D+ 首局第 0 层：每人面前 2 件、分两组（1P 0/2 · 2P 1/3），不会撞车、优先星不出现
+ *   H2 共享柜台"意向 + 优先星"：两人先后点同一件 → 两端都看到"两人都想买 · 优先星在 X"→ 没星的买被拒（提示条说清）→ 有星的买下 → 优先星交给对方并常驻头像；
+ *      客户端离店先到地图 → 主机"送给搭档"→ 客户端在地图上弹"收下 / 婉拒"（写明已离店）→ 收下入组；两端校验和一致
  *   每段查两端 __errors、对账失败次数 = 0；截图到 work/shots/lan_duo_*.png */
 import * as core from '../../src/core/index.js';
 import { check, warn, summary, checkErrors, clickSel, hoverSel, hitPoint } from './battle_lib.mjs';
+import { qrSVG } from '../../src/net/qr.js';
 
 const scr = (p) => p.evaluate(() => window.__run && window.__run.screen());
 async function waitScreen(p, name, ms = 15000) {
@@ -137,7 +144,23 @@ export default async function (page, c) {
       check('主机：顶部联机胶囊显示房间码', capHost.includes(code), capHost);
       await waitFn(page, () => !!document.querySelector('[data-ts="lanUrl"]'), null, 4000);
       if (attempt === 1) await c.shot('host_lobby');
-      await pb.goto(base + '?join=' + code);
+      // 建房二维码：纯程序生成（src/net/qr.js）；画的就是"搭档打开"那一行地址；不压面板里的各行
+      const qr = await page.evaluate(() => {
+        const fg = document.querySelector('[data-ts="lanQr"]'), u = document.querySelector('[data-ts="lanUrl"]'), L = document.querySelector('[data-ts="runLobby"]');
+        if (!fg || !L) return null;
+        const svg = fg.querySelector('svg'), r = svg.getBoundingClientRect(), pl = L.getBoundingClientRect();
+        const rows = [...L.querySelectorAll('.rn-kv, .rn-seat, .rn-row')].map((e) => e.getBoundingClientRect());
+        const hit = rows.filter((x) => !(x.right <= r.left || x.left >= r.right || x.bottom <= r.top || x.top >= r.bottom)).length;
+        return { url: fg.dataset.url, shown: u ? u.textContent : '', d: svg.querySelector('path').getAttribute('d'), w: Math.round(r.width), inPanel: r.left >= pl.left && r.right <= pl.right && r.top >= pl.top && r.bottom <= pl.bottom, hit, v: +svg.dataset.qrV };
+      });
+      if (attempt === 1) {
+        check('建房页有二维码，编码的就是"搭档打开"那一行地址', !!qr && qr.url === qr.shown && new RegExp('^http://[^/]+/\\?join=' + code + '$').test(qr.url), qr && [qr.url, qr.shown]);
+        const want = qr ? (/ d="([^"]+)"/.exec(qrSVG(qr.url, { ecl: 'M', px: 196, cls: 'net-qr-svg', title: '加入地址二维码：' + qr.url })) || [])[1] : '';
+        check('二维码图形 = qr.js 对同一地址的输出（扫码就是这个地址）', !!qr && qr.d === want && qr.v >= 1, qr && qr.v);
+        check('二维码在面板里、不压任何一行', !!qr && qr.inPanel && qr.hit === 0 && qr.w >= 150, qr && { inPanel: qr.inPanel, hit: qr.hit, w: qr.w });
+      }
+      // 客户端用二维码里的加入参数打开（主机地址换成测试服务器：同一路径同一个 ?join=）= 扫码直达
+      await pb.goto(base + (qr && qr.url ? new URL(qr.url).search : '?join=' + code));
       await pb.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
       joined = await waitScreen(pb, 'lanSelect', 15000);
       if (!joined) {
@@ -160,7 +183,7 @@ export default async function (page, c) {
     await pb.waitForTimeout(300);
     check('客户端：点露缇亚被拒（两人不能选同一个）', /不能选同一个/.test(await toastText(pb)), await toastText(pb));
     await clickSel(pb, '[data-ts="runChar"][data-ch="gunner"]');
-    check('主机：看到 2P 选了菲儿', await waitFn(page, () => !!document.querySelector('.sl-card.is-by.ts-p2[data-ch="gunner"]')));
+    check('主机：看到 2P 选了菲尔', await waitFn(page, () => !!document.querySelector('.sl-card.is-by.ts-p2[data-ch="gunner"]')));
     check('客户端："出发"挂 data-off（只有主机能出发）', await pb.evaluate(() => { const g = document.querySelector('.sl-go'); return !!g && !!g.getAttribute('data-off'); }));
     await c.shot('select_host'); await shotB('select_client');
     await clickSel(page, '.sl-go');
@@ -168,6 +191,13 @@ export default async function (page, c) {
     check('主机出发：两端同时进开局物资', inBox, [await scr(page), await scr(pb)]);
     const s0 = [await net(page), await net(pb)];
     check('开局两端局内校验和一致', s0[0].sum && s0[0].sum === s0[1].sum, s0.map((x) => x.sum));
+    const start0 = await page.evaluate(() => { const r = window.__run.state(); return { map: JSON.stringify(r.map), items: JSON.stringify(r.step.items), seed: r.seed }; });   // 重打本局要回到的开局（I 段）
+
+    /* D+ 首局第 0 层（局内流程 §1.7）：每人面前 2 件、分两组，只能挑自己面前的；不会撞车，优先星不出现 */
+    const mineBox = await page.evaluate(() => { const st = window.__run.state().step; return { mine: st.mine || null, groups: document.querySelectorAll('[data-ts="boxMine"]').length, btns: [...document.querySelectorAll('[data-act="boxGive"]')].map((e) => e.dataset.arg).sort() }; });
+    check('首局第 0 层：两组、1P 面前 0/2、2P 面前 1/3（每件只有主人一个按钮）', !!mineBox.mine && JSON.stringify(mineBox.mine) === '{"p1":[0,2],"p2":[1,3]}' && mineBox.groups === 2 && JSON.stringify(mineBox.btns) === JSON.stringify(['p1:0', 'p1:2', 'p2:1', 'p2:3']), mineBox);
+    check('首局第 0 层：客户端页上也是两组', await waitFn(pb, () => document.querySelectorAll('[data-ts="boxMine"]').length === 2, null, 3000));
+    await c.shot('box_mine'); await shotB('box_mine');
 
     /* D 物资（共享桌面） */
     const offP2 = await page.evaluate(() => [...document.querySelectorAll('[data-act="boxGive"]')].filter((e) => /^p2:/.test(e.dataset.arg)).every((e) => e.hasAttribute('data-off')));
@@ -332,7 +362,82 @@ export default async function (page, c) {
       check('主机：看到客户端先投的针', await waitFn(page, () => document.querySelectorAll('.sm-pin.ts-p2').length === 1, null, 5000));
       const s2 = [await net(page), await net(pb)];
       check('营地并行后两端局内校验和一致', s2[0].sum === s2[1].sum, s2.map((x) => x.sum));
-      await voteNode(page, nb2, c);
+
+      check('首局第 0 层之后：优先星没有出现', !(await page.evaluate(() => !!document.querySelector('[data-ts="prioStar"]') || !!window.__run.state().prioOn)));
+
+      /* H2 共享柜台"意向 + 优先星"、对方离店后"收下"弹到地图（玩法系统兼联机岗 2026-11-21；局内流程 §3.1）：主机直接造一家店并下发快照 */
+      await page.evaluate(() => { const A = window.__run.app, r = A.run; r.mv = null; r.steps = []; r.step = window.__run.flow.mkShop(r, A.R()); r.P.p1.gold = r.P.p2.gold = 600; r.prio = 'p1'; A.render(); A.net.resync(); });
+      check('柜台：两端进商店', (await waitScreen(page, 'shop')) && (await waitScreen(pb, 'shop')));
+      check('柜台：局域网的柜台卡第一下是"想买"', await page.evaluate(() => !!document.querySelector('[data-ts="shopCounter"] [data-act="want"][data-arg="cc:0:p1"]:not([data-off])')));
+      await clickSel(page, '[data-ts="shopCounter"] [data-act="want"][data-arg="cc:0:p1"]');
+      check('柜台：客户端看到"主机想买"的小签', await waitFn(pb, () => !!document.querySelector('[data-ts="shopCounter"] [data-ts="shopWant"][data-who="p1"]'), null, 4000));
+      await clickSel(pb, '[data-ts="shopCounter"] [data-act="want"][data-arg="cc:0:p2"]');
+      const both2 = (await waitFn(page, () => !!document.querySelector('[data-ts="shopWant"][data-who="both"]'), null, 4000)) && (await waitFn(pb, () => !!document.querySelector('[data-ts="shopWant"][data-who="both"]'), null, 4000));
+      check('柜台：两人都想买同一件 → 两端都写"都想买 · X先"（悬停全文：优先星在谁）', both2, await pb.evaluate(() => (document.querySelector('[data-ts="shopWant"]') || {}).textContent));
+      await c.shot('counter_both_host'); await shotB('counter_both_client');
+      const blocked = await pb.evaluate(() => { const e = document.querySelector('[data-ts="shopCounter"] [data-act="buy"][data-arg="cc:0:p2:p2"]'); return e ? e.getAttribute('data-off') || '' : null; });
+      check('柜台：客户端没有优先星 → "买下"灰掉、原因写清等谁', !!blocked && /优先星在/.test(blocked), blocked);
+      await clickSel(pb, '[data-ts="shopCounter"] [data-act="buy"][data-arg="cc:0:p2:p2"]');
+      await pb.waitForTimeout(250);
+      check('柜台：客户端点了灰掉的"买下" → 提示条说原因、没买成', /优先星/.test(await toastText(pb)) && !(await page.evaluate(() => window.__run.state().step.cc[0].sold)), await toastText(pb));
+      await clickSel(page, '[data-ts="shopCounter"] [data-act="buy"][data-arg="cc:0:p1:p1"]');
+      const traded = await waitFn(pb, () => { const r = window.__run.state(); return !!(r && r.step && r.step.cc && r.step.cc[0].sold && r.prio === 'p2' && r.prioOn); }, null, 4000);
+      check('柜台：主机持优先星买下 → 优先星交给客户端（两端都看到）', traded, await pb.evaluate(() => { const r = window.__run.state(); return { prio: r.prio, on: r.prioOn }; }));
+      check('柜台：优先星常驻在客户端的头像徽章上（两端）', (await waitFn(page, () => !!document.querySelector('[data-ts="prioStar"][data-pid="p2"]'), null, 3000)) && (await waitFn(pb, () => !!document.querySelector('[data-ts="prioStar"][data-pid="p2"]'), null, 3000)));
+      await c.shot('counter_prio_host');
+      // 客户端先离店（先到地图）→ 主机从柜台"送给搭档"→ 客户端在地图上弹"收下 / 婉拒"
+      await clickSel(pb, '[data-act="leaveShop"]');
+      check('离店：客户端先到地图（主机还在店里）', (await waitScreen(pb, 'map', 4000)) && (await scr(page)) === 'shop');
+      // 第一件能"送给搭档 / 代付"的（柜台卡、货架都行；标志牌不能代买的会挂 data-off）
+      const giftArg = await page.evaluate(() => { const e = [...document.querySelectorAll('[data-act="buy"]')].find((x) => /:p1:p2$/.test(x.dataset.arg || '') && !x.hasAttribute('data-off')); if (!e) return null; const w = e.closest('.rn-ware'); w.setAttribute('data-gift-probe', '1'); return e.dataset.arg; });
+      check('离店：主机这边有能送给搭档的东西', !!giftArg, giftArg);
+      await hoverSel(page, '[data-gift-probe="1"]');
+      await c.wait(200);
+      let sent = giftArg ? await clickSel(page, `[data-act="buy"][data-arg="${giftArg}"]`) : false;
+      if (!sent && giftArg) { warn('"送给搭档 / 代付"按钮点不到（悬停才出现），改用 A.cmd 发同一条指令'); await page.evaluate((a) => { const [where, i] = a.split(':'); window.__run.app.cmd({ t: 'buy', pid: 'p1', where, i: +i, to: 'p2' }); }, giftArg); }
+      const offerUp = await waitFn(pb, () => { const e = document.querySelector('[data-ts="netOffer"]'); return !!e && !!e.querySelector('[data-ts="netOfferAway"]') && window.__run.screen() === 'map'; }, null, 5000);
+      check('对方离店后：客户端在地图上弹"收下 / 婉拒"（写明已离店）', offerUp, await pb.evaluate(() => (document.querySelector('[data-ts="netPrompt"]') || {}).textContent || ''));
+      await shotB('offer_on_map');
+      const d2 = await pb.evaluate(() => { const P = window.__run.state().P.p2; return { d: P.deck.length, r: P.relics.length }; });
+      await clickSel(pb, '[data-ts="netOffer"] [data-net^="offerY"]');
+      check('在地图上收下：入组、主机扣钱（两端一致）', await waitFn(page, (n) => { const r = window.__run.state(); return (r.P.p2.deck.length === n.d + 1 || r.P.p2.relics.length === n.r + 1) && !(r.step && r.step.offers && r.step.offers.length); }, d2, 4000));
+      await clickSel(page, '[data-act="leaveShop"]');
+      check('两人都离店：两端回地图', (await waitScreen(page, 'map')) && (await waitScreen(pb, 'map')));
+      check('地图上头像徽章也常驻优先星（在客户端那一枚）', (await waitFn(page, () => !!document.querySelector('.sm-badges [data-ts="prioStar"][data-pid="p2"]'), null, 3000)) && (await waitFn(pb, () => !!document.querySelector('.sm-badges [data-ts="prioStar"][data-pid="p2"]'), null, 3000)));
+      await shotB('map_prio');
+      const s2b = [await net(page), await net(pb)];
+      check('柜台 / 离店收下之后两端局内校验和一致', s2b[0].sum === s2b[1].sum, s2b.map((x) => x.sum));
+      /* I 重打本局：一方发起、另一方确认才执行（主机权威），两端校验和一致 */
+      await clickSel(page, '#rn-stage .sm-set[data-act="settings"]');
+      await clickSel(page, '[data-act="setTab"][data-arg="run"]');
+      check('重打：设置 · 本局里有"重打本局"', await page.evaluate(() => !!document.querySelector('[data-act="restart"]:not([data-off])')));
+      await clickSel(page, '[data-act="restart"]');
+      const cfTxt = await page.evaluate(() => (document.querySelector('[data-ts="runConfirm"]') || {}).textContent || '');
+      check('重打：二次确认写清"进度丢失、第一幕开头、同一张星图"', /当前进度会丢失/.test(cfTxt) && /第一幕开头/.test(cfTxt) && /同一张星图/.test(cfTxt) && /搭档同意/.test(cfTxt), cfTxt);
+      await c.shot('restart_confirm_host');
+      await clickSel(page, '[data-ts="runConfirm"] [data-act="restartYes"]');
+      check('重打：客户端弹出"想重打本局"确认（同意 / 继续这一局）', await waitFn(pb, () => { const e = document.querySelector('[data-ts="runConfirm"]'); return !!e && /想重打本局/.test(e.textContent) && !!e.querySelector('[data-act="rstYes"]') && !!e.querySelector('[data-act="rstNo"]'); }, null, 5000));
+      check('重打：主机设置里换成"等确认 + 撤回"', await waitFn(page, () => !!document.querySelector('[data-act="rstUndo"]'), null, 4000));
+      await shotB('restart_confirm_client');
+      const pos0 = await page.evaluate(() => window.__run.state().pos);
+      check('重打：确认之前进度不变', pos0 !== 'S' || (await page.evaluate(() => window.__run.state().path.length)) > 1, pos0);
+      await clickSel(pb, '[data-ts="runConfirm"] [data-act="rstYes"]');
+      const back = (await waitScreen(page, 'box', 10000)) && (await waitScreen(pb, 'box', 10000));
+      check('重打：客户端同意 → 两端回到第一幕开头的物资页', back, [await scr(page), await scr(pb)]);
+      const rs = await page.evaluate(() => { const r = window.__run.state(); return { map: JSON.stringify(r.map), items: JSON.stringify(r.step.items), seed: r.seed, path: r.path.length, ov: !!window.__run.app.ov }; });
+      check('重打：同一种子、同一张星图、同一批物资', rs.map === start0.map && rs.items === start0.items && rs.seed === start0.seed && rs.path === 1, { seed: [rs.seed, start0.seed], path: rs.path });
+      check('重打：覆盖层都收起了', !rs.ov && !(await pb.evaluate(() => !!window.__run.app.ov)));
+      const s3 = [await net(page), await net(pb)];
+      check('重打后两端局内校验和一致、等于开局时', s3[0].sum === s3[1].sum && s3[0].sum === s0[0].sum, s3.map((x) => x.sum).concat([s0[0].sum]));
+      await c.shot('restart_box_host'); await shotB('restart_box_client');
+      await clickSel(page, '[data-act="boxGive"][data-arg="p1:0"]');
+      await waitFn(pb, () => { const r = window.__run.state(); return !!(r && r.step && r.step.own && r.step.own.p1 === 0); });
+      await clickSel(pb, '[data-act="boxGive"][data-arg="p2:1"]');
+      await waitFn(page, () => { const r = window.__run.state(); return !!(r && r.step && r.step.own && r.step.own.p2 === 1); });
+      await clickSel(page, '[data-act="boxTake"]'); await clickSel(pb, '[data-act="boxTake"]');
+      check('重打后收下物资：两端进地图', (await waitScreen(page, 'map')) && (await waitScreen(pb, 'map')));
+      const nb3 = await voteNode(pb, null, c);
+      await voteNode(page, nb3, c);
       const go2 = (await waitScreen(page, 'battle', 8000)) && (await waitScreen(pb, 'battle', 8000));
       check('主机点同一个节点：一起出发进战斗', go2, [await scr(page), await scr(pb)]);
       // 第二场：客户端开的必须是这一场（旧的开战配置只用一次，测试开发岗 autoplay 报"第二场开成上一场"）

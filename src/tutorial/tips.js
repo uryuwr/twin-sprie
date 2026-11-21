@@ -4,6 +4,7 @@
  * 文案口径：啾比的口吻、一句话、≤ 2 行（气泡宽 420，17px 约 24 字一行）；不写性别（{mate} 现填名字，玩法系统/坑.md #52）。 */
 import * as core from '../core/index.js';
 import { TERM } from '../battle/constellation/index.js';   // 星位盘 / 连星 / 合体技的界面用词只在那里定义
+import { SPLIT_MS } from '../net/session.js';                // 局域网分歧改票窗口（地图 / 事件投票，联机岗）
 
 const R = core.RULES;
 const pct = (x) => Math.round(x * 100);
@@ -12,7 +13,7 @@ const pct = (x) => Math.round(x * 100);
 export function nums() {
   return {
     cost: R.reviveCost, pct: pct(R.reviveHpPct), block: R.soulBlock, draw: R.soulDraw, mark: R.soulMark,
-    down: R.downMult, formed: core.REWARD.formedAt, board: TERM.board, form: TERM.form, combo: TERM.combo,
+    down: R.downMult, formed: core.REWARD.formedAt, board: TERM.board, form: TERM.form, combo: TERM.combo, sec: Math.round(SPLIT_MS / 1000),
   };
 }
 
@@ -48,6 +49,21 @@ export const TIPS = Object.freeze({
   'r.gift':     { group: '赠予', where: 'run', text: '适合{mate}的牌？指着它点"送给{mate}"，会变成{mate}的第 4 个选项' },
   'r.giftRecv': { group: '赠予', where: 'run', text: '{mate}送了你一张，选不选都行哦' },
   'r.shop':     { group: '商店代付', where: 'run', text: '点卡 = 货架主人自己买；指着卡会出现"代付"：让{mate}替你付钱' },
+  // —— 局内：主流程 §9 啾比首次触发表补齐（玩法系统兼联机岗 2026-11-21；局内流程 §1.7 的流程层概念，第一次发生时才讲）——
+  'r.box':      { group: '共享桌面', where: 'run', text: '东西摆在两人中间：各挑一件，{mate}看得见你挑了哪件；两人都点"收下"才拿走' },
+  'r.boxSolo':  { group: '共享桌面', where: 'run', text: '东西摆在两人中间：给谁就点"给"谁，两人各拿一件，剩下的带不走' },
+  'r.split':    { group: '投票分歧', where: 'run', text: '想去的地方不一样？{sec} 秒内可以跟{mate}走，不然星盘来定～' },
+  'r.comp':     { group: '补偿比例', where: 'run', text: '上次没按你的走，这次星盘偏向你一点～' },
+  'r.giftSent': { group: '赠予', where: 'run', text: '送过去啦，{mate}自己决定要不要' },
+  'r.clash':    { group: '优先星', where: 'run', text: '撞车啦！优先星在谁手上谁先拿，拿完交给对方' },
+  'r.camp':     { group: '守夜 / 共修', where: 'run', text: '守夜：把这次行动让给{mate}。共修：两个人都选才成立' },
+  'r.counter':  { group: '共享柜台', where: 'run', text: '柜台的东西两人都能买：先点一下挂"想买"，再点买下；想要同一件时看优先星' },
+});
+
+/** 局域网里搭档第一次遇到这些概念时，本机的状态胶囊写一行小字（主流程 §9：搭档那边不弹啾比）。 */
+export const PARTNER_FIRST = Object.freeze({
+  'r.vote': '第一次投票', 'r.box': '第一次分东西', 'r.split': '第一次意见不一致', 'r.giftRecv': '第一次收到赠予', 'r.gift': '第一次选奖励',
+  'r.shop': '第一次逛商店', 'r.counter': '第一次逛商店', 'r.camp': '第一次到营地', 'r.clash': '第一次撞车',
 });
 
 /** 星魂现场教学的几页（热座暂停时用剧情对话框逐页讲）。 */

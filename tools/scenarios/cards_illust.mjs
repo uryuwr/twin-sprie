@@ -1,6 +1,6 @@
 /* 卡面程序插画 v1 · 一览截图（技术美术 2026-11-21）
  * 运行：W=1600 H=900 node tools/run.mjs cards_illust（经槽位锁、一个浏览器，约 30 秒）。
- * 截图 work/shots/cards_illust_<组>.png：露缇亚 / 菲儿 + 通用 / 诅咒 · 状态 + 诺瓦 / 双人卡，每组一屏，卡面 1.25 倍（局内卡面组件 widgets.cardHTML）。
+ * 截图 work/shots/cards_illust_<组>.png：露缇亚 / 菲尔 + 通用 / 诅咒 · 状态 + 诺瓦 / 双人卡，每组一屏，卡面 1.25 倍（局内卡面组件 widgets.cardHTML）。
  * 检查：全卡池没有一张走纹章兜底（data-art ≠ emblem）；程序插画卡的卡窗图层都有背景图；__cardArt 里程序卡图张数 ≥ 插画张数；静止后无运行中的卡面动画。 */
 import { check, summary, checkErrors } from './battle_lib.mjs';
 

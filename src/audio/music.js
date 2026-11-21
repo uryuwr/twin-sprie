@@ -42,9 +42,10 @@ export function createMusicEngine(audio) {
   async function build(id) {
     const T = bank.TRACKS[id], sc = bank.scoreOf(id);
     if (!T || !sc) return null;
-    await audio.whenStarted();
+    // 音效补完岗 2026-11-21 v3：离线渲染不需要用户手势，空闲期预渲染开始（whenPreloaded）或首次交互（whenStarted）后就能排
+    await Promise.race([audio.whenStarted(), typeof audio.whenPreloaded === 'function' ? audio.whenPreloaded() : new Promise(() => {})]);
     const ctx = ctxOf();
-    if (!ctx) return null;
+    const mkBuf = (n) => (typeof AudioBuffer === 'function' ? new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: RATE }) : ctx ? ctx.createBuffer(2, n, RATE) : null);   // 首次交互前还没有 AudioContext
     const layers = bank.LAYERS(id), raw = {}, LY = bank.layoutOf(id, RATE);   // 渲染 = 预卷 PRE 秒 + 一遍（music_bank.layoutOf）
     for (const ly of layers) {
       const t0 = performance.now();
@@ -74,7 +75,8 @@ export function createMusicEngine(audio) {
     const rmsDb = 20 * Math.log10(Math.max(1e-9, Math.sqrt(sq / (2 * n)))), g = pk > 0 ? Math.min(Math.pow(10, (bank.MUSIC_TARGET_DB - rmsDb) / 20), Math.pow(10, bank.CEIL_DB / 20) / pk) : 1;
     const bufs = {};
     for (const ly of layers) {
-      const ab = ctx.createBuffer(2, n, RATE);
+      const ab = mkBuf(n);
+      if (!ab) return null;
       for (let c = 0; c < 2; c++) { const y = parts[ly][c]; for (let s = 0; s < n; s += CHUNK) { const e = Math.min(n, s + CHUNK); for (let i = s; i < e; i++) y[i] *= g; await tick(); } ab.copyToChannel(y, c); }
       bufs[ly] = ab;
       const m = await measureChunked(parts[ly]);   // 分块测（整段一次测 20–40 ms 会成长任务）
@@ -206,5 +208,7 @@ export function createMusicEngine(audio) {
     /** 测试：等某首渲染好（返回处理后的统计）。 */
     whenReady: (id) => ensure(id).then(() => stats.filter((s) => s.id === id)),
   };
+  // 首批可能在首次交互前就渲好了（空闲期预渲染）：那时还没有 AudioContext 起不了播，首次交互时把想放的接上
+  audio.whenStarted().then(() => { if (want && !cur && !blocked) api.play(want); });
   return api;
 }

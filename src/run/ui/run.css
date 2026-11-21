@@ -25,8 +25,7 @@
   border-radius: var(--radius-l);
   box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-3);
 }
-.rn-ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.rn-ic .f { fill: currentColor; stroke: none; }
+.rn-ico { flex: none; }   /* 局内图标 = v2 图标（src/ui/icons.js 的 .si 定线宽与填充）；这里只按宿主上色（UI 美术 2026-11-21 停用旧方框线稿 .rn-ico） */
 .rn-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pc, var(--gold-bright)); }
 .rn-dim { font-size: var(--fs-s-ui); color: var(--text-dim); }
 .rn-note { margin: 0; font-size: var(--fs-s-ui); color: var(--text-dim); }
@@ -51,12 +50,12 @@
 .rn-btn:active { transform: scale(0.97); }
 .rn-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .rn-btn.is-sm { height: 36px; padding: 0 var(--sp-3); }
-.rn-btn .rn-ic { color: var(--indigo); }
+.rn-btn .rn-ico { color: var(--indigo); }
 .rn-btn.is-on { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3); }
 .rn-btn.is-pri { height: 52px; padding: 0 var(--sp-6); background: var(--indigo); color: var(--text-on-indigo); font-size: var(--fs-m); box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-1); }
 .rn-btn.is-pri::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--hit-min)); height: max(100%, var(--hit-min)); transform: translate(-50%, -50%); }
 .rn-btn.is-pri:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-2); }
-.rn-btn.is-pri .rn-ic, .rn-btn.is-on .rn-ic { color: var(--gold-bright); }
+.rn-btn.is-pri .rn-ico, .rn-btn.is-on .rn-ico { color: var(--gold-bright); }
 .rn-btn.is-pri.is-sm { height: 40px; font-size: var(--fs-s-ui); padding: 0 var(--sp-4); }
 .rn-btn.is-off { opacity: 0.45; }
 .rn-btn.is-off:hover, .rn-btn.is-pri.is-off:hover { transform: none; }
@@ -70,7 +69,7 @@
 /* 深底（场景）上的次按钮：瓷白字 + 半透明瓷底 */
 .rn-foot .rn-btn:not(.is-pri):not(.is-on), .rn-onscene .rn-btn:not(.is-pri):not(.is-on) { background: var(--surf-on-dark); color: var(--text-on-indigo); }
 .rn-foot .rn-btn:not(.is-pri):not(.is-on):hover, .rn-onscene .rn-btn:not(.is-pri):not(.is-on):hover { background: rgba(243, 238, 227, 0.18); }
-.rn-foot .rn-btn .rn-ic, .rn-onscene .rn-btn .rn-ic { color: var(--gold-bright); }
+.rn-foot .rn-btn .rn-ico, .rn-onscene .rn-btn .rn-ico { color: var(--gold-bright); }
 .rn-onscene { color: var(--text-on-indigo); }
 .rn-onscene .rn-dim, .rn-foot .rn-dim { color: var(--text-on-indigo-dim); }
 .rn-scene-t { color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
@@ -111,10 +110,10 @@
 .rn-tm-id .rn-namechip { align-self: flex-start; }
 .rn-tm-hp { display: flex; align-items: center; gap: var(--sp-2); }
 .rn-tm-stat { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); color: var(--text); }
-.rn-tm-stat .rn-ic { color: var(--gold-deep); }
+.rn-tm-stat .rn-ico { color: var(--gold-deep); }
 .rn-tm-btn { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; height: 36px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-m); cursor: pointer; background: transparent; color: var(--text); font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); }
 .rn-tm-btn:hover { background: var(--surf-hover); }
-.rn-tm-btn .rn-ic { color: var(--indigo); }
+.rn-tm-btn .rn-ico { color: var(--indigo); }
 .rn-mix { display: inline-flex; gap: var(--sp-1); flex: none; }
 .rn-mix i { display: inline-flex; align-items: baseline; gap: 3px; height: 28px; padding: 0 var(--sp-2); border-radius: var(--radius-s); background: var(--indigo); color: var(--text-on-indigo-dim); font: var(--fw-body) var(--fs-xs)/28px var(--font-ui); font-style: normal; }
 .rn-mix i b { font: var(--fw-num) var(--fs-xs)/1 var(--font-num); color: var(--text-on-indigo); }
@@ -426,7 +425,7 @@
 .rn-pk-two { display: flex; align-items: center; justify-content: center; gap: 26px; flex: 1; }
 .rn-pk-two > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .rn-pk-two span { font: var(--fs-s-ui)/1 var(--font-ui); color: var(--text-dim); }
-.rn-pk-two > .rn-ic { color: var(--gold-deep); }
+.rn-pk-two > .rn-ico { color: var(--gold-deep); }
 .rn-pk-ph { flex: 1; display: grid; place-items: center; font: var(--fs-m)/1 var(--font-ui); color: var(--text-dim); border-radius: 6px; border: 1.5px dashed rgba(29, 34, 69, 0.3); }
 .rn-pk-cmp .rn-row { justify-content: center; }
 
@@ -446,12 +445,12 @@
 .rn-ware:not(.is-sold):hover .rn-ware-c { transform: translateY(-6px); }
 .rn-ware.is-sold .rn-ware-c { opacity: 0.4; }
 .rn-price { height: 28px; display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--fw-num) var(--fs-num)/1 var(--font-num); font-variant-numeric: var(--num-features); color: var(--text); white-space: nowrap; }
-.rn-price .rn-ic { color: var(--gold-deep); }
+.rn-price .rn-ico { color: var(--gold-deep); }
 .rn-price.is-off { color: var(--text-mute); }
 .rn-price s { font-size: var(--fs-num-s); font-weight: var(--fw-em); color: var(--text-dim); }
 .rn-price small { font: var(--fw-body) var(--fs-xs)/1 var(--font-ui); color: var(--text-dim); }
 .rn-shelf .rn-price { color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark); }
-.rn-shelf .rn-price .rn-ic { color: var(--gold-bright); }
+.rn-shelf .rn-price .rn-ico { color: var(--gold-bright); }
 .rn-shelf .rn-price.is-off { color: var(--text-on-indigo-dim); }
 .rn-shelf .rn-price s, .rn-shelf .rn-price small { color: var(--text-on-indigo-dim); }
 .rn-ware .rn-alt { height: 36px; font-size: var(--fs-xs); }
@@ -469,7 +468,7 @@
 .rn-thing:hover { background: var(--surf-hover); }
 .rn-thing-ic { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; color: var(--text);
   background: radial-gradient(circle at 36% 30%, var(--porcelain-hi) 0%, var(--porcelain) 52%, var(--porcelain-2) 100%); box-shadow: 0 0 0 1.5px var(--rl, var(--line)), inset 0 1px 1px var(--glaze-hi), inset 0 -2px 4px rgba(20, 24, 50, 0.16), var(--elev-1); }
-.rn-thing-ic .rn-ic { color: var(--gold-deep); }
+.rn-thing-ic .rn-ico { color: var(--gold-deep); }
 .rn-thing b { font: var(--fw-em) var(--fs-m)/1.2 var(--font-ui); color: var(--text); }
 .rn-thing.is-sold { opacity: 0.4; }
 .rn-counter .rn-ware.is-relic .rn-alt, .rn-counter .rn-ware.is-rm .rn-alt { margin-top: 0; }
@@ -581,3 +580,27 @@
 .rn-ev-got > span { display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-2); border-radius: var(--radius-s); background: var(--surf-2); color: var(--text); }
 .rn-ev-got b { font: var(--fw-em) var(--fs-s-ui)/1.2 var(--font-ui); }
 .rn-mchips span .si-item { margin-right: var(--sp-1); vertical-align: -3px; }
+/* 共享柜台"意向 + 优先星"（玩法系统兼联机岗 2026-11-21，局内流程 §3.1）：谁想买 = 卡顶靛釉小签（识别色圆点 + 名字），两人都想要 = 星芒 + "优先星在 X"；
+   自己挂了想买的件 = 聚焦环（金色只给聚焦 / 选中）。只在局域网出现；单人双控点了直接买。 */
+.rn-ware .rn-want { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); z-index: 2; height: 26px; padding: 0 var(--sp-2); display: flex; align-items: center; gap: var(--sp-1); border-radius: var(--radius-s); background: var(--indigo); box-shadow: inset 0 1px 0 var(--indigo-3); color: var(--text-on-indigo); font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); white-space: nowrap; }
+.rn-ware .rn-want.is-both { color: var(--gold-bright); }
+.rn-ware.is-want .rn-ware-c, .rn-ware.is-want .rn-thing { box-shadow: var(--focus-ring); }
+/* 优先星：第一次真撞车之后（run.prioOn）常驻在持有者的头像徽章左下（右上是 1P/2P 签、左上是计划签）；悬停说明"下次撞车时 X 先选" */
+.sm-badge .bd-prio { position: absolute; left: -8px; bottom: -4px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--indigo); box-shadow: 0 0 0 2px var(--gold-bright); color: var(--gold-bright); }
+/* 单人双控的共修：两栏选牌器（玩法系统兼联机岗 2026-11-21）。两块瓷面板并排（同奖励两栏的 56 / 824），每栏 4 × 2 张候选 + 右侧"升级后"；一屏一个 B1 */
+.pk2-col { top: 152px; width: 720px; height: 500px; padding: var(--sp-5) var(--sp-5) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); box-sizing: border-box; }
+.pk2-body { display: flex; gap: var(--sp-5); align-items: flex-start; }
+.pk2-grid { width: 474px; display: grid; grid-template-columns: repeat(4, 111px); gap: var(--sp-3) 10px; align-content: start; min-height: 324px; }
+.pk2-c { cursor: pointer; border-radius: var(--card-r); }
+.pk2-c.is-sel { box-shadow: var(--focus-ring); }
+.pk2-none { grid-column: 1 / -1; margin: var(--sp-6) 0 0; font: var(--fs-s-ui)/1.45 var(--font-ui); color: var(--text-dim); }
+.pk2-after { width: 134px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+.pk2-after > span { font: var(--fw-em) var(--fs-xs)/1.25 var(--font-ui); color: var(--text-dim); text-align: center; }
+.pk2-after.is-empty { height: 189px; justify-content: center; border-radius: var(--radius-m); background: var(--surf-2); padding: 0 var(--sp-2); box-sizing: border-box; }
+.pk2-pg { display: flex; align-items: center; gap: var(--sp-3); }
+.pk2-col .rn-rstatus { color: var(--text-dim); }   /* 瓷面板上：奖励两栏的状态字是给深底写的，这里换墨色 */
+.pk2-col .rn-rstatus.is-done { color: var(--text); }
+
+/* 战斗里的"设置"（battle_bridge：右上角 HUD.sysbtn 处，y 8–48；星位盘 / 搭档面板从 y 58 起）。防 SL v1 · 回到主页 2026-11-21 */
+.rn-bmenu { position: absolute; right: 24px; top: 8px; z-index: 13; pointer-events: auto; }
+.rn-bmenu[hidden] { display: none; }

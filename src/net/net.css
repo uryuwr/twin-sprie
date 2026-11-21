@@ -43,3 +43,10 @@
 .net-err { margin: 0; color: #b5443a; font: var(--fs-s-ui)/1.4 var(--font-ui); }
 .net-ok { margin: 0; color: #2f7a52; font: var(--fs-s-ui)/1.4 var(--font-ui); }
 .net-sub { margin: 6px 0 0; font: var(--fs-s-ui)/1.3 var(--font-ui); color: var(--text-dim); }
+/* 建房页二维码（纯程序生成 src/net/qr.js）：贴在面板右上，左侧各行让出 280；深色 = 墨字、底 = 亮瓷（扫码要高对比），不加框（一层框：面板已有外框） */
+.rn-lobby.has-qr { padding-right: 280px; min-height: 300px; }
+.net-qr { position: absolute; right: 34px; top: 28px; margin: 0; width: 212px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2, 8px); }
+.net-qr-svg { display: block; width: 196px; height: 196px; color: var(--text); }
+.net-qr-svg rect { fill: var(--porcelain-hi); }
+.net-qr figcaption { font: var(--fs-xs, 15px)/1.25 var(--font-ui); color: var(--text-dim); text-align: center; }
+.rn-seat .net-ok-ic { color: var(--pc); flex: none; }

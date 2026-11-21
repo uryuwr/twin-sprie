@@ -3,7 +3,7 @@
  * 自动化环境（navigator.webdriver）里提示缺省关；本场景用 ?tips=1 单独打开，并用全新的局外存档（新存档第一局）。
  * 走一遍：
  *   A 地图：开局总览 → 「推荐路线」提示；开始推进 → 「投票」提示；提示显示时真鼠标点节点照样进战斗（不挡点击）。
- *   B 第一场（每局第一战，首手固定引爆牌）：先讲星痕 → 引导"换到菲儿"（Tab）→ 引导高亮她的引爆牌 → 引爆后引导结束；
+ *   B 第一场（每局第一战，首手固定引爆牌）：先讲星痕 → 引导"换到菲尔"（Tab）→ 引导高亮她的引爆牌 → 引爆后引导结束；
  *     之后逐条关掉，收集到引爆 / 回响 / 点名或横扫 / 伏星 / 同时出牌 / 亮牌等提示；node 侧用同一份 core 算贪心指令打赢。
  *   C 奖励：「赠予」→（星座徽章）→ 搭档送来一张 →「收到赠予」；商店：「代付」。
  *   D 首领（伊瑟阶段二）：node 侧 planBoss 规划到合体技解锁，回放 →「星位盘」「连星」「合体技」。
@@ -157,13 +157,13 @@ export default async function (page, c) {
   check(`${TAG} 第一场：先讲星痕`, ok, await page.evaluate(() => window.__tutor.battle()));
   if (ok) { await audit(page, 'b.mark'); await park(page); await c.shot('b_mark'); await closeTip(page); }
   ok = await waitTip(page, 'b.guide.switch', 5000);
-  check(`${TAG} 引导：换到菲儿（切换页签高亮）`, ok, await page.evaluate(() => window.__tutor.battle()));
+  check(`${TAG} 引导：换到菲尔（切换页签高亮）`, ok, await page.evaluate(() => window.__tutor.battle()));
   if (ok) { await audit(page, 'b.guide.switch', '[data-ts="switch"][data-pid="p2"]'); await c.shot('b_guide_switch'); }
   await page.keyboard.press('Tab');
   await idle(page);
   ok = await waitTip(page, 'b.guide.det', 5000);
   const gt = await page.evaluate(() => window.__tutor.battle());
-  check(`${TAG} 引导：高亮菲儿的引爆牌`, ok && gt.at && gt.at.kind === 'card', gt);
+  check(`${TAG} 引导：高亮菲尔的引爆牌`, ok && gt.at && gt.at.kind === 'card', gt);
   if (ok && gt.at) {
     const cs = `[data-ts="card"][data-uid="${gt.at.ref}"]`;
     const inRing = await page.evaluate((cs) => { const a = document.querySelector(cs), r = document.querySelector('[data-ts="tutor"][data-tip] .tu-ring'); if (!a || !r) return null; const A = a.getBoundingClientRect(), R = r.getBoundingClientRect(); return A.left >= R.left - 2 && A.top >= R.top - 2 && A.right <= R.right + 2 && A.bottom <= R.bottom + 2; }, cs);
@@ -239,7 +239,7 @@ export default async function (page, c) {
   if (ok) { await audit(page, 'r.gift', '[data-ts="rewardCol"][data-pid="p1"] [data-ts="rewardSlot"] .rn-slot-c'); await c.shot('reward_gift'); await closeTip(page); }
   await sleep(page, 1000);
   if ((await curTip(page)) === 'r.cst') { await audit(page, 'r.cst', '[data-ts="cstChip"]'); await c.shot('reward_cst'); await closeTip(page); }
-  // 菲儿送给露缇亚一张 → 露缇亚栏出现第 4 格 →「收到赠予」
+  // 菲尔送给露缇亚一张 → 露缇亚栏出现第 4 格 →「收到赠予」
   await page.evaluate(() => window.__run.app.cmd({ t: 'rgift', pid: 'p2', who: 'p2', i: 0 }));
   ok = await waitTip(page, 'r.giftRecv', 6000);
   check(`${TAG} 奖励：收到赠予提示`, ok, await curTip(page));

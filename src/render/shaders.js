@@ -42,6 +42,10 @@ uniform float uWinV0;
 uniform vec4 uPlat;           // horizonY, farY, nearY, faceH
 uniform vec4 uPlat2;          // farBow, depth, fogY, handY
 uniform float uFill1;         // 战斗填充 ①（页面落地 v1）：1 = 台面与浮岩（缺省），0 = 原来的细金环线（对照 / 量代价用）
+// 台面着色缓存（集显帧账 2026-11-21）：台面颜色只有星潮加亮会变、且对星潮强度是线性的 → 缓存两张（星潮 0 / 1，A = 台面覆盖），
+// 帧里两次 texelFetch + mix 代替整段台面着色。uPlatMode：0 = 正常画（uPlatC = 1 时读缓存），1 / 2 = 只画缓存（星潮 0 / 1）。
+uniform float uPlatMode, uPlatC;
+uniform sampler2D uPlat0, uPlat1;
 out vec4 fragColor;
 const float PI = 3.14159265;
 const float TAU = 6.2831853;
@@ -105,58 +109,8 @@ vec4 shard(vec2 p, vec2 c, vec2 r, float ph){
   return vec4(col, a);
 }
 
-vec3 stageFold(vec2 p){
-  vec2 d = p - uGate;
-  vec2 e = d / vec2(1.0, uSquash);
-  float r = max(length(e), 1.0);
-  float u = atan(e.y, e.x)/TAU + 0.5;
-  float lz = log(r);
-  float bleed = uFold.x;
-  float winS = 0.82 + 0.3*bleed;
-  float flow = uFlow;
-  float glow = exp(-r/(170.0*winS));
-  vec3 c = mix(mix(cDeep, cShadow, 0.5), cInner, smoothstep(950.0, 260.0, r));
-  c = mix(c, cSkyTop, bleed*0.45);
-  c = mix(c, cSkyLow, glow*(0.40 + 0.45*bleed));
-  float rib = nG(vec2(u*2.0, lz*1.3 - flow*0.05));
-  c *= 0.92 + 0.30*uFold.y*(rib - 0.5) + 0.04;
-  float n1 = nR(vec2(u*3.0, lz*0.42 - flow*0.012));
-  float n2 = nG(vec2(u*4.0 + 0.3, lz*0.80 - flow*0.020));
-  float neb = smoothstep(0.42, 0.82, n1*0.7 + n2*0.3) * exp(-pow((lz - 5.8)/0.55, 2.0));
-  c = mix(c, mix(cSkyTop, cAccent, n2), neb*0.30);
-  vec2 g = vec2(u*120.0, lz*14.0 - flow*0.6);
-  vec2 cell = floor(g); float hs = hash(vec2(mod(cell.x, 120.0), cell.y));
-  vec2 off = vec2(hash(cell + 7.1), hash(cell + 3.7)) - 0.5;
-  vec2 dd = (fract(g) - 0.5 - off*0.6) * vec2(TAU*r/120.0, r/14.0);
-  c += cThread * smoothstep(1.6, 0.3, length(dd)) * step(0.86, hs) * smoothstep(60.0, 260.0, r) * 0.55;
-  float ray = nR(vec2(u*6.0, 0.37 + uT*0.006));
-  vec3 shaft = cMain * pow(ray, 3.0) * exp(-r/560.0) * uFL.y * 2.2;
-  vec2 wq = d / (uWinG.xy*winS);
-  float wr = length(wq) + (nR(vec2(u*3.0, 0.53)) - 0.5)*0.28;
-  float wm = smoothstep(1.0, 0.62, wr) * uWinA;
-  vec2 wuv = vec2(0.5, uWinV0) + d / (uWinG.zw*winS);
-  vec3 win = winProc(wuv);
-  if (uWinTex > 0.0) win = mix(win, textureLod(uWin, wuv, 1.3).rgb, uWinTex);
-  win = mix(win, cSkyLow, 0.16 + 0.22*smoothstep(0.4, 1.0, wr));
-  c = mix(c, win, wm);
-  c += cThread * exp(-pow((wr - 0.9)/0.06, 2.0)) * 0.12 * uWinA;
-  float tide = uTideK * exp(-pow((r - uTideR)/75.0, 2.0));
-  float th = threads(u, lz, r, flow) * smoothstep(40.0, 150.0, r);
-  float thA = clamp(uFold.z*2.2*th*(1.0 + 2.0*tide), 0.0, 1.0);
-  c = mix(c, cThread, thA*(1.0 - 0.55*wm));
-  c += cThread*tide*0.05;
-  c += shaft*(1.0 - 0.6*wm);
-  vec3 fogC = mix(cFog, cSkyLow, 0.35);
-  float dy = p.y - uPlat2.z;
-  float hx = exp(-pow((p.x - uGate.x)/900.0, 2.0));
-  c = mix(c, fogC, exp(-abs(dy)/14.0)*(0.35 + 0.5*hx)*(1.0 - 0.5*wm)*(0.25 + 0.75*uPlatA));
-  float fe = uPlat.y + uPlat2.x*(p.x - uGate.x)*(p.x - uGate.x);
-  if (dy > 0.0) {
-    float ff = smoothstep(0.0, 16.0, dy)*(0.55 + 0.35*exp(-dy/45.0))*(1.0 - smoothstep(fe + 4.0, fe + 40.0, p.y))*uPlatA;
-    c = mix(c, fogC*mix(1.0, 0.88, smoothstep(0.0, 120.0, dy)), ff);
-  }
-  float nearY = uPlat.z, faceE = uPlat.z + uPlat.w;
-  if (p.y > fe - 2.0 && p.y < faceE + 2.0 && uPlatA > 0.0) {
+// 台面（不含 uPlatA）：rgb = 台面颜色，a = 台面覆盖 pm。星潮强度 tide 是参数（缓存时取 0 / 1，结果对 tide 线性）。
+vec4 platShade(vec2 p, float tide, float fe, float nearY, float faceE, vec3 fogC){
     float dz = p.y - uPlat.x;
     vec2 w = vec2((p.x - uGate.x)/dz, uPlat2.y/dz);
     vec2 q = w - vec2(0.0, 2.6);
@@ -205,8 +159,74 @@ vec3 stageFold(vec2 p){
     fc = mix(fc, mix(cThread, cGold, 0.4), slot*(0.30 + 0.5*tide)*uFill1);
     fc *= 1.0 - 0.25*uFill1*smoothstep(1.4, 0.4, abs(mod(p.x - 20.0, 120.0) - 60.0) - 58.4)*step(nearY + 9.0, p.y);
     m = mix(m, fc, face);
-    float pm = smoothstep(fe - 1.5, fe + 1.0, p.y)*(1.0 - smoothstep(faceE - 1.0, faceE + 1.0, p.y))*uPlatA;
-    c = mix(c, m, pm);
+    float pm = smoothstep(fe - 1.5, fe + 1.0, p.y)*(1.0 - smoothstep(faceE - 1.0, faceE + 1.0, p.y));
+    return vec4(m, pm);
+}
+vec3 stageFold(vec2 p){
+  vec2 d = p - uGate;
+  vec2 e = d / vec2(1.0, uSquash);
+  float r = max(length(e), 1.0);
+  float u = atan(e.y, e.x)/TAU + 0.5;
+  float lz = log(r);
+  float bleed = uFold.x;
+  float winS = 0.82 + 0.3*bleed;
+  float flow = uFlow;
+  // 集显帧账（图形程序 2026-11-21）：台面实心区（台面上沿以下 1 px、前沿立面以上 1 px，平台不透明）的天空 / 星丝 / 星云 / 窗 / 雾
+  // 最后都被台面整块盖掉（pm = 1）——这里直接跳过，结果逐像素不变；窗的程序星球只在窗的椭圆里算。
+  float tide = uTideK * exp(-pow((r - uTideR)/75.0, 2.0));
+  vec3 fogC = mix(cFog, cSkyLow, 0.35);
+  float fe = uPlat.y + uPlat2.x*(p.x - uGate.x)*(p.x - uGate.x);
+  float nearY = uPlat.z, faceE = uPlat.z + uPlat.w;
+  bool solid = uPlatA > 0.9999 && p.y > fe + 1.0 && p.y < faceE - 1.0;
+  vec3 c = vec3(0.0);
+  float wm = 0.0;
+  if (!solid) {
+  float glow = exp(-r/(170.0*winS));
+  c = mix(mix(cDeep, cShadow, 0.5), cInner, smoothstep(950.0, 260.0, r));
+  c = mix(c, cSkyTop, bleed*0.45);
+  c = mix(c, cSkyLow, glow*(0.40 + 0.45*bleed));
+  float rib = nG(vec2(u*2.0, lz*1.3 - flow*0.05));
+  c *= 0.92 + 0.30*uFold.y*(rib - 0.5) + 0.04;
+  float n1 = nR(vec2(u*3.0, lz*0.42 - flow*0.012));
+  float n2 = nG(vec2(u*4.0 + 0.3, lz*0.80 - flow*0.020));
+  float neb = smoothstep(0.42, 0.82, n1*0.7 + n2*0.3) * exp(-pow((lz - 5.8)/0.55, 2.0));
+  c = mix(c, mix(cSkyTop, cAccent, n2), neb*0.30);
+  vec2 g = vec2(u*120.0, lz*14.0 - flow*0.6);
+  vec2 cell = floor(g); float hs = hash(vec2(mod(cell.x, 120.0), cell.y));
+  vec2 off = vec2(hash(cell + 7.1), hash(cell + 3.7)) - 0.5;
+  vec2 dd = (fract(g) - 0.5 - off*0.6) * vec2(TAU*r/120.0, r/14.0);
+  c += cThread * smoothstep(1.6, 0.3, length(dd)) * step(0.86, hs) * smoothstep(60.0, 260.0, r) * 0.55;
+  float ray = nR(vec2(u*6.0, 0.37 + uT*0.006));
+  vec3 shaft = cMain * pow(ray, 3.0) * exp(-r/560.0) * uFL.y * 2.2;
+  vec2 wq = d / (uWinG.xy*winS);
+  float wr = length(wq) + (nR(vec2(u*3.0, 0.53)) - 0.5)*0.28;
+  wm = smoothstep(1.0, 0.62, wr) * uWinA;
+  if (wm > 0.0) {
+    vec2 wuv = vec2(0.5, uWinV0) + d / (uWinG.zw*winS);
+    vec3 win = winProc(wuv);
+    if (uWinTex > 0.0) win = mix(win, textureLod(uWin, wuv, 1.3).rgb, uWinTex);
+    win = mix(win, cSkyLow, 0.16 + 0.22*smoothstep(0.4, 1.0, wr));
+    c = mix(c, win, wm);
+  }
+  c += cThread * exp(-pow((wr - 0.9)/0.06, 2.0)) * 0.12 * uWinA;
+  float th = threads(u, lz, r, flow) * smoothstep(40.0, 150.0, r);
+  float thA = clamp(uFold.z*2.2*th*(1.0 + 2.0*tide), 0.0, 1.0);
+  c = mix(c, cThread, thA*(1.0 - 0.55*wm));
+  c += cThread*tide*0.05;
+  c += shaft*(1.0 - 0.6*wm);
+  float dy = p.y - uPlat2.z;
+  float hx = exp(-pow((p.x - uGate.x)/900.0, 2.0));
+  c = mix(c, fogC, exp(-abs(dy)/14.0)*(0.35 + 0.5*hx)*(1.0 - 0.5*wm)*(0.25 + 0.75*uPlatA));
+  if (dy > 0.0) {
+    float ff = smoothstep(0.0, 16.0, dy)*(0.55 + 0.35*exp(-dy/45.0))*(1.0 - smoothstep(fe + 4.0, fe + 40.0, p.y))*uPlatA;
+    c = mix(c, fogC*mix(1.0, 0.88, smoothstep(0.0, 120.0, dy)), ff);
+  }
+  }   // !solid
+  if (p.y > fe - 2.0 && p.y < faceE + 2.0 && uPlatA > 0.0) {
+    vec4 pc;
+    if (uPlatC > 0.5) { ivec2 ip = ivec2(gl_FragCoord.xy); vec4 a0 = texelFetch(uPlat0, ip, 0), a1 = texelFetch(uPlat1, ip, 0); pc = vec4(mix(a0.rgb, a1.rgb, tide), a0.a); }
+    else pc = platShade(p, tide, fe, nearY, faceE, fogC);
+    c = mix(c, pc.rgb, pc.a*uPlatA);
   }
   // ① 台底：两级收窄的织星台底座（暗靛，台缘一排淡金导光点），往下化进手牌带；只在两个下角和牌缝里看得见
   if (uFill1 > 0.5 && p.y > faceE - 1.0 && p.y < faceE + 112.0 && uPlatA > 0.0) {
@@ -251,6 +271,11 @@ vec4 mapLayer(vec2 p){
 }
 void main(){
   vec2 p = (vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) - uXf.xy) / uXf.z;
+  if (uPlatMode > 0.5) {   // 台面缓存：只画台面带，其余透明
+    float fe = uPlat.y + uPlat2.x*(p.x - uGate.x)*(p.x - uGate.x), nearY = uPlat.z, faceE = uPlat.z + uPlat.w;
+    fragColor = p.y > fe - 2.0 && p.y < faceE + 2.0 ? platShade(p, uPlatMode - 1.0, fe, nearY, faceE, mix(cFog, cSkyLow, 0.35)) : vec4(0.0);
+    return;
+  }
   vec3 c = stageFold(p);
   if (uMapA > 0.0) { vec4 m = mapLayer(p); c = mix(c, m.rgb, m.a*uMapA); }
   fragColor = vec4(c, 1.0);

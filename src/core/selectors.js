@@ -363,18 +363,22 @@ function findAnyInst(s, pid, uid) {
 
 const intentOf = (s, eid) => { const e = enemyOf(s, eid); return e ? e.intent : null; };
 
-const BUFF_KEYS = { str: 1, plating: 1, lock: 1, taunt: 1, thorns: 1, nextPlus: 1, bell: 1, high: 1, day: 1, lamps: 1, mimic: 1, biteUp: 1 };
+const BUFF_KEYS = { str: 1, plating: 1, lock: 1, taunt: 1, thorns: 1, nextPlus: 1, bell: 1, high: 1, day: 1, lamps: 1, mimic: 1, biteUp: 1, exam: 1 };
+/** 终幕：值是字符串 / 题号的状态按值换成各自的显示键（各有图标与说明）：潮汐 tide → tideEbb / tideFlood，考题 exam → exam1–exam6。 */
+const STATUS_SHOW = { tide: (v) => (v === 'flood' ? 'tideFlood' : 'tideEbb'), exam: (v) => 'exam' + v };
 /** 状态行：只列非零 / 非空的状态键；label 来自 KEYWORDS。 */
 function statusList(s, ref) {
   const u = unitOf(s, ref);
   if (!u) return [];
-  const keys = ref === 'p1' || ref === 'p2' ? ['pickDiscard', 'str', 'weak', 'weakNext', 'vuln', 'clog', 'taunt', 'thorns', 'drag', 'frost'] : ['burn', 'str', 'weak', 'vuln', 'plating', 'lock', 'nextPlus', 'bell', 'suppressed', 'high', 'grounded', 'lamps', 'day', 'dayOff', 'nightDet', 'mimic', 'biteUp'];   // 第二幕：加持（下一招 +N）/ 钟数；首领轮换：千灯灯数、环暮昼面（value = 'p1'|'p2'）/ 昼鳞失效 / 日落被压
+  const keys = ref === 'p1' || ref === 'p2' ? ['pickDiscard', 'str', 'weak', 'weakNext', 'vuln', 'clog', 'taunt', 'thorns', 'drag', 'frost'] : ['burn', 'str', 'weak', 'vuln', 'plating', 'lock', 'nextPlus', 'bell', 'suppressed', 'high', 'grounded', 'lamps', 'day', 'dayOff', 'nightDet', 'mimic', 'biteUp',
+    'tide', 'tideDet', 'exam', 'examOk', 'turnMarks', 'dualHalf', 'segs'];   // 终幕：星潮潮汐 / 吞没进度、梭长考题 / 合格、经的双色刻印 / 断经被压、归途星图段数   // 第二幕：加持（下一招 +N）/ 钟数；首领轮换：千灯灯数、环暮昼面（value = 'p1'|'p2'）/ 昼鳞失效 / 日落被压
   const out = [];
   for (const key of keys) {
     const v = u[key];
     if (!v) continue;
     const kind = key === 'str' ? (v > 0 ? 'buff' : 'debuff') : BUFF_KEYS[key] ? 'buff' : 'debuff';
-    out.push({ key, value: v, label: keyword(key).name, kind });
+    const sk = STATUS_SHOW[key] ? STATUS_SHOW[key](v) : key;
+    out.push({ key: sk, value: v, label: keyword(sk).name, kind });
   }
   return out;
 }
@@ -397,8 +401,9 @@ function incoming(s, pid, includeUnknown = true) {
 function passives(s, ref) {
   const e = enemyOf(s, ref);
   const d = e ? ENEMIES[e.key] : null;
-  if (!d || !d.passives || !d.passives.length) return [];
-  return d.passives.map((key) => { const k = keyword(key); return { key, name: k.name, text: k.text }; });
+  const list = d && d.passivesOf ? d.passivesOf(e) : d && d.passives;   // passivesOf：按本场实例给（织机守卫按回响的首领加被动）
+  if (!list || !list.length) return [];
+  return list.map((key) => { const k = keyword(key); return { key, name: k.name, text: k.text }; });
 }
 
 /**
@@ -543,6 +548,14 @@ function relicView(id) {
   if (r.revealAid) t.push(`"凝视：？"揭晓时，没被打的那一位获得 ${r.revealAid.block} 格挡并抽 ${r.revealAid.draw} 张`);
   if (r.firstTurnBlockBoth) t.push(`每场战斗第一回合，你和搭档各获得 ${r.firstTurnBlockBoth} 格挡`);
   if (r.removeFixed) t.push(`你在商店删卡的价格固定 ${r.removeFixed}，不随次数上涨`);
+  // —— 终幕 ——
+  if (r.downAid) t.push(`每场一次：一人倒下时，另一人立即获得自己最大生命 ${Math.round(r.downAid.pct * 100)}% 的格挡并抽 ${r.downAid.draw} 张`);
+  if (r.fallbackX2) t.push('你盖在搭档身前的伏星，兜底效果翻倍');
+  if (r.centerLit) t.push('首领战：星位盘开盘时，中心星位已点亮为两人中生命较低者的颜色');
+  if (r.battleCard) { const c = CARDS[r.battleCard]; if (c) t.push(`每场战斗开始时，把一张「${c.name}」（${c.cost} 费，抽 ${c.draw || 0} 张，消耗）放进你的手牌`); }
+  if (r.phaseBlockBoth) t.push(`首领战每个阶段开始时，两人各获得 ${r.phaseBlockBoth} 格挡`);
+  if (r.constPrelit) t.push(`首领战：星位盘开盘时，你的颜色预先点亮 ${r.constPrelit} 颗外圈星位`);
+  if (r.noLoner) t.push('首领战：维迦的「独行者」对你们两人都不生效');
   return { id, name: r.name, rarity: r.rarity, starter: r.starter, shared: r.shared, char: r.char, source: r.source, boss: r.source === 'boss', text: t.join('。') + '。' };
 }
 
@@ -566,7 +579,7 @@ function starHint(s, pid, uid) {
   const pl = planLights(cfg, st, pid, { paid, type: cardType(c), det: false, mark: false, dust });
   const slot = pl.length ? pl[0].slot : -1;
   let detSlot = -1;
-  if (isDetCard(c)) detSlot = chooseSlot(cfg, { lit: st.lit.map((l, i) => (i === slot ? { by: pid, age: 0 } : l)), turn: st.turn, blocked: st.blocked, rot: st.rot }, pid, (m) => !!m.det);
+  if (isDetCard(c)) detSlot = chooseSlot(cfg, { lit: st.lit.map((l, i) => (i === slot ? { by: pid, age: 0 } : l)), turn: st.turn, blocked: st.blocked, rot: st.rot, closed: st.closed, only: st.only, segs: st.segs }, pid, (m) => !!m.det);
   // 暗星盘：落点还没显形就不提示位置（只说会不会连成）
   return { slot: slot >= 0 && isHidden(cfg, st, slot) ? -1 : slot, detSlot: detSlot >= 0 && isHidden(cfg, st, detSlot) ? -1 : detSlot, forms: pl.length && pl[0].forms ? pl[0].forms : [] };
 }
@@ -593,8 +606,14 @@ function comboView(s, pid) {
   const q = pid === 'p1' ? 'p2' : 'p1';
   const on = !!v.ready[pid];
   const r = validate(s, { type: 'combo', pid, on: !on });
-  return { show: true, unlocked: v.unlocked, used: v.used, on, partnerOn: !!v.ready[q] || s.players[q].down, ok: !r, reason: r || null,
+  const out = { show: true, unlocked: v.unlocked, used: v.used, on, partnerOn: !!v.ready[q] || s.players[q].down, ok: !r, reason: r || null,
     cost: v.combo.cost, name: v.combo.name, text: v.combo.text, formed: v.formed, need: v.comboAt };
+  // 两档合体技（归途星径）：现在放 dmg、等全部图形都成立放 dmgFull；note 是按钮下的一句话
+  if (v.combo.pctFull != null) {
+    Object.assign(out, { dmg: v.combo.dmgNow, dmgFull: v.combo.dmgFull, full: v.combo.full });
+    out.note = v.combo.full ? `四段全亮：现在放 ${v.combo.dmgNow}` : `现在放 ${v.combo.dmgNow}，等第 ${v.segMax} 段放 ${v.combo.dmgFull}`;
+  }
+  return out;
 }
 
 const warned = new Set();

@@ -46,8 +46,8 @@ export const ANCHOR = Object.freeze({
   CHEST: 'chest',     // 必备：受击点、跳字、星痕牌
   HEAD: 'head',       // 必备：头顶上方约 12 设计 px（意图牌、凝视线终点）
   HIT: 'hit',         // 必备：命中特效中心（缺省可与 chest 同点）
-  MUZZLE: 'muzzle',   // 可选：主枪口（火枪少女举起的左手枪 gunL）
-  MUZZLE2: 'muzzle2', // 可选：副枪口（右手垂下的枪 gunR）
+  MUZZLE: 'muzzle',   // 可选：主枪口（火枪少女举起、朝敌的那把，骨骼 gunL；按"主枪 / 副枪"认，不按左右手——v4 新图里举枪的是近侧手臂）
+  MUZZLE2: 'muzzle2', // 可选：副枪口（火枪少女垂下的那把，骨骼 gunR）
   HAND: 'hand',       // 可选：施放光点
   TIP: 'tip',         // 可选：剑尖
 });

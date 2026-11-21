@@ -129,14 +129,22 @@ function runCheck() {
   let fails = 0;
   // 遍历 core 的全部遭遇（第二幕起的也查；act1.mjs 的 ENCOUNTERS 只收第一幕，给整幕路径用）
   const all = Object.values(CORE_ENC).map((e) => [`${e.id} ${e.name}`, { id: e.id, tier: e.tier, list: e.list }]);
-  const cases = all.flatMap(([n, e]) => e.tier === "boss" ? [[n + "·阶段一", e, false], [n + "·阶段二", e, true]] : [[n, e, false]]);
-  for (const [name, enc, p2] of cases) {
+  // 终幕（终幕首领规则程序岗 2026-11-21）：phase3List（经纬第三段：经纬之心）另跑一场"阶段三"；echoes（织机守卫的三个回响变体）阶段一逐个扫（含孢冠回响的孢囊）
+  const cases = all.flatMap(([n, e]) => {
+    const ce = CORE_ENC[e.id] || {};
+    if (e.tier !== "boss") return [[n, e, false]];
+    const out = [[n + "·阶段一", e, false], [n + "·阶段二", e, true]];
+    if (ce.phase3List) out.push([n + "·阶段三", e, 3]);
+    for (const ec of (ce.echoes || []).slice(1)) out.push([n + "·阶段一·回响" + ec, e, false, ec]);
+    return out;
+  });
+  for (const [name, enc, p2, echo] of cases) {
     const r = mulberry32(1);
     const core = CORE_ENC[enc.id] || {};
-    // 阶段二由"生成新本体"进入的首领（衡：两半都倒下 → 合衡）：用遭遇表的 phase2List 直接开一场
-    const e2 = p2 && core.phase2List ? { tier: enc.tier, list: core.phase2List, act: core.act, maxRounds: 24 } : { ...enc, maxRounds: 24 };
+    // 阶段二由"生成新本体"进入的首领（衡：两半都倒下 → 合衡）：用遭遇表的 phase2List 直接开一场；阶段三（经纬之心）同理用 phase3List
+    const e2 = p2 === 3 ? { tier: enc.tier, list: core.phase3List, act: core.act, maxRounds: 24 } : p2 && core.phase2List ? { tier: enc.tier, list: core.phase2List, act: core.act, maxRounds: 24 } : { ...enc, maxRounds: 24 };
     const ar = ASC ? ascBattleRules(ASC, enc.tier, core.act || 1, 99) : null;   // 进阶：按最坏口径（第 4 场后，凝视改写开）
-    const f = fight(e2, { r, profile: PROFILES.谨慎, decks: DECKS.D0, passive: true, worstStr: true, startPhase2: p2, rules: ar || undefined });
+    const f = fight(e2, { r, profile: PROFILES.谨慎, decks: DECKS.D0, passive: true, worstStr: true, startPhase2: !!p2, rules: ar || undefined, ...(echo ? { echo } : {}) });
     const ok = f.capBreaches === 0;
     if (!ok) fails++;
     const act = core.act || 1;
@@ -229,6 +237,7 @@ function runLoopEncounters() {
 const optStr = (k) => { const i = args.indexOf(k); return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : null; };
 const ACT_N = (() => { const v = Number(optStr("--act")); return Number.isFinite(v) && v >= 1 ? v : 1; })();
 const DUMP = optStr("--dump"), FROM = optStr("--from"), BOSS = optStr("--boss"), NOT3 = args.includes("--noT3");
+const GUARD = optStr("--guard");   // --guard <G4a|G4b|G4c>：固定终幕守关首领（三位各跑一遍比同档）
 const ANOM = optStr("--anomaly");   // --anomaly node|lite：每局都走一次异变遭遇（node = 星蚀之夜换掉宝箱后第一场困难战；lite = 宝箱后多一场蚀光裂隙）（亚种分布岗 2026-11-21）
 const ARW = optStr("--anom-rw");   // --anom-rw full|relic|rare：星蚀之夜奖励口径（诊断）
 const SUBO = (() => { const s = optStr("--subopts"); return s ? JSON.parse(s) : null; })();   // --subopts '{"more":true,"strong":1}'：亚种进阶档单条诊断（覆盖 ascMods 的 subMore / subStrong）
@@ -252,7 +261,7 @@ function runLoopAct() {
   const t0 = Date.now(), n = args.includes("--n") ? N : 150, act = ACT_N;
   const snaps = FROM ? loadSnaps(FROM) : null;
   if (act > 1 && !snaps) throw new Error(`--act ${act} 要从上一幕快照开局：先跑 --act ${act - 1} --loop --dump <文件>，再加 --from <文件>`);
-  console.log(`[闭环 整幕 第 ${act} 幕 露缇亚 + 菲儿] N=${n} seed=${SEED}${ASC ? (ASC_ONLY ? " 只开进阶第 " + ASC + " 级" : " 进阶 " + ASC) : ""}${LOCK ? " 局外锁 " + LOCK.tag : ""}${HPM ? " hpMult=" + HPM : ""}${BOSS ? " 首领=" + BOSS : ""}${NOT3 ? " 不出 T3 扩充卡（对照）" : ""}（普通战 4.5 / 精英 1.0、战后 20% 复活、真奖励 + 偏置${NORELIC ? "、不拿遗物（v1.2 口径）" : act === 1 ? "、开局物资 + 宝箱 / 精英星匣遗物" : "、过幕回满 + 首领奖励 + 着陆物资 + 宝箱 / 精英星匣遗物"}）`);
+  console.log(`[闭环 整幕 第 ${act} 幕 露缇亚 + 菲尔] N=${n} seed=${SEED}${ASC ? (ASC_ONLY ? " 只开进阶第 " + ASC + " 级" : " 进阶 " + ASC) : ""}${LOCK ? " 局外锁 " + LOCK.tag : ""}${HPM ? " hpMult=" + HPM : ""}${BOSS ? " 首领=" + BOSS : ""}${NOT3 ? " 不出 T3 扩充卡（对照）" : ""}（普通战 4.5 / 精英 1.0、战后 20% 复活、真奖励 + 偏置${NORELIC ? "、不拿遗物（v1.2 口径）" : act === 1 ? "、开局物资 + 宝箱 / 精英星匣遗物" : "、过幕回满 + 首领奖励 + 着陆物资 + 宝箱 / 精英星匣遗物"}）`);
   if (snaps) console.log(`快照 ${FROM}：` + Object.entries(snaps).map(([g, a]) => `${g} ${a.length} 份（第 ${a[0].act} 幕末）`).join("、"));
   const res = {}, dumpLines = [], deathKinds = {};
   for (const coop of [true, false]) for (const [pn, base] of Object.entries(PROFILES)) {
@@ -263,11 +272,11 @@ function runLoopAct() {
     const pool = snaps ? snaps[tag] || [] : null;
     if (snaps && !pool.length) { console.log(`[${tag}] 快照里没有这一组（上一幕全部失败？），跳过`); res[tag] = null; continue; }
     let clears = 0, reach = 0, fights = 0, rewards = 0, biased = 0, red = 0, subFights = 0, strongN = 0, anomN = 0, anomWin = 0;
-    const hpAtBoss = [], deathAt = {}, dk = { normal: 0, elite: 0, boss: 0, anomaly: 0 }, tier = { normal: { r: [], l: [] }, elite: { r: [], l: [] }, boss: { r: [], l: [] }, anomaly: { r: [], l: [] } }, share = [];
+    const hpAtBoss = [], deathAt = {}, dk = { normal: 0, elite: 0, boss: 0, anomaly: 0, guard: 0 }, tier = { normal: { r: [], l: [] }, elite: { r: [], l: [] }, boss: { r: [], l: [] }, anomaly: { r: [], l: [] }, guard: { r: [], l: [] } }, share = [];   // guard：终幕守关首领
     let bossFights = 0, bossCons = 0, bossCombo = 0;
     for (let i = 0; i < n; i++) {
       const start = pool ? pool[i % pool.length] : null;
-      const o = runActLoop({ rng: r.state, prof: profile, chars: LOOP_CHARS, rules: loopRules(), noRelic: NORELIC, act, start, boss: BOSS, noT3: NOT3, asc: ASC, ascOnly: ASC_ONLY, lock: LOCK, noSub: NOSUB, anomaly: ANOM, subOpts: SUBO, anomRw: ARW });
+      const o = runActLoop({ rng: r.state, prof: profile, chars: LOOP_CHARS, rules: loopRules(), noRelic: NORELIC, act, start, boss: BOSS, guard: GUARD, noT3: NOT3, asc: ASC, ascOnly: ASC_ONLY, lock: LOCK, noSub: NOSUB, anomaly: ANOM, subOpts: SUBO, anomRw: ARW });
       subFights += o.subs || 0; strongN += o.strong || 0;
       for (const f of o.log) if (f.kind === "anomaly") { anomN++; if (f.win) anomWin++; }
       for (const f of o.log) {
@@ -287,8 +296,8 @@ function runLoopAct() {
     console.log(`[${tag}] ${act > 1 ? "条件通过" : "通关"} ${pct(clears / n)}（95% ${pct(lo)}–${pct(hi)}）  到首领 ${pct(reach / n)}  到首领时每人血量 p10/p50 = ${hpAtBoss.length ? q(hpAtBoss, 0.1) + "/" + q(hpAtBoss, 0.5) : "-"}  ` +
       `场均战斗 ${(fights / n).toFixed(1)}${NOSUB ? "" : `  亚种 ${(subFights / n).toFixed(2)} 场 / 局${strongN ? `（星蚀 ${(strongN / n).toFixed(2)} 只 / 局）` : ""}`}${anomN ? `  异变战 ${anomN} 场 胜 ${pct(anomWin / anomN)}` : ""}  偏置拿到 ${(biased / Math.max(1, rewards) * 100).toFixed(0)}%  改向/局 ${(red / n).toFixed(1)}  止步于: ${deaths || "无"}`);
     const tl = (k) => tier[k].r.length ? `${q(tier[k].r, 0.5)}回合/掉血${q(tier[k].l, 0.5)}` : "-";
-    console.log(`    p50 普通 ${tl("normal")}  精英 ${tl("elite")}  首领 ${tl("boss")}${anomN ? `  异变 ${tl("anomaly")}` : ""}  火枪少女输出占比 p10/p50/p90 = ${pct(q(share, 0.1))}/${pct(q(share, 0.5))}/${pct(q(share, 0.9))}`);
-    console.log(`    死因 普通 / 精英 / 首领 = ${nd ? `${pct(dk.normal / nd)} / ${pct(dk.elite / nd)} / ${pct(dk.boss / nd)}` : "-"}  首领战 ${bossFights} 场：连星 ${(bossCons / Math.max(1, bossFights)).toFixed(2)} 个 / 场、合体技发动率 ${pct(bossCombo / Math.max(1, bossFights))}${APPROX ? "（旧近似）" : ""}`);
+    console.log(`    p50 普通 ${tl("normal")}  精英 ${tl("elite")}${tier.guard.r.length ? `  守关 ${tl("guard")}` : ""}  首领 ${tl("boss")}${anomN ? `  异变 ${tl("anomaly")}` : ""}  火枪少女输出占比 p10/p50/p90 = ${pct(q(share, 0.1))}/${pct(q(share, 0.5))}/${pct(q(share, 0.9))}`);
+    console.log(`    死因 普通 / 精英 / 首领 = ${nd ? `${pct(dk.normal / nd)} / ${pct(dk.elite / nd)} / ${pct(dk.boss / nd)}${dk.guard ? `（守关 ${pct(dk.guard / nd)}）` : ""}` : "-"}  首领战 ${bossFights} 场：连星 ${(bossCons / Math.max(1, bossFights)).toFixed(2)} 个 / 场、合体技发动率 ${pct(bossCombo / Math.max(1, bossFights))}${APPROX ? "（旧近似）" : ""}`);
   }
   const B = ACT_BANDS[act] || ACT_BANDS[1];
   const a = res["配合·激进"], b = res["不配合·激进"];

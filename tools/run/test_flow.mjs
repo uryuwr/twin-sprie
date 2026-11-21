@@ -110,6 +110,20 @@ check('同种子开局与地图一致', JSON.stringify(a) === JSON.stringify(b))
 const sub = toCoreDeck([{ id: 'twinBurst', up: false }, { id: 'curse1', up: false }, { id: 'strike', up: true }]);
 check('诅咒随 core 进战斗（core 有 curse1 时）、升级随牌走', (core.CARDS.curse1 ? sub.length === 3 && sub[1] === 'curse1' : sub.length === 2) && sub[0] === 'twinBurst' && sub[sub.length - 1].id === 'strike' && sub[sub.length - 1].up === 1, sub);
 check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia') && charOpen('gunner'));
+// 首局第 0 层（局内流程 §1.7）：局外 0 局 → 每人从自己面前的 2 件里挑 1 件；之后 → 共享桌面。同一次洗牌（随机消耗相同），首局只跳过共鸣物资
+{
+  const keep = localStorage.getItem('ts_run_meta_v1');
+  localStorage.removeItem('ts_run_meta_v1');
+  const f1 = flow.newRun(91, { p1: 'lutia', p2: 'gunner' });
+  localStorage.setItem('ts_run_meta_v1', JSON.stringify({ runs: 1 }));
+  const f2 = flow.newRun(91, { p1: 'lutia', p2: 'gunner' });
+  if (keep != null) localStorage.setItem('ts_run_meta_v1', keep); else localStorage.removeItem('ts_run_meta_v1');
+  const s1 = f1.step, s2 = f2.step, nonRes = (st) => st.items.filter((it) => !flow.supplyDef(it.supply).res).map((it) => it.supply);
+  check('首局第 0 层：每人面前 2 件、没有共鸣物资', f1.firstRun && s1.items.length === 4 && JSON.stringify(s1.mine) === '{"p1":[0,2],"p2":[1,3]}' && nonRes(s1).length === 4, s1);
+  check('第二局起：共享桌面（没有 mine）', !f2.firstRun && !s2.mine && s2.items.length === flow.landingCount(f2, 1));
+  check('首局与第二局同一次洗牌：第二局的非共鸣件是首局 4 件的前缀', nonRes(s2).length >= 3 && nonRes(s2).every((k, i) => k === nonRes(s1)[i]), [nonRes(s1), nonRes(s2)]);
+  check('首局第 0 层：地图、物资随机流和第二局逐位一致（只多跳过共鸣件，不多耗随机数；首领在首局固定伊瑟不抽）', JSON.stringify(f1.map) === JSON.stringify(f2.map) && f1.rs.relic === f2.rs.relic, [f1.rs.relic, f2.rs.relic]);
+}
 console.log('步骤覆盖：', JSON.stringify(seen));
 console.log(`${fails ? 'FAIL' : 'PASS'} test_flow：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

@@ -8,8 +8,15 @@
  * - 角度正 = 顺时针（屏幕 y 向下）。角色朝右：手臂往前抬 = 负角。
  * - 数值参数（时长、命中帧、幅度、射击时刻）在 assets/actors/gunner/rig.json 的 actions.*.p，调参只改 json。
  *
- * 可动范围（躯干袖子已在入库时搬进上臂层、身侧补了外套色，见 work/actors/gunner/export.mjs）：
- * - 垂手在攻击、装填时保持待机姿态。朝敌的一侧负责抬枪、瞄准和后坐。
+ * 两条手臂链按"主枪 / 副枪"分，不按左右手（程序演员岗 2026-11-21 改注释，免得再混）：
+ * - 主枪链 armLU / armLF / gunL = 举起、朝敌的那把（锚点 muzzle）：负责抬枪、瞄准、后坐、上膛。
+ * - 副枪链 armRU / armRF / gunR = 垂下的那把（锚点 muzzle2）：攻击、上膛时保持待机姿态。
+ *   旧 4.4 头身图（assets/actors/gunner_v2）里主枪是远侧手臂；v4（assets/actors/gunner）里主枪是近侧手臂（横过身前），骨骼名照旧。
+ * - 关键姿势（AIM / LOAD / SOUL / SLUMP）的缺省值是按旧图调的；新图在 rig.json 里按骨骼覆盖（只写要改的骨骼，[转角, 平移 x, 平移 y, 缩放增量 x, 缩放增量 y]）：
+ *   actions.attack.p.aimPose、actions.cast.p.loadPose、actions.down.p.soulPose / slumpPose（death 共用 slumpPose）；
+ *   待机主枪手的"每两次呼吸提一次"幅度 actions.idle.p.armLift = [肘, 腕]（缺省 [0.17, 0.06]）；
+ *   受击两臂被甩的幅度 actions.hit.p.fling = { gunR: [上臂, 前臂, 枪], gunL: [上臂, 前臂, 枪] }（缺省 gunR [0.22, 0.25, 0.2]、gunL [-0.1, -0.1, -0.15]）。
+ * 可动范围（旧图：躯干袖子已在入库时搬进上臂层、身侧补了外套色，见 work/actors/gunner/export.mjs；v4：work/actors/gunner_v4/compose.mjs）。
  */
 
 const TAU = Math.PI * 2;
@@ -29,13 +36,13 @@ function recoilEnv(t, ts) {
 const BONES = ['root', 'hip', 'chest', 'head', 'flameR', 'tailR1', 'tailR2', 'flameL', 'tailL1', 'tailL2',
   'armRU', 'armRF', 'gunR', 'armLU', 'armLF', 'gunL', 'legR', 'shinR', 'footR', 'legL', 'shinL', 'footL'];
 
-// 关键姿势（叠加在待机之上；[转角, 平移 x, 平移 y, 缩放增量 x, 缩放增量 y]）
-// 向前的手抬起肩肘、稍伸腕去找目标。垂手的三根骨骼不进射击姿势。
+// 关键姿势（叠加在待机之上；[转角, 平移 x, 平移 y, 缩放增量 x, 缩放增量 y]）。缺省值按旧图调，新图在 rig.json 覆盖（见文件头）。
+// 主枪手抬起肩肘、稍伸腕去找目标。副枪（垂下）的三根骨骼不进射击姿势。
 const AIM = {
   root: [0, 0, 4, 0, 0], chest: [0.018, 2, 0, 0, 0], head: [-0.022, 0, 0, 0, 0],
   armLU: [-0.18, 0, 0, 0, 0], armLF: [0.09, 0, 0, 0, 0], gunL: [0.15, 0, 0, 0, 0],
 };
-// 装填只抬前手。放下时转入同一瞄准姿势。
+// 装填只抬主枪手。放下时转入同一瞄准姿势。
 const LOAD = {
   root: [0, 0, 6, 0, 0], hip: [-0.03, -4, 2, 0, 0], chest: [-0.06, 0, 0, 0, 0], head: [-0.1, 0, 0, 0, 0],
   armLU: [-0.45, 0, 0, 0, 0], armLF: [-0.5, 0, 0, 0, 0], gunL: [-0.3, 0, 0, 0, 0],
@@ -47,7 +54,7 @@ const SOUL = {
   armLU: [0.9, 0, 0, 0, 0], armLF: [0.35, 0, 0, 0, 0], gunL: [0.6, 0, 0, 0, 0],
   shinR: [0.32, 0, 0, 0, 0], shinL: [0.28, 0, 0, 0, 0], footR: [0.25, 0, 0, 0, 0], footL: [0.2, 0, 0, 0, 0],
 };
-// 倒下 / 死亡的塌身（膝软、上身前扑、头垂、平举的手垂下）
+// 倒下 / 死亡的塌身（膝软、上身前扑、头垂、举主枪的手垂下）
 const SLUMP = {
   root: [0, 0, 26, 0, 0], hip: [0.08, 6, 0, 0.02, -0.03], chest: [0.28, 0, 0, 0, 0], head: [0.3, 0, 0, 0, 0],
   armRU: [0.18, 0, 0, 0, 0], armRF: [0.2, 0, 0, 0, 0], gunR: [0.25, 0, 0, 0, 0],
@@ -55,6 +62,8 @@ const SLUMP = {
   legR: [-0.04, 0, 0, 0, 0], legL: [0.05, 0, 0, 0, 0],
 };
 
+/** 缺省关键姿势 + rig 覆盖（按骨骼整条替换）。 */
+const withPose = (def, ov) => (ov && typeof ov === 'object' ? Object.assign({}, def, ov) : def);
 function keyPose(B, nb, o) {
   const a = new Float32Array(nb * 5);
   for (const k in o) { const i = B[k]; if (i === undefined) throw new Error('gunner: 关键姿势里的骨骼不存在 ' + k); a.set(o[k], i * 5); }
@@ -89,8 +98,8 @@ function setup(rig, B) {
   const K = {
     nb,
     i: {}, // 骨骼下标 × 5（P 里的起点）
-    AIM: keyPose(B, nb, AIM), LOAD: keyPose(B, nb, LOAD),
-    SOUL: keyPose(B, nb, SOUL), SLUMP: keyPose(B, nb, SLUMP), ZERO: new Float32Array(nb * 5),
+    AIM: keyPose(B, nb, withPose(AIM, act('attack').aimPose)), LOAD: keyPose(B, nb, withPose(LOAD, act('cast').loadPose)),
+    SOUL: keyPose(B, nb, withPose(SOUL, act('down').soulPose)), SLUMP: keyPose(B, nb, withPose(SLUMP, act('down').slumpPose)), ZERO: new Float32Array(nb * 5),
     idle: act('idle'), attack: act('attack'), hit: act('hit'), cast: act('cast'), down: act('down'), revive: act('revive'), death: act('death'),
     castDur: rig.actions.cast.dur,
   };
@@ -120,19 +129,23 @@ function idleNormal(P, t, c, K, w) {
   // 双马尾：同频不同相（越往下越滞后）；动作里的甩动交给弹簧
   P[I.tailR1] += tl * Math.sin(a - 1.4); P[I.tailR2] += 1.5 * tl * Math.sin(a - 2.1);
   P[I.tailL1] += 0.9 * tl * Math.sin(a - 1.2); P[I.tailL2] += 1.4 * tl * Math.sin(a - 1.9);
-  // 手臂与枪口轻晃：平举的手随呼吸极轻地上下，垂下的枪尖慢慢晃
+  // 手臂与枪口轻晃：举主枪的手随呼吸极轻地上下，垂下的副枪枪尖慢慢晃
   P[I.armRU] += 0.012 * w * Math.sin(a - 0.3); P[I.armRF] += 0.012 * w * Math.sin(a - 0.8); P[I.gunR] += gs * Math.sin(a - 1.3);
   P[I.armLU] += -0.012 * w * Math.sin(a - 0.2); P[I.armLF] += 0.01 * w * Math.sin(a - 0.6); P[I.gunL] += 0.7 * gs * Math.sin(a - 1.0);
-  // 每两次呼吸提一次前手。肘先动，枪口稍后跟上，后手继续低垂。
+  // 每两次呼吸提一次主枪手。肘先动，枪口稍后跟上，副枪手继续低垂。
   const lift = (1 + Math.cos(a * 0.5)) / 2;
   const wrist = (1 + Math.cos(a * 0.5 - 0.28)) / 2;
-  P[I.armLF] -= 0.17 * w * lift * lift;
-  P[I.gunL] -= 0.06 * w * wrist * wrist;
+  const al = p.armLift || ARM_LIFT;
+  P[I.armLF] -= al[0] * w * lift * lift;
+  P[I.gunL] -= al[1] * w * wrist * wrist;
   P[I.head] += 0.043 * w * s2;
   // 膝盖：随呼吸极轻屈伸（最小屈膝 0.6°–4.6°）；重心移到哪条腿，那条略直
   const kb = (0.045 - 0.035 * Math.sin(a)) * w;
   P[I.shinR] += kb + 0.012 * w * s2; P[I.shinL] += kb - 0.012 * w * s2;
 }
+
+const ARM_LIFT = [0.17, 0.06];
+const FLING = { gunR: [0.22, 0.25, 0.2], gunL: [-0.1, -0.1, -0.15] };
 
 /** 发饰火焰：绕根部摇曳 + 伸缩（两个不成倍数的频率，看不出循环）。 */
 function flames(P, t, K) {
@@ -184,7 +197,7 @@ function hang(P, K, d) { P[K.i.tailR1] -= HANG * d; P[K.i.tailL1] -= HANG * d; }
 const hung = (fn) => function (P, t, c) { const r0 = tilt(P, c.K); fn(P, t, c); hang(P, c.K, tilt(P, c.K) - r0); };
 
 /* ───────── 射击（attack 与 cast 共用）───────── */
-/** 只修正前手的指向，后坐沿同一只手传回肩膀。 */
+/** 只修正主枪手的指向，后坐沿同一只手传回肩膀。 */
 function aimFix(P, c, K, weight, limit) {
   if (!weight || !Number.isFinite(c.aimX) || !Number.isFinite(c.aimY)) return;
   const grip = K.aimL;
@@ -240,9 +253,10 @@ function hit(P, t, c) {
   P[I.hip + 1] += 7 * Math.sin(t * 95) * Math.exp(-t / 0.05) * m; // 抖动在 hip，脚不跟着抖
   P[I.hip + 3] += 0.05 * sq; P[I.hip + 4] += -0.07 * sq;        // 挤压回弹在 hip
   P[I.chest] += -L * lean; P[I.head] += -0.7 * L * lean;
-  // 两臂被甩：垂手那只往后（顺时针），平举那只往上扬、枪口上跳
-  P[I.armRU] += 0.22 * lean; P[I.armRF] += 0.25 * lean; P[I.gunR] += 0.2 * lean;
-  P[I.armLU] += -0.1 * lean; P[I.armLF] += -0.1 * lean; P[I.gunL] += -0.15 * lean;
+  // 两臂被甩：副枪（垂下）那只往后（顺时针），主枪（举起）那只往上扬、枪口上跳
+  const fr = (p.fling && p.fling.gunR) || FLING.gunR, fl = (p.fling && p.fling.gunL) || FLING.gunL;
+  P[I.armRU] += fr[0] * lean; P[I.armRF] += fr[1] * lean; P[I.gunR] += fr[2] * lean;
+  P[I.armLU] += fl[0] * lean; P[I.armLF] += fl[1] * lean; P[I.gunL] += fl[2] * lean;
   P[I.legR] += -0.02 * push; P[I.legL] += -0.02 * push;
   // 膝盖缓冲晚一拍（0.09 秒最深，停 1 帧）
   const kn = (t < 0.09 ? easeOutQuad(t / 0.09) : t < 0.123 ? 1 : Math.exp(-(t - 0.123) / 0.13)) * fade * m;

@@ -211,6 +211,141 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
   ok(typeof v.probe === 'function' && v.probe().length >= 2, '⑥ probe() 列出活着的元素');
 }
 
+/* ⑦ 敌人 / 首领出招专属母题（特效 v2 · 敌人母题，2026-11-21；vfx_enemy.js）
+ *   覆盖：第一 / 二 / 三幕全部精英 / 首领（含阶段二招、部件敌人）每个招式都有专属配方；配方里的母题都存在、阶段对；
+ *   色系：每个敌人色系的色相离 1P 青 / 2P 琥珀 ≥ 40°（缺省色板 = tokens.css 同值，下面也直接读 tokens.css 核对）；
+ *   空演：每个招式 出手 → 每段命中（横扫两人）→ 收招，推进到结束：实例无 NaN、粒子峰值 ≤ 本档预算、播完不忙、不报错；
+ *   大招：落点有屏幕级（压暗 / 闪光 / 推镜）和慢放、顿帧下限 3 档只给第一个人的最后一段；普通招没有；
+ *   导演时钟：wallOf 按"先顿帧、再慢放、再 1:1"换算；onWarp 在 slow / freeze / clear 时通知。 */
+{
+  const { ENEMY_FX, FOE, FOE_PHASE, foeRecipe, FAM_PAL } = await import('../vfx_enemy.js');
+  const { ENEMIES, ENCOUNTERS } = await import('../../../core/data/enemies.js');
+  const { defaultPalette } = await import('../../../render/vfx.js');
+  const fsm = await import('node:fs');
+  // 覆盖
+  const need = new Set();
+  const later = new Set();   // 第四幕（终幕）还在落地：招式会变，缺的配方只列 INFO（走通用受击 / 按招式类型兜底），不算失败；第一至三幕严格
+  for (const enc of Object.values(ENCOUNTERS)) if (enc.tier === 'elite' || enc.tier === 'boss') for (const [k] of [...enc.list, ...(enc.phase2List || []), ...(enc.phase3List || [])]) ((enc.act || 1) <= 3 ? need : later).add(k);
+  const todo4 = [];
+  for (const k of later) { if (!ENEMY_FX[k]) { todo4.push(k); continue; } for (const mv of Object.keys((ENEMIES[k] && ENEMIES[k].moves) || {})) { const r = foeRecipe(k, mv, ENEMIES); if (!r || !r.has) todo4.push(k + '.' + mv); } }
+  if (todo4.length) console.log('INFO ⑦ 第四幕还没有专属敌人特效配方（走通用受击 / 按招式类型兜底）：' + todo4.join(', '));
+  ok([...later].filter((k) => ENEMY_FX[k]).length >= 6, '⑦ 第四幕首领已接上专属配方（织机守卫 / 星潮 / 梭长 / 经 / 维迦 / 经纬之心）');
+  for (const k of ['hawk', 'drone', 'heraldLantern', 'snowfang', 'rock', 'sporePod', 'iceArmor']) need.add(k);
+  for (const k of need) {
+    ok(!!ENEMY_FX[k], '⑦ 精英 / 首领 / 部件没有敌人特效配方：' + k);
+    const def = ENEMIES[k];
+    for (const mv of Object.keys((def && def.moves) || {})) {
+      const r = foeRecipe(k, mv, ENEMIES);
+      ok(r && r.has, '⑦ 招式没有专属配方（走了兜底）：' + k + '.' + mv);
+      if (!r) continue;
+      for (const ph of ['tell', 'self', 'aoe', 'shot', 'hit', 'after']) for (const it of r[ph]) {
+        ok(!!FOE[it.m], '⑦ 敌人母题不存在 ' + k + '.' + mv + ' → ' + it.m);
+        const want = FOE_PHASE[it.m];
+        ok(want === 'any' || want === ph || (want === 'tell' && ph === 'self') || (want === 'self' && ph === 'tell'), '⑦ 母题放错阶段 ' + k + '.' + mv + '：' + ph + ' ← ' + it.m + '（应在 ' + want + '）');
+      }
+    }
+  }
+  // 色系离识别色 ≥ 40°
+  const hue = (c) => { const [r, g, b] = c, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; return h < 0 ? h + 360 : h; };
+  const dh = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const css = fsm.readFileSync(new URL('../../../ui/tokens.css', import.meta.url), 'utf8');
+  const tok = (n) => { const m = new RegExp(n + ':\\s*#([0-9a-fA-F]{6})').exec(css); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255) : null; };
+  const P = defaultPalette(), h1 = hue(tok('--c-p1') || P.p1), h2 = hue(tok('--c-p2') || P.p2);
+  const KEYTOK = { foeWarn: '--fx-foe-warn', foeVoid: '--fx-foe-void', foeFrost: '--fx-foe-frost', foeFlame: '--fx-foe-flame', foeEarth: '--fx-foe-earth', foeSun: '--fx-foe-sun', foeSpore: '--fx-foe-spore', foeWind: '--fx-foe-wind', foeAbyss: '--fx-foe-abyss' };
+  for (const fam in FAM_PAL) {
+    const k = FAM_PAL[fam], c = tok(KEYTOK[k]);
+    ok(!!c, '⑦ tokens.css 缺敌人色系令牌 ' + KEYTOK[k]);
+    if (!c) continue;
+    ok(c.every((v, i) => Math.abs(v - P[k][i]) < 0.003), '⑦ 缺省色板与 tokens.css 同值：' + k, [c, P[k]]);
+    const h = hue(c);
+    ok(dh(h, h1) >= 40 && dh(h, h2) >= 40, '⑦ 敌人色系 ' + fam + ' 离 1P 青 / 2P 琥珀 ≥ 40°', { h: Math.round(h), d1: Math.round(dh(h, h1)), d2: Math.round(dh(h, h2)) });
+  }
+  for (const k in ENEMY_FX) ok(FAM_PAL[ENEMY_FX[k].fam] && (FAM_PAL[ENEMY_FX[k].acc] || ENEMY_FX[k].acc === 'smoke'), '⑦ 色系 / 点缀写错：' + k, ENEMY_FX[k]);
+  // 空演
+  const POSE = Object.assign({}, POS, { e1: { chest: [1150, 470], foot: [1150, 640], head: [1150, 250], hand: [1010, 420], tip: [990, 430], hit: [1130, 480] } });
+  let key = null, intent = null, reports = 0;
+  const v = createVfx({ quality: 'high', prepare: false, anchor: (r, p, o) => { const Q = POSE[r]; if (!Q) return false; const a = Q[p] || Q.chest; o.x = a[0]; o.y = a[1]; return true; } });
+  const hostE = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), unitKey: () => key, intentOf: () => intent, foes: () => ['e1'], scale: () => 1, report: (e) => { reports++; console.log('FAIL report ' + key + ' ' + (e && e.stack || e)); } });
+  const pe = createVfxPlayer(v, hostE);
+  let nMoves = 0;
+  for (const k of Object.keys(ENEMY_FX)) {
+    const def = ENEMIES[k];
+    for (const mv of Object.keys((def && def.moves) || {})) {
+      const m = def.moves[mv], rec = foeRecipe(k, mv, ENEMIES), Tt = TIER[rec.tier];
+      key = k; v.clear(); intent = { target: m.target === 'all' ? 'both' : 'p1' };
+      pe.enemyAct({ eid: 'e1', move: mv, kind: m.dmg ? 'attack' : 'block' });
+      let peak = 0, nan = -1, scr = 0, slowSeen = false;
+      const step = (n) => { for (let i = 0; i < n; i++) { v.step(1 / 60); const c = v.counts.live; if (c > peak) peak = c; const sf = v.screenFx; if (sf.dim > scr) scr = sf.dim; if (v.timeScale < 1) slowSeen = true; const pk = v.pack(); const bad = finite(pk.sp, (pk.nUnder + pk.nLow + pk.nHigh) * v.stride); if (bad >= 0 && nan < 0) nan = bad; } };
+      step(18);
+      const floors = [];
+      if (m.dmg) {
+        const hits = m.hits || 1, tl = m.target === 'all' ? ['p1', 'p2'] : ['p1'];
+        for (let h = 1; h <= hits; h++) for (const t of tl) {
+          const ev = { src: 'e1', target: t, kind: 'attack', amount: m.dmg, hpLoss: m.dmg, blocked: 0, hit: h, hits, hp: 40 };
+          const fl = pe.stopFloor(ev); floors.push(fl);
+          pe.hit(ev, fl); step(8);
+        }
+      }
+      step(150); pe.enemyEnd({ eid: 'e1' }); step(150);
+      nMoves++;
+      ok(nan < 0, '⑦ 敌人招实例无 NaN ' + k + '.' + mv, nan);
+      ok(peak <= Math.round(Tt.parts), '⑦ 敌人招粒子峰值 ≤ 本档预算 ' + k + '.' + mv, { peak, cap: Tt.parts });
+      ok(!v.busy(), '⑦ 敌人招播完不忙 ' + k + '.' + mv);
+      if (m.dmg) {
+        if (rec.p.ult) { ok(scr > 0.05 && slowSeen, '⑦ 大招落点有压暗 + 慢放 ' + k + '.' + mv, { scr, slowSeen }); ok(floors.filter((x) => x > 0).length === 1 && Math.max(...floors) === 120, '⑦ 大招顿帧下限 3 档只给一次 ' + k + '.' + mv, floors); }
+        else { ok(scr < 0.01 && !slowSeen, '⑦ 普通招没有屏幕级 / 慢放 ' + k + '.' + mv, { scr, slowSeen }); ok(floors.every((x) => x === 0), '⑦ 普通招不加顿帧下限 ' + k + '.' + mv, floors); }
+      }
+    }
+  }
+  ok(reports === 0, '⑦ 敌人招空演没有报错', reports);
+  ok(nMoves >= 120, '⑦ 敌人招覆盖 ≥ 120 个（实际 ' + nMoves + '）');
+  // 敌人出手时卡牌的冲击帧不会被误放（普通敌人走通用 enemyHit）
+  key = 'stalker'; v.clear();
+  pe.enemyAct({ eid: 'e1', move: 'bite', kind: 'attack' });
+  ok(pe.currentFoe === null, '⑦ 没有专属配方的普通敌人不建敌人上下文');
+  pe.hit({ src: 'e1', target: 'p1', kind: 'attack', amount: 6, hpLoss: 6, blocked: 0, hit: 1, hits: 1 }, 40);
+  for (let i = 0; i < 90; i++) v.step(1 / 60);
+  ok(!v.busy(), '⑦ 普通敌人受击照旧演完');
+  // 打后排不横穿前排的脸：每个单体攻击招打 p2（后排），逐帧探活着的前景元素中心 / 条带头尾，不能进 p1（前排）头部 ROI（±40 × −45…+35）
+  {
+    const HP = POSE.p1.head, roi = (x, y) => x > HP[0] - 40 && x < HP[0] + 40 && y > HP[1] - 45 && y < HP[1] + 35;
+    const bad = [];
+    for (const k of Object.keys(ENEMY_FX)) {
+      const def = ENEMIES[k];
+      for (const mv of Object.keys((def && def.moves) || {})) {
+        const m = def.moves[mv];
+        if (!m.dmg || m.target === 'all') continue;
+        key = k; v.clear(); intent = { target: 'p2' };
+        pe.enemyAct({ eid: 'e1', move: mv, kind: 'attack' });
+        for (let i = 0; i < 18; i++) v.step(1 / 60);
+        let hitIn = 0;
+        const hits = m.hits || 1;
+        for (let h = 1; h <= hits; h++) {
+          pe.hit({ src: 'e1', target: 'p2', kind: 'attack', amount: m.dmg, hpLoss: m.dmg, blocked: 0, hit: h, hits, hp: 40 }, 0);
+          for (let i = 0; i < (h === hits ? 60 : 8); i++) {
+            v.step(1 / 60);
+            for (const e of v.probe()) { if (e.layer === 0) continue; if (roi(e.x, e.y) || (e.tx != null && roi(e.tx, e.ty))) hitIn++; }
+          }
+        }
+        pe.enemyEnd({ eid: 'e1' });
+        if (hitIn) bad.push(k + '.' + mv + '×' + hitIn);
+      }
+    }
+    ok(!bad.length, '⑦ 打后排的招不横穿前排的脸（元素中心 / 条带头尾不进前排头部 ROI）', bad.slice(0, 20));
+  }
+  // 导演时钟
+  const w = createVfx({ prepare: false });
+  const seen = []; const off = w.onWarp((x) => seen.push(Object.assign({}, x)));
+  ok(Math.abs(w.wallOf(0.1) - 0.1) < 1e-9, '⑦ 导演时钟：没有扭曲时 1:1');
+  w.freeze(120); w.slow(0.5, 0.2);
+  ok(Math.abs(w.wallOf(0.05) - (0.12 + 0.1)) < 1e-9, '⑦ 导演时钟：顿帧期间不走、慢放窗口里 ×2', w.wallOf(0.05));
+  ok(Math.abs(w.wallOf(0.2) - (0.12 + 0.2 + 0.1)) < 1e-9, '⑦ 导演时钟：慢放窗口之后 1:1', w.wallOf(0.2));
+  ok(seen.length === 2 && seen[1].freeze > 0.11 && seen[1].slow > 0.19 && seen[1].k === 0.5, '⑦ onWarp：freeze / slow 各通知一次', seen);
+  w.clear();
+  ok(seen.length === 3 && seen[2].freeze === 0 && seen[2].slow === 0, '⑦ onWarp：清场通知复原', seen[2]);
+  off(); w.slow(0.5, 0.1); ok(seen.length === 3, '⑦ onWarp 退订后不再通知');
+}
+
 if (process.env.SELFCHECK === '1') ok(false, 'SELFCHECK 故意失败');
 console.log((fail ? 'FAIL' : 'PASS') + ' vfx ' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

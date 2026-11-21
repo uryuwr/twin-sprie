@@ -291,6 +291,52 @@ void main(){
 }
 `;
 
+/** 局内 / 局外页面底「隙光帷幕」（UI 美术 + 前端 2026-11-21；制作人："页面背景不要违和的生图，能纯程序最好"）。
+ *  替换旧 page 场景（折隙壁 + 远端的窗：窗里那团远景在页面上读成一块贴图，弯曲的星丝又和界面抢线）。
+ *  只用"面"和"点"：上浅下深的靛底 → 两层低频星云（mip 取大形，不出迷彩，美术坑 RD2-3）→ 一条斜向银河带（面）→ 内容身后的聚光（隙口光）
+ *  → 三档星点 → 可选的透镜门（虫洞 / 碎片 / 星匣：盘内是透镜里的星空，盘缘是一圈高斯光，不是细线）→ 四边暗角。
+ *  参数（setScene / setParams，S.cur）：V 聚光中心、L 光从哪来（银河带方向 L → V）、warm 暖光比例（营地篝火）、dial [x, y, r] + plate + lens + halo（透镜门）。
+ *  静帧：页面场景 fps 0，只在切换 / 参数变时画一次（待机 0 循环）；uT 不参与。 */
+export const FS_VEIL = HEAD + `
+uniform vec2 uV, uL;
+uniform vec3 uDial;
+uniform float uHalo, uPlate, uLens, uWarm;
+void main(){
+  vec2 p = dp();
+  vec3 c = mix(cDeep*0.86, cDeep*0.40, smoothstep(-120.0, 1000.0, p.y));
+  float n1 = nRl(p*0.00052 + vec2(0.37, 0.11), 2.4);
+  float n2 = nGl(p*0.00105 + vec2(0.13, 0.71), 2.0);
+  vec2 ax = normalize(uV - uL + vec2(1e-3, 0.0));
+  float across = dot(p - uV, vec2(-ax.y, ax.x));
+  float ac = across/380.0; float band = exp(-ac*ac);
+  float neb = smoothstep(0.36, 0.86, n1*0.62 + n2*0.38);
+  c = mix(c, mix(cInner, cAccent, n2)*0.92, neb*(0.14 + 0.30*band));
+  c += mix(cSkyLow, cThread, 0.5)*band*0.030;
+  vec2 fq = (p - uV)/vec2(600.0, 400.0);
+  vec3 glowC = mix(mix(cThread, cMain, 0.45), vec3(1.0, 0.70, 0.40), uWarm);
+  c += glowC*exp(-dot(fq, fq)*1.5)*(0.15 + 0.05*uWarm);
+  float sk = 0.65 + 0.55*band;
+  c += cThread*(starL(p, 22.0, 0.93, 1.0)*0.42 + starL(p, 9.0, 0.986, 2.0)*0.22 + starL(p, 58.0, 0.86, 5.0)*0.55)*sk;
+  if (uLens > 0.0 && uPlate > 0.0) {
+    vec2 d = p - uDial.xy; float r = length(d) + 1e-3;
+    float inP = uLens*smoothstep(uPlate + 2.0, uPlate - 2.0, r);
+    vec2 ps = uDial.xy + d*0.70;
+    float t = r/uPlate;
+    vec3 inner = mix(cInner*0.50 + cMain*0.22, cDeep*0.16, smoothstep(0.0, 0.9, t));   // 门心偏本幕主色，向外沉入深空
+    inner += mix(cInner, cAccent, 0.4)*0.10*smoothstep(0.3, 0.9, nRl(ps*0.002 + 0.5, 1.5));
+    inner += cThread*(starL(ps, 13.0, 0.95, 9.0)*0.85 + starL(ps, 38.0, 0.84, 11.0)*0.65);
+    inner += mix(cMain, cThread, 0.55)*exp(-t*t*10.0)*0.50;                                // 门心光
+    inner *= 1.0 - 0.38*smoothstep(0.72, 1.0, t);                                          // 视界：门缘内侧一圈更暗，衬出盘缘的光
+    c = mix(c, inner, inP);
+    float rq = (r - uPlate)/24.0; c += mix(cThread, cMain, 0.5)*exp(-rq*rq)*0.20*uLens;
+    c += mix(cSkyLow, cMain, 0.5)*exp(-max(r - uPlate, 0.0)/170.0)*0.10*uHalo*step(uPlate, r);
+  }
+  vec2 vq = (p - vec2(800.0, 450.0))/vec2(980.0, 640.0);
+  c *= 1.0 - 0.36*smoothstep(0.55, 1.15, length(vq));
+  fragColor = vec4(c, 1.0);
+}
+`;
+
 /** 两个页面场景各自要的 uniform（stage.js 每次画环境前调一次；p = 场景当前参数 S.cur）。 */
 export function pageUniforms(gl, u, p, t) {
   const f1 = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
@@ -300,7 +346,7 @@ export function pageUniforms(gl, u, p, t) {
   f2('uCurP', p.curP || [560, 450]); f2('uGateP', p.gateP || [2400, 450]);
   f2('uV', p.V || [660, 470]); f2('uL', p.L || [-60, -100]);
   if (u.uDial) { const d = p.dial || [0, 0, 0]; gl.uniform3f(u.uDial, d[0], d[1], d[2]); }
-  f1('uPlate', p.plate || 0); f1('uLens', p.lens || 0); f1('uHalo', p.halo || 0);
+  f1('uPlate', p.plate || 0); f1('uLens', p.lens || 0); f1('uHalo', p.halo || 0); f1('uWarm', p.warm || 0);
   if (u.uStand) { const s = p.stand || [0, 0, 0, 0]; gl.uniform4f(u.uStand, s[0], s[1], s[2], s[3]); }
   if (u.uFeet) { const f = p.feet || [0, 0, 0, 0]; gl.uniform4f(u.uFeet, f[0], f[1], f[2], f[3]); }
   void t;

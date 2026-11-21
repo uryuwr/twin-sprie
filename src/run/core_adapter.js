@@ -176,6 +176,8 @@ export function battleConfig(run, enc, seed) {
   // 进阶（src/run/ascension.js）：敌人生命倍率、伏星位、唤醒费用、合体技解锁数、横扫 / 凝视改写；进阶 0 → null，配置逐位不变
   const ar = run.asc ? ascBattleRules(run.asc, (core.ENCOUNTERS[enc] && core.ENCOUNTERS[enc].tier) || 'normal', run.act || 1, run.battlesDone + 1) : null;
   if (ar) cfg.rules = Object.assign({}, cfg.rules || {}, ar);
+  // 终幕「织机守卫·回响」：回响本局第一幕打过的首领（core 只在开战配置带 echo 时才存，第一到第三幕配置逐位不变）
+  if ((run.act || 1) >= 4) { const a1 = (run.acts || []).find((x) => x.act === 1); if (a1 && a1.boss) cfg.echo = a1.boss; }
   cfg.run = true;
   cfg.act = run.act || 1;      // 第几幕：战斗背景 / 全局舞台色板（battle_bridge 读）；红线上限由 core 按遭遇的 act 取（RULES.actCaps）
   cfg.chars = { p1: run.P.p1.ch, p2: run.P.p2.ch };   // 战场选演员用（stage/cast 的 HERO_ACTORS 应按它填：TODO 演员接入岗）；core 不读
@@ -188,4 +190,4 @@ export const encName = (id) => (core.ENCOUNTERS[id] ? core.ENCOUNTERS[id].name :
 export const RARITY_ORDER = core.RARITY_ORDER;
 export const rarityName = (k) => (core.RARITY[k] ? core.RARITY[k].name : '');
 export const typeName = (k) => (k === 'curse' ? '诅咒' : core.CARD_TYPES[k] ? core.CARD_TYPES[k].name : '');
-export const OWNER_NAME = Object.freeze({ any: '起始', lutia: '露缇亚', nova: '诺瓦', gunner: '菲儿', colorless: '通用', duo: '双人', curse: '诅咒' });
+export const OWNER_NAME = Object.freeze({ any: '起始', lutia: '露缇亚', nova: '诺瓦', gunner: '菲尔', colorless: '通用', duo: '双人', curse: '诅咒' });

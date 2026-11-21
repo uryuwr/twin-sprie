@@ -20,8 +20,8 @@ const core = await imp("src/core/index.js");
 
 const args = process.argv.slice(2);
 const FIT_ONLY = args.includes("--fit-only");
-// 火焰调色（tools/cards_flame.mjs，制作人 2026-11-21 定：特效火焰 = 橙黄 + 粉红边缘渐变）：默认只对第一幕能抽到的菲儿卡（起始牌 + T0–T2 池）启用；
-// --no-flame 全关；--flame-all 菲儿的卡全开（第二幕 T3 也调）。烘焙结果在 figures_baked.js 记 flame: true。
+// 火焰调色（tools/cards_flame.mjs，制作人 2026-11-21 定：特效火焰 = 橙黄 + 粉红边缘渐变）：默认只对第一幕能抽到的菲尔卡（起始牌 + T0–T2 池）启用；
+// --no-flame 全关；--flame-all 菲尔的卡全开（第二幕 T3 也调）。烘焙结果在 figures_baked.js 记 flame: true。
 const NO_FLAME = args.includes("--no-flame"), FLAME_ALL = args.includes("--flame-all");
 // 色调（tools/cards_tone.mjs，制作人 2026-11-21："人物颜色有点暗淡、透明，增加一点饱和度"）：默认开；--no-tone 回旧链（对比用）。
 const TONE_ON = !args.includes("--no-tone");
@@ -77,7 +77,7 @@ if (!FIT_ONLY) {
   // 染色版源图（露缇亚银白发，染色岗 2026-11-21）：同目录下有 <原名>_silver.png 就用它（--no-silver 用原图）。之后的火焰 / 色调 / 烘焙参数不变。
   const NO_SILVER = args.includes("--no-silver");
   const srcOf = (file) => { const sv = path.join(srcDir, file.replace(/\.png$/i, "_silver.png")); return !NO_SILVER && fs.existsSync(sv) ? sv : path.join(srcDir, file); };
-  // node 预处理：火焰调色（只第一幕菲儿卡）→ 色调 vivid（全部，tools/cards_tone.mjs：vibrance + 中间调略提亮、肤色保护），
+  // node 预处理：火焰调色（只第一幕菲尔卡）→ 色调 vivid（全部，tools/cards_tone.mjs：vibrance + 中间调略提亮、肤色保护），
   // 存到 work/tmp/flame/，烘焙页面取这份。--no-tone 跳过色调（对比用）。
   const flamed = new Map();
   const { readPng, writePng } = await imp("tools/png.mjs");

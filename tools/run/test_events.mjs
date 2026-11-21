@@ -44,7 +44,7 @@ check('伏击是事件形态（迎战 / 引开）', AMBUSH.ambush && AMBUSH.opts
 for (const ev of EVENTS.concat([AMBUSH])) {
   check(`#${ev.id} 结构合法`, !!EV_ST[ev.st], ev.st);
   check(`#${ev.id} 文案长度（≤ 70 字）`, ev.text && ev.text.length <= 70, ev.text.length);
-  check(`#${ev.id} 露缇亚 / 菲儿都有台词（≤ 22 字）`, ['lutia', 'gunner'].every((c) => ev.talk[c] && ev.talk[c].length <= 22), ev.talk);
+  check(`#${ev.id} 露缇亚 / 菲尔都有台词（≤ 22 字）`, ['lutia', 'gunner'].every((c) => ev.talk[c] && ev.talk[c].length <= 22), ev.talk);
   if (!ev.ambush) check(`#${ev.id} 层数窗口在 2–9`, ev.cols[0] >= 2 && ev.cols[1] <= 9 && ev.cols[0] <= ev.cols[1], ev.cols);
   for (const o of ev.opts) check(`#${ev.id}.${o.k} 有效果表`, Array.isArray(o.fx));
   const relicOps = JSON.stringify(ev).match(/"key":"(\w+)"/g) || [];

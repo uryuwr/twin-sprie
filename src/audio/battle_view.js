@@ -17,6 +17,7 @@ import { EV, UI } from '../battle/contracts.js';
 import { EV_EXTRA, CHARACTERS, ENCOUNTERS, ENEMIES } from '../core/index.js';
 import { hitTier } from '../battle/director.js';
 import { cardSfx, isLastHit, DET_GATHER, MARK_LAND, SHIELD_MATE } from './card_sfx.js';
+import { enemySfx } from './enemy_sfx.js';   // 精英 / 首领出招：由敌人特效配方推出的音效配方（特效美术 2026-11-21）
 
 const NAME_TO_CHAR = new Map(Object.entries(CHARACTERS || {}).map(([k, c]) => [c.name, k]));
 const BUFF = new Set(['str', 'plating', 'ammo', 'taunt', 'thorns']);
@@ -42,6 +43,7 @@ export function createRouter(o) {
   const now = o.now || (() => performance.now());
   let turnStart = false, lastDet = -1e9, lastPlayUid = null, litN = 0, unlocked = false;
   let cur = null;                  // 当前正在结算的牌 { uid, pid, id, cs, hitN, aoeDone, finalDone }
+  let foe = null;                  // 正在出手的精英 / 首领 { eid, fs, aoeDone, ultDone, lastHit }（enemy_sfx.js）
   let queued = null;               // 切入视图对"这一条事件"说了要切（kind）
   let fxLead = null;               // fx 视图对"这一段伤害"报的弹道飞行秒数（'fx:hit' 消息；特效按枪口到目标的距离算，见 vfx_play flightOf）
   const charged = new Set(), guarded = new Set();
@@ -156,8 +158,13 @@ export function createRouter(o) {
           if (ev.kind === 'attack') P('bt.enemyAttack', { pan: 0.25 });   // 只有前摇（低吼 + 风声）；冲击在 damage（演员命中帧）
           if (k === 'bellTower' && ev.move === 'ring') P('a2.bellToll', { pan: 0.3 }, 'bell');
           else if (k === 'haulGolem' && (ev.move === 'tighten' || ev.move === 'haul')) P('a2.hook', { pan: 0.3, gain: ev.move === 'haul' ? 0.7 : 1 }, 'hook');
+          // 精英 / 首领：预兆 + 施放按敌人特效配方出声（蓄力、锁定、刻环、拉弓、声纹、苏醒…）
+          const fs = enemySfx(k, ev.move, EN);
+          foe = fs ? { eid: ev.eid, fs, aoeDone: false, ultDone: false, lastHit: -1 } : null;
+          if (fs) for (const [n, at, g] of fs.tell.concat(fs.self)) P(n, { at, gain: g, pan: 0.3 }, 'foe');
           break;
         }
+        case EV.ENEMY_ACT_END: if (foe && foe.eid === ev.eid) foe = null; break;
         case EV.DEATH: if (!isPid(ev.target)) {
           if (keyOf(S, ev.target) === 'iceArmor') P('a3.iceCrack', { pan: 0.3 }, 'ice');
           else P('bt.enemyDeath', { pan: 0.35 });
@@ -196,7 +203,18 @@ export function createRouter(o) {
     if (ev.cause === 'cable') { P('a2.cable', { pan: -0.2 }, 'cable'); if (ev.hpLoss > 0) P('bt.hitLight', { pan, gain: 0.7 }, 'body'); return; }
     if (ev.cause === 'burstLamp') { P('a2.lampBurst', { pan: 0.3 }, 'lamp'); }
     const own = cur && ev.src === cur.pid && ev.kind === 'attack' ? cur : null;
+    const fo = !own && foe && ev.src === foe.eid && ev.kind === 'attack' ? foe : null;
     let land = 0, hasHitSfx = false;
+    if (fo) {
+      // 精英 / 首领的一段：出手声在出手帧（鞭 / 坠落排在落点），冲击声在落点（damage + 特效飞行时长）；横扫同一段的第二个人只补冲击、音量减半
+      const fs = fo.fs, L = fxLead != null ? fxLead : 0, again = (ev.hit | 0) === fo.lastHit;
+      fo.lastHit = ev.hit | 0;
+      if (!again) { for (const [n, at, g] of fs.shot) P(n, { at, gain: g, pan: 0.3 }, 'foe:shot'); for (const [n, at, g] of fs.land) P(n, { at: L + at, gain: g, pan: 0.1 }, 'foe:shot'); }
+      if (!fo.aoeDone && fs.aoe.length) { fo.aoeDone = true; for (const [n, at, g] of fs.aoe) P(n, { at, gain: g, pan: 0 }, 'foe:aoe'); }
+      for (const [n, at, g] of fs.hit) { P(n, { at: L + at, gain: g * (again ? 0.5 : 1) * (ev.hpLoss > 0 ? 1 : 0.6), pan }, 'foe:hit'); hasHitSfx = true; }
+      if (fs.ult && !fo.ultDone && ev.hpLoss > 0) { fo.ultDone = true; P('en.ult', { at: L, pan: 0.1 }, 'foe:ult'); }
+      land = L;
+    }
     if (own) {
       const cs = own.cs, L = fxLead != null && cs.lead > 0 ? fxLead : cs.lead, multi = (ev.hits | 0) >= 3;
       own.lead = L;
@@ -283,6 +301,8 @@ export function createAudioView(o) {
     music: () => !!(audio.musicActive && audio.musicActive()),
   });
   const play = (name, opts, why) => audio.play(name, opts, why);
+  /** 导演时钟（全局舞台特效引擎的顿帧 + 慢放）：路由给的 at 是"特效时间"里的秒数，顿帧 / 慢放期间换成墙钟秒，声音落在特效真正放出来的那一帧（演员也跟这条时间走，见 stage/cast.js）。 */
+  const directorClock = () => { const g = globalThis.__tsStage, v = g && !g.disposed ? g.vfx : null; return v && typeof v.wallOf === 'function' ? v : null; };
   let cutVoices = [];
   const hp = { p1: 1, p2: 1 }, down = { p1: false, p2: false };
 
@@ -363,7 +383,8 @@ export function createAudioView(o) {
         if (ev.type === EV.CARD_PLAY && isPid(ev.pid)) sel[ev.pid] = null;   // 打出后选中自然消失，不算"取消"
         if (ev.type === EV.ENERGY) { ev = Object.assign({}, ev, { _prev: energyPrev[ev.pid] }); energyPrev[ev.pid] = ev.value; }
         if (audio.trace && (ev.type === EV.CARD_PLAY || ev.type === EV.DAMAGE || ev.type === EV.DETONATE || ev.type === EV.CARD_MOVE)) audio.trace(ev);
-        for (const [name, opts, why] of router.event(ev, vm.state)) play(name, opts, why);
+        const W = directorClock();
+        for (const [name, opts, why] of router.event(ev, vm.state)) play(name, W && opts && opts.at > 0 ? Object.assign({}, opts, { at: W.wallOf(opts.at) }) : opts, why);
         if (audio.notify) forward(ev, vm);
       } catch (e) { if (ctx) ctx.report('audio ' + ev.type, e); }
     },

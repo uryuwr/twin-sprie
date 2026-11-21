@@ -46,7 +46,7 @@
  *   firstTurnBlock / firstTurnEnergy   每场第 1 回合获得 N 格挡 / N 能量（应急护盾核 / 星辉储能瓶）
  *   —— v1.4 新增（卡牌与数值岗 2026-11-21；数值依据见 design/卡池与构筑_v1.md §4 v1.4 表）——
  *   bigDetPlus {min, per}   每回合你第一次引爆 ≥ min 层时，这次引爆每层再 +per（破晓剑镡，露缇亚）
- *   bigFireAlly {min, block, mark}   你一次射出 ≥ min 发时：搭档获得 发数 × block 格挡；单体射出时目标再刻印 mark（满膛誓约，菲儿）
+ *   bigFireAlly {min, block, mark}   你一次射出 ≥ min 发时：搭档获得 发数 × block 格挡；单体射出时目标再刻印 mark（满膛誓约，菲尔）
  *   bigDetBoth {min, draw, block}    共鸣：每个己方回合第一次有人引爆 ≥ min 层搭档星痕时，两人各抽 draw、各 +block 格挡（双星和弦）
  *   mirrorEcho       共鸣·规则改写：每个己方回合第一次有人引爆搭档星痕时，回响层数 = 被引爆的层数（上限照常；双子星轨）
  *   flipAllyDraw {draw, cap}   你盖的伏星翻开时（含兜底），搭档下次抽牌多抽 draw（每回合 1 次，每场 cap 次；牧风人的信笛，事件）
@@ -66,7 +66,15 @@
  *   trapStay N       每场前 N 次：你盖的伏星被触发（不含兜底）后留在原位，再保留一个敌方回合，可再触发一次（冻结时刻）
  *   constKeep N      首领战星位盘：点亮的星多保留 N 个敌方回合（霜裔的星图；constellation.js 读，两人都带取大）
  *   removeFixed N    局内字段：你在商店删卡的价格固定 N，不随次数上涨（霜裔的冰镐；shop.js 读）
- *   source 新值 'shop'：商店专属，只由 relicPoolIds(chars, {shop: true}) 给出，不进星匣 / 事件随机池 */
+ *   source 新值 'shop'：商店专属，只由 relicPoolIds(chars, {shop: true}) 给出，不进星匣 / 事件随机池
+ *   —— 终幕（fromAct 4；终幕首领规则程序岗 2026-11-21，design/终幕_v1.md §5.1；追加在表尾，前三幕的池子逐位不变）——
+ *   downAid {pct, draw}   共鸣：每场一次，一人倒下时另一人立即获得自己最大生命 pct 的格挡并抽 draw（双股星丝；engine.goDown）
+ *   fallbackX2       你盖在搭档身前的伏星兜底效果翻倍（织星者的梭；engine.flipTrap）
+ *   centerLit        共鸣：首领战星位盘开盘时中心星位已点亮为两人中生命较低者的颜色（经纬罗盘；constellation.openBoard）
+ *   battleCard id    每场开始把一张该衍生牌放进你的手牌（老啾的齿轮 → 啾比的助攻；engine.firstTurnRelics）
+ *   phaseBlockBoth N 共鸣：首领战每个阶段开始时两人各 +N 格挡（星径终点的信标；含守关两段与经纬三段；engine.phaseBeacon）
+ *   constPrelit N    临时增益（source 'temp'）：首领战星位盘开盘时持有者颜色预先点亮 N 颗外圈星位（星图碎屑）
+ *   noLoner          临时增益（source 'temp'）：维迦的独行者对两人都不生效（霍克的口信；engine.lonerOn） */
 const R = (o) => {
   const r = { starter: false, shared: false, char: null, onlyWith: null, source: 'pool', ...o };
   for (const k in r) if (r[k] && typeof r[k] === 'object') Object.freeze(r[k]);
@@ -146,6 +154,15 @@ export const RELICS = Object.freeze({
   jianHeart:    R({ id: 'jianHeart',    name: '缄之心',     rarity: 'rare', source: 'boss', fromAct: 3, energyPlus: 1, noTrapT1: true }),   // +1 能量；代价：每场第 1 回合你不能盖伏星
   frozenMoment: R({ id: 'frozenMoment', name: '冻结时刻',   rarity: 'rare', source: 'boss', fromAct: 3, trapStay: 1 }),                    // 每场一次：你盖的伏星翻开后留在原位，再保留一个敌方回合（可再触发一次）
   frostAtlas:   R({ id: 'frostAtlas',   name: '霜裔的星图', rarity: 'rare', source: 'boss', fromAct: 3, shared: true, constKeep: 1 }),     // 首领战星位盘：点亮的星多保留 1 个敌方回合（constellation.js 读）
+  // —— 终幕（终幕_v1 §5.1；fromAct 4）——
+  twinThread:   R({ id: 'twinThread',   name: '双股星丝',   rarity: 'rare', fromAct: 4, shared: true, downAid: { pct: 0.2, draw: 2 } }),   // 池 · 共鸣：倒地不雪崩的玩家侧补强
+  weaverShuttle: R({ id: 'weaverShuttle', name: '织星者的梭', rarity: 'uncommon', fromAct: 4, fallbackX2: true }),                     // 池 · 个人：伏星向终盘件
+  warpCompass:  R({ id: 'warpCompass',  name: '经纬罗盘',   rarity: 'uncommon', fromAct: 4, shared: true, centerLit: true }),            // 池 · 共鸣：首领战件
+  oldGear:      R({ id: 'oldGear',      name: '老啾的齿轮', rarity: 'common', source: 'shop', fromAct: 4, battleCard: 'chubiAssist' }),  // 商店专属（遗赠库）· 个人
+  pathBeacon:   R({ id: 'pathBeacon',   name: '星径终点的信标', rarity: 'common', source: 'supply', fromAct: 4, shared: true, phaseBlockBoth: 5 }),   // 抵达物资 · 共鸣
+  // 终幕回响事件借给 P.temp 的临时增益（source 'temp'：不进任何池）
+  vegaShard:    R({ id: 'vegaShard',    name: '星图碎屑',   rarity: 'common', source: 'temp', constPrelit: 1 }),   // 「维迦的信」：首领战星位盘开局你的颜色多亮一颗外圈星位
+  hawkWord:     R({ id: 'hawkWord',     name: '霍克的口信', rarity: 'common', source: 'temp', noLoner: true }),   // 「回响·誓约」：维迦的独行者对两人都不生效
 });
 
 /** 遗物图标（v1.4 卡牌与数值岗）：先借用页面重设计的程序图标键（doc/twin-spire/ui/页面重设计_v1/icons.js，游戏内 src/ui/icons.js）；
@@ -163,4 +180,5 @@ export const RELIC_ICONS = Object.freeze({
   sorenKey: 'block', balanceBadge: 'block', twinBeacon: 'draw', masterRule: 'energy',   // 第二幕事件（玩法系统 2026-11-21）
   frostStove: 'draw', darkCompass: 'resonance', iceCharm: 'plating', isotherm: 'block', vegaDust: 'mark', lanLamp: 'block', frostPick: 'coin',   // 第三幕
   jianHeart: 'energy', frozenMoment: 'trap', frostAtlas: 'resonance', twinPicture: 'block', starDrawing: 'block',
+  twinThread: 'soul', weaverShuttle: 'trap', warpCompass: 'resonance', oldGear: 'hand', pathBeacon: 'block', vegaShard: 'mark', hawkWord: 'link',   // 终幕
 });

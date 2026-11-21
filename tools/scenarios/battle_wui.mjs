@@ -169,7 +169,7 @@ export default async function (page, c) {
     }
     report.idleAB = ab;
     const dOn = ab.map((x) => x.on.cpu - x.off.cpu);
-    check(`${TAG} 待机：世界层 UI 不加常驻循环（rAF 不变）、主线程增量 < 0.5 个百分点`, ab.every((x) => Math.abs(x.on.rafPerS - x.off.rafPerS) <= 2) && Math.min(...dOn) < 0.5, ab);
+    check(`${TAG} 待机：世界层 UI 不加常驻循环（rAF 不变）、主线程增量 < 0.5 个百分点`, ab.every((x) => x.on.rafPerS <= x.off.rafPerS + 2) && Math.min(...dOn) < 0.5, ab);
   }
   c.log('[idle]', JSON.stringify(report));
 

@@ -75,6 +75,19 @@ export default async function (page, c) {
 
   /** 静止窗口：计数类（rAF / 计时器 / 写入 / DOM 变动 / 动画）一次就判；占用超线时复测一次再判（性能工程/坑.md #21：单次尖峰不归因）。 */
   async function quiet(name, ms, opt = {}) {
+    // 音效 / 配乐的离线预渲染是启动后空闲期的一次性工作（真实玩家进战斗时早就渲染完了）：量窗口前等渲染队列空（音效补完岗 2026-11-21）
+    // 配乐岗按曲目串行地往音效队列里排（一首渲完、处理完循环段才排下一首），队列会短暂变空：两边都空才算完
+    const aw = await page.evaluate(async () => {
+      const t0 = performance.now();
+      const musicBusy = () => { const m = window.__music && window.__music.state ? window.__music.state() : null; return !!(m && (m.rendering || (Array.isArray(m.queued) ? m.queued.length : m.queued))); };
+      for (let i = 0; i < 600; i++) {
+        if (window.__audio && window.__audio.idle) await window.__audio.idle();
+        if (!musicBusy()) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return Math.round(performance.now() - t0);
+    });
+    if (aw > 50) c.log(`[${name}] 等音频预渲染 ${aw} ms`);
     let r = await measure(ms);
     c.log(line(name, ms, r));
     const over = (x) => x.cpu >= CPU_MAX || (bcdp && opt.all !== false && x.all >= ALL_MAX);
@@ -95,7 +108,7 @@ export default async function (page, c) {
   }
 
   /* ---------------- A 开局静止 ---------------- */
-  await open(page, 'enc=H1&seed=2&speed=1&powersave=1');
+  await open(page, 'enc=H1&seed=2&speed=1&powersave=1' + (process.env.XQ ? '&' + process.env.XQ : ''));   // XQ：拆账开关（如 music=0 / audio=0）
   await park(page);
   await idle(page);
   await page.waitForTimeout(500);
@@ -126,6 +139,7 @@ export default async function (page, c) {
   await park(page);
 
   /* ---------------- D 牌堆查看 ---------------- */
+  c.log('[卡图后台烘焙·D 前]', JSON.stringify(await page.evaluate(() => window.__cardArt && window.__cardArt.late)));
   await clickSel(page, '[data-ts="pile"][data-pile="draw"]');
   await page.waitForTimeout(300);
   await idle(page);

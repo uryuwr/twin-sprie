@@ -18,7 +18,7 @@ import { PALETTE } from './palette_data.js';
 import { getTide, foldDist } from './tide.js';
 import { createLights } from './lights.js';
 import { getPowerSave, onPowerSave } from './power.js';
-import { fsAstro, FS_SKY, pageUniforms } from './shaders_pages.js';
+import { fsAstro, FS_SKY, FS_VEIL, pageUniforms } from './shaders_pages.js';
 import { attachFillLayers } from './fill_layers.js';
 import { createVfx, createVfxGL, paletteFromTokens, VFX_TOKEN_KEYS, FIRE_SCHEMES, fireTokenKeys } from './vfx.js';
 import { createWorldUI, createWorldGL, WUI_VS, WUI_FS } from './world_ui.js';
@@ -44,10 +44,12 @@ export function registerScene(id, def) { SCENES.set(id, Object.freeze(Object.ass
 export function sceneDef(id) { return SCENES.get(id) || SCENES.get('none'); }
 registerScene('none', { draw: false, fps: 0 });
 registerScene('fold', { platA: 0, winA: 1 });                                   // 通用背景：折隙 + 远端的窗（菜单 / 局内页面可用）
-registerScene('page', { platA: 0, winA: 1, tide: 0, fps: 0, dim: 0.35 });           // 局外 / 局内页面底（选角、奖励、商店、营地、事件、星匣、结算…）：折隙 + 远端的窗；静帧（只在切换 / 参数变时画，待机 0 循环）
+registerScene('page', { prog: 'veil', platA: 0, winA: 0, tide: 0, fps: 0, dim: 0, V: [800, 430], L: [-80, -120] });   // 局外 / 局内页面底（选角、奖励、商店、营地、事件、星匣、结算…）：隙光帷幕（只有面和点，FS_VEIL）；静帧（只在切换 / 参数变时画，待机 0 循环）。UI 美术 2026-11-21 替换旧的折隙壁 + 远端的窗
+registerScene('pagefold', { platA: 0, winA: 1, tide: 0, fps: 0, dim: 0.35 });   // 旧页面底（折隙 + 远端的窗）：只给对比用，URL ?pagebg=fold（src/run/ui/app.js）
 registerScene('battle', { platA: 1, winA: 1, follow: '#ts-world' });            // 战斗：+ 白瓷星盘平台、骨骼演员、点光
 // 页面落地 v1（美术策划 2026-11-21）：两个页面场景各用自己的程序（prog），不进 FS_ENV（统一渲染坑 U1）。参数走 setScene / setParams 的非数值字段（S.cur 里原样保存）。
 registerScene('home', { prog: 'sky', platA: 0, winA: 0, fps: FPS_IDLE, fpsMax: FPS_IDLE });     // 主页②：星盘仪背后的深空 + 底板透镜 + 盘前浮台；星潮从盘心外扩（30fps，省电 = 静帧）
+registerScene('homestill', { prog: 'sky', platA: 0, winA: 0, tide: 0, fps: 0 });   // 局外页（归途星图）：主页同一片深空，但静帧（没有星潮、待机 0 循环；UI 美术 2026-11-21）
 registerScene('astro', { prog: 'astro', platA: 0, winA: 0, tide: 0, fps: 0 }); // 地图 A：按幕的星球地表；静帧（只在参数变了 / 补间时画）
 
 /** 数值参数（转场 / setParams 会补间的那些）。 */
@@ -188,6 +190,7 @@ export function createGlobalStage(o) {
   let vao = null, envT = null, sceneT = null, scratchT = null;
   let R = null;                                                                // mesh_rig 渲染器（同一上下文，演员部件用）
   const ST = { frames: 0, cost: 0, t0: 0, fps: 0, cpuMs: 0, envFrames: 0, last: 0 };
+  const DBG = { envHold: false, noBloom: false, noPlatCache: false };   // noPlatCache = 台面每帧现算（对照）   // 量测拆账（debugFlags）：envHold = 环境层不重画（复用上一张）、noBloom = 后期不做泛光 mip
 
   function readTokens() {
     const out = {};
@@ -293,6 +296,7 @@ export function createGlobalStage(o) {
     warmUp();
     // 世界层 UI 的 GL 在加载期建好并真画一次（第一场战斗开场不再编译 / 建缓冲），常用字栅格化放到空闲时
     try { wuiGL = createWorldGL(gl, wui, P.wui.p); warmWorld(); } catch (e) { report(e); wuiGL = false; }
+    for (const L of layers) if (L.prewarm) { try { L.prewarm(gl); } catch (e) { report(e); } }   // 世界层自带的程序（战斗填充等）也在加载期编好
     prewarmGlyphs();
     wuiSync();
   }
@@ -308,7 +312,8 @@ export function createGlobalStage(o) {
       gl.bindVertexArray(vao);
       gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER, scratchT.fbo); gl.viewport(0, 0, 1, 1);
-      gl.useProgram(P.env.p); gl.uniform1i(P.env.u.uNoise, 0); gl.uniform1i(P.env.u.uWin, 1); gl.uniform1i(P.env.u.uMap, 2);
+      gl.useProgram(P.env.p); gl.uniform1i(P.env.u.uNoise, 0); gl.uniform1i(P.env.u.uWin, 1); gl.uniform1i(P.env.u.uMap, 2); gl.uniform1i(P.env.u.uPlat0, 3); gl.uniform1i(P.env.u.uPlat1, 4);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.activeTexture(gl.TEXTURE0);
       gl.useProgram(P.post.p); gl.uniform1i(P.post.u.uScene, 0); gl.uniform1i(P.post.u.uLut, 1);   // 2D / 3D 采样器不能同一单元
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, lutTex); gl.activeTexture(gl.TEXTURE0);
       for (const k of ['env', 'copy', 'decal', 'actor', 'post']) { gl.useProgram(P[k].p); gl.drawArrays(k === 'decal' || k === 'actor' ? gl.TRIANGLE_STRIP : gl.TRIANGLES, 0, k === 'decal' || k === 'actor' ? 4 : 3); }
@@ -351,7 +356,29 @@ export function createGlobalStage(o) {
       if (envT) { dropTarget(gl, envT); envT = null; }
     }
     const ew = Math.max(16, Math.round(cw * S.q.env)), eh = Math.max(16, Math.round(ch * S.q.env));
-    if (!envT || envT.w !== ew || envT.h !== eh) { dropTarget(gl, envT); envT = makeTarget(gl, ew, eh, false); S.envDirty = true; }
+    if (!envT || envT.w !== ew || envT.h !== eh) {
+      dropTarget(gl, envT); envT = makeTarget(gl, ew, eh, false); S.envDirty = true;
+      dropTarget(gl, platT0); dropTarget(gl, platT1); platT0 = makeTarget(gl, ew, eh, false); platT1 = makeTarget(gl, ew, eh, false); platKey = '';
+    }
+  }
+  /* 台面着色缓存（集显帧账 2026-11-21）：台面颜色只有星潮加亮会变，且对星潮强度线性 → 两张缓存（星潮 0 / 1，A = 台面覆盖），
+   * 环境帧里台面带两次 texelFetch + mix 代替整段台面着色（集显中档约省 0.5 ms）。只在尺寸 / 缩放 / 换幕 / 填充开关变了时重建，不加循环。 */
+  let platT0 = null, platT1 = null, platKey = '';
+  function platCache(u, fill1) {
+    const key = envT.w + 'x' + envT.h + '|' + VW.ox + '|' + VW.oy + '|' + VW.kpx + '|' + actKey(S.act) + '|' + fill1;
+    if (key === platKey) return;
+    platKey = key;
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dummyTex);   // 画缓存时不能同时把它绑在采样器上（反馈回路）
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, dummyTex);
+    gl.uniform1f(u.uPlatC, 0);
+    for (const [T, mode] of [[platT0, 1], [platT1, 2]]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
+      gl.uniform1f(u.uPlatMode, mode);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.uniform1f(u.uPlatMode, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, envT.fbo);
+    ST.platBuilds = (ST.platBuilds || 0) + 1;
   }
 
   /* —— 每幕色板 → uniform / LUT（只在换幕时） —— */
@@ -370,7 +397,8 @@ export function createGlobalStage(o) {
     gl.uniform3fv(u.cVoid, rig.light.outCol);
     gl.uniform4f(u.uFold, rig.fold.bleed, rig.fold.wallAlpha, rig.fold.threadAlpha, rig.runtime.handDark);
     gl.uniform2f(u.uFL, rig.runtime.fogAlpha, rig.runtime.lightAlpha);
-    gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uWin, 1); gl.uniform1i(u.uMap, 2);
+    gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uWin, 1); gl.uniform1i(u.uMap, 2); gl.uniform1i(u.uPlat0, 3); gl.uniform1i(u.uPlat1, 4);
+    platKey = '';   // 换幕：台面缓存重建
     const pl = PLANS[PLAN];
     const nearY = Math.max(...pl.platform.poly.map((p) => p[1]));
     gl.uniform2f(u.uGate, FOLD.gate.x, FOLD.gate.y);
@@ -422,6 +450,7 @@ export function createGlobalStage(o) {
     const x0 = Math.max(0, Math.floor(box[0] - pad)), y0 = Math.max(0, Math.floor(box[1] - padT));
     const x1 = Math.min(scratchT.w, Math.ceil(box[2] + pad)), y1 = Math.min(scratchT.h, Math.ceil(box[3] + pad));
     if (x1 <= x0 || y1 <= y0) return;
+    if (measureQ.size && measureQ.has(a)) measureNow(a, x0, y0, x1, y1);
     // —— 整体着色 → 场景 ——
     const L = a._look, A = P.actor, u = A.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.fbo);
@@ -458,6 +487,28 @@ export function createGlobalStage(o) {
     SC.x = x0; SC.y = scratchT.h - y1; SC.w = x1 - x0; SC.h = y1 - y0;   // 记下这块，下一个演员（或下一帧）开画前清
   }
 
+  /* 量演员实际轮廓（主页排版用，src/menu/home_actors.js）：measureActor(a, cb) 登记后，下一次画这个演员时从 scratch 读一次这块的 α，
+   * 回调实际不透明像素的包围盒 [x0, y0, x1, y1]（设备像素，y 向下）与逐行左右端 rows。只在排版那半秒里用，平时零开销。 */
+  const measureQ = new Map();
+  function measureNow(a, x0, y0, x1, y1) {
+    const cb = measureQ.get(a); measureQ.delete(a);
+    try {
+      const w = x1 - x0, h = y1 - y0, buf = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, scratchT.fbo);
+      gl.readPixels(x0, scratchT.h - y1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      let tx0 = w, ty0 = h, tx1 = -1, ty1 = -1;
+      const rows = [];                                     // 每行的实际左右端 [y, xMin, xMax]（设备像素）：调用方可按真实剪影算到某点的距离
+      for (let yy = 0; yy < h; yy++) {
+        let rx0 = -1, rx1 = -1;
+        for (let xx = 0, o = yy * w * 4 + 3; xx < w; xx++, o += 4) if (buf[o] > 0) { if (rx0 < 0) rx0 = xx; rx1 = xx; }
+        if (rx0 < 0) continue;
+        if (rx0 < tx0) tx0 = rx0; if (rx1 > tx1) tx1 = rx1; if (yy < ty0) ty0 = yy; if (yy > ty1) ty1 = yy;
+        rows.push([y1 - 1 - yy, x0 + rx0, x0 + rx1 + 1]);
+      }
+      cb(tx1 >= 0 ? [x0 + tx0, y1 - 1 - ty1, x0 + tx1 + 1, y1 - ty0] : null, rows);
+    } catch (e) { try { cb(null); } catch (e2) { /* */ } }
+  }
+
   function actorFrameUniforms() {
     const A = P.actor, u = A.u;
     gl.useProgram(A.p);
@@ -481,14 +532,14 @@ export function createGlobalStage(o) {
     gl.uniform3fv(u.uFire1, vp.fire1); gl.uniform3fv(u.uFire2, vp.fire2); gl.uniform3fv(u.uFire3, vp.fire3); if (u.uFire4) gl.uniform3fv(u.uFire4, vp.fire4 || vp.fire3); gl.uniform3fv(u.uVulnCol, vp.vuln);
   }
 
-  /* —— 页面场景程序（home = sky、astro = 每幕一个）：首次用到时编译（setScene / 换幕时，不在稳定帧里）；色板按幕上传一次 —— */
+  /* —— 页面场景程序（home = sky、page = veil、astro = 每幕一个）：首次用到时编译（setScene / 换幕时，不在稳定帧里）；色板按幕上传一次 —— */
   const PG = {};
   function pageKey() { const d = S.def; return d && d.prog ? (d.prog === 'astro' ? 'astro' + actKey(S.act) : d.prog) : null; }
   function pageProg() {
     const key = pageKey(); if (!key || !S.ready) return null;
     let pr = PG[key];
     if (!pr) {
-      const p = compileProgram(gl, VS_FULL, key === 'sky' ? FS_SKY : fsAstro(+key.slice(5)));
+      const p = compileProgram(gl, VS_FULL, key === 'sky' ? FS_SKY : key === 'veil' ? FS_VEIL : fsAstro(+key.slice(5)));
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { report(new Error('页面场景着色器 ' + key + ' 链接失败：' + gl.getProgramInfoLog(p))); PG[key] = { bad: true }; return null; }
       pr = PG[key] = { p, u: uniforms(gl, p), act: null };
     }
@@ -552,11 +603,27 @@ export function createGlobalStage(o) {
     gl.uniform4f(u.uMapXf, warp.xf[0], warp.xf[1], warp.xf[2], warp.xf[3]);
     gl.uniform2f(u.uGateMap, warp.gate.x, warp.gate.y);
     gl.uniform1f(u.uWinTex, winTexK);
-    if (u.uFill1) gl.uniform1f(u.uFill1, c.fill1 == null ? 1 : +c.fill1);   // 战斗填充 ①（缺省开；setParams({ fill1: 0 }) = 原来的细金环线，对照 / 量代价）
+    const fill1 = c.fill1 == null ? 1 : +c.fill1;
+    if (u.uFill1) gl.uniform1f(u.uFill1, fill1);   // 战斗填充 ①（缺省开；setParams({ fill1: 0 }) = 原来的细金环线，对照 / 量代价）
+    const useCache = !DBG.noPlatCache && platA > 0;
+    if (useCache) platCache(u, fill1);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, useCache ? platT0.tex : dummyTex);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, useCache ? platT1.tex : dummyTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(u.uPlatC, useCache ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     ST.envFrames++;
   }
 
+  /** 特效重拍：稀有收尾的屏幕级量在播（闪光 / 光条 / 推镜 / 暗场），或特效元素很多（中档 > 160、低档 > 100）。 */
+  function fxHeavy() {
+    // 量测时 debugVfx 不画特效层也照样按特效状态判（A / B 两边环境都停，特效层增量才可比）
+    const f = vfx.screenFx;
+    if (f && f.active) return true;
+    if (!vfx.busy()) return false;
+    const c = vfx.counts;
+    return !!c && c.live > (S.quality === 'low' ? 100 : 160);
+  }
   function render(now) {
     if (!S.ready || S.lost || gl.isContextLost()) return;
     const t0 = perfNow();
@@ -567,9 +634,15 @@ export function createGlobalStage(o) {
     pass.now = now; pass.scene = S.scene; pass.params = S.cur; pass.shadowTint = rig.light.shadowCol; pass.amb = rig.light.amb;
     actA = warp.on ? sstep(0.7, 0.95, warp.w) : 1;
     // ① 环境
-    if (S.envDirty || warp.on || S.t - S.envT >= ENV_DT - 1e-4 || S.envT < 0) {
+    // 按时间到点的重画（星潮 / 星丝流动）在"特效重拍"里先停（中低档）：稀有收尾的闪光 / 推镜 / 暗场那几帧环境沿用上一张，
+    // 省掉整张环境（集显约 2.4 ms）；参数变了、转场、窗口变了（envDirty）照常重画。高画质不停。（第一幕帧账 2026-11-21）
+    const timeDue = S.t - S.envT >= ENV_DT - 1e-4 || S.benchDue;
+    S.benchDue = false;
+    const fxHold = timeDue && !S.envDirty && !warp.on && S.envT >= 0 && S.quality !== 'high' && fxHeavy();
+    if (!DBG.envHold && !fxHold && (S.envDirty || warp.on || timeDue || S.envT < 0)) {
       renderEnv(); S.envT = S.t; S.envDirty = false;
     }
+    ST.envHeld = (ST.envHeld || 0) + (fxHold ? 1 : 0);
     // ② 场景：环境（带震屏）→ 贴花 → 世界层
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.fbo);
     gl.viewport(0, 0, sceneT.w, sceneT.h);
@@ -599,14 +672,15 @@ export function createGlobalStage(o) {
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneT.tex);
     const post = S.cur.post > 0.5;
-    if (post && S.q.bloom) gl.generateMipmap(gl.TEXTURE_2D);
+    const bloomOn = post && S.q.bloom && !DBG.noBloom;
+    if (bloomOn) gl.generateMipmap(gl.TEXTURE_2D);
     const Q = P.post, pu = Q.u;
     gl.useProgram(Q.p);
     gl.uniform1i(pu.uScene, 0); gl.uniform1i(pu.uLut, 1);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, lutTex);
     gl.uniform2f(pu.uRes, canvas.width, canvas.height);
     gl.uniform1f(pu.uPost, post ? 1 : 0);
-    gl.uniform1f(pu.uBloom, post && S.q.bloom ? 1 : 0);
+    gl.uniform1f(pu.uBloom, bloomOn ? 1 : 0);
     gl.uniform1f(pu.uGrain, S.q.grain ? 1 : 0);
     gl.uniform1f(pu.uSeed, S.still ? 1 : ST.frames % 64);
     gl.uniform1f(pu.uActorLut, 0.35);
@@ -710,7 +784,7 @@ export function createGlobalStage(o) {
   }
 
   /* —— 循环 —— */
-  function layerOn(L) { return !L.scenes || L.scenes.indexOf(S.scene) >= 0; }
+  function layerOn(L) { return !L.debugOff && (!L.scenes || L.scenes.indexOf(S.scene) >= 0); }   // debugOff：量测拆账（debugLayer）时整层不推进、不画、不算忙
   function busyNow(now) {
     if (warp.on || tw.on) return true;
     if (lights.alive(now)) return true;
@@ -868,7 +942,7 @@ export function createGlobalStage(o) {
   const onLost = (e) => { e.preventDefault(); S.lost = true; S.ready = false; loop.stop(); wuiSync(); };
   const onRestored = () => {
     if (api.disposed) return;
-    S.lost = false; sceneT = scratchT = envT = null; mapTex = winTex = null; winTexK = 0; rig = null; R = null; pass.R = null; vfxGL = null; vfxTokK = '';
+    S.lost = false; sceneT = scratchT = envT = null; platT0 = platT1 = null; platKey = ''; mapTex = winTex = null; winTexK = 0; rig = null; R = null; pass.R = null; vfxGL = null; vfxTokK = '';
     wuiGL = null; wui.atlas.lost();
     buildPrograms(); waitPrograms();
   };
@@ -990,6 +1064,9 @@ export function createGlobalStage(o) {
   }
   function attachWorldUI() {
     if (doc && doc.fonts && doc.fonts.addEventListener) doc.fonts.addEventListener('loadingdone', () => { wui.atlas.reset('fonts'); kick(); });
+    // 图集整张重来（字体晚到、窗口缩放）后，常用字再在空闲时预热一遍（防抖 300 ms；开局阶段字体会连着到好几次）
+    let rpT = 0;
+    wui.atlas.onReset(() => { if (!S.ready || api.disposed) return; if (rpT) clearTimeout(rpT); rpT = setTimeout(() => { rpT = 0; prewarmGlyphs(); }, 300); });
     const busy = () => wui.busy();
     addLayer({ id: 'wui-under', scenes: ['battle'], order: 'under', draw: (pass) => wuiDraw(pass, 'under'), busy });   // 上下文恢复由 onRestored + finishPrograms 重建（不挂 restored：它在第一次建演员渲染器时也会被调）
     addLayer({ id: 'wui-over', scenes: ['battle'], order: 'over', draw: (pass) => wuiDraw(pass, 'over'), busy });
@@ -1007,6 +1084,8 @@ export function createGlobalStage(o) {
     get quality() { return S.quality; },
     get warping() { return warp.on; },
     setScene, setParams, registerScene,
+    /** 量演员实际不透明轮廓（主页排版）：下一次画到它时回调 [x0, y0, x1, y1]（设备像素）或 null。 */
+    measureActor(a, cb) { measureQ.set(a, cb); kick(); },
     addLayer, removeLayer,
     actorHost: () => actorHost,
     /** 世界贴花（设计坐标）：{ kind: 'ring' | 'glow', x, y, rx, ry, color: [r,g,b] | css, a, line, scenes }；d = null 删掉。值没变不重画。 */
@@ -1038,10 +1117,12 @@ export function createGlobalStage(o) {
       n = n || 30; const px = new Uint8Array(4);
       render(perfNow()); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       const t0 = perfNow();
-      for (let i = 0; i < n; i++) { S.envDirty = true; render(perfNow()); }
+      for (let i = 0; i < n; i++) { if (!DBG.envHold) S.benchDue = true; render(perfNow()); }   // 每帧都按"时间到点"重画环境（最坏帧口径）；特效重拍里照实际规则停
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       return (perfNow() - t0) / n;
     },
+    /** 量测拆账：{ envHold, noBloom }（只给 bench / 拆账场景用；返回当前值）。 */
+    debugFlags(o) { if (o) Object.assign(DBG, o); return Object.assign({}, DBG); },
     /** 量测：true = 不画特效层（含常驻附着），同一帧背靠背 A/B 算特效的增量。 */
     debugVfx(off) { vfxHidden = !!off; },
     /** 火焰配色方案（特效规范 §2.6，待制作人选）：'A' | 'B' | 'C' | null（= 令牌当前方案）。立即换色板（枪口焰、焰尾弹、灼烧附着、玫瑰火、爆破同时换）。 */
@@ -1049,6 +1130,8 @@ export function createGlobalStage(o) {
     get fireScheme() { return fireScheme; },
     /** 量测：true = 不画世界层 UI（三批都不画；DOM 版也不显示），同一帧背靠背 A/B 算世界层的增量。 */
     debugWui(off) { wuiHidden = !!off; },
+    /** 量测拆账：按 id 整层关掉（不 update、不 draw、不算 busy / wantFps）；id = stats().layers 里的名字。返回关掉的层数。 */
+    debugLayer(id, off) { let n = 0; for (const L of layers) if (L.id === id) { L.debugOff = !!off; n++; } kick(); return n; },
     /** 定格（截图用）：t = 星潮时间；warp = 跃迁进度 0..1（1 = 收掉）；layers = false 只画环境（量头部背后的背景明度）。 */
     debug(d) {
       d = d || {};
@@ -1065,7 +1148,7 @@ export function createGlobalStage(o) {
         scene: S.scene, act: S.act, ready: S.ready, still: S.still, quality: S.quality, env: S.q.env,
         canvas: [canvas.width, canvas.height], fps: Math.round(ST.fps * 10) / 10, cpuMs: Math.round(ST.cpuMs * 1000) / 1000,
         frames: ST.frames, envFrames: ST.envFrames, running: loop.running, fpsTarget: loop.running ? loop.fps : 0,
-        layers: layers.map((L) => L.id || '?'), lights: lights.count, warp: warp.on ? Math.round(warp.w * 100) / 100 : 1, autoMs: ST.autoMs,
+        layers: layers.map((L) => L.id || '?'), platBuilds: ST.platBuilds || 0, envHeld: ST.envHeld || 0, lights: lights.count, warp: warp.on ? Math.round(warp.w * 100) / 100 : 1, autoMs: ST.autoMs,
         loop: { frames: loop.counts.frames, rafs: loop.counts.rafs, timers: loop.counts.timers },
       };
     },
@@ -1081,7 +1164,7 @@ export function createGlobalStage(o) {
         for (const k in P) gl.deleteProgram(P[k].p);
         for (const t of [noiseTex, dummyTex, mapTex, winTex]) if (t) gl.deleteTexture(t);
         if (lutTex) gl.deleteTexture(lutTex);
-        dropTarget(gl, envT); dropTarget(gl, sceneT); dropTarget(gl, scratchT);
+        dropTarget(gl, envT); dropTarget(gl, sceneT); dropTarget(gl, scratchT); dropTarget(gl, platT0); dropTarget(gl, platT1);
         if (R) R.dispose();
         if (vfxGL) vfxGL.dispose();
         if (wuiGL) wuiGL.dispose();

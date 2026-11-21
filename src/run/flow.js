@@ -1,7 +1,7 @@
 /* 局内流程（多幕）：开局、进节点、步骤队列、战斗结果、幕间（虫洞 → 下一幕着陆）、结算、存档。
  * 幕的规则数据在 acts.js（run.act 决定遭遇池、地图参数、星匣品级、着陆物资）；跨幕带走牌组 / 遗物 / 金币 / 生命（虫洞回血规则见 crossWormhole）。
  * 一个节点 = 若干"步骤"顺序走完再回地图（主流程 §2：精英 = 战斗 → 星匣 → 选卡；首领 = 战斗 → 稀有卡 → 首领遗物 → 碎片 → 虫洞 → 结算）。
- * 状态 run 是纯 JSON（步骤里不放函数：选牌器的"选完做什么"写成描述 {k: 'upgrade' | 'remove' | 'give' …}），每回到地图自动存档。
+ * 状态 run 是纯 JSON（步骤里不放函数：选牌器的"选完做什么"写成描述 {k: 'upgrade' | 'remove' | 'give' …}），每一步都自动存档（防 SL v1，见文件下方"存档"一节）。
  * 界面效果（提示条、获得提示）经 fx 回调发出，本文件不碰 DOM。 */
 import { rngOf, seedStreams } from './rng.js';
 import { genMap, colOf } from './map.js';
@@ -15,7 +15,8 @@ import { actOf, MAX_ACT, mapOpts, ACT_SUPPLIES, BOSS_HINTS, FIRST_RUN_BOSS } fro
 import { seeCards, seeEnemies } from './codex.js';
 import { migrateMeta, runUnlocks, pointsOf, applyRun, META_SUPPLIES, LANDING_BASE, LANDING_WITH_COMPANION } from './meta.js';   // 归途星图（局外成长）
 import { ascMods, ascMapOpts, ascEasyCount, MAX_ASC } from './ascension.js';   // 进阶
-import { placeAnomaly, anomalyPool } from './anomaly.js';   // 异变遭遇「星蚀之夜」（亚种分布岗 2026-11-21）
+import { placeAnomaly, anomalyPool } from './anomaly.js';
+import { pickGuard, guardStep, echoBefore, guardDone, finalDone, isFinalAct } from './finale.js';   // 终幕：守关首领、回响事件、最终首领后直接通关（终幕关卡岗 2026-11-21；其余幕不走这些分支）   // 异变遭遇「星蚀之夜」（亚种分布岗 2026-11-21）
 
 export const other = (p) => (p === 'p1' ? 'p2' : 'p1');
 export const PIDS = ['p1', 'p2'];
@@ -36,16 +37,22 @@ function newPlayer(run, pid, ch) {
   return P;
 }
 
-/** 开局。opts.asc = 进阶级（0 = 普通；界面只给已开放的级，这里只夹在 0–MAX_ASC）；opts.unl = 指定开放内容（测试 / 局域网），缺省读本机局外进度。 */
+/** 局内存档版本：3 = 每一步都存（步骤 / 队列 / 战斗指令日志都在档里，防 SL v1）；2 = 多幕；1 = 只有第一幕。 */
+export const RUN_V = 3;
+
+/** 开局。opts.asc = 进阶级（0 = 普通；界面只给已开放的级，这里只夹在 0–MAX_ASC）；opts.unl = 指定开放内容（测试 / 局域网），缺省读本机局外进度。
+ *  opts.keep = {evRecent, bossRecent, firstRun, unl}：「重打本局」用原局开局时记下的这几项，不读本机局外进度（局域网两端同序、和原局逐位一致）。 */
 export function newRun(seed, chars, mode, opts) {
   const run = {
-    v: 2, act: 1, actStart: { fights: 0, elites: 0 }, acts: [], seed, mode: mode || 'single', chars: { p1: chars.p1, p2: chars.p2 }, P: null, map: null,
+    v: RUN_V, act: 1, actStart: { fights: 0, elites: 0 }, acts: [], seed, mode: mode || 'single', chars: { p1: chars.p1, p2: chars.p2 }, P: null, map: null,
     pos: 'S', path: ['S'], floor: 0, fightsDone: 0, battlesDone: 0, elitesDone: 0, elitePool: null, lastEnc: null, lastQFight: false,
     evUsed: [], evRecent: [], flags: {}, vb: { p1: 0, p2: 0 }, frags: 0, prio: 'p1', op: 'p1', battleSeq: 0,
     st: { gifts: { p1: 0, p2: 0 }, giftTaken: { p1: 0, p2: 0 }, buyFor: { p1: 0, p2: 0 }, coBuy: 0, watch: 0, cotrain: 0, downs: { p1: 0, p2: 0 }, elites: 0, nodes: 0 },
     uid: 1, rs: seedStreams(seed), steps: [], step: null, result: null,
   };
-  { const meta = loadMeta(); run.evRecent = (meta.recentEv || []).slice(-6); run.bossRecent = (meta.recentBoss || []).slice(-4); run.firstRun = !(meta.runs > 0);
+  const K = opts && opts.keep;
+  if (K) { const cp = (x) => (x == null ? x : JSON.parse(JSON.stringify(x))); run.evRecent = cp(K.evRecent) || []; run.bossRecent = cp(K.bossRecent) || []; run.firstRun = !!K.firstRun; run.asc = Math.max(0, Math.min(MAX_ASC, (opts.asc) | 0)); run.unl = K.unl === undefined ? null : cp(K.unl); }   // 重打本局：不读局外进度
+  else { const meta = loadMeta(); run.evRecent = (meta.recentEv || []).slice(-6); run.bossRecent = (meta.recentBoss || []).slice(-4); run.firstRun = !(meta.runs > 0);
     run.asc = Math.max(0, Math.min(MAX_ASC, (opts && opts.asc) | 0)); run.unl = (opts && opts.unl) || runUnlocks(meta); }   // 局外进度只在开局读一次，存进 run（局域网两端同序）；进阶与「这一局开放什么」也在这里定
   const R = rngOf(run);
   run.P = { p1: newPlayer(run, 'p1', chars.p1), p2: newPlayer(run, 'p2', chars.p2) };
@@ -57,8 +64,14 @@ export function newRun(seed, chars, mode, opts) {
   // 坠毁的星舟：局外解锁的物资追加进池（星舟货舱档）；结识过牧风人同伴 → 多翻出一件（4 → 5）。都没有时逐位不变
   const sup = SUPPLIES.concat(META_SUPPLIES.filter((s) => run.unl && (run.unl.supplies || []).includes(s.key)));
   const nIt = landingCount(run, 1);
-  const items = R.shuffle('relic', sup).slice(0, nIt).map((s) => ({ supply: s.key }));
-  run.steps = [{ t: 'box', title: '第 0 层 · 坠毁的星舟', sub: nIt > LANDING_BASE ? `星舟残骸里抢修出 ${nIt} 件东西（牧风人同伴帮你们多翻出一件），两人各拿 1 件` : '星舟残骸里抢修出 4 件东西，两人各拿 1 件（剩下的带不走）', items, own: { p1: null, p2: null }, bonus: null, supply: true }];
+  // 首局第 0 层（局内流程 §1.7，审查 #33）：每人从自己面前的 2 件里挑 1 件，不会撞车，优先星、共鸣物资这时都不出现。
+  // 随机消耗与旧口径相同（同一次洗牌，只是跳过共鸣件取前 4 件）；step.mine = 每人能挑的下标（交错 0/2 · 1/3，旧的"1P 拿第 1 件、2P 拿第 2 件"照样成立）
+  const first = !!run.firstRun && nIt === LANDING_BASE && sup.filter((s) => !s.res).length >= 4;   // 结识了同伴（5 件）的局不算"新手首局"：照旧共享桌面
+  const deal = R.shuffle('relic', sup), picked = first ? deal.filter((s) => !s.res).slice(0, 4) : deal.slice(0, nIt);
+  const items = picked.map((s) => ({ supply: s.key }));
+  run.steps = [first
+    ? { t: 'box', title: '第 0 层 · 坠毁的星舟', sub: '星舟残骸里抢修出 4 件东西：每人从自己面前的 2 件里挑 1 件（剩下的带不走）', items, own: { p1: null, p2: null }, bonus: null, supply: true, mine: { p1: [0, 2], p2: [1, 3] } }
+    : { t: 'box', title: '第 0 层 · 坠毁的星舟', sub: nIt > LANDING_BASE ? `星舟残骸里抢修出 ${nIt} 件东西（牧风人同伴帮你们多翻出一件），两人各拿 1 件` : '星舟残骸里抢修出 4 件东西，两人各拿 1 件（剩下的带不走）', items, own: { p1: null, p2: null }, bonus: null, supply: true }];
   nextStep(run);
   return run;
 }
@@ -181,8 +194,9 @@ export function enterNode(run, k, fx) {
   else if (t === 'C') steps = [mkCamp(colOf(run.map, k) === run.map.cols)];
   else if (t === 'T') steps = [{ t: 'chest', locks: { p1: false, p2: false }, gold: 0 }];
   else if (t === 'B') steps = [battleStep('boss', run.bossId || pickActBoss(run, R))];
+  else if (t === 'G') steps = [guardStep(run)];   // 终幕第 3 层：守关首领（开幕抽好的 run.guardId）
   else steps = [];
-  run.steps = steps;
+  run.steps = echoBefore(run, R, colOf(run.map, k), steps);   // 终幕：进营地 / 商店前的回响事件（没有 ACTS[n].echo 的幕原样返回、不耗随机数）
   return nextStep(run);
 }
 
@@ -208,7 +222,7 @@ export function rollFor(run, p, kind, ownOnly) {
   const ids = rollCards(run, rngOf(run), p, kind, ownOnly);
   // 已升级的奖励卡（第二幕起 10%，第二幕_v1 §5.2）：第一幕概率 0，不耗随机数（结果逐位不变）
   const pu = actOf(run.act).upReward || 0;
-  if (!pu || !(kind === 'fight' || kind === 'elite' || kind === 'boss')) return ids;
+  if (!pu || !(kind === 'fight' || kind === 'elite' || kind === 'boss' || kind === 'guard')) return ids;
   const R = rngOf(run);
   return ids.map((id) => (R.rnd('reward') < pu && cardDef(id) && cardDef(id).up ? { id, up: true } : id));
 }
@@ -250,6 +264,7 @@ export function battleWon(run, res, fx) {
   if (k === 'anomaly') run.st.anom = (run.st.anom || 0) + 1;
   if (k === 'elite') { run.elitesDone++; run.st.elites++; }
   if (k === 'boss') { bossDone(run, R); return; }
+  if (k === 'guard') { guardDone(run, R); return; }   // 终幕守关首领：星匣 + 卡牌（不给首领遗物）
   // 异变战（亚种分布岗 2026-11-21）：星蚀之夜（rw 'node'）= 精英金币 + 星匣（精英品级）+ 稀有卡三选一；蚀光裂隙（rw 'lite'）= 普通金币 + 稀有卡三选一
   const big = k === 'elite' || (k === 'anomaly' && st.rw === 'node');
   const g = ECON.gold[big ? 'elite' : 'fight'];
@@ -263,6 +278,7 @@ export function battleWon(run, res, fx) {
   nextStep(run);
 }
 function bossDone(run, R) {
+  if (isFinalAct(run)) { finalDone(run); return; }   // 终幕最终首领：不发奖励，碎片 → 虫洞（结局投票）→ 通关
   const g = ECON.gold.boss, gold = R.ri('misc', g[0], g[1]);
   PIDS.forEach((p) => { run.P[p].gold += gold; });
   run.steps = [
@@ -298,16 +314,28 @@ export function finishRun(run, win) {
   run.step = { t: 'result' };
 }
 
-/* ---------- 存档（每个节点结束、回到地图时自动存；只存单人双控） ---------- */
-export function saveRun(run) {
-  if (!run || run.mode !== 'single' || run.result) return;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(Object.assign({}, run, { step: null, steps: [] }))); } catch (e) { /* 忽略 */ }
+/* ---------- 存档（防 SL v1：每一步都存，只存单人双控；设计 doc/twin-spire/design/存档与防SL_v1.md） ----------
+ * 存整份 run（含当前步骤 step、步骤队列 steps、战斗步骤里的指令日志 step.blog）：刷新 / 关页后"继续旅程"回到同一步——
+ * 战斗按"同一配置 + 已执行的指令"重放回刷新前那一刻，奖励 / 商店 / 事件 / 星匣的内容与随机流状态都在档里，已经结算的不回滚。
+ * 写入时机：局内界面每次重绘前（app.js persist，内容没变不写）、战斗每执行一条指令、战斗分出胜负那一刻（先结算再弹面板）。 */
+/** 存档。last = 上一次写入的文本（相同就不写，返回 last）；返回这次的存档文本（不存返回 ''）。 */
+export function saveRun(run, last) {
+  if (!run || run.mode !== 'single' || run.result) return '';
+  let j = '';
+  try { j = JSON.stringify(run); } catch (e) { return ''; }
+  if (last && j === last) return last;
+  try { localStorage.setItem(SAVE_KEY, j); } catch (e) { /* 存储被禁用：忽略 */ }
+  return j;
 }
-/** 存档迁移（读档 / 局域网读主机存档共用）：v1（只有第一幕）→ v2（多幕：act / actStart / acts，地图带 act）。认不出返回 null。 */
+/** 读档后"重新进入这一步"要清掉的渲染期字段：战斗步骤的 started（否则 app.enterBattle 以为战斗已在进行、不开局）。 */
+function freshStep(st) { if (st && typeof st === 'object' && st.t === 'battle') delete st.started; }
+/** 存档迁移（读档 / 局域网读主机存档共用）：v1（只有第一幕）→ v2（多幕：act / actStart / acts，地图带 act）→ v3（每一步都存）。认不出返回 null。
+ *  v1 / v2 的档里没有步骤信息（当时只在回到地图时存）：按旧行为回到地图。 */
 export function migrateRun(obj) {
   const s = obj && typeof obj === 'object' ? obj : null;
-  if (!s || !s.map || !s.P || !(s.v === 1 || s.v === 2)) return null;
+  if (!s || !s.map || !s.P || !(s.v === 1 || s.v === 2 || s.v === RUN_V)) return null;
   if (s.v === 1) { s.v = 2; s.act = 1; s.actStart = { fights: 0, elites: 0 }; s.acts = []; }
+  if (s.v === 2) { s.v = RUN_V; s.step = null; s.steps = []; }   // 旧档：回地图（旧口径）
   if (!s.act) s.act = 1;
   if (!s.actStart) s.actStart = { fights: 0, elites: 0 };
   if (!Array.isArray(s.acts)) s.acts = [];
@@ -315,12 +343,26 @@ export function migrateRun(obj) {
   if (!s.bossId) s.bossId = actOf(s.act).pools.boss[0];   // 旧档没抽过首领：用本幕第一位
   if (s.asc == null) s.asc = 0;                              // 进阶前的旧档 = 进阶 0
   if (s.unl === undefined) s.unl = null;                     // 局外解锁前的旧档：不锁、不加（= 旧口径）
+  if (!Array.isArray(s.steps)) s.steps = [];
+  if (s.step === undefined) s.step = null;
+  freshStep(s.step);
+  if (s.lanes) for (const p of PIDS) (s.lanes[p] || []).forEach(freshStep);
   return s;
 }
 export function loadSave() {
   try { return migrateRun(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch (e) { return null; }
 }
 export function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 忽略 */ } }
+
+/** 这一场战斗的种子：局种子 × 1009 + 第几场 × 7919（第几场 = 已打赢的场数 + 1；输了就结算，所以每场唯一）。
+ *  只由 run 的规则字段算，读档重进同一场得到同一个种子（旧口径用渲染时 +1 的 battleSeq，正常流程下两者相等）。 */
+export const battleSeed = (run) => ((run.seed | 0) * 1009 + ((run.battlesDone | 0) + 1) * 7919) >>> 0;
+
+/** 「重打本局」：同一种子、同一对角色、同一进阶、同一份开局时的局外快照（最近事件 / 首领、是否首局、开放内容）从第一幕开头重来。
+ *  返回新的 run（同一张地图、同一批开局物资；不结算星图点、不写局外进度）。剧情 run.story 由调用方按原局有没有重建（commands.js）。 */
+export function restartRun(run) {
+  return newRun(run.seed, { p1: run.chars.p1, p2: run.chars.p2 }, run.mode, { asc: run.asc | 0, keep: { evRecent: run.evRecent, bossRecent: run.bossRecent, firstRun: run.firstRun, unl: run.unl } });
+}
 
 /* ---------- 本幕首领（轮换） ---------- */
 /** 开幕时抽本幕首领：池子 = acts 的 pools.boss 里 core 已经有的遭遇；只有一个时不耗随机数（第一幕结果逐位不变）；
@@ -369,6 +411,7 @@ export function nextAct(run) {
   run.map = genMap(R, ascMapOpts(mapOpts(run.act), run.asc));
   placeAnomaly(run);   // 本幕有 anomaly 键才放（第二、三幕现在没有 = 逐位不变）
   run.bossId = pickActBoss(run, R);
+  { const g = pickGuard(run, R); if (g) run.guardId = g; }   // 终幕守关首领（没有守关池的幕不耗随机数、不写字段）
   if (run.act === 2 && ascMods(run.asc).curse) { const who = R.rnd('misc') < 0.5 ? 'p1' : 'p2'; for (let k = 0; k < ascMods(run.asc).curse; k++) addCard(run, who, 'curse1'); }   // 进阶 13：第二幕着陆时随机一人带上诅咒「星蚀低语」（v1.2：开局两人各一张 / 开局一人一张 都让第一幕最后一级陡到 −10 以上）
   run.steps = landingSteps(run, R);
   nextStep(run);

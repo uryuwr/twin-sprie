@@ -93,7 +93,7 @@ installFakeAudio();
   ok(/M\.shield = [\s\S]*?a\.fromMate \? 0\.18 : 0/.test(mot) && SHIELD_MATE === 0.18, '给搭档加盾 0.18 s 与 M.shield 一致');
   ok(/M\.meteor = [\s\S]*?delay: 0\.14/.test(mot) && MOTIF.meteor[1] === 0.14, '流星落地 0.14 s 与 M.meteor 一致');
   ok(LEAD === 0.06, '弹道 LEAD = fx T.shotLead / 1000');
-  eq(cardSfx(CARDS.strike, 'gunner').launch.map((x) => x[0]), ['bt.shot'], '菲儿打击：枪口焰 → 开火');
+  eq(cardSfx(CARDS.strike, 'gunner').launch.map((x) => x[0]), ['bt.shot'], '菲尔打击：枪口焰 → 开火');
   eq(cardSfx(CARDS.strike, 'lutia').hit.map((x) => x[0]), ['bt.slashLight'], '露缇亚打击：剑弧 → 挥剑');
   if (CARDS.fullMoon) eq(cardSfx(CARDS.fullMoon, 'lutia').final.map((x) => x[0]), CARDS.fullMoon.rarity === 'rare' ? ['bt.fullMoon'] : [], '满月：稀有档收尾 = 长剑鸣');
   if (CARDS.roseRapid) ok(cardSfx(CARDS.roseRapid, 'gunner').final.some((x) => x[0] === 'bt.rose') === (recipeFor(CARDS.roseRapid, 'gunner').tier.ord >= 1), '玫瑰连射：罕见档起收尾 = 玫瑰火燃响');
@@ -102,7 +102,7 @@ installFakeAudio();
 /* —— 路由（基础） —— */
 let t = 0;
 const R = createRouter({ cards: CARDS, chars: () => ({ p1: 'lutia', p2: 'gunner' }), enc: () => 'E1', now: () => t });
-const S = { phase: 'player', players: { p1: { name: '露缇亚', maxHp: 75, hp: 75 }, p2: { name: '菲儿', maxHp: 75, hp: 75 } }, enemies: [{ id: 'e1', key: 'jelly', maxHp: 40, alive: true }] };
+const S = { phase: 'player', players: { p1: { name: '露缇亚', maxHp: 75, hp: 75 }, p2: { name: '菲尔', maxHp: 75, hp: 75 } }, enemies: [{ id: 'e1', key: 'jelly', maxHp: 40, alive: true }] };
 const run = (ev, st = S) => R.event(ev, st);
 const names = (ev, st) => run(ev, st).map((x) => x[0]);
 eq(names({ type: EV.BATTLE_START }), [], '普通战开局不放首领登场');
@@ -124,10 +124,10 @@ eq(names({ type: EV.CARD_PLAY, pid: 'p1', uid: 'c1', id: 'strike', target: 'e1' 
   ok(out.some((x) => x[0] === 'bt.hitLight' && x[1].at === 0), '近战受击同一刻');
 }
 eq(names({ type: EV.CARD_MOVE, pid: 'p1', uid: 'c1', id: 'strike', to: 'discard' }), [], '打出后进弃牌堆不响');
-eq(names({ type: EV.CARD_PLAY, pid: 'p2', uid: 'c2', id: 'strike', target: 'e1' }), ['card.release'], '菲儿打击：出牌不开火');
+eq(names({ type: EV.CARD_PLAY, pid: 'p2', uid: 'c2', id: 'strike', target: 'e1' }), ['card.release'], '菲尔打击：出牌不开火');
 {
   const out = run({ type: EV.DAMAGE, src: 'p2', target: 'e1', amount: 6, hpLoss: 6, blocked: 0, block: 0, hp: 28, hit: 1, hits: 1, kind: 'attack' });
-  eq(out.filter((x) => WEAPON_SFX.includes(x[0])).map((x) => [x[0], x[1].at]), [['bt.shot', 0]], '菲儿打击：开火在出手帧');
+  eq(out.filter((x) => WEAPON_SFX.includes(x[0])).map((x) => [x[0], x[1].at]), [['bt.shot', 0]], '菲尔打击：开火在出手帧');
   ok(out.some((x) => x[0] === 'bt.hitLight' && x[1].at === LEAD), '弹道落点 = 出手帧 + LEAD');
   run({ type: EV.CARD_MOVE, pid: 'p2', uid: 'c2', id: 'strike', to: 'discard' });
 }
@@ -281,6 +281,22 @@ eq(createRouter({ cards: CARDS, music: () => true }).event({ type: EV.VICTORY },
   eq(r3.event({ type: EV.STATUS, target: 'p1', key: 'drag', delta: 1, value: 1 }, S3).map((x) => x[0]), ['a3.drag'], '拖拽');
   eq(r3.event({ type: EV.STATUS, target: 'p1', key: 'drag', delta: -1, value: 0 }, S3).map((x) => x[0]), ['a3.pullBack'], '拉回来');
   eq(r3.event({ type: EV.STATUS, target: 'p1', key: 'frost', delta: 1, value: 1 }, S3).map((x) => x[0]), ['a3.frost'], '霜痕');
+  // 精英 / 首领出招（特效美术 2026-11-21：由敌人特效配方推出，enemy_sfx.js）
+  const r4 = createRouter({ cards: CARDS, now: () => 1e6 });
+  const S4 = { phase: 'enemy', players: S.players, enemies: [{ id: 'e1', key: 'ise', alive: true, maxHp: 400 }, { id: 'e2', key: 'skywing', alive: true, maxHp: 400 }] };
+  const a4 = r4.event({ type: EV.ENEMY_ACT, eid: 'e1', move: 'beam', kind: 'attack' }, S4).map((x) => x[0]);
+  eq(a4, ['bt.enemyAttack', 'en.charge', 'en.sigil'], '伊瑟 · 光束（大招）：前摇 + 蓄力 + 刻环');
+  r4.fxHit({ lead: 0.05 });
+  const d4 = r4.event({ type: EV.DAMAGE, src: 'e1', target: 'p1', amount: 26, hpLoss: 26, blocked: 0, block: 0, hp: 20, hit: 1, hits: 1, kind: 'attack' }, S4);
+  eq(d4.map((x) => x[0]), ['en.beam', 'en.ult', 'bt.hitHeavy'], '伊瑟 · 光束：出手帧光束声 → 落点大招加层 + 受击');
+  eq(d4.map((x) => +(x[1].at || 0).toFixed(3)), [0, 0.05, 0.05], '落点 = 特效飞行时长（fx:hit）');
+  r4.event({ type: EV.ENEMY_ACT_END, eid: 'e1' }, S4);
+  r4.event({ type: EV.ENEMY_ACT, eid: 'e2', move: 'gust', kind: 'attack' }, S4);
+  const g1 = r4.event({ type: EV.DAMAGE, src: 'e2', target: 'p1', amount: 14, hpLoss: 14, blocked: 0, block: 0, hp: 30, hit: 1, hits: 1, kind: 'attack' }, S4).map((x) => x[0]);
+  const g2 = r4.event({ type: EV.DAMAGE, src: 'e2', target: 'p2', amount: 14, hpLoss: 14, blocked: 0, block: 0, hp: 30, hit: 1, hits: 1, kind: 'attack' }, S4).map((x) => x[0]);
+  ok(g1.includes('en.wave') && !g2.includes('en.wave'), '苍翼 · 疾风（横扫）：风暴声只在第一个人身上响一次', [g1, g2]);
+  ok(!g1.includes('en.ult'), '普通招没有大招加层');
+  eq(r4.event({ type: EV.ENEMY_ACT, eid: 'e1', move: 'prism', kind: 'attack' }, { phase: 'enemy', players: S.players, enemies: [{ id: 'e1', key: 'stalker', alive: true, maxHp: 40 }] }).map((x) => x[0]), ['bt.enemyAttack'], '普通敌人：只有通用前摇');
 }
 {
   const c = cutinCues({ kind: 'solo', quality: 'high', dur: 1500, hitT: 430, rate: 1, shakes: [[430, 6]], cues: [{ t: 430, k: 'muzzle' }, { t: 550, k: 'muzzle' }] });
@@ -291,8 +307,8 @@ eq(createRouter({ cards: CARDS, music: () => true }).event({ type: EV.VICTORY },
 }
 // 路由能发出的每个名字都在音色库里；音色库的每个音效都有挂点
 {
-  const src = ['../battle_view.js', '../run_audio.js', '../card_sfx.js', '../index.js'].map((f) => fs.readFileSync(path.join(HERE, f), 'utf8')).join('\n');
-  const used = new Set((src.match(/'((?:ui|card|bt|sh|st|cx|net|cs|a2|a3)\.[A-Za-z]+)'/g) || []).map((s) => s.slice(1, -1)));
+  const src = ['../battle_view.js', '../run_audio.js', '../card_sfx.js', '../enemy_sfx.js', '../index.js'].map((f) => fs.readFileSync(path.join(HERE, f), 'utf8')).join('\n');
+  const used = new Set((src.match(/'((?:ui|card|bt|sh|st|cx|net|cs|a2|a3|en)\.[A-Za-z]+)'/g) || []).map((s) => s.slice(1, -1)));
   ok([...used].every((n) => IDS.has(n)), '路由 / 局外 / 配方表用到的音效 id 都在音色库里：缺 ' + [...used].filter((n) => !IDS.has(n)).join(','));
   ok(SOUNDS.every((d) => used.has(d.id)), '音色库的每个音效都有挂点：没挂的 ' + SOUNDS.filter((d) => !used.has(d.id)).map((d) => d.id).join(','));
 }
@@ -351,7 +367,7 @@ eq([netToastSfx('露缇亚催了你一下'), netToastSfx('已经催过了'), net
   hook('toast', { warn: true, msg: '能量不够' }); hook('toast', { warn: false, msg: '已保存' });
   hook('gain', { kind: '金币' }); hook('gain', { kind: '共鸣遗物' });
   hook('battle', { from: true, kind: 'fight' });
-  hook('net', { kind: 'join' }); hook('net', { kind: 'drop' }); hook('toast', { msg: '菲儿催了你一下' });
+  hook('net', { kind: 'join' }); hook('net', { kind: 'drop' }); hook('toast', { msg: '菲尔催了你一下' });
   eq(audio.testApi().log().map((x) => x.name), ['ui.error', 'ui.gold', 'ui.relic', 'sh.warp', 'net.join', 'net.drop', 'net.nudge'], '局外钩子：警告 / 金币 / 遗物 / 跃迁 / 联机');
   ok(audio.testApi().log().every((x) => x.ok === false), '没 init 时只记日志不出声');
   const scenes = [];
