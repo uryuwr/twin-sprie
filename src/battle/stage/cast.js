@@ -8,7 +8,8 @@
  * Cast：
  *   factory(o)   给 stage 的 Actor 工厂：有资产且模板已载 → 骨骼演员（stage_adapter）；否则灰盒（还在加载的打 data-wait，L3 加载中时藏起来）
  *   wants(o)     这个单位现在能换成骨骼演员吗（模板已载）
- *   ready        Promise：全部预载结束（成败都算结束；失败的沿用灰盒并 report）
+ *   ready        Promise：两位主角的模板载完（成败都算结束；失败的沿用灰盒并 report）
+ *   need(keys) / onLoad(f)  敌人模板按需加载（性能 2026-11-21：主页 / 地图不载，进战斗建敌人时 factory 自动触发）；载完回调 f(id, ok)
  *   loading      还有模板在加载
  *   refit()      量 #ts-stage 的缩放，变了才 setView（只在加载完和 resize 防抖后调）
  *   sync(vm)     vm.speed → renderer.setSpeed（值没变渲染器自己跳过）
@@ -229,12 +230,20 @@ export function createCast(o) {
   }
 
   const skel = createSkeletalActorFactory(r, { heroes, enemies, fallback: o.grey });
-  const ids = preloadIds(heroes, enemies, enemiesP2);
-  const pending = new Set(ids.filter((id) => !r.has(id)));
-  const ready = Promise.all(ids.map((id) => (r.has(id) ? true : r.preload([id]).then(
-    () => { pending.delete(id); return true; },
-    (e) => { pending.delete(id); report(new Error('[stage] 演员 ' + id + ' 加载失败，沿用灰盒：' + ((e && e.message) || e))); return false; },
-  )))).then(() => undefined);
+  /* 按需加载（性能 2026-11-21）：建 cast 时（主页启动就 mount 了）只载两位主角；敌人模板（含亚种 / 强化档的遮罩、装饰、花纹图集）
+   * 等这一场的名单出来（进战斗 / 跃迁开始那一刻 stage 建敌人）才载，同时把它的阶段二演员一起载上。载完回调 onLoad（stage 原地换人）。 */
+  const pending = new Set(), loaded = [];
+  function load(id) {
+    if (!id || r.disposed || r.has(id) || pending.has(id)) return;
+    pending.add(id);
+    r.preload([id]).then(
+      () => { pending.delete(id); for (const f of loaded.slice()) f(id, true); },
+      (e) => { pending.delete(id); report(new Error('[stage] 演员 ' + id + ' 加载失败，沿用灰盒：' + ((e && e.message) || e))); for (const f of loaded.slice()) f(id, false); },
+    );
+  }
+  const heroIds = preloadIds(heroes, {}, null);
+  for (const id of heroIds) load(id);
+  const ready = Promise.all(heroIds.map((id) => (r.has(id) ? true : r.preload([id]).then(() => true, () => false)))).then(() => undefined);
 
   function wants(ao) {
     const id = actorIdOf(ao, heroes, enemies);
@@ -244,8 +253,18 @@ export function createCast(o) {
     if (wants(ao)) return skel(ao);
     const a = o.grey(ao);
     const id = actorIdOf(ao, heroes, enemies);
+    if (id && !r.disposed && !r.has(id)) {
+      load(id);
+      if (ao && ao.kind === 'enemy' && ao.key) load(enemiesP2[ao.key] || null);
+    }
     if (id && pending.has(id) && a.el) a.el.setAttribute('data-wait', '');
     return a;
+  }
+  /** 预载一批敌人 key 的演员（含阶段二）；返回 Promise（全部结束，成败都算）。 */
+  function need(keys) {
+    const ids = [];
+    for (const k of keys || []) { const id = enemies[k] || null, p2 = enemiesP2[k] || null; for (const x of [id, p2]) if (x) { load(x); ids.push(x); } }
+    return Promise.all(ids.map((id) => (r.has(id) || !pending.has(id) ? true : new Promise((res) => { const f = (x) => { if (x === id) { loaded.splice(loaded.indexOf(f), 1); res(true); } }; loaded.push(f); })))).then(() => undefined);
   }
 
   // —— 视图：画布像素 = 设计矩形 × 舞台缩放 × DPR（resize 防抖 150ms，值变了才重设） ——
@@ -361,7 +380,9 @@ export function createCast(o) {
   }
 
   return {
-    factory, wants, ready, refit, sync, freeze, destroy, syncVisible, setAct,
+    factory, wants, ready, need, refit, sync, freeze, destroy, syncVisible, setAct,
+    /** 按需加载的模板载完（成败都回调）：f(id, ok)；返回取消函数。 */
+    onLoad: (f) => { loaded.push(f); return () => { const i = loaded.indexOf(f); if (i >= 0) loaded.splice(i, 1); }; },
     /** 测试：演员时间线（导演时钟）与当前倍率。 */
     clock: () => ({ freezeUntil: TL.f, slowUntil: TL.s, k: TL.k, want, speed: r.speedNow != null ? r.speedNow : null }),
     /** 统一渲染的全局舞台（旧画面为 null）。 */

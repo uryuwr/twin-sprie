@@ -9,7 +9,7 @@
  *      付钱的人持有带 shopDiscount 的遗物（织星者会员证 0.2）时，他付的每一笔再 ×(1 − 折扣)：标价不变，按付钱的人现算实付（payPrice）。
  * 双人：买给搭档 / 替搭档付删卡 每店每人 1 件（对方可婉拒，单人双控直接成交）；标志牌不能代买；对方离店后不能发起合购。 */
 import * as core from '../core/index.js';
-import { cardDef, relicDef, transferWhy, coreRelicId, RARITY_ORDER } from './core_adapter.js';
+import { cardDef, relicDef, transferWhy, forWhy, coreRelicId, RARITY_ORDER } from './core_adapter.js';
 import { ECON } from './data/run_data.js';
 import { rollRelics, ownedRelicIds, markSeen, poolOf } from './rules_local.js';
 import { seeCards } from './codex.js';
@@ -152,6 +152,7 @@ export function buyWhy(run, st, where, i, payer, to, name) {
   if (w.sold) return '已售出';
   const isRelic = where === 'cr';
   if (isRelic && relicDef(w.id) && relicDef(w.id).res) return '共鸣遗物要两人合购';
+  if (!isRelic) { const f = forWhy(w.id, run.P[to].ch); if (f) return f; }   // 卡的 notFor：柜台上的援护菲尔买不了（也不能买给她）
   if (payer !== to) {
     if (!giftLeft(st, payer)) return `每家店每人只能替搭档付 ${ECON.buyForPerShop} 件（${name(payer)}已经付过了）`;
     if (!isRelic) { const t = transferWhy(w.id, 'buy'); if (t) return t; }

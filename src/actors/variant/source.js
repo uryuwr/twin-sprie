@@ -41,6 +41,9 @@ function mkCanvas(w, h, doc) {
   if (!d) return null;
   const c = d.createElement('canvas'); c.width = w; c.height = h; return c;
 }
+/** 让出主线程（性能 2026-11-21）：现算遮罩 / 现画装饰各落在单独的宏任务里；node（没有 window）里直接往下走。 */
+const yieldTask = () => (typeof window === 'undefined' ? undefined
+  : globalThis.scheduler && typeof globalThis.scheduler.yield === 'function' ? globalThis.scheduler.yield() : new Promise((res) => setTimeout(res, 0)));
 async function toBitmap(cv) {
   if (typeof createImageBitmap === 'function') return createImageBitmap(cv, { premultiplyAlpha: 'premultiply' });
   return cv;
@@ -82,11 +85,13 @@ export function variantSource(inner, opts = {}) {
         }
         // 程序演员：现画的身体纹理 → 像素 → regionMask
         const body = await baseImage(base, 'body.png');
+        await yieldTask();
         const w = body.width, h = body.height, cv = mkCanvas(w, h, doc);
         const x = cv && cv.getContext('2d', { willReadFrequently: true });
         if (!x) throw new Error('[variant] 画不了 ' + base + ' 的遮罩');
         x.clearRect(0, 0, w, h); x.drawImage(body, 0, 0);
         const px = x.getImageData(0, 0, w, h).data;
+        await yieldTask();
         const m = regionMask(px, w, h, specOf(base).mask);
         return { img: { width: m.w, height: m.h, data: m.data, kind: 'mask' }, stats: m.stats };
       })());
@@ -123,6 +128,7 @@ export function variantSource(inner, opts = {}) {
     const plan = decoPlan.get(id);
     const dp = plan && plan.find((q) => q.name + '.png' === file);
     if (dp) {
+      await yieldTask();
       const cv = mkCanvas(dp.w, dp.h, doc);
       if (!cv) throw new Error('[variant] 画不了装饰 ' + id + '/' + file);
       const c = resolveColor(dp.d.color, palette) || [0.8, 0.82, 0.86], c2 = resolveColor(dp.d.color2, palette) || null;

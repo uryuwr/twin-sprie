@@ -70,8 +70,33 @@ function valueNoise(size, g, rng) {
   return out;
 }
 
-/** 烘焙花纹图集。size 缺省 256；cells = Worley 每边特征点格数（缺省 8，平铺）。 */
+/** 烘焙花纹图集（同步一次烘完；node 单测 / 小样用）。size 缺省 256；cells = Worley 每边特征点格数（缺省 8，平铺）。 */
 export function bakePatternTex(size = 256, seed = 0x5a17, cells = 8) {
+  const k = patternBaker(size, seed, cells);
+  k.rows(0, size);
+  return k.tex;
+}
+
+/**
+ * 分片烘焙（性能 2026-11-21：整张一次烘约 30–60 ms，会成长任务）：每片在空闲期（requestIdleCallback）或下一个宏任务里烘若干行，
+ * 每片 ≤ sliceMs 毫秒；随机数在建 baker 时一次取完，所以和 bakePatternTex 逐字节相同。返回 Promise<纹理>。
+ */
+export function bakePatternTexSliced(sliceMs = 8, size = 256, seed = 0x5a17, cells = 8) {
+  const k = patternBaker(size, seed, cells);
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const ric = typeof requestIdleCallback === 'function' ? (fn) => requestIdleCallback(fn, { timeout: 120 }) : (fn) => setTimeout(fn, 0);
+  return new Promise((res) => {
+    let y = 0;
+    const step = (dl) => {
+      const t0 = now(), lim = Math.min(sliceMs, dl && typeof dl.timeRemaining === 'function' && !dl.didTimeout ? Math.max(2, dl.timeRemaining() - 1) : sliceMs);
+      while (y < size && now() - t0 < lim) { k.rows(y, Math.min(size, y + 4)); y += 4; }
+      if (y < size) ric(step); else res(k.tex);
+    };
+    ric(step);
+  });
+}
+
+function patternBaker(size, seed, cells) {
   const rng = mulberry32(seed);
   const data = new Uint8Array(size * size * 4);
   // —— Worley（每格一个特征点，平铺）——
@@ -83,7 +108,10 @@ export function bakePatternTex(size = 256, seed = 0x5a17, cells = 8) {
   for (let k = 0; k < RG * RG; k++) glyphs.push(rng() < 0.7 ? runeStrokes(rng) : null);
   // —— 噪声：两层平铺值噪声 ——
   const n1 = valueNoise(size, 8, rng), n2 = valueNoise(size, 16, rng);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+  const tex = { width: size, height: size, data, repeat: true, kind: 'variantPattern' };
+  return { tex, rows };
+  function rows(y0, y1) {
+  for (let y = y0; y < y1; y++) for (let x = 0; x < size; x++) {
     const u = (x + 0.5) / size, v = (y + 0.5) / size;
     const ci = Math.floor(u * cells), cj = Math.floor(v * cells);
     let f1 = 9, f2 = 9;
@@ -113,7 +141,7 @@ export function bakePatternTex(size = 256, seed = 0x5a17, cells = 8) {
     const o = (y * size + x) * 4;
     data[o] = Math.round(F1 * 255); data[o + 1] = Math.round(E * 255); data[o + 2] = Math.round(rune * 255); data[o + 3] = Math.round(nz * 255);
   }
-  return { width: size, height: size, data, repeat: true, kind: 'variantPattern' };
+  }
 }
 
 /** 花纹种类 → 着色器里的编号（uPA.x）。 */

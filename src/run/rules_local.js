@@ -44,9 +44,9 @@ export function rollCards(run, R, p, kind, ownOnly, chOver) {
   // 事件：罕见（本角色池）/ 稀有（本角色 + 通用 + 双人）三选一，不受分层限制（事件奖励本来就是"超前拿一张"）
   const rarity = kind === 'unc' ? 'uncommon' : 'rare';
   const tiers = (run.act || 1) >= 2 ? core.openTiers(99, true, run.act) : undefined;   // 第二幕起事件也能出 T3 新卡（第一幕缺省分层，结果逐位不变）
-  let pool = poolOf(run, chOver || P.ch, { rarity, tiers });
+  let pool = poolOf(run, chOver || P.ch, { rarity, tiers, for: P.ch });   // for：卡的 notFor（援护不给菲尔）
   if (chOver) pool = pool.filter((id) => !transferWhy(id, 'gift'));   // 别人的卡池（终幕「没送出的礼物」）：标志牌等不能流通的不出
-  if (!ownOnly) pool = pool.concat(poolOf(run, 'colorless', { rarity, tiers }), poolOf(run, 'duo', { rarity, tiers }));
+  if (!ownOnly) pool = pool.concat(poolOf(run, 'colorless', { rarity, tiers, for: P.ch }), poolOf(run, 'duo', { rarity, tiers, for: P.ch }));
   const ids = R.shuffle('reward', pool).slice(0, 3);
   markSeen(run, p, ids);
   return ids;

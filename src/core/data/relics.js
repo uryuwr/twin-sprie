@@ -92,22 +92,22 @@ export const RELICS = Object.freeze({
   twinFlameOath: R({ id: 'twinFlameOath', name: '双焰之誓', rarity: 'uncommon', shared: true, onlyWith: 'gunner', linkFirstBurn: 2 }),   // v1.4：3 → 2（实测每场 −10 血 −1.3 回合，超罕见共鸣区间）
   fullChamber:  R({ id: 'fullChamber',  name: '满膛誓约', rarity: 'uncommon', char: 'gunner', bigFireAlly: { min: 3, block: 2, mark: 2 } }),   // v1.4 G2：打空转轮护住搭档、留一颗球
   // —— 露缇亚池（v1.4：原来没有任何露缇亚专属的池内遗物）——
-  dawnHilt:     R({ id: 'dawnHilt',     name: '破晓剑镡', rarity: 'uncommon', char: 'lutia', bigDetPlus: { min: 3, per: 4 } }),   // v1.4 L3：搭档攒够 3 层，我来一刀
+  dawnHilt:     R({ id: 'dawnHilt',     name: '破晓剑镡', rarity: 'uncommon', char: 'lutia', bigDetPlus: { min: 3, per: 2 } }),   // v1.4 L3：搭档攒够 3 层，我来一刀；v1.6（第三幕配合差收敛，终幕关卡岗 2026-11-21）：每层 +4 → +2
   // —— 星匣 / 商店池（卡池与构筑 §4）：普通 ——
   floatAmulet:  R({ id: 'floatAmulet',  name: '浮岩护符',   rarity: 'common', endNoBlockAlly: 3 }),   // v1.4：4 → 3（实测每场 −13 血，超普通区间）
   windBell:     R({ id: 'windBell',     name: '牧风人风铃', rarity: 'common', freeTraps: 2 }),
   windFeather:  R({ id: 'windFeather',  name: '牧风人羽饰', rarity: 'common', firstTurnDrawBoth: 1 }),
   sporeSac:     R({ id: 'sporeSac',     name: '荧光菌囊',   rarity: 'common', sporeWeak: { start: 2, echo: 2 } }),
-  echoFork:     R({ id: 'echoFork',     name: '回响音叉',   rarity: 'common', echoPlus: { n: 1, cap: 3 } }),
-  twinMoon:     R({ id: 'twinMoon',     name: '双月吊坠',   rarity: 'common', shared: true, detOwnerBlock: { block: 4, cap: 3 } }),   // v1.4：5 → 4（中段牌组实测每场 −9 血，普通共鸣里最高）
+  echoFork:     R({ id: 'echoFork',     name: '回响音叉',   rarity: 'common', echoPlus: { n: 1, cap: 2 } }),   // v1.6：前 3 张 → 前 2 张
+  twinMoon:     R({ id: 'twinMoon',     name: '双月吊坠',   rarity: 'common', shared: true, detOwnerBlock: { block: 3, cap: 2 } }),   // v1.6：4 格挡 × 3 次 → 3 × 2   // v1.4：5 → 4（中段牌组实测每场 −9 血，普通共鸣里最高）
   heartKnot:    R({ id: 'heartKnot',    name: '同心绳结',   rarity: 'common', shared: true, startBlockBoth: 5, downBlock: 12, reviveDiscount: 1 }),
   // —— 罕见 ——
-  hourglass:    R({ id: 'hourglass',    name: '星尘沙漏',   rarity: 'uncommon', evenTurnEcho: { energy: 1, draw: 1 } }),
+  hourglass:    R({ id: 'hourglass',    name: '星尘沙漏',   rarity: 'uncommon', evenTurnDraw: 1, evenTurnEcho: { energy: 0, draw: 1 } }),   // v1.6：只有配合才吃得到的 +1 能量 + 抽 1 → 单打也有的抽 1 + 配合时再抽 1（联动遗物也要有单打兜底）
   crystalBracer: R({ id: 'crystalBracer', name: '晶簇护腕', rarity: 'uncommon', firstBlockPlus: 3 }),
   glintRing:    R({ id: 'glintRing',    name: '星芒戒指',   rarity: 'uncommon', bigMarkDraw: { min: 2, draw: 1 } }),
   starShard:    R({ id: 'starShard',    name: '星辉碎片',   rarity: 'uncommon', thirdAttackMarkAll: 1, nthAttack: 3 }),   // v1.4.1：第几张写进数据（卡面数字可推）
   guardCrest:   R({ id: 'guardCrest',   name: '护星徽记',   rarity: 'uncommon', shared: true, coverBlock: 6 }),
-  resonChord:   R({ id: 'resonChord',   name: '双星和弦',   rarity: 'uncommon', shared: true, bigDetBoth: { min: 3, draw: 1, block: 4 } }),   // v1.4：大爆的那一刻两人都有份
+  resonChord:   R({ id: 'resonChord',   name: '双星和弦',   rarity: 'uncommon', shared: true, bigDetBoth: { min: 3, draw: 0, block: 4 } }),   // v1.6：两人各抽 1 去掉（格挡保留）   // v1.4：大爆的那一刻两人都有份
   // —— 稀有 ——
   weaverPrism:  R({ id: 'weaverPrism',  name: '织星者棱镜', rarity: 'rare', aoeDetEach: 3 }),
   fallingTassel: R({ id: 'fallingTassel', name: '坠星剑穗', rarity: 'rare', lastHitDet: 3 }),
@@ -171,7 +171,7 @@ export const RELIC_ICONS = Object.freeze({
   starHairpin: 'mark', brassAstrolabe: 'det', tracerWheel: 'ammo',
   spareMag: 'load', flameHairpin: 'burn', twinFlameOath: 'burn', fullChamber: 'fire', dawnHilt: 'det',
   floatAmulet: 'block', windBell: 'trap', windFeather: 'draw', sporeSac: 'weak', echoFork: 'echo', twinMoon: 'resonance', heartKnot: 'soul',
-  hourglass: 'energy', crystalBracer: 'plating', glintRing: 'engrave', starShard: 'mark', guardCrest: 'trap', resonChord: 'resonance',
+  hourglass: 'draw', crystalBracer: 'plating', glintRing: 'engrave', starShard: 'mark', guardCrest: 'trap', resonChord: 'resonance',
   weaverPrism: 'det', fallingTassel: 'det', resonCore: 'resonance', wormCompass: 'trap', twinOrbit: 'echo',
   iseHeart: 'energy', stellarEmber: 'mark', twinSlots: 'trap', halfMoon: 'det', starWatch: 'retain',
   shieldCore: 'block', energyJar: 'energy', beacon: 'draw', fawnBell: 'block',

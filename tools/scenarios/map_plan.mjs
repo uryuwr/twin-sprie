@@ -27,6 +27,9 @@ export default async function (page, c) {
   await page.addInitScript(() => {
     const W = window; W.__homeStatic = []; W.__lt = [];
     try { new PerformanceObserver((l) => { for (const e of l.getEntries()) W.__lt.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { /* 不支持 */ }
+    // 就绪时刻：在 __ready 上挂 setter（同 audio_lt.mjs），页面置 true 的那一刻记下 __readyAt（原来没人设 → 0，把就绪前的长任务也算进来了）
+    let rdy = false;
+    Object.defineProperty(W, '__ready', { configurable: true, get: () => rdy, set: (v) => { rdy = v; if (v && !W.__readyAt) W.__readyAt = Math.round(performance.now()); } });
     const look = () => { for (const im of document.querySelectorAll('.hv-page img, img[src*="_sd"], img[src*="assets/ui/home"]')) W.__homeStatic.push(im.getAttribute('src')); };
     const go = () => { look(); new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true }); };
     if (document.documentElement) go(); else document.addEventListener('DOMContentLoaded', go);
@@ -42,7 +45,7 @@ export default async function (page, c) {
   }
   await page.reload();
   await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
-  await page.evaluate(() => { window.__readyAt = performance.now(); });
+  c.log('就绪时刻 __readyAt', await page.evaluate(() => window.__readyAt || 0), 'ms');
 
   /* A 主页 */
   check('启动进主菜单', (await scr(page)) === 'title');

@@ -83,12 +83,14 @@ export function kindOf(id) {
 }
 /** 联动牌（共修只能选它）：core 现算的 linked。 */
 export const isLinked = (id) => !!(core.CARDS[id] && core.CARDS[id].linked);
-/** 赠予 / 代买 / 交换：core.canTransfer（标志牌三种都禁、起始牌不能交换）。返回 '' 或不可用原因。 */
-export function transferWhy(id, kind) {
+/** 赠予 / 代买 / 交换：core.canTransfer（标志牌三种都禁、起始牌不能交换；toCh = 收牌人的角色键时再查卡的 notFor）。返回 '' 或不可用原因。 */
+export function transferWhy(id, kind, toCh) {
   if (id === CURSE.id) return '诅咒不能流通';
-  const r = core.canTransfer(id, kind);
+  const r = core.canTransfer(id, kind, toCh);
   return r.ok ? '' : r.reason;
 }
+/** 这张牌能不能进角色 ch 的牌组（卡的 notFor，例：援护不给菲尔）：'' 或原因。自己买柜台 / 分头行动买货架也要查。 */
+export const forWhy = (id, ch) => core.notForWhy(id, ch);
 
 /* ---------- 遗物：core 优先，其余用设计表补位（只显示，不进战斗） ---------- */
 const CORE_RELIC_BY_NAME = {};

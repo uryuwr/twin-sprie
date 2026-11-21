@@ -56,7 +56,7 @@ for (const id of Object.keys(core.RELICS)) {
   if (r.startCharm) numbersOf(core.CARDS[r.startCharm], allowed);   // 虫洞罗盘的文案引用衍生伏星的数值
   if (r.battleCard) numbersOf(core.CARDS[r.battleCard], allowed);   // 老啾的齿轮（终幕）：文案引用衍生牌「啾比的助攻」的费用 / 抽牌
   if (r.drawMinus) allowed.add(String(core.RULES.drawFloor));   // 少抽下限写自 RULES.drawFloor
-  if (r.evenTurnEcho) for (const n of ['2', '4', '6']) allowed.add(n);   // 星尘沙漏"第 2、4、6……个回合"：偶数回合，规则写在字段名里
+  if (r.evenTurnEcho || r.evenTurnDraw) for (const n of ['2', '4', '6']) allowed.add(n);   // 星尘沙漏"第 2、4、6……个回合"：偶数回合，规则写在字段名里
   const t = core.selectors.relicView(id).text;
   if (LIST) console.log(`遗物 ${id}（${r.name}）\t${t}`);
   checkText(`遗物 ${id}（${r.name}）`, t, allowed);

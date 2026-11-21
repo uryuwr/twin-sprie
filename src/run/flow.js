@@ -454,6 +454,7 @@ export function applyPick(run, st, c) {
     return `${nameOf(run, st.pid)}用「${d.name}」换到「${cardDef(nid).name}+」`;
   }
   if (st.mode === 'give') {
+    { const f = core.notForWhy(c.id, run.P[other(st.pid)].ch); if (f) return '!' + f + '，交换取消'; }   // 卡的 notFor（援护交不到菲尔手里）
     P.deck = P.deck.filter((x) => x.u !== c.u);
     addCard(run, other(st.pid), c.id, true);
     return `${nameOf(run, st.pid)}把「${cardDef(c.id) ? cardDef(c.id).name : c.id}」交给了${nameOf(run, other(st.pid))}（已升级）`;

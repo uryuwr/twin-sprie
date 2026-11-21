@@ -717,7 +717,7 @@ function afterDetonate(X, p, maxLayers, consumedPartner) {
   const chord = sharedRelic(S, 'bigDetBoth');
   if (chord && consumedPartner && maxLayers >= chord.min && rcOf(S).chordTurn !== S.turn) {
     rcOf(S).chordTurn = S.turn;
-    for (const u of alivePlayers(S)) { addBlock(X, u, chord.block, p.id, 'passive', X.bd ? [{ k: 'relic', label: '双星和弦', v: chord.block }] : null); if (S.phase === 'player') drawN(X, u, chord.draw); }
+    for (const u of alivePlayers(S)) { addBlock(X, u, chord.block, p.id, 'passive', X.bd ? [{ k: 'relic', label: '双星和弦', v: chord.block }] : null); if (S.phase === 'player' && chord.draw) drawN(X, u, chord.draw); }
   }
   // 呼应：搭档引爆了 q 的星痕（q 倒下时能力与遗物不触发）
   if (!consumedPartner || !q || q.down) return;
@@ -1200,8 +1200,10 @@ function startTurn(X) {
     const tl = powerSum(S, p, 'turnLoad');
     if (tl) loadAmmo(X, p, tl);
     triggerTurnStart(X, p);
+    const etd = S.turn % 2 === 0 ? relicNum(S, p, 'evenTurnDraw') : 0;   // 星尘沙漏 v1.6：偶数回合单打也有的抽牌（兜底）
+    if (etd) drawN(X, p, etd);
     const hg = echoed && S.turn % 2 === 0 ? relicObj(S, p, 'evenTurnEcho') : null;
-    if (hg) { giveEnergy(X, p, p, hg.energy, null); drawN(X, p, hg.draw); }
+    if (hg) { if (hg.energy) giveEnergy(X, p, p, hg.energy, null); if (hg.draw) drawN(X, p, hg.draw); }
   }
   for (const p of playersOf(S)) {
     const pd = p.pend; p.pend = null;

@@ -18,7 +18,7 @@ export { RULES, CARDS, CARDS_UP, CARD_TYPES, STARTER_DECK, PLAYER_NAMES, ENEMIES
   RELICS, RELIC_ICONS, CHARACTERS, CHARACTER_KEYS };
 export { SUBSPECIES, SUB_BY_BASE, SUB_BY_KEY, SUB_RULES, familyOf } from './data/subspecies.js';   // 敌人亚种（敌人变体 v1，2026-11-21）
 export { rollSubs, SUB_PLAN, STRONG, strongKeyOf, subKeyOf, mixSlots, looksOf } from './data/sub_dist.js';   // 亚种分布 / 星蚀强化 / 编排（亚种分布岗 2026-11-21）：rollSubs 第一幕走编排表，第二三幕回落 SUB_RULES
-export { starterConfig, battleConfig, rollCardReward, missingCore, canTransfer, cardPool, isNewWordCard, openTiers, relicAllowed, relicPoolIds, CORE_PIECES, REWARD, BASE_WORDS } from './run_api.js';
+export { starterConfig, battleConfig, rollCardReward, missingCore, canTransfer, notForWhy, cardPool, isNewWordCard, openTiers, relicAllowed, relicPoolIds, CORE_PIECES, REWARD, BASE_WORDS } from './run_api.js';
 
 /** 规则核心修订号：改了结算口径就 +1（局域网 hello.ver 不一致时拒绝开局）。
  *  2（2026-11-20 修复第 1 轮）：星痕衰减挪到敌人出手前（卡池 P1）；倒下清能量；死亡清星痕；引爆致死的回响带 lethal。 */

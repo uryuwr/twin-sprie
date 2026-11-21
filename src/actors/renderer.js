@@ -17,7 +17,7 @@ import { validateRig, buildTemplate, rigFiles, checkTextures } from './rig.js';
 import { getMotion } from './motions/index.js';
 import { defaultSource, alphaThumb } from './loader.js';
 import { createActor } from './actor.js';
-import { bakePatternTex } from './variant/pattern.js';
+import { bakePatternTexSliced } from './variant/pattern.js';
 import { withReshape, reshapeOverrides } from './reshape.js';
 import { resolveAlt, altOverrides } from './alt.js';
 
@@ -74,7 +74,12 @@ export function createActorRenderer(canvas, opts = {}) {
   let disposed = false, active = true, speed = 1, idleMode = opts.idleMode === 'breathe' ? 'breathe' : 'still';
   let reduced = false;
   const tpls = new Map(), loading = new Map();
-  let patBaked = false;                 // 敌人变体的花纹图集：第一个带变体的模板加载时烘一次（全页共用）
+  let patP = null;                      // 敌人变体的花纹图集：第一个带变体的模板加载时在空闲期分片烘一次（全页共用；Promise）
+  // 让出主线程（性能 2026-11-21）：模板加载里的同步重活（缩略 alpha、遮罩、装饰、上传纹理）各自落在单独的宏任务里，不在一个微任务检查点里连成长任务。
+  // 只在真浏览器里让（node 单测 / 注入环境没有 window → 直接往下走，不碰假时钟）。
+  const yieldTask = !win || opts.env ? () => undefined
+    : globalThis.scheduler && typeof globalThis.scheduler.yield === 'function' ? () => globalThis.scheduler.yield()
+      : () => new Promise((res) => setTimeout(res, 0));
   const actors = [], order = [];
   const warns = [];
   const V = H ? H.view : { pk: 1, rx: 0, ry: 0, rect: { x: 0, y: 0, w: 1, h: 1 }, k: 1, dpr: 1, cw: 1, ch: 1 };
@@ -257,16 +262,21 @@ export function createActorRenderer(canvas, opts = {}) {
       const map = Object.create(null), sizes = Object.create(null);
       files.forEach((f, i) => { map[f] = imgs[i]; if (imgs[i]) sizes[f] = { w: imgs[i].width, h: imgs[i].height }; });
       for (const s of checkTextures(rig, sizes)) if (!/缺图/.test(s)) warn('[actors] ' + id + ' 纹理：' + s);
+      await yieldTask();
       const tpl = buildTemplate(rig, motion, (name) => (map[name + '.png'] ? alphaThumb(map[name + '.png']) : null));
       for (const q of tpl.parts) q.img = map[q.file];
       // 敌人变体（src/actors/variant）：身体部件挂区域遮罩；加载源给模板级变体参数（外观 + 区域统计 + 色板）
       for (const q of tpl.parts) if (!q.deco) q.mask = map['mask_' + q.name + '.png'] || null;
+      await yieldTask();
       tpl.var = typeof source.variant === 'function' ? await source.variant(id, rig, tpl) : null;
-      if (tpl.var && !patBaked && gl.ok) { patBaked = true; gl.setPattern(bakePatternTex()); }
+      if (tpl.var && gl.ok) {
+        if (!patP) patP = bakePatternTexSliced(8).then((tex) => { if (!disposed && gl.ok) gl.setPattern(tex); });
+        await patP;
+      }
       tpl.faces.file.forEach((f, i) => { tpl.faces.img[i] = map[f] || null; });
       tpl.images = Array.from(new Set(imgs.filter(Boolean)));
       if (disposed) { for (const im of tpl.images) if (im.close) im.close(); throw new Error('[actors] 渲染器已 dispose，' + id + ' 的加载作废'); }
-      if (gl.ok) for (const im of tpl.images) gl.upload(im);
+      if (gl.ok) for (const im of tpl.images) { await yieldTask(); if (disposed) throw new Error('[actors] 渲染器已 dispose，' + id + ' 的加载作废'); gl.upload(im); }
       tpls.set(id, tpl);
       return tpl;
     })();

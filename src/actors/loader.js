@@ -101,7 +101,15 @@ export function defaultSource() {
 /**
  * 读一张图的缩略 alpha（长边 ≤ max），给 mesh_rig.cellsFromAlpha 用；读不到（没有画布 / 被污染）返回 null（网格不剔格子，照样能画）。
  */
+const thumbs = typeof WeakMap === 'function' ? new WeakMap() : null;   // 同一张图只读一次（亚种 / 强化档共用本种的位图，性能 2026-11-21）
 export function alphaThumb(img, max = 128) {
+  const c = thumbs && img && typeof img === 'object' ? thumbs.get(img) : null;
+  if (c && c.has(max)) return c.get(max);
+  const t = alphaThumbRead(img, max);
+  if (thumbs && img && typeof img === 'object') { const m = c || new Map(); m.set(max, t); if (!c) thumbs.set(img, m); }
+  return t;
+}
+function alphaThumbRead(img, max) {
   try {
     const iw = img.width || img.naturalWidth || 0, ih = img.height || img.naturalHeight || 0;
     if (!iw || !ih) return null;

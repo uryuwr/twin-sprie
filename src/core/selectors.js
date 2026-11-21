@@ -515,7 +515,10 @@ function relicView(id) {
   if (r.startBlockBoth) t.push(`每场战斗第一回合，两人各获得 ${r.startBlockBoth} 格挡` + (r.downBlock ? `。一人倒下时，另一人立即获得 ${r.downBlock} 格挡；唤醒费用 −${r.reviveDiscount}` : ''));
   if (r.balanceBlock) t.push(`两人生命比例相差 ≥ ${Math.round(r.balanceBlock.gap * 100)}% 时，每回合开始生命比例较低的一方获得 ${r.balanceBlock.block} 格挡`);
   if (r.coverDraw) t.push(`每场战斗第一次有人把伏星盖在搭档身前时，被保护的一方抽 ${r.coverDraw} 张`);
-  if (r.evenTurnEcho) t.push(`第 2、4、6……个己方回合开始时，若上个己方回合搭档引爆过你的星痕，你获得 ${r.evenTurnEcho.energy} 能量并抽 ${r.evenTurnEcho.draw}`);
+  if (r.evenTurnDraw || r.evenTurnEcho) {   // 星尘沙漏（v1.6：单打兜底抽牌 + 配合时再得）
+    const ee = r.evenTurnEcho, gain = ee ? [ee.energy ? `获得 ${ee.energy} 能量` : '', ee.draw ? `抽 ${ee.draw} 张` : ''].filter(Boolean).join('并') : '';
+    t.push(`第 2、4、6……个己方回合开始时，${r.evenTurnDraw ? `你抽 ${r.evenTurnDraw} 张` : ''}${r.evenTurnDraw && gain ? '；' : ''}${gain ? `若上个己方回合搭档引爆过你的星痕，${r.evenTurnDraw ? '再' : '你'}${gain}` : ''}`);
+  }
   if (r.firstBlockPlus) t.push(`每回合你第一次获得格挡时（含搭档给的），额外获得 ${r.firstBlockPlus} 格挡`);
   if (r.bigMarkDraw) t.push(`每回合你第一次单次刻印 ≥ ${r.bigMarkDraw.min} 层时，抽 ${r.bigMarkDraw.draw}`);
   if (r.thirdAttackMarkAll) t.push(`每回合你打出第 ${r.nthAttack || 3} 张攻击牌时，所有敌人各刻印 ${r.thirdAttackMarkAll}`);
@@ -538,7 +541,7 @@ function relicView(id) {
   if (r.firstSingleBlock) t.push(`每场战斗第一次有人被点名攻击时，另一人获得 ${r.firstSingleBlock} 格挡`);
   if (r.bigDetPlus) t.push(`每回合你第一次单次引爆 ≥ ${r.bigDetPlus.min} 层搭档星痕时，这次引爆每层再 +${r.bigDetPlus.per} 伤害`);
   if (r.bigFireAlly) t.push(`你一次射出 ≥ ${r.bigFireAlly.min} 发时，搭档获得 发数 × ${r.bigFireAlly.block} 格挡；单体射出时目标再刻印 ${r.bigFireAlly.mark}`);
-  if (r.bigDetBoth) t.push(`每个己方回合第一次有人引爆 ≥ ${r.bigDetBoth.min} 层搭档的星痕时，两人各获得 ${r.bigDetBoth.block} 格挡、各抽 ${r.bigDetBoth.draw} 张`);
+  if (r.bigDetBoth) t.push(`每个己方回合第一次有人引爆 ≥ ${r.bigDetBoth.min} 层搭档的星痕时，两人各获得 ${r.bigDetBoth.block} 格挡${r.bigDetBoth.draw ? `、各抽 ${r.bigDetBoth.draw} 张` : ''}`);
   if (r.mirrorEcho) t.push('规则改写：每个己方回合第一次有人引爆搭档的星痕时，回响的层数等于被引爆的层数');
   if (r.flipAllyDraw) t.push(`你盖的伏星翻开时，搭档下次抽牌多抽 ${r.flipAllyDraw.draw} 张（每回合 1 次，每场至多 ${r.flipAllyDraw.cap} 次）`);
   if (r.turnBoth) t.push(`每场战斗第 ${r.turnBoth.turn} 个己方回合开始时，两人各获得 ${r.turnBoth.energy} 能量、各抽 ${r.turnBoth.draw} 张`);

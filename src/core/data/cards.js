@@ -6,6 +6,7 @@
  *   id name type rarity cost target art fx kw
  *   starter 起始牌（品级仍是 common，不另起档）  signature 标志牌（禁赠予 / 代买 / 交换，§v1.2 表）  duo 双人卡徽记（只给双人卡池，P6）
  *   char 归属：'any'（三人共有的起始牌）| 'lutia' | 'nova' | 'gunner' | 'colorless'（通用）| 'duo'（双人卡池）
+ *   notFor 不进这些角色的牌组（角色键数组；奖励 / 事件 / 货架取池时滤掉，代买 / 赠予 / 交换给她也拒绝；援护 → ['gunner']）
  *   pool 奖励池分层：'T0' 第 1 场起 | 'T1a' 第 4 场起 | 'T1b' / 'T2' 打过第一个精英后（§6.2）；起始牌没有 pool（不进奖励 / 货架）
  *   linked 联动牌（审查 #28：由效果字段现算，不手写）
  *   up 升级后的完整覆盖字段（实例 {id, up: 1} 结算时合并；文案也从合并后的字段生成）
@@ -299,7 +300,8 @@ const DUO = {
   concert:     D({ id: 'concert',     name: '星光协奏', type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 8, nextAtkPlus: 4, up: { dmg: 11 } }),
   guideHome:   D({ id: 'guideHome',   name: '引星归位', type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', blockAlly: 5, mark: 2, up: { blockAlly: 8 } }),
   heartShield: D({ id: 'heartShield', name: '同心光盾', type: 'skill',  rarity: 'common', pool: 'T1a', cost: 1, target: 'self', blockBoth: 4, linkBlock: 3, up: { blockBoth: 5, linkBlock: 4 } }),
-  cover:       D({ id: 'cover',       name: '援护',     type: 'trap',   rarity: 'common', pool: 'T1b', cost: 1, target: 'partner',
+  // 援护（替搭档挨打）是守护向的双人卡：菲尔不拿（制作人 / 主管 2026-11-21，菲尔伏星 v2）。notFor = 这些角色的奖励、事件、货架都不出，也不能被买给 / 送给 / 交给她（run_api.cardPool / canTransfer / notForWhy）
+  cover:       D({ id: 'cover',       name: '援护',     type: 'trap',   rarity: 'common', pool: 'T1b', cost: 1, target: 'partner', notFor: ['gunner'],
     trap: { when: 'attackedSingle', redirect: true, byBlock: 6, fallback: { byBlock: 2 } }, up: { trap: { when: 'attackedSingle', redirect: true, byBlock: 9, fallback: { byBlock: 3 } } } }),
   syncDraw:    D({ id: 'syncDraw',    name: '双星同步', type: 'skill',  rarity: 'uncommon', pool: 'T1b', cost: 1, target: 'self', draw: 2, drawAlly: 2, up: { draw: 3 } }),
   guardBlade:  D({ id: 'guardBlade',  name: '星守之刃', type: 'attack', rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'enemy', dmg: 9, trapBonus: 4, up: { dmg: 11, trapBonus: 5 } }),

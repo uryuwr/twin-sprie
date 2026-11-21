@@ -79,7 +79,7 @@ export const reward = {
 <div class="rn-slot-b">${btn('撤回', 'ungift', p, { sm: true, off: c2.pick === x.id ? `${nm(A, o)}已经选了它，撤回不了` : '' })}</div></div>`;
         }
         const isPick = c.pick === x.id;
-        const gOff = L && transferWhy(x.id, 'gift') ? transferWhy(x.id, 'gift') : c2.none ? `${nm(A, o)}这次没有奖励，不能送` : gaveAny ? '每次奖励每人最多送 1 个' : isPick ? `这${unit}你自己选了` : '';
+        const gOff = L && transferWhy(x.id, 'gift', A.run.P[o].ch) ? transferWhy(x.id, 'gift', A.run.P[o].ch) : c2.none ? `${nm(A, o)}这次没有奖励，不能送` : gaveAny ? '每次奖励每人最多送 1 个' : isPick ? `这${unit}你自己选了` : '';
         const tip = isPick ? '再点取消' : (c.done ? '改选这' : '选这') + unit;
         return `<div class="rn-slot${isPick ? ' is-sel' : ''}" data-ts="rewardSlot" data-pid="${p}" data-i="${i}"><div class="rn-slot-c" role="button" data-act="rpick" data-arg="${p}:${i}" title="${tip}">${item(x.id, p)}</div>
 <div class="rn-slot-b">${isPick ? okMark : btn(`送给${esc(nm(A, o))}`, 'rgift', p + ':' + i, { kind: o, sm: true, off: gOff, cls: 'rn-alt' })}</div></div>`;
@@ -135,7 +135,7 @@ export const chest = {
 const PER = 10;
 function okCard(st, it) {
   if (st.mode === 'upgrade') return !it.up && !isCurse(it.id) && (!st.linked || isLinked(it.id));
-  if (st.mode === 'give') return !transferWhy(it.id, 'trade');
+  if (st.mode === 'give') return !transferWhy(it.id, 'trade', st.toCh);   // toCh：收牌人角色（卡的 notFor）
   if (st.mode === 'swap') { const d = cardDef(it.id); return !!(d && !d.starter && !isCurse(it.id) && d.char === st.ch); }   // 以物易物：本角色的非起始牌
   return true;
 }
@@ -143,7 +143,7 @@ function offWhy(st, it) {
   if (it.up && st.mode === 'upgrade') return '这张已经升级过了';
   if (st.mode === 'upgrade' && isCurse(it.id)) return '诅咒不能升级';
   if (st.linked) return '共修只能选联动牌（刻印、引爆、伏星、给搭档格挡、挺身等）';
-  if (st.mode === 'give') return transferWhy(it.id, 'trade') || '这张不能交';
+  if (st.mode === 'give') return transferWhy(it.id, 'trade', st.toCh) || '这张不能交';
   if (st.mode === 'swap') return '只收你自己的非起始牌';
   return '这张不能选';
 }

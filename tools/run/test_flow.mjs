@@ -124,6 +124,22 @@ check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia'
   check('首局与第二局同一次洗牌：第二局的非共鸣件是首局 4 件的前缀', nonRes(s2).length >= 3 && nonRes(s2).every((k, i) => k === nonRes(s1)[i]), [nonRes(s1), nonRes(s2)]);
   check('首局第 0 层：地图、物资随机流和第二局逐位一致（只多跳过共鸣件，不多耗随机数；首领在首局固定伊瑟不抽）', JSON.stringify(f1.map) === JSON.stringify(f2.map) && f1.rs.relic === f2.rs.relic, [f1.rs.relic, f2.rs.relic]);
 }
+// —— 援护 notFor ['gunner']（主管 2026-11-21）：柜台买不了 / 不能买给菲尔、交换交不到她手里；露缇亚照常 ——
+{
+  const SH = await import('../../src/run/shop.js');
+  const { transferWhy, forWhy } = await import('../../src/run/core_adapter.js');
+  const run = flow.newRun(5, { p1: 'lutia', p2: 'gunner' }, 'single');
+  run.P.p1.gold = run.P.p2.gold = 999;
+  const nm = (p) => run.P[p].ch;
+  const st = { t: 'shop', cc: [{ id: 'cover', price: 50, sold: false, to: null }], cr: [], shelf: { p1: [], p2: [] }, gave: { p1: 0, p2: 0 }, want: { p1: [], p2: [] } };
+  check('援护：菲尔自己买柜台的援护 → 拒绝', /援护/.test(SH.buyWhy(run, st, 'cc', 0, 'p2', 'p2', nm)), SH.buyWhy(run, st, 'cc', 0, 'p2', 'p2', nm));
+  check('援护：露缇亚替菲尔买 → 拒绝', /援护/.test(SH.buyWhy(run, st, 'cc', 0, 'p1', 'p2', nm)));
+  check('援护：露缇亚自己买 / 菲尔替露缇亚买 → 可以', SH.buyWhy(run, st, 'cc', 0, 'p1', 'p1', nm) === '' && SH.buyWhy(run, st, 'cc', 0, 'p2', 'p1', nm) === '', [SH.buyWhy(run, st, 'cc', 0, 'p1', 'p1', nm), SH.buyWhy(run, st, 'cc', 0, 'p2', 'p1', nm)]);
+  check('援护：不能送给菲尔、能送给露缇亚', !!transferWhy('cover', 'gift', 'gunner') && !transferWhy('cover', 'gift', 'lutia') && !!forWhy('cover', 'gunner'));
+  run.P.p1.deck.push({ u: 9999, id: 'cover', up: false });
+  const n2 = run.P.p2.deck.length, msg = flow.applyPick(run, { mode: 'give', pid: 'p1', toCh: 'gunner' }, run.P.p1.deck.find((x) => x.u === 9999));
+  check('援护：信物交换交不到菲尔手里（提示并取消，两人牌组不变）', msg[0] === '!' && run.P.p2.deck.length === n2 && run.P.p1.deck.some((x) => x.u === 9999), msg);
+}
 console.log('步骤覆盖：', JSON.stringify(seen));
 console.log(`${fails ? 'FAIL' : 'PASS'} test_flow：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

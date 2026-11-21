@@ -1243,7 +1243,7 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
     const rr = apply(S, { type: "playCard", pid: "p2", uid: x, target: tgt.id });
     echoes.push(tgt.alive ? tgt.marks.p2 : -1);
   }
-  ok(J(echoes) === J([2, 2, 2, 1]), "回响音叉：前 3 次引爆回响 2，之后 1", echoes);
+  { const cap = RELICS.echoFork.echoPlus.cap, n = RELICS.echoFork.echoPlus.n; ok(J(echoes) === J([0, 1, 2, 3].map((i) => (i < cap ? 1 + n : 1))), `回响音叉：前 ${cap} 次引爆回响 ${1 + n}，之后 1`, echoes); }   // 数字从 RELICS 读（v1.6 cap 3 → 2）
   // 双月吊坠（共鸣）：被引爆星痕的主人 +5，整场 3 次
   S = R(null, null, ["twinMoon"]);
   const tm = S.enemies[0];
@@ -1254,7 +1254,7 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
     const rr = apply(S, { type: "playCard", pid: "p2", uid: x, target: tm.id });
     got += blockEv(rr.events, "p1", "passive").filter((e) => e.delta === RELICS.twinMoon.detOwnerBlock.block).length;
   }
-  ok(got === 3, `双月吊坠：被爆星痕的主人 +${RELICS.twinMoon.detOwnerBlock.block}，整场 3 次`, got);
+  ok(got === RELICS.twinMoon.detOwnerBlock.cap, `双月吊坠：被爆星痕的主人 +${RELICS.twinMoon.detOwnerBlock.block}，整场 ${RELICS.twinMoon.detOwnerBlock.cap} 次`, got);
   // 同心绳结（共鸣）：第 1 回合各 5；唤醒 −1；倒下时另一人 +12
   S = R(null, null, ["heartKnot"]);
   ok(S.players.p1.block === 5 && S.players.p2.block === 5, "同心绳结：第 1 回合两人各 5 格挡（在回合开始清格挡之后）", [S.players.p1.block, S.players.p2.block]);
@@ -1271,7 +1271,12 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   apply(S, { type: "playCard", pid: "p2", uid: hx, target: S.enemies[0].id });
   force(S, "e1", "drift"); force(S, "e2", "drift");
   endBoth(S);
-  ok(S.turn === 2 && S.players.p1.energy === RULES.energy + 1 && S.players.p1.hand.length === 6, "星尘沙漏：第 2 回合 +1 能量、多抽 1", { e: S.players.p1.energy, h: S.players.p1.hand.length });
+  { const hgR = RELICS.hourglass, hg = hgR.evenTurnEcho || {}; ok(S.turn === 2 && S.players.p1.energy === RULES.energy + (hg.energy || 0) && S.players.p1.hand.length === 5 + (hgR.evenTurnDraw || 0) + (hg.draw || 0), `星尘沙漏：第 2 回合 +${hg.energy || 0} 能量、多抽 ${(hgR.evenTurnDraw || 0) + (hg.draw || 0)}（搭档爆过）`, { e: S.players.p1.energy, h: S.players.p1.hand.length }); }
+  // 星尘沙漏 v1.6：搭档没爆过时只有单打兜底的抽牌
+  S = R(["hourglass"]);
+  force(S, "e1", "drift"); force(S, "e2", "drift");
+  endBoth(S);
+  ok(S.turn === 2 && S.players.p1.energy === RULES.energy && S.players.p1.hand.length === 5 + (RELICS.hourglass.evenTurnDraw || 0), "星尘沙漏：搭档没爆过 → 只多抽兜底的那张、不加能量", { e: S.players.p1.energy, h: S.players.p1.hand.length });
   // 晶簇护腕：每回合第一次获得格挡 +3
   S = R(["crystalBracer"]);
   const [d1, d2] = giveHand(S, "p1", ["defend", "defend"]);
@@ -1426,7 +1431,7 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   let r = apply(S, { type: "playCard", pid: "p1", uid: a1, target: "e1" });
   ok(detEv(r.events).bonus === 2 * 4, "破晓剑镡：2 层不触发（每层 4）", detEv(r.events));
   r = apply(S, { type: "playCard", pid: "p1", uid: a2, target: "e2" });
-  ok(detEv(r.events).bonus === 4 * (4 + 4), "破晓剑镡：本回合第一次 ≥ 3 层 → 每层 4 + 4", detEv(r.events));
+  ok(detEv(r.events).bonus === 4 * (4 + RELICS.dawnHilt.bigDetPlus.per), `破晓剑镡：本回合第一次 ≥ 3 层 → 每层 4 + ${RELICS.dawnHilt.bigDetPlus.per}`, detEv(r.events));
   S.enemies[0].marks.p2 = 3;
   r = apply(S, { type: "playCard", pid: "p1", uid: a3, target: "e1" });
   ok(detEv(r.events).bonus === 3 * 4, "破晓剑镡：同回合第二次不再加成", detEv(r.events));
@@ -1446,8 +1451,8 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   let [p1a, p1b] = giveHand(S, "p2", ["pinShot", "pinShot"]);
   let h1 = S.players.p1.hand.length, h2 = S.players.p2.hand.length;
   r = apply(S, { type: "playCard", pid: "p2", uid: p1a, target: "e1" });
-  ok(blockEv(r.events, "p1", "passive").some((e) => e.delta === 4) && blockEv(r.events, "p2", "passive").some((e) => e.delta === 4)
-    && S.players.p1.hand.length === h1 + 1 && S.players.p2.hand.length === h2 - 1 + 1, "双星和弦：大爆 → 两人各 +4 格挡、各抽 1");
+  { const ch = RELICS.resonChord.bigDetBoth, cd = ch.draw || 0; ok(blockEv(r.events, "p1", "passive").some((e) => e.delta === ch.block) && blockEv(r.events, "p2", "passive").some((e) => e.delta === ch.block)
+    && S.players.p1.hand.length === h1 + cd && S.players.p2.hand.length === h2 - 1 + cd, `双星和弦：大爆 → 两人各 +${ch.block} 格挡、各抽 ${cd}`); }
   h1 = S.players.p1.hand.length;
   r = apply(S, { type: "playCard", pid: "p2", uid: p1b, target: "e2" });
   ok(!blockEv(r.events, "p1", "passive").length && S.players.p1.hand.length === h1, "双星和弦：同回合第二次不触发");
@@ -1603,6 +1608,18 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
     ok(iF >= 0 && ev[iF].src === "e2" && iS > iF && ev[iS].target === "e2" && ev[iS].amount === T.snipe && (iAtk < 0 || iS < iAtk) && B.players.p2.ammo >= a0 + T.load,
       `预判射击：敌人出手前打意图伤害最高的敌人 ${T.snipe}、装填 ${T.load}`, ev.slice(Math.max(0, iF - 1), iF + 4).map((x) => x.type + ":" + (x.target || x.id || "")));
     ok(!ev.some((x) => x.type === "trapFlip" && x.id === "sideFire" && x.cause === "fallback"), "预判射击：必定触发，没有兜底");
+  }
+  {
+    // 援护 notFor ['gunner']（主管 2026-11-21）：菲尔的奖励池不出、不能送 / 买 / 交给她；露缇亚照常
+    const all = { tiers: ["T0", "T1a", "T1b", "T2", "T3"] };
+    ok(!cardPool("duo", { ...all, for: "gunner" }).includes("cover") && cardPool("duo", { ...all, for: "lutia" }).includes("cover") && cardPool("duo", all).includes("cover"), "援护：菲尔的双人池里没有，露缇亚有（不传 for 逐位不变）");
+    ok(!canTransfer("cover", "gift", "gunner").ok && !canTransfer("cover", "buy", "gunner").ok && canTransfer("cover", "gift", "lutia").ok && canTransfer("cover", "gift").ok, "援护：不能送 / 代买给菲尔，给露缇亚可以", canTransfer("cover", "gift", "gunner"));
+    let hitG = 0, hitL = 0;
+    for (let i = 0; i < 3000; i++) for (const ch of ["gunner", "lutia"]) {
+      const r = rollCardReward({ char: ch, deck: [], battleNo: 9, eliteCleared: true, kind: "elite", seen: Object.keys(KEYWORDS) }, { s: 7919 * (i + 1) + (ch === "gunner" ? 1 : 2) });
+      if (r.cards.some((c) => c.id === "cover")) { if (ch === "gunner") hitG++; else hitL++; }
+    }
+    ok(hitG === 0 && hitL > 0, `援护：菲尔 3000 屏奖励出现 0 次，露缇亚 ${hitL} 次`, [hitG, hitL]);
   }
   ok(Object.keys(RELICS).every((id) => ICON_KEYS.includes(RELIC_ICONS[id])) && Object.keys(RELIC_ICONS).every((id) => RELICS[id]), "遗物图标：每件都有、键都在 icons.js 里", Object.keys(RELICS).filter((id) => !ICON_KEYS.includes(RELIC_ICONS[id])));
 }

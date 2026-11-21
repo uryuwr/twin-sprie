@@ -103,6 +103,7 @@ export function cardPool(source, opts = {}) {
   for (const [id, c] of Object.entries(CARDS)) {
     if (c.starter || !c.pool || c.char !== source || !tiers.includes(c.pool)) continue;
     if (opts.rarity && c.rarity !== opts.rarity) continue;
+    if (opts.for && c.notFor && c.notFor.includes(opts.for)) continue;   // notFor：这名角色拿不到（援护不给菲尔）；不传 for 时逐位不变
     out.push(id);
   }
   return out;
@@ -129,10 +130,19 @@ export function missingCore(deck, charKey) {
   return out;
 }
 
-/** 赠予（gift）/ 代买（buy）/ 交换（trade）的合法性：标志牌三种都禁；起始牌一律不能交换（也不进奖励与货架）。 */
-export function canTransfer(cardId, kind) {
+/** 这张牌能不能进 charKey 的牌组（卡字段 notFor）：返回 '' 或原因。奖励 / 事件 / 货架取池（cardPool 的 opts.for）和代买 / 赠予 / 交换都走它。 */
+export function notForWhy(cardId, charKey) {
+  const c = CARDS[idOf(cardId)];
+  if (!c || !charKey || !c.notFor || !c.notFor.includes(charKey)) return '';
+  return `「${c.name}」不进${CHARACTERS[charKey] ? CHARACTERS[charKey].name : charKey}的牌组`;
+}
+
+/** 赠予（gift）/ 代买（buy）/ 交换（trade）的合法性：标志牌三种都禁；起始牌一律不能交换（也不进奖励与货架）；toChar = 收牌人的角色键（给了就再查 notFor）。 */
+export function canTransfer(cardId, kind, toChar) {
   const c = CARDS[idOf(cardId)];
   if (!c) return { ok: false, reason: '未知卡牌' };
+  const nf = notForWhy(cardId, toChar);
+  if (nf) return { ok: false, reason: nf };
   if (c.signature) return { ok: false, reason: '标志牌不能赠予、代买或交换' };
   if (c.starter) return { ok: false, reason: kind === 'trade' ? '起始牌不能交换' : '起始牌不能流通' };
   return { ok: true };
@@ -208,7 +218,7 @@ export function rollCardReward(run, rng, opts = {}) {
     // 常规：该来源该品级，不够 3 张就回落到下一品级；新词超预算的换成关键词都见过的
     let picked = null;
     for (let r = ri; r >= 0 && !picked; r--) {
-      const pool = cardPool(poolKey, { tiers, rarity: RARITY_ORDER[r] });
+      const pool = cardPool(poolKey, { tiers, rarity: RARITY_ORDER[r], for: run.char });
       if (pool.length < (poolKey === run.char ? 3 : 1) && r > 0) continue;   // 本角色池该品级不够 3 张：回落；通用 / 双人小池子只要有牌就不回落（v1.4）
       const ok = pool.filter(free).filter(okWord);
       if (ok.length) picked = ok[pickIdx(rng, ok.length)];
@@ -216,11 +226,11 @@ export function rollCardReward(run, rng, opts = {}) {
     // 兜底链：其它来源（同品级向下回落、守新词预算）→ 任意来源任意品级（放开新词预算）。保证每屏凑满 n 张
     const keys = [charReady ? run.char : null, 'colorless', 'duo'].filter((k) => k && k !== poolKey);
     for (let k = 0; k < keys.length && !picked; k++) for (let r = ri; r >= 0 && !picked; r--) {
-      const ok = cardPool(keys[k], { tiers, rarity: RARITY_ORDER[r] }).filter(free).filter(okWord);
+      const ok = cardPool(keys[k], { tiers, rarity: RARITY_ORDER[r], for: run.char }).filter(free).filter(okWord);
       if (ok.length) { picked = ok[pickIdx(rng, ok.length)]; source = keys[k] === run.char ? 'char' : keys[k]; }
     }
     if (!picked) {
-      const all = [poolKey, ...keys].flatMap((k) => cardPool(k, { tiers })).filter(free);
+      const all = [poolKey, ...keys].flatMap((k) => cardPool(k, { tiers, for: run.char })).filter(free);
       if (all.length) { picked = all[pickIdx(rng, all.length)]; const c = CARDS[picked].char; source = c === run.char ? 'char' : c; }
     }
     if (picked) take(picked, source, false);

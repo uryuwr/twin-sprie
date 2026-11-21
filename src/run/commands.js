@@ -16,7 +16,7 @@ import * as flow from './flow.js';
 import { rngOf } from './rng.js';
 import * as SH from './shop.js';
 import { removePrice } from './rules_local.js';
-import { cardName, plainText, transferWhy, isCurse, isLinked } from './core_adapter.js';
+import { cardName, plainText, transferWhy, forWhy, isCurse, isLinked } from './core_adapter.js';
 import { eventById, resolveEvent, resolveVotes, resolveClaims, needWhy } from './events.js';
 import { ECON } from './data/run_data.js';
 import { actOf } from './acts.js';
@@ -256,7 +256,7 @@ const H = {
     run(run, c, st, fx) {
       const p = c.who, col = st.cols[p], o = other(p), c2 = st.cols[o], L = st.kind === 'card', x = col && col.opts[c.i];
       if (!x) return no('没有这个选项');
-      if (L && transferWhy(x.id, 'gift')) return no(transferWhy(x.id, 'gift'));
+      if (L && transferWhy(x.id, 'gift', run.P[o].ch)) return no(transferWhy(x.id, 'gift', run.P[o].ch));   // 第三参：收牌人角色（卡的 notFor：援护不能送给菲尔）
       if (c2.none) return no(`${nm(run, o)}这次没有奖励，不能送`);
       if (col.opts.some((y) => y.gave)) return no('每次奖励每人最多送 1 个');
       if (col.pick === x.id) return no(`这${L ? '张' : '件'}你自己选了`);
@@ -536,6 +536,7 @@ const H = {
       if (st.done[buyer]) return no('已经离店了');
       const price = SH.payPrice(run, w, buyer);
       if (run.P[buyer].gold < price) return no(`${nm(run, buyer)}的金币不够：还差 ${price - run.P[buyer].gold}`);
+      if (forWhy(w.id, run.P[to].ch)) return no(forWhy(w.id, run.P[to].ch));   // 卡的 notFor
       if (to !== buyer && (st.gave || transferWhy(w.id, 'buy'))) return no(transferWhy(w.id, 'buy') || '这次只能替搭档付 1 件');
       run.P[buyer].gold -= price; w.sold = true; w.to = to;
       flow.addCard(run, to, w.id);

@@ -209,8 +209,14 @@ export function createStage(opts) {
       if (cast !== cs || !mounted) return;
       cs.refit();                     // 此时控制器已经 refit 过舞台缩放
       swapActors();
-      revealGrey();
+      if (!cs.loading) revealGrey();
     }).catch(reportErr);
+    // 敌人模板按需加载（性能 2026-11-21：进战斗建敌人时才载）：每载完一个就原地换人，全部载完去掉 loading
+    if (cs.onLoad) cs.onLoad(() => {
+      if (cast !== cs || !mounted) return;
+      swapActors();
+      if (!cs.loading) revealGrey();
+    });
     return cs;
   }
   function revealGrey() {
@@ -376,7 +382,10 @@ export function createStage(opts) {
     const up = hEl(doc, 'div', 'ts-stg-t-up', el);
     glyphEl(up);
     const upName = hEl(doc, 'span', 'ts-stg-t-name', up);
-    traps.set(ref, { ref, pid, slot, el, face, glyph, emb, name, left, up, upName, rect: null, key: null, lk: null, embCache: {} });
+    // 准星（进攻类伏星，trap.when 不是"被攻击时"）：盖着时整个元素挪到 aimRect，这个子元素铺满画准星环 + 细十字（stage.css）
+    const aimEl = hEl(doc, 'div', 'ts-stg-t-aim', el);
+    hEl(doc, 'i', null, aimEl);
+    traps.set(ref, { ref, pid, slot, el, face, glyph, emb, name, left, up, upName, aimEl, rect: null, key: null, lk: null, embCache: {}, style: 'guard', flipEnd: 0 });
   }
   function glyphEl(parent) {
     const s = sEl(doc, 'svg', { class: 'ts-stg-t-glyph', viewBox: '0 0 20 20' }, parent);
@@ -502,11 +511,7 @@ export function createStage(opts) {
     // 伏星立牌：layout.trapRects 的结果（下标 = slot）
     for (const rec of trapList) {
       const r = sc.players[rec.pid].traps[rec.slot];
-      rec.rect = r;
-      w.style(rec.el, 'left', r1(r.x) + 'px');
-      w.style(rec.el, 'top', r1(r.y) + 'px');
-      w.style(rec.el, 'width', r1(r.w) + 'px');
-      w.style(rec.el, 'height', r1(r.h) + 'px');
+      rec.rect = r;   // 元素位置由 updateTrap 写（守护类 = 这个槽位矩形；准星类 = aimRect），同一次 update 里紧跟着跑
       // 牌名字号不再乘站位缩放（后排 ×0.92 在 1280×720 下会掉到 11px，低于下限）：字号统一走 --stg-trap-fs
     }
     // 星光连线（scene.link：两人胸口之间的二次贝塞尔；fx 的回响也沿它飞）
@@ -553,6 +558,11 @@ export function createStage(opts) {
     if (rk !== rosterK) {
       const prevIds = rosterK === null ? null : new Set(enemies.map((r) => r.id));
       rebuildEnemies(list, sc, st.seed); rosterK = rk; layoutK = null;
+      if (cast && cast.loading && L.l3 && !L.l3.getAttribute('data-actors')) {   // 这一场的敌人模板还在载（按需加载）：灰盒先藏，载完或 3 秒兜底后露出
+        w.attr(L.l3, 'data-actors', 'loading');
+        if (revealT) clearTimeout(revealT);
+        revealT = setTimeout(revealGrey, 3000);
+      }
       // 战斗中新生成、且 rig 带 transform 的首领（衡的两半倒下 → 合衡）补播一次登场过渡（第二幕技术美术 2026-11-21）；部件敌人没有 transform，不播
       if (prevIds && cast && vm.speed > 0) for (const rec of enemies) {
         const e = list[rec.idx], a = rec.actor && rec.actor.actor;
@@ -854,6 +864,12 @@ export function createStage(opts) {
     rec.off = rec.slot >= nSlots;
     w.attr(rec.el, 'hidden', rec.off ? '' : null);
     rec.cur = t; rec.hov = vm.hover === rec.ref;
+    // 立牌样式按卡牌数据 trap.when（不按角色）：守护类（被攻击时）= 身前立牌；进攻 / 回合 / 击杀触发类 = 侧前方偏高的准星。
+    // 翻开之后槽位空了也保留上一次的样式和位置（翻开演出的尾巴、特效从准星朝目标拉瞄准线都要用）
+    if (t) rec.style = trapStyle(t.id);
+    rec.arect = aimRect(rec, vm.scene);
+    w.attr(rec.el, 'data-kind', rec.style);
+    placeTrap(rec);
     // 剩余回合点（selectors.trapView：由 age 与 rules.trapKeep 算，界面不另算）
     const tv = t && ctx.rules && ctx.rules.trapView ? ctx.rules.trapView(st, rec.ref) : null;
     const left = tv ? Math.min(2, tv.left) : -1;
@@ -892,6 +908,32 @@ export function createStage(opts) {
   }
 
   function cardDef(id) { const C = ctx && ctx.data && ctx.data.CARDS; return (C && C[id]) || null; }
+  /** 伏星立牌样式：卡牌数据 trap.when 是"被攻击时"（attacked / attackedSingle）= 'guard'（身前立牌，替人挡）；其余（holderAttack 身前角色出手后、
+   *  turnStart / enemyTurn 回合开始、enemyDeath 击杀…）= 'aim'（准星）。缺数据按守护类。 */
+  const GUARD_WHEN = new Set(['attacked', 'attackedSingle']);
+  function trapStyle(id) { const d = cardDef(id), wn = d && d.trap && d.trap.when; return !wn || GUARD_WHEN.has(wn) ? 'guard' : 'aim'; }
+  /** 准星的位置：持有者胸口侧前方偏高、朝敌人一侧（两个位前后错开），直径 36 × 站位缩放；设计坐标。 */
+  /** 伏星元素的位置：守护类 / 空位 = 槽位矩形；准星类盖着（或翻开演出还没完）= aimRect。vrect = 可点 / 悬停的矩形。
+   *  翻开尾巴里槽位已清空：元素留在准星处演完（data-flip 藏掉空位刻线），flipTrap 结束时再调一次放回槽位（一次性，不是循环）。 */
+  function placeTrap(rec) {
+    const aimOn = rec.style === 'aim' && !!rec.arect;
+    const tail = aimOn && !rec.cur && nowMs() < rec.flipEnd;
+    rec.vrect = aimOn && rec.cur ? rec.arect : rec.rect;
+    const r = aimOn && (rec.cur || tail) ? rec.arect : rec.rect;
+    w.attr(rec.el, 'data-flip', tail ? '' : null);
+    if (!r) return;
+    w.style(rec.el, 'left', r1(r.x) + 'px'); w.style(rec.el, 'top', r1(r.y) + 'px');
+    w.style(rec.el, 'width', r1(r.w) + 'px'); w.style(rec.el, 'height', r1(r.h) + 'px');
+  }
+  function aimDir(rec) { const sc = sceneNow(), f = sc && sc.players ? sc.players[rec.pid] : null; return f && f.face < 0 ? -1 : 1; }
+  function nowMs() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+  function aimRect(rec, sc) {
+    const f = sc && sc.players ? sc.players[rec.pid] : null;
+    if (!f || !f.chest) return null;
+    const dir = f.face || 1, k = f.s || 1, D = 36 * k;
+    const cx = r1(f.chest.x + dir * (88 + 44 * rec.slot) * k), cy = r1(f.chest.y - (34 - 30 * rec.slot) * k);
+    return { x: r1(cx - D / 2), y: r1(cy - D / 2), w: r1(D), h: r1(D), cx, cy };
+  }
   /** 立牌上的牌名：竖排两个字（34×46 的立牌放不下更多；完整卡面由 cards 在悬停时显示）。 */
   function cardName(id) {
     const d = cardDef(id);
@@ -940,8 +982,10 @@ export function createStage(opts) {
       const id = 'tp:' + rec.ref; keep.add(id);
       const t = rec.cur;
       if (rec.rect && !rec.off) {
+        const ar = rec.arect;
         wv.set(id, 'trap', rec.ref, {
-          show: true, hit: true, x: rec.rect.x, y: rec.rect.y, w: rec.rect.w, h: rec.rect.h,
+          show: true, hit: true, x: rec.rect.x, y: rec.rect.y, w: rec.rect.w, h: rec.rect.h,   // 槽位矩形（空位刻线 / 守护立牌）
+          style: rec.style || 'guard', aimAt: ar ? { x: ar.x, y: ar.y, w: ar.w, h: ar.h } : null, dir: aimDir(rec),   // 准星类：画在 aimAt、可点矩形也是它
           state: t ? 'down' : 'empty', by: t ? t.by : null, card: t ? t.id : null, name: t ? cardName(t.id) : '', left: rec.lk,
           ring: rec.aimK === 'target' ? 'target' : rec.aimK === 'legal' || rec.hov ? 'legal' : null,
         });
@@ -990,7 +1034,9 @@ export function createStage(opts) {
     const o = out || { x: 0, y: 0 };
     if (ref.indexOf('#') > 0) {
       const tr = traps.get(ref);
-      if (tr && tr.rect) { o.x = tr.rect.cx; o.y = tr.rect.cy; return o; }
+      // 准星样式的伏星：锚在准星中心（翻开时特效从这里朝目标拉瞄准线；翻开演出没完、槽位已清空时也还锚在准星）
+      const tv = tr && tr.arect && tr.style === 'aim' && (tr.cur || nowMs() < tr.flipEnd) ? tr.arect : tr && tr.rect;
+      if (tv) { o.x = tv.cx; o.y = tv.cy; return o; }
       const sc = sceneNow(), [pid, s] = ref.split('#t');
       const r = sc && sc.players[pid] ? sc.players[pid].traps[+s] : null;
       if (!r) return null;
@@ -1015,7 +1061,7 @@ export function createStage(opts) {
   function hitTest(x, y) {
     const st = lastVm && lastVm.state;
     if (!st) return null;
-    for (const rec of trapList) if (rec.rect && !rec.off && inRect(rec.rect, x, y)) return rec.ref;
+    for (const rec of trapList) { const r = rec.vrect || rec.rect; if (r && !rec.off && inRect(r, x, y)) return rec.ref; }
     for (const rec of enemyOrder) { const e = st.enemies[rec.idx]; if (e && e.alive && inRect(rec.rect, x, y)) return rec.id; }
     for (const pid of playerOrder) if (inRect(players[pid].rect, x, y)) return pid;
     return null;
@@ -1363,6 +1409,13 @@ export function createStage(opts) {
     const rec = traps.get(ev.owner + '#t' + ev.slot);
     if (!rec) return;
     const d = T.t5 * k;
+    if (rec.style === 'aim') {   // 准星：收紧一下再放大淡出（瞄准线由特效配方画）
+      rec.flipEnd = nowMs() + d;
+      wait(d + 20).then(() => { if (mounted) placeTrap(rec); });
+      if (!wOn) anim(rec.aimEl, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.82)', opacity: 1, offset: 0.2 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: d }, live);
+      wplay('tp:' + rec.ref, 'flip', d);
+      return wait(d * 0.3);
+    }
     anim(rec.face, [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)', offset: 0.22 }, { transform: 'scaleX(0)' }], { duration: d }, live);
     anim(rec.up, [
       { opacity: 1, transform: 'scaleX(0)' },

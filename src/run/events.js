@@ -335,7 +335,7 @@ function applyOps(run, R, ops, ctx, out, fx) {
       case 'upRand': ps.forEach((p) => { const n = upgradeRandom(run, R, p, o.n); out.res.push(n.length ? `${flow.nameOf(run, p)}的「${n.join('」「')}」升级了` : `${flow.nameOf(run, p)}没有能升级的牌`); }); break;
       case 'upPick': ps.forEach((p) => out.after.push(flow.mkPickStep({ mode: 'upgrade', pid: p, by: p, optional: false, title: `${ctx.title || '事件'}：${flow.nameOf(run, p)}升级 1 张自选的牌`, sub: '升级前 / 升级后并排比较' }))); if (ps.length) out.res.push(`${who2(run, ps).replace('两人各', '两人各')}升级 1 张自选的牌`); break;
       case 'removePick': ps.forEach((p) => out.after.push(flow.mkPickStep({ mode: 'remove', pid: p, by: p, payer: p, price: 0, title: `${ctx.title || '事件'}：从${flow.nameOf(run, p)}的牌组删除 1 张`, sub: '不花金币' }))); if (ps.length) out.res.push(`${who2(run, ps)}删除 1 张牌（接下来挑）`); break;
-      case 'givePick': ps.forEach((p) => out.after.push(flow.mkPickStep({ mode: 'give', pid: p, by: p, title: `信物交换：${flow.nameOf(run, p)}交给${flow.nameOf(run, flow.other(p))}一张牌`, sub: '到对方牌组时自动升级 · 起始牌和标志牌不能交' }))); if (ps.length) out.res.push(`${who2(run, ps).replace('两人各', '两人各自')}挑一张要交出的牌`); break;
+      case 'givePick': ps.forEach((p) => out.after.push(flow.mkPickStep({ mode: 'give', pid: p, by: p, toCh: run.P[flow.other(p)].ch, title: `信物交换：${flow.nameOf(run, p)}交给${flow.nameOf(run, flow.other(p))}一张牌`, sub: '到对方牌组时自动升级 · 起始牌和标志牌不能交' }))); if (ps.length) out.res.push(`${who2(run, ps).replace('两人各', '两人各自')}挑一张要交出的牌`); break;
       case 'curse': {
         const id = o.id || CURSE_ID, nm = cardDef(id) ? cardDef(id).name : '诅咒';
         ps.forEach((p) => flow.addCard(run, p, id)); if (ps.length) out.res.push(`${who2(run, ps).replace('两人各', '两人各')}得到诅咒「${nm}」（可以在商店删掉）`);

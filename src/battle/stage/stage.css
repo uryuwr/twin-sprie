@@ -147,6 +147,26 @@
 .ts-stg-trap[data-left="2"] .ts-stg-t-left > i { display: block; }
 .ts-stg-t-emb { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
 .ts-stg-t-emb[hidden] { display: none; }
+/* 准星（进攻类伏星：卡牌数据 trap.when 不是 attacked / attackedSingle）：盖着时整个元素挪到持有者侧前方偏高（stage/index.js aimRect），
+ * 子元素 .ts-stg-t-aim 铺满画：暗晕底 + 2px 盖牌人色环 + 中心留空的细十字 + 中心点。悬停 / 瞄准的金线 outline 沿用上面的规则（圆角 50% 跟着变圆）。
+ * 世界层（GPU）在画时这套 DOM 不显示，只在低画质 / 无 WebGL 回退时出现。静止无动画（翻开的收紧—放大淡出由 flipTrap 一次性 anim）。 */
+.ts-stg-t-aim { display: none; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, var(--text-halo-dark) 70%, transparent 100%); }
+.ts-stg-t-aim::before { content: ''; position: absolute; inset: 3px; border: 2px solid var(--pc); border-radius: 50%; }
+.ts-stg-t-aim > i { position: absolute; inset: -11%;
+  background:
+    radial-gradient(circle, var(--pc) 1.5px, transparent 2px) center / 100% 100% no-repeat,
+    linear-gradient(var(--pc), var(--pc)) 50% 0 / 1.5px 36% no-repeat,
+    linear-gradient(var(--pc), var(--pc)) 50% 100% / 1.5px 36% no-repeat,
+    linear-gradient(var(--pc), var(--pc)) 0 50% / 36% 1.5px no-repeat,
+    linear-gradient(var(--pc), var(--pc)) 100% 50% / 36% 1.5px no-repeat; }
+.ts-stg-t-aim::after { content: ''; position: absolute; right: -2px; top: -4px; width: 4px; height: 4px; border-radius: 50%; display: none; background: var(--pc); }
+.ts-stg-trap[data-kind="aim"] .ts-stg-t-aim { display: block; opacity: 0; }
+.ts-stg-trap[data-kind="aim"][data-st="down"], .ts-stg-trap[data-kind="aim"][data-flip] { background: none; border: 0; border-radius: 50%; }
+.ts-stg-trap[data-kind="aim"] .ts-stg-t-face { display: none; }
+.ts-stg-trap[data-kind="aim"][data-st="down"] .ts-stg-t-aim { opacity: 1; }
+.ts-stg-trap[data-kind="aim"][data-st="down"][data-left="1"] .ts-stg-t-aim::after { display: block; }
+.ts-stg-trap[data-kind="aim"][data-st="down"][data-left="2"] .ts-stg-t-aim::after { display: block; box-shadow: 6px 0 0 var(--pc); }
 
 /* 星痕层数牌：贴胸口；青 / 琥珀两个计数，0 层淡显 */
 .ts-stg-marks {

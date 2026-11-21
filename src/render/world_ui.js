@@ -334,6 +334,7 @@ export function createWorldUI(o) {
     // 翻开：背面 scaleX 1 → 0（0–22%），亮面 0 → 1（22–44%）停到 80% 再淡出（t5）
     const pfl = prog(el, 'flip');
     const flipping = pfl >= 0 && pfl < 1;
+    if (sp.style === 'aim' && sp.aimAt) return buildAim(el, sp, al, pfl, flipping);
     if (sp.state === 'down' || flipping) {
       let sx = 1, up = 0, upA = 1;
       if (flipping) {
@@ -374,6 +375,49 @@ export function createWorldUI(o) {
       rect('over', x - g - lw, y - g - lw, w + 2 * (g + lw), h + 2 * (g + lw), 6 + g + lw, NONE4, lw, C(tgt ? '--gold-bright' : '--gold-dim'), 0, null, 0, al);
     }
     return { texts: sp.state === 'down' && sp.name ? [{ t: sp.name, size: 15 }] : [], text: sp.state === 'down' ? sp.name || '' : '', textW: 15 };
+  }
+
+  /** 准星（进攻类伏星：trap.when 不是"被攻击时"）：持有者侧前方偏高的一枚准星环 + 细十字，盖牌人识别色。
+   *  直径 D = aimAt.w：暗晕底（同血条数字的靛外晕）→ 2 px 环 → 四段细十字（中心留空、两端出环）→ 中心 3 px 点；朝敌一侧的横段长一截（指向）。
+   *  盖下 = pop（0.6 → 1）；翻开 = 先收紧到 0.82（0–20%）再放大到 1.6 淡出（瞄准线由特效配方从 anchor(trap) 拉，这里不画）。静止零动画。 */
+  function buildAim(el, sp, al, pfl, flipping) {
+    const A = sp.aimAt;
+    const down = sp.state === 'down';
+    if (!down && !flipping) return { x: sp.x, y: sp.y, w: sp.w, h: sp.h, texts: [], text: '', textW: 0 };   // 空位：只有槽位刻线（上面已画）
+    const by = el.lastBy || sp.by;
+    if (sp.by) el.lastBy = sp.by;
+    const pcol = C(by === 'p2' ? '--c-p2' : '--c-p1');
+    const pp = prog(el, 'pop');
+    let s = pp >= 0 && pp < 1 ? 0.6 + 0.4 * EASE.impact(pp) : 1, a = al * (pp >= 0 && pp < 1 ? Math.min(1, pp * 1.6) : 1);
+    if (flipping) {
+      s = pfl < 0.2 ? 1 - 0.18 * (pfl / 0.2) : 0.82 + 0.78 * EASE.enter((pfl - 0.2) / 0.8);
+      a *= pfl < 0.35 ? 1 : 1 - (pfl - 0.35) / 0.65;
+    }
+    if (a <= 0.003) return { x: A.x, y: A.y, w: A.w, h: A.h, texts: [], text: '', textW: 0 };
+    const cx = A.x + A.w / 2, cy = A.y + A.h / 2, R = A.w / 2 * s, dir = sp.dir < 0 ? -1 : 1;
+    const halo = C('--text-halo-dark');
+    // 暗晕底：与准星同大的圆，半透明（压住背景，准星在亮背景上也读得出；DOM 回退是同大的径向渐变）
+    rect('over', cx - R, cy - R, 2 * R, 2 * R, R, halo, 0, null, 0, null, 0, a * 0.7);
+    // 环
+    const rr = R - 3;
+    rect('over', cx - rr, cy - rr, 2 * rr, 2 * rr, rr, NONE4, 2, pcol, 0, null, 0, a);
+    // 细十字：中心留空 0.34 R，外端出环到 1.22 R；朝敌一侧横段出到 1.55 R
+    const t = 1.5, g = R * 0.34, o = R * 1.22, oF = R * 1.55;
+    const seg = (x0, y0, x1, y1) => rect('over', Math.min(x0, x1) - (x0 === x1 ? t / 2 : 0), Math.min(y0, y1) - (y0 === y1 ? t / 2 : 0),
+      x0 === x1 ? t : Math.abs(x1 - x0), y0 === y1 ? t : Math.abs(y1 - y0), t / 2, pcol, 0, null, 1, halo, 0, a);
+    seg(cx, cy - o, cx, cy - g); seg(cx, cy + g, cx, cy + o);
+    seg(cx - dir * o, cy, cx - dir * g, cy); seg(cx + dir * g, cy, cx + dir * oF, cy);
+    rect('over', cx - 1.5, cy - 1.5, 3, 3, 1.5, pcol, 0, null, 1, halo, 0, a);
+    // 剩余回合点：环右上外侧（与立牌同位置语义：右上角）
+    if (!flipping && down && sp.left > 0) {
+      for (let i = 0; i < Math.min(2, sp.left); i++) rect('read', cx + R * 0.78 + i * 6, cy - R - 2, 4, 4, 2, pcol, 1, halo, 0, null, 0, a);
+    }
+    // 悬停 / 正被指着：环外 3 px 一圈（金暗 1 px / 亮金 2 px）
+    if (sp.ring && down) {
+      const tgt = sp.ring === 'target', lw = tgt ? 2 : 1, ro = R + 3 + lw;
+      rect('over', cx - ro, cy - ro, 2 * ro, 2 * ro, ro, NONE4, lw, C(tgt ? '--gold-bright' : '--gold-dim'), 0, null, 0, al);
+    }
+    return { x: A.x, y: A.y, w: A.w, h: A.h, texts: [], text: down ? sp.name || '' : '', textW: 0 };
   }
 
   /* ───────── 地面刻环（under）：合法目标 / 正被瞄准 / 出手者 / 本机瞄准聚焦 ───────── */
@@ -461,7 +505,7 @@ export function createWorldUI(o) {
       if (el.type === 'hp') { item.hp = sp.hp; item.max = sp.max; item.block = sp.block | 0; item.preview = sp.pv ? round1(sp.pv[1] * 100) / 100 : 0; item.lethal = !!sp.lethal; item.local = !!sp.local; item.down = !!sp.down; item.bpv = sp.bpv | 0; }
       if (el.type === 'intent') { item.lit = !!sp.lit; item.target = sp.target || ''; item.icon = sp.icon; item.charged = !!sp.charged; }
       if (el.type === 'marks') { item.p1 = sp.p1 | 0; item.p2 = sp.p2 | 0; }
-      if (el.type === 'trap') { item.state = sp.state; item.by = sp.by || null; item.left = sp.left; item.ring = sp.ring || null; item.card = sp.card || null; }
+      if (el.type === 'trap') { item.state = sp.state; item.by = sp.by || null; item.left = sp.left; item.ring = sp.ring || null; item.card = sp.card || null; item.style = sp.style || 'guard'; }
       if (el.type === 'ring') { item.state = sp.mode; }
       D.push(item);
       if (vis && sp.hit) H.push({ type: el.type, ref: el.ref, key: el.key, x: rx - (sp.hitPad || 0), y: ry - (sp.hitPad || 0), w: rw + 2 * (sp.hitPad || 0), h: rh + 2 * (sp.hitPad || 0) });
