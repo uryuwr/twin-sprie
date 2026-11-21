@@ -1,0 +1,359 @@
+/* 局域网联机 · 双端浏览器场景（联机岗 2026-11-21）
+ * 运行：node tools/run.mjs lan_duo（一个浏览器、两个 context：run.mjs 的页面当主机，场景里再开一个 context 当客户端；不另起浏览器）
+ *       LAN_PROD=1 node tools/run.mjs lan_duo：生产路线（现场构建 + tools/lan_server.mjs 提供页面与中继，两端都开它）
+ * 路线（两端都用真鼠标点界面；战斗里的出牌用 __ts.dispatch，由 node 侧用同一份 core 算贪心指令）：
+ *   A 主机：主菜单 → 新的旅程 → 局域网 · 建房 → 开新房间 → 拿到房间码
+ *   B 客户端：打开 /?join=房间码 → 自动入座 → 进局域网选角；主机看到 2P 已加入 → 进入选角色
+ *   C 选角：主机选露缇亚；客户端也点露缇亚被拒（不能选同一个）→ 选菲儿；客户端的"出发"挂 data-off；主机出发 → 两端同时进开局物资
+ *   D 物资：主机页上 2P 的按钮挂 data-off；两人各给自己一件 → 主机先点"收下"→ 主机先到地图（每人自己的当前步骤）、客户端还在物资页且等待条不盖"收下"（四种窗口 + 文字折行）→ 客户端点"收下"→ 两端在地图
+ *   E 地图投票：两端点"开始推进"；主机点一个可达节点 → 客户端看到主机的投票针 → 客户端点同一个 → 一起进战斗
+ *   F 战斗：两端 vm.mode = lan、本机座位 p1 / p2；客户端看不到主机的手牌（只有张数）；主机选中一张牌 → 客户端看到"预备中"；
+ *           两人同时出牌（Promise.all 两端各发一条）、各自结束回合 → 敌人行动；每轮两端战斗校验和一致；打到分出胜负
+ *   G 胜利 → 两端各点"领取奖励"→ 奖励：主机把一个选项送给 2P → 客户端看到第 4 个选项并选它 → 主机点继续 → 主机先到地图并投票（不出发、奖励还没入组）→ 客户端点继续 → 2P 牌组多了那张；两端在地图、客户端看到主机先投的针
+ *   H 营地并行（零碎交互岗 2026-11-21）：主机直接造一个营地并下发快照 → 两人都选锻星 → 主机先点"结算"（等待条不盖"结算"，四种窗口 + 文字折行）→ 客户端点"结算"→ 两端同时进各自的选牌页
+ *     → 客户端先挑完回地图、先投票（不出发）→ 主机挑完回地图、点同一个节点 → 一起进战斗；局内校验和一致
+ *   每段查两端 __errors、对账失败次数 = 0；截图到 work/shots/lan_duo_*.png */
+import * as core from '../../src/core/index.js';
+import { check, warn, summary, checkErrors, clickSel, hoverSel, hitPoint } from './battle_lib.mjs';
+
+const scr = (p) => p.evaluate(() => window.__run && window.__run.screen());
+async function waitScreen(p, name, ms = 15000) {
+  try { await p.waitForFunction((n) => window.__run && window.__run.screen() === n, name, { timeout: ms }); return true; } catch (e) { return false; }
+}
+const toastText = (p) => p.evaluate(() => (document.getElementById('rn-toast') || {}).textContent || '');
+const net = (p) => p.evaluate(() => window.__run.net());
+async function waitFn(p, fn, arg, ms = 10000) { try { await p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch (e) { return false; } }
+const barText = (p) => p.evaluate(() => { const e = document.querySelector('[data-ts="netBar"]'); return e && e.classList.contains('is-on') ? e.textContent : ''; });
+
+/** 联机等待条不盖页面按钮（sel）：四种窗口（含窄屏 / 低高度）逐个量；再把等待条的字换成很长的一句（强制折行）再量一次。
+ *  判据：等待条矩形与按钮矩形不相交；按钮中心、左下、右下三个点 elementFromPoint 都落在按钮里（等待条按钮的 64 命中区也不能压到）；
+ *  折行时等待条最多两行（设计高度 ≤ 58），顶边仍在按钮下面。 */
+async function barClear(p, sel, label, W, H) {
+  const sizes = [[W, H], [1000, 760], [1280, 600], [860, 900]];
+  const measure = () => p.evaluate((s) => {
+    const b = document.querySelector('[data-ts="netBar"]'), t = document.querySelector(s);
+    if (!b || !t || !b.classList.contains('is-on')) return { on: false };
+    const rb = b.getBoundingClientRect(), rt = t.getBoundingClientRect();
+    const inT = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && (h === t || t.contains(h)); };
+    const k = (window.__run.app.fit || {}).k || 1;
+    return {
+      on: true, overlap: !(rb.bottom <= rt.top || rb.top >= rt.bottom || rb.right <= rt.left || rb.left >= rt.right),
+      hits: [inT(rt.left + rt.width / 2, rt.top + rt.height / 2), inT(rt.left + 6, rt.bottom - 3), inT(rt.right - 6, rt.bottom - 3)],
+      barH: Math.round(rb.height / k), gap: Math.round((rb.top - rt.bottom) / k),
+    };
+  }, sel);
+  for (const [w, h] of sizes) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(200);
+    const r = await measure();
+    check(`${label}：等待条不盖按钮（${w}×${h}）`, r.on && !r.overlap && r.hits.every(Boolean), r);
+  }
+  // 文字折行：换成三行都放不下的一句（之后恢复原样）
+  const old = await p.evaluate(() => { const b = document.querySelector('[data-ts="netBar"]'); const s = b && b.querySelector('.net-say'); if (!s) return null; const o = s.innerHTML; s.textContent = '这是一句故意写得非常非常长的等待提示，'.repeat(8); return o; });
+  for (const [w, h] of [[W, H], [860, 900]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(200);
+    const r = await measure();
+    check(`${label}：等待条文字折行也最多两行、不盖按钮（${w}×${h}）`, r.on && !r.overlap && r.hits.every(Boolean) && r.barH <= 58, r);
+  }
+  if (old != null) await p.evaluate((o) => { const s = document.querySelector('[data-ts="netBar"] .net-say'); if (s) s.innerHTML = o; }, old);
+  await p.setViewportSize({ width: W, height: H });
+  await p.waitForTimeout(150);
+}
+/** 地图上点一个节点（先回推进视图；节点按 data-node 取，没给就取第一个可达的）。返回点到的节点 id。 */
+async function voteNode(p, node, c) {
+  if (await p.evaluate(() => !!document.querySelector('.sm-map') && document.querySelector('.sm-map').classList.contains('is-plan'))) await clickSel(p, '[data-ts="mapGo"]');
+  await c.wait(900);
+  const k = node || (await p.evaluate(() => { const e = document.querySelector('#rn-nodes .sn.is-reach[data-node]'); return e ? e.getAttribute('data-node') : null; }));
+  if (!k) return null;
+  const pt = await hitPoint(p, `#rn-nodes [data-node="${k}"] .hit`);
+  if (!pt) return null;
+  await p.mouse.move(pt.x, pt.y, { steps: 4 }); await p.mouse.down(); await p.mouse.up();
+  return k;
+}
+
+/** 贪心出牌（与 tools/net/test_net.mjs 同一套）：能打就打，打不了就准备；星魂用星魂之助；待弃先弃。 */
+function bot(S, pid) {
+  const P = S.players[pid], sel = core.selectors;
+  if (S.phase !== 'player' || P.ready) return null;
+  if (P.pickDiscard > 0 && P.hand.length) return { type: 'discard', pid, uid: P.hand[0].uid };
+  if (P.down) { const c = { type: 'soulAid', pid, kind: 'guard' }; return !P.soulAidUsed && sel.check(S, c).ok ? c : { type: 'endTurn', pid }; }
+  const mate = S.players[pid === 'p1' ? 'p2' : 'p1'];
+  if (mate.down) { const c = { type: 'revive', pid }; if (sel.check(S, c).ok) return c; }
+  for (const inst of P.hand) {
+    const tg = sel.cardTargets(S, pid, inst.uid);
+    let c;
+    if (tg.kind === 'trapOwner') { if (!tg.refs.length) continue; c = { type: 'setTrap', pid, uid: inst.uid, owner: tg.refs[tg.refs.length - 1] }; }
+    else if (tg.kind === 'enemy' || tg.kind === 'player') { if (!tg.refs.length) continue; c = { type: 'playCard', pid, uid: inst.uid, target: tg.refs[0] }; }
+    else c = { type: 'playCard', pid, uid: inst.uid, target: null };
+    if (sel.check(S, c).ok) return c;
+  }
+  return { type: 'endTurn', pid };
+}
+
+export default async function (page, c) {
+  const W = Number(process.env.W || 1280), H = Number(process.env.H || 720);
+  let base = new URL(page.url()).origin + '/', srv = null;
+  if (process.env.LAN_PROD === '1') {
+    // 生产路线：现场构建到 work/tmp/dist_lan，起 tools/lan_server.mjs（静态页面 + 中继）在随机端口，两端都开它（不走开发服务器）
+    const { execSync, spawn } = await import('node:child_process');
+    execSync('npx vite build --outDir work/tmp/dist_lan --emptyOutDir', { stdio: 'ignore', env: Object.assign({}, process.env, { NODE_ENV: 'production' }) });
+    const port = 6400 + Math.floor(Math.random() * 400);
+    srv = spawn(process.execPath, ['tools/lan_server.mjs', '--port', String(port), '--static', 'work/tmp/dist_lan', '--host', '127.0.0.1'], { stdio: 'ignore' });
+    base = `http://127.0.0.1:${port}/`;
+    for (let i = 0; i < 50; i++) { try { const r = await fetch(base + 'lan-info'); if (r.ok) break; } catch (e) { /* 还没起来 */ } await c.wait(100); }
+    await page.goto(base);
+    check('生产：lan_server 提供页面与 /lan-info', !!(await (await fetch(base + 'lan-info')).json()).port);
+  }
+  await page.evaluate(() => { for (const k of ['ts_run_save_v1', 'ts_run_save_lan_v1', 'ts_run_save_lan_copy_v1', 'ts_lan_recent_v1']) localStorage.removeItem(k); localStorage.setItem('ts.story', 'skip'); });   // 剧情另有 story 场景：两端都跳过（跳过档也走 storyDone 屏障，剧情演出岗 2026-11-21）
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+
+  // 客户端：同一个浏览器里的第二个 context（独立的存储、独立的连接）；HMR 屏蔽、/lan-ws 放行，与 run.mjs 同口径
+  const ctxB = await page.context().browser().newContext({ viewport: { width: W, height: H } });
+  await ctxB.addInitScript(() => { try { localStorage.setItem('ts.story', 'skip'); } catch (e) { /* */ } });
+  const pb = await ctxB.newPage();
+  const logsB = [];
+  pb.on('pageerror', (e) => logsB.push('[pageerror] ' + String(e && e.message || e)));
+  pb.on('console', (m) => { if (m.type() === 'error') logsB.push('[error] ' + m.text().slice(0, 300)); });
+  await pb.routeWebSocket(/./, (ws) => { if (ws.url().includes('/lan-ws')) ws.connectToServer(); });
+  const shotB = async (name) => { const f = `work/shots/lan_duo_${name}.png`; await pb.screenshot({ path: f }); console.log('shot', f); };
+
+  try {
+    /* A 主机建房 + B 客户端加入（两端版本不一致就整套重来一次：并行岗位正在改规则核心时，两页加载到的数据表可能不同——这正是版本校验该拦的，坑 #88 同类） */
+    let code = '', joined = false;
+    for (let attempt = 1; attempt <= 3 && !joined; attempt++) {
+      if (attempt > 1) { warn(`第 ${attempt} 次建房：上一次两端版本不一致（并行岗位在改规则数据），两页都重新加载`); await page.reload(); await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 }); }
+      check('主机：启动进主菜单', (await scr(page)) === 'title');
+      await clickSel(page, '[data-ts="runMenu"][data-k="new"]');
+      check('主机：进模式选择', await waitScreen(page, 'mode'));
+      await clickSel(page, '[data-act="mode"][data-arg="host"]');
+      check('主机：进局域网建房', await waitScreen(page, 'lobbyHost'));
+      await clickSel(page, '[data-act="lanOpen"]');
+      const gotCode = await waitFn(page, () => /^[2-9A-HJ-NP-Z]{4}$/.test((document.querySelector('[data-ts="lanCode"]') || {}).textContent || ''));
+      code = await page.evaluate(() => (document.querySelector('[data-ts="lanCode"]') || {}).textContent || '');
+      check('主机：拿到 4 位房间码', gotCode, code);
+      const capHost = await page.evaluate(() => { const e = document.querySelector('[data-ts="netCap"]'); return e && e.classList.contains('is-on') ? e.textContent : ''; });
+      check('主机：顶部联机胶囊显示房间码', capHost.includes(code), capHost);
+      await waitFn(page, () => !!document.querySelector('[data-ts="lanUrl"]'), null, 4000);
+      if (attempt === 1) await c.shot('host_lobby');
+      await pb.goto(base + '?join=' + code);
+      await pb.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+      joined = await waitScreen(pb, 'lanSelect', 15000);
+      if (!joined) {
+        const nb0 = await net(pb);
+        if (nb0 && /版本/.test(nb0.err || '')) { check('版本不一致时加入页写清两边版本（拒绝入座）', /主机 .+，你 .+/.test(nb0.err), nb0.err); await pb.evaluate(() => window.__run.app.net.leave()); await page.evaluate(() => window.__run.app.net.leave()); continue; }
+        break;
+      }
+    }
+    check('客户端：打开 ?join= 自动入座并进局域网选角', joined, await scr(pb));
+    const nb = await net(pb);
+    check('客户端：座位 2P、房间码一致', nb && nb.pid === 'p2' && nb.code === code && nb.role === 'client', nb);
+    check('主机：看到 2P 已加入', await waitFn(page, () => /已加入/.test((document.querySelector('[data-ts="lanSeat2"]') || {}).textContent || '')));
+    await clickSel(page, '[data-act="lanToSelect"]');
+    check('主机：进局域网选角', await waitScreen(page, 'lanSelect'));
+
+    /* C 选角 */
+    await clickSel(page, '[data-ts="runChar"][data-ch="lutia"]');
+    check('客户端：看到主机选了露缇亚（1P 角标）', await waitFn(pb, () => !!document.querySelector('.sl-card.is-by.ts-p1[data-ch="lutia"]')));
+    await clickSel(pb, '[data-ts="runChar"][data-ch="lutia"]');
+    await pb.waitForTimeout(300);
+    check('客户端：点露缇亚被拒（两人不能选同一个）', /不能选同一个/.test(await toastText(pb)), await toastText(pb));
+    await clickSel(pb, '[data-ts="runChar"][data-ch="gunner"]');
+    check('主机：看到 2P 选了菲儿', await waitFn(page, () => !!document.querySelector('.sl-card.is-by.ts-p2[data-ch="gunner"]')));
+    check('客户端："出发"挂 data-off（只有主机能出发）', await pb.evaluate(() => { const g = document.querySelector('.sl-go'); return !!g && !!g.getAttribute('data-off'); }));
+    await c.shot('select_host'); await shotB('select_client');
+    await clickSel(page, '.sl-go');
+    const inBox = (await waitScreen(page, 'box')) && (await waitScreen(pb, 'box'));
+    check('主机出发：两端同时进开局物资', inBox, [await scr(page), await scr(pb)]);
+    const s0 = [await net(page), await net(pb)];
+    check('开局两端局内校验和一致', s0[0].sum && s0[0].sum === s0[1].sum, s0.map((x) => x.sum));
+
+    /* D 物资（共享桌面） */
+    const offP2 = await page.evaluate(() => [...document.querySelectorAll('[data-act="boxGive"]')].filter((e) => /^p2:/.test(e.dataset.arg)).every((e) => e.hasAttribute('data-off')));
+    check('主机页：2P 的"给"按钮都挂 data-off', offP2);
+    await clickSel(page, '[data-act="boxGive"][data-arg="p1:0"]');
+    await waitFn(pb, () => { const r = window.__run.state(); return !!(r && r.step && r.step.own && r.step.own.p1 === 0); });
+    await clickSel(pb, '[data-act="boxGive"][data-arg="p2:1"]');
+    await waitFn(page, () => { const r = window.__run.state(); return !!(r && r.step && r.step.own && r.step.own.p2 === 1); });
+    await clickSel(page, '[data-act="boxTake"]');
+    check('主机先点"收下"：先到地图（开局物资后面没有别的步骤）', await waitScreen(page, 'map', 4000), await scr(page));
+    check('主机等待条：搭档还在挑物资，可以先投票', await waitFn(page, () => /先投票/.test((document.querySelector('[data-ts="netBar"]') || {}).textContent || ''), null, 4000), await barText(page));
+    check('只有一人点了"收下"时客户端还在物资页', (await scr(pb)) === 'box');
+    check('客户端等待条：主机已选好物资、先去地图了', await waitFn(pb, () => /先去地图/.test((document.querySelector('[data-ts="netBar"]') || {}).textContent || ''), null, 4000), await barText(pb));
+    await barClear(pb, '[data-act="boxTake"]', '物资"收下"', W, H);
+    await shotB('box_wait');
+    await clickSel(pb, '[data-act="boxTake"]');
+    check('两人都"收下"：两端进地图', (await waitScreen(page, 'map')) && (await waitScreen(pb, 'map')));
+
+    /* E 地图投票 */
+    for (const p of [page, pb]) { if (await p.evaluate(() => document.querySelector('.sm-map') && document.querySelector('.sm-map').classList.contains('is-plan'))) await clickSel(p, '[data-ts="mapGo"]'); }
+    await c.wait(1100);
+    const reach = '#rn-nodes .sn.is-reach .hit';
+    const hp = await hitPoint(page, reach);
+    check('主机：可达节点点得到', !!hp);
+    if (hp) { await page.mouse.move(hp.x, hp.y, { steps: 4 }); await page.mouse.down(); await page.mouse.up(); }
+    check('主机投票后仍在地图（等搭档）', await waitFn(page, () => { const s = window.__run.state(); return !!(s && !s.step && s.mv && s.mv.p1); }, null, 4000));
+    const voted = await page.evaluate(() => { const s = window.__run.state(); return s && s.mv ? s.mv.p1 : null; });
+    check('客户端：看到主机的投票针', await waitFn(pb, () => document.querySelectorAll('.sm-pin.ts-p1').length === 1, null, 5000));
+    check('客户端：等待条提示"跟着投"', await waitFn(pb, () => /投了/.test((document.querySelector('[data-ts="netBar"]') || {}).textContent || ''), null, 3000));
+    await shotB('map_vote');
+    await c.wait(400);
+    const q = await hitPoint(pb, `#rn-nodes [data-node="${voted}"] .hit`);
+    check('客户端：主机投的节点点得到', !!q, voted);
+    if (q) { await pb.mouse.move(q.x, q.y, { steps: 4 }); await pb.mouse.down(); await pb.mouse.up(); }
+    const inBattle = (await waitScreen(page, 'battle', 8000)) && (await waitScreen(pb, 'battle', 8000));
+    check('投票一致：两端一起进战斗', inBattle, [await scr(page), await scr(pb)]);
+
+    /* F 战斗：同时出牌、预备可见、结束回合 */
+    const ready = async (p) => waitFn(p, () => window.__ts && window.__ts.state() && window.__ts.state().phase === 'player' && window.__ts.vm().mode === 'lan', null, 20000);
+    check('两端战斗就绪（vm.mode = lan）', (await ready(page)) && (await ready(pb)));
+    const v1 = await page.evaluate(() => window.__ts.vm()), v2 = await pb.evaluate(() => window.__ts.vm());
+    check('本机座位：主机 p1、客户端 p2', v1.local === 'p1' && v2.local === 'p2', [v1.local, v2.local]);
+    await page.evaluate(() => window.__ts.idle()); await pb.evaluate(() => window.__ts.idle());
+    const sumEq = async () => { const a = await page.evaluate(() => window.__ts.checksum()), b = await pb.evaluate(() => window.__ts.checksum()); return a === b; };
+    check('开战两端战斗校验和一致', await sumEq());
+    // 手牌层按座位各有一份（热座切换复用同一套），局域网里搭档那份整体藏起；搭档面板只给张数
+    const hid = await pb.evaluate(() => { const l = [...document.querySelectorAll('[data-ts="card"][data-pid="p1"]')]; return { n: l.length, shown: l.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length, panel: !!document.querySelector('[data-ts="partner"]') && document.querySelector('[data-ts="partner"]').checkVisibility() }; });
+    check('客户端看不到主机的手牌（手牌层藏起，搭档面板可见）', hid.shown === 0 && hid.panel, hid);
+    // 主机选中一张牌 → 客户端看到"预备中"
+    const card1 = await page.evaluate(() => { const e = document.querySelector('[data-ts="card"][data-pid="p1"]'); return e ? e.dataset.uid : null; });
+    if (card1) await clickSel(page, `[data-ts="card"][data-pid="p1"][data-uid="${card1}"]`);
+    const prepSeen = await waitFn(pb, () => { const v = window.__ts.vm(); return !!(v.prep && v.prep.p1); }, null, 3000);
+    check('主机选中一张牌：客户端 vm.prep.p1 有值（presence）', prepSeen);
+    check('客户端画出主机的"预备中"', await waitFn(pb, () => !!document.querySelector('[data-ts="prep"][data-pid="p1"]'), null, 2000));
+    await shotB('battle_prep');
+    await page.keyboard.press('Escape');
+    check('主机取消选中：客户端的预备中跟着清掉', await waitFn(pb, () => { const v = window.__ts.vm(); return !(v.prep && v.prep.p1); }, null, 3000));
+    // 同时出牌（speed 0），每轮两端对账
+    await page.evaluate(() => window.__ts.speed(0)); await pb.evaluate(() => window.__ts.speed(0));
+    let rounds = 0, simul = 0, mism = 0, enemyTurns = 0, lastTurn = 0;
+    for (let i = 0; i < 400; i++) {
+      const SA = await page.evaluate(() => window.__ts.state());
+      if (!SA || SA.phase === 'won' || SA.phase === 'lost') break;
+      const SB = await pb.evaluate(() => window.__ts.state());
+      const ca = bot(SA, 'p1'), cb = bot(SB, 'p2');
+      if (ca && cb) simul++;
+      await Promise.all([ca ? page.evaluate((x) => window.__ts.dispatch(x), ca) : null, cb ? pb.evaluate((x) => window.__ts.dispatch(x), cb) : null]);
+      // 等两端的已接受指令数对齐（客户端的指令要经主机定序回来）
+      await waitFn(page, () => true, null, 50);
+      for (let k = 0; k < 40; k++) {
+        const la = await page.evaluate(() => window.__ts.log().length), lb = await pb.evaluate(() => window.__ts.log().length);
+        if (la === lb) break;
+        await c.wait(25);
+      }
+      await page.evaluate(() => window.__ts.idle()); await pb.evaluate(() => window.__ts.idle());
+      if (!(await sumEq())) mism++;
+      const t = (await page.evaluate(() => window.__ts.state().turn)) || 0;
+      if (t > lastTurn) { if (lastTurn) enemyTurns++; lastTurn = t; }
+      rounds++;
+    }
+    const endA = await page.evaluate(() => window.__ts.state().phase), endB = await pb.evaluate(() => window.__ts.state().phase);
+    check('战斗打完（两端同一个胜负）', (endA === 'won' || endA === 'lost') && endA === endB, [endA, endB]);
+    check(`两人同时出牌 ${simul} 次、跨过 ${enemyTurns} 个敌方回合（都准备后敌人才行动）`, simul > 3 && enemyTurns >= 1, { simul, enemyTurns, rounds });
+    check('全程每轮两端战斗校验和一致', mism === 0, { mism, rounds });
+    await c.shot('battle_end_host');
+
+    /* G 胜利 → 各自领取奖励 → 奖励赠予 */
+    await page.waitForSelector('[data-ts="runBattleEnd"]:not([hidden])', { timeout: 6000 }).catch(() => {});
+    await pb.waitForSelector('[data-ts="runBattleEnd"]:not([hidden])', { timeout: 6000 }).catch(() => {});
+    await clickSel(page, '[data-ts="runBattleEnd"] [data-act="bendGo"]');
+    if (endA === 'lost') {
+      check('团灭：主机进结算', await waitScreen(page, 'result'));
+      await clickSel(pb, '[data-ts="runBattleEnd"] [data-act="bendGo"]');
+      check('团灭：客户端进结算', await waitScreen(pb, 'result'));
+      warn('贪心出牌输了这一场：奖励赠予一段跳过（换种子 / 数值变化导致；联机同步本身已验证）');
+    } else {
+      check('主机领奖后进奖励', await waitScreen(page, 'reward'));
+      await c.wait(300);
+      check('客户端还没点"领取奖励"时仍看着战斗结束面板', await pb.evaluate(() => { const e = document.querySelector('[data-ts="runBattleEnd"]'); return !!e && !e.hidden; }));
+      await clickSel(pb, '[data-ts="runBattleEnd"] [data-act="bendGo"]');
+      check('客户端领奖后进奖励', await waitScreen(pb, 'reward'));
+      const rw = await page.evaluate(() => window.__run.state().step);
+      check('主机页：2P 那一栏的按钮挂 data-off', await page.evaluate(() => (() => { const l = [...document.querySelectorAll('[data-ts="rewardCol"][data-pid="p2"] :is([data-act="rpick"], [data-act="rgift"], [data-act="rskip"], [data-act="ungift"])')]; return l.length > 0 && l.every((e) => e.hasAttribute('data-off')); })()));
+      const giftId = rw.cols.p1.opts[1] && rw.cols.p1.opts[1].id;
+      await hoverSel(page, '[data-ts="rewardSlot"][data-pid="p1"][data-i="1"]');
+      await c.wait(200);
+      let gp = await clickSel(page, '[data-ts="rewardSlot"][data-pid="p1"][data-i="1"] [data-act="rgift"]');
+      if (!gp) { warn('"送给搭档"按钮点不到（悬停才出现），改用 A.cmd 发同一条指令'); await page.evaluate(() => window.__run.app.cmd({ t: 'rgift', pid: 'p1', who: 'p1', i: 1 })); }
+      check('客户端：看到主机送来的第 4 个选项', await waitFn(pb, () => !!document.querySelector('[data-ts="rewardSlot"][data-pid="p2"][data-i="r"]'), null, 4000));
+      await shotB('reward_gift');
+      await clickSel(pb, '[data-ts="rewardSlot"][data-pid="p2"][data-i="r"] .rn-slot-c');
+      await clickSel(page, '[data-ts="rewardSlot"][data-pid="p1"][data-i="0"] .rn-slot-c');
+      const deck2 = (await page.evaluate(() => window.__run.state().P.p2.deck.length));
+      await waitFn(page, () => { const r = window.__run.state(); const s = r && r.step; return !!(s && s.cols && s.cols.p2.done && s.cols.p1.done); }, null, 4000);
+      await clickSel(page, '[data-act="rnext"]');
+      check('主机点继续：先到地图（奖励还等客户端）', await waitScreen(page, 'map', 4000), await scr(page));
+      check('主机先到地图时奖励还没入组', await page.evaluate(() => { const s = window.__run.state(); return !!(s.step && s.step.t === 'reward' && !s.step.cols.p1.locked); }));
+      check('主机等待条：搭档还在选奖励，可以先投票', /先投票/.test(await barText(page)), await barText(page));
+      await c.shot('reward_ahead_map');
+      const posA = await page.evaluate(() => window.__run.state().pos);
+      const early = await voteNode(page, null, c);
+      check('主机先投票：记下、不出发', !!early && (await waitFn(page, (n) => { const s = window.__run.state(); return !!(s.mv && s.mv.p1 === n); }, early, 4000)) && (await page.evaluate(() => window.__run.state().pos)) === posA, early);
+      check('客户端：还在奖励页、看到"主机先去地图了（投了…）"', (await scr(pb)) === 'reward' && (await waitFn(pb, () => /先去地图/.test((document.querySelector('[data-ts="netBar"]') || {}).textContent || ''), null, 4000)), await barText(pb));
+      await shotB('reward_mate_ahead');
+      await clickSel(pb, '[data-act="rnext"]');
+      check('两人都点继续：两端回地图', (await waitScreen(page, 'map')) && (await waitScreen(pb, 'map')));
+      check('客户端：看到主机先投的针', await waitFn(pb, () => document.querySelectorAll('.sm-pin.ts-p1').length === 1, null, 5000));
+      const P2 = await pb.evaluate(() => window.__run.state().P.p2.deck);
+      check('2P 牌组多了主机送的那张', P2.length === deck2 + 1 && P2[P2.length - 1].id === giftId, { n: P2.length, deck2, last: P2[P2.length - 1], giftId });
+      const s1 = [await net(page), await net(pb)];
+      check('奖励后两端局内校验和一致', s1[0].sum === s1[1].sum, s1.map((x) => x.sum));
+      await c.shot('map_after'); await shotB('map_after');
+
+      /* H 营地并行：主机直接造一个营地（不经地图）并下发快照 */
+      await page.evaluate(() => { const A = window.__run.app, r = A.run; r.mv = null; r.step = window.__run.flow.mkCamp(false); r.steps = []; A.render(); A.net.resync(); });
+      check('营地：两端进营地', (await waitScreen(page, 'camp')) && (await waitScreen(pb, 'camp')));
+      await clickSel(page, '[data-act="camp"][data-arg="p1:smith"]');
+      await clickSel(pb, '[data-act="camp"][data-arg="p2:smith"]');
+      check('营地：两人都选了锻星', await waitFn(page, () => { const s = window.__run.state(); return !!(s.step && s.step.ch && s.step.ch.p1 === 'smith' && s.step.ch.p2 === 'smith'); }, null, 4000));
+      await clickSel(page, '[data-act="campGo"]');
+      check('营地：主机点结算后等搭档（等待条）', (await scr(page)) === 'camp' && (await waitFn(page, () => /等/.test((document.querySelector('[data-ts="netBar"]') || {}).textContent || ''), null, 4000)), await barText(page));
+      await barClear(page, '[data-act="campGo"]', '营地"结算"', W, H);
+      await c.shot('camp_wait');
+      await clickSel(pb, '[data-act="campGo"]');
+      const both = (await waitScreen(page, 'pick', 6000)) && (await waitScreen(pb, 'pick', 6000));
+      check('营地两人都锻星：两端同时进各自的选牌页', both, [await scr(page), await scr(pb)]);
+      const lanes = await page.evaluate(() => { const s = window.__run.state(); return s.lanes ? [s.lanes.p1.length, s.lanes.p2.length, s.step] : null; });
+      check('两条车道各一步、共享步骤已走完', lanes && lanes[0] === 1 && lanes[1] === 1 && lanes[2] === null, lanes);
+      await c.shot('camp_pick_host'); await shotB('camp_pick_client');
+      // 客户端先挑完
+      await clickSel(pb, '.rn-pk-c[data-act="pkSel"]:not([data-off])');
+      await clickSel(pb, '[data-act="pkGo"]');
+      check('客户端先挑完：回到地图（主机还在挑）', (await waitScreen(pb, 'map', 4000)) && (await scr(page)) === 'pick');
+      check('客户端等待条：主机在挑牌、可以先投票', await waitFn(pb, () => /在挑牌/.test((document.querySelector('[data-ts="netBar"]') || {}).textContent || ''), null, 3000), await barText(pb));
+      const posB = await pb.evaluate(() => window.__run.state().pos);
+      const nb2 = await voteNode(pb, null, c);
+      check('客户端先投票：记下、不出发', !!nb2 && (await waitFn(page, (n) => { const s = window.__run.state(); return !!(s.mv && s.mv.p2 === n); }, nb2, 4000)) && (await pb.evaluate(() => window.__run.state().pos)) === posB, nb2);
+      await shotB('camp_lane_vote');
+      await clickSel(page, '.rn-pk-c[data-act="pkSel"]:not([data-off])');
+      await clickSel(page, '[data-act="pkGo"]');
+      check('主机挑完：回到地图', await waitScreen(page, 'map', 4000));
+      check('主机：看到客户端先投的针', await waitFn(page, () => document.querySelectorAll('.sm-pin.ts-p2').length === 1, null, 5000));
+      const s2 = [await net(page), await net(pb)];
+      check('营地并行后两端局内校验和一致', s2[0].sum === s2[1].sum, s2.map((x) => x.sum));
+      await voteNode(page, nb2, c);
+      const go2 = (await waitScreen(page, 'battle', 8000)) && (await waitScreen(pb, 'battle', 8000));
+      check('主机点同一个节点：一起出发进战斗', go2, [await scr(page), await scr(pb)]);
+      // 第二场：客户端开的必须是这一场（旧的开战配置只用一次，测试开发岗 autoplay 报"第二场开成上一场"）
+      let same2 = null;
+      for (let i = 0; i < 60 && go2; i++) {
+        const a = await page.evaluate(() => (window.__ts && window.__ts.state() ? { enc: window.__ts.config().enc, sum: window.__ts.checksum() } : null));
+        const b = await pb.evaluate(() => (window.__ts && window.__ts.state() ? { enc: window.__ts.config().enc, sum: window.__ts.checksum() } : null));
+        same2 = [a, b];
+        if (a && b && a.enc === b.enc && a.sum === b.sum) break;
+        await c.wait(100);
+      }
+      check('第二场：两端开的是同一场（遭遇一致、战斗校验和一致）', !!(same2 && same2[0] && same2[1] && same2[0].enc === same2[1].enc && same2[0].sum === same2[1].sum), same2);
+    }
+    const nA = await net(page), nB = await net(pb);
+    check('全程没有对账失败（两端 desyncs = 0）', nA.desyncs === 0 && nB.desyncs === 0, { host: nA.desyncs, client: nB.desyncs });
+    await checkErrors(page, '主机');
+    await checkErrors(pb, '客户端');
+    check('客户端没有页面错误', logsB.filter((l) => l.startsWith('[pageerror]')).length === 0, logsB.slice(0, 5));
+  } finally {
+    await ctxB.close();
+    if (srv) srv.kill();
+  }
+  summary('lan_duo');
+}

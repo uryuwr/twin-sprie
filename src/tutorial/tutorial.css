@@ -1,0 +1,50 @@
+/* 新手提示（新手教学岗 2026-11-21）：啾比气泡 + 指向高亮 + 星魂教学兜底对话框。
+ * 视觉按 UI 视觉系统 v2：瓷面板一层框（--edge 发丝 + --elev-3），正文黑体 400 17px；金色只给指向高亮（聚焦环 --focus-ring-dark）。
+ * 整层不吃指针（不挡点击），只有关闭钮吃，命中区 ≥ 64（::after 外扩）。动画只在出现时一次性 WAAPI（bubble.js），这里没有任何 animation / 循环。
+ * 类名一律 tu- 前缀（UI设计/坑.md #20）。 */
+.tu-layer { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; z-index: var(--z-tutor); }
+.tu-ring { position: absolute; left: 0; top: 0; box-sizing: border-box; border-radius: var(--radius-m); transform-origin: 50% 50%;
+  box-shadow: var(--focus-ring-dark), 0 0 18px 2px rgba(255, 214, 120, 0.45); }
+.tu-ring[hidden], .tu-bub[hidden] { display: none; }
+
+.tu-bub { position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: var(--tu-bub-w);
+  display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) 52px var(--sp-3) var(--sp-3);
+  border-radius: var(--radius-l); color: var(--text); background: linear-gradient(180deg, var(--porcelain-hi), var(--porcelain) 80px);
+  box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-3); }
+.tu-av { flex: none; width: var(--tu-av); height: var(--tu-av); object-fit: contain; transform-origin: 50% 60%; user-select: none; }
+.tu-t { margin: 0; min-width: 0; font: var(--fw-body) var(--fs-s-ui)/var(--lh-body) var(--font-ui); letter-spacing: 0; }
+/* 箭头：一枚小菱形贴在朝向目标的那条边上，位置 = 目标中心（bubble.js 写 --tu-ax / --tu-ay） */
+.tu-bub::before { content: ""; position: absolute; width: 14px; height: 14px; background: var(--porcelain); transform: rotate(45deg);
+  box-shadow: 1px 1px 0 var(--line-w) var(--edge); }
+.tu-bub[data-side="top"]::before { left: calc(var(--tu-ax, 50%) - 7px); bottom: -7px; }
+.tu-bub[data-side="bottom"]::before { left: calc(var(--tu-ax, 50%) - 7px); top: -7px; box-shadow: -1px -1px 0 var(--line-w) var(--edge); }
+.tu-bub[data-side="right"]::before { top: calc(var(--tu-ay, 50%) - 7px); left: -7px; box-shadow: -1px 1px 0 var(--line-w) var(--edge); }
+.tu-bub[data-side="left"]::before { top: calc(var(--tu-ay, 50%) - 7px); right: -7px; box-shadow: 1px -1px 0 var(--line-w) var(--edge); }
+/* 关闭钮：B4 形，视觉 36，命中 64；只有它吃指针 */
+.tu-x { position: absolute; right: var(--sp-2); top: 50%; width: 36px; height: 36px; margin: -18px 0 0; padding: 0; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--text-dim); cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center;
+  font: var(--fw-em) var(--fs-m)/1 var(--font-ui); transition: background-color var(--mo-t2) var(--ease-enter); }
+.tu-x::after { content: ""; position: absolute; left: 50%; top: 50%; width: var(--hit-min); height: var(--hit-min); transform: translate(-50%, -50%); }
+.tu-x:hover { background: var(--surf-hover); color: var(--text); }
+.tu-x:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* 星魂教学兜底对话框（剧情演出岗的 src/story/dialog.js 在时不用它）：吃指针（暂停期间点任意处 = 下一页） */
+.tu-dlg-layer { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: auto; z-index: var(--z-tutor); background: rgba(8, 10, 26, 0.22); cursor: pointer; }
+.tu-dlg { position: absolute; left: 280px; width: 1040px; bottom: 40px; box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-5) var(--sp-6); }
+.tu-dlg-layer.is-top .tu-dlg { bottom: auto; top: 40px; }
+.tu-dlg-av { flex: none; width: 120px; height: 120px; object-fit: contain; user-select: none; }
+.tu-dlg-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.tu-dlg-n { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.tu-dlg-t { margin: 0; font: var(--fw-body) var(--fs-m)/var(--lh-body) var(--font-ui); }
+.tu-dlg-f { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-3); }
+.tu-dlg-i { font: var(--fw-num) var(--fs-num)/1 var(--font-num); color: var(--text-dim); }
+
+/* 出牌顺序提示（只在教学关卡）：手牌上沿之外的小标签（P3 靛嵌片口径：靛底瓷白字，平底无边 = 只读标签）+ 能吃到搭档星痕加成时的牌外缘柔光。
+ * 标签底边压进卡牌上沿 4px（只压口沿，不碰卡面禁区）；柔光只有外圈（box-shadow），不盖卡面。都是静态样式，出现时 order_hints.js 淡入一次。 */
+.tu-order { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
+.tu-order[hidden], .tu-otag[hidden], .tu-oglow[hidden] { display: none; }
+.tu-otag { position: absolute; left: 0; top: 0; padding: 2px var(--sp-3); border-radius: var(--radius-pill); white-space: nowrap;
+  background: var(--indigo); color: var(--text-on-indigo); font: var(--fw-em) var(--fs-xs)/1.25 var(--font-ui); box-shadow: var(--elev-1); }
+.tu-otag[data-k="finish"] { background: var(--indigo-2); }
+.tu-otag[data-glow] { color: var(--gold-bright); box-shadow: 0 0 0 1px var(--gold-bright), var(--elev-1); }
+.tu-oglow { position: absolute; left: 0; top: 0; border-radius: var(--card-r); box-shadow: 0 0 0 2px var(--gold-bright), 0 0 18px 6px rgba(255, 214, 120, 0.5); }

@@ -1,0 +1,81 @@
+/* 新手提示表（新手教学岗 2026-11-21；设计 doc/twin-spire/design/新手教学_v1.md §2）。
+ * 每条：id（存档里的键，改了旧存档会重弹）、group（设计文档里的概念）、where（battle / run）、text（模板，{名} 现填）。
+ * 模板占位：{me} 本机角色名、{mate} 搭档名、{who} 事件涉及的角色名、{cost}/{pct}/{aid}… 从 core.RULES 现算（规则单一来源，不手写数字）。
+ * 文案口径：啾比的口吻、一句话、≤ 2 行（气泡宽 420，17px 约 24 字一行）；不写性别（{mate} 现填名字，玩法系统/坑.md #52）。 */
+import * as core from '../core/index.js';
+import { TERM } from '../battle/constellation/index.js';   // 星位盘 / 连星 / 合体技的界面用词只在那里定义
+
+const R = core.RULES;
+const pct = (x) => Math.round(x * 100);
+
+/** 现算的数字（规则单一来源）。 */
+export function nums() {
+  return {
+    cost: R.reviveCost, pct: pct(R.reviveHpPct), block: R.soulBlock, draw: R.soulDraw, mark: R.soulMark,
+    down: R.downMult, formed: core.REWARD.formedAt, board: TERM.board, form: TERM.form, combo: TERM.combo,
+  };
+}
+
+export const TIPS = Object.freeze({
+  // —— 战斗：第一场引导（只做高亮，不改规则；整段算一条 b.guide）——
+  'b.guide.mark':   { group: '首场引导', where: 'battle', text: '先刻印：用这张打敌人，留下{me}的星痕' },
+  'b.guide.det':    { group: '首场引导', where: 'battle', text: '{mate}的星痕已经在了：用这张去引爆它！' },
+  'b.guide.switch': { group: '首场引导', where: 'battle', text: '下一步在{mate}手里：按 Tab（或点这里）换过去' },
+  'b.order':        { group: '出牌顺序', where: 'battle', text: '"起手"的先出（刻印、盖伏星、挺身），"收尾"的后出；发亮的现在出最划算' },
+  // —— 战斗：核心概念第一次出现 ——
+  'b.mark':    { group: '星痕', where: 'battle', text: '这是{who}的星痕。自己的星星点不着，只有{mate}能引爆它哦' },
+  'b.det':     { group: '星痕', where: 'battle', text: '引爆！搭档的星痕每层都加伤害，引爆后星痕就用掉了' },
+  'b.echo':    { group: '回响', where: 'battle', text: '回响：引爆后敌人身上留下一层引爆者的星痕——轮到对方来接' },
+  'b.trap':    { group: '伏星', where: 'battle', text: '伏星：盖在自己或{mate}身前，敌人行动时按条件翻开；对{mate}是明牌' },
+  'b.prep':    { group: '同时出牌', where: 'battle', text: '两人同一回合出牌，顺序随你们；选中的牌换人后会"预备中"留在头顶' },
+  'b.prepLan': { group: '同时出牌', where: 'battle', text: '{mate}正在预备这张牌，虚线指着要打谁——你们是同时出牌的' },
+  'b.gaze':    { group: '点名', where: 'battle', text: '点名：它这回合要打{who}，线的颜色就是被打的人' },
+  'b.sweep':   { group: '横扫', where: 'battle', text: '横扫：所有人都挨打，两个人都要防' },
+  'b.unknown': { group: '凝视：？', where: 'battle', text: '凝视：？——出手时才决定打谁，两个人都可能挨打' },
+  'b.reveal':  { group: '亮牌', where: 'battle', text: '亮牌：把手牌亮给{mate}看（不亮只显示张数），方便商量谁先出' },
+  'b.const':   { group: '首领星位盘', where: 'battle', text: '{board}：出牌点亮星位，两种颜色一起连成图形就是{form}' },
+  'b.link':    { group: '连星', where: 'battle', text: '连成了{form}！每回合最多一个，连够了就能解锁{combo}' },
+  'b.combo':   { group: '合体技', where: 'battle', text: '{combo}解锁了：两个人都按下才发动，每场一次' },
+  // —— 战斗：星魂（第一次有人倒下：热座暂停讲解，联机改成不暂停的气泡）——
+  'b.soul':    { group: '星魂', where: 'battle', text: '{who}变成了星魂：每回合能帮{mate}一次；{mate}花 {cost} 能量能唤醒，赢了也会复活' },
+  'b.soulAid': { group: '星魂', where: 'battle', text: '星魂之助：每回合一次，护佑 +{block} 格挡 / 星引抽 {draw} / 星印刻 {mark} 层' },
+  'b.revive':  { group: '星魂', where: 'battle', text: '唤醒：花 {cost} 能量把{mate}拉回来，回 {pct}% 生命，每场一次' },
+  // —— 局内 ——
+  'r.plan':     { group: '推荐路线', where: 'run', text: '路线推荐：点一个看看会经过什么；"采用推荐"就写进你们的计划' },
+  'r.vote':     { group: '地图投票', where: 'run', text: '点你想去的地方，{mate}也会点。一样就出发！' },
+  'r.voteSolo': { group: '地图投票', where: 'run', text: '点你们想去的地方：单人双控时一点就是两个人一起投' },
+  'r.cst':      { group: '流派星座', where: 'run', text: '星座徽章：这张卡属于哪个流派、已点亮几颗；集齐 {formed} 颗就成型' },
+  'r.gift':     { group: '赠予', where: 'run', text: '适合{mate}的牌？指着它点"送给{mate}"，会变成{mate}的第 4 个选项' },
+  'r.giftRecv': { group: '赠予', where: 'run', text: '{mate}送了你一张，选不选都行哦' },
+  'r.shop':     { group: '商店代付', where: 'run', text: '点卡 = 货架主人自己买；指着卡会出现"代付"：让{mate}替你付钱' },
+});
+
+/** 星魂现场教学的几页（热座暂停时用剧情对话框逐页讲）。 */
+export function soulPages(c) {
+  const n = nums();
+  return [
+    `{who}倒下了，变成了星魂……别慌！星魂没有手牌，但还在战斗里。`,
+    `星魂每回合能给{mate}一次"星魂之助"：护佑 +${n.block} 格挡、星引抽 ${n.draw} 张、星印给敌人刻 ${n.mark} 层星痕，三选一。`,
+    `{mate}可以花 ${n.cost} 能量"唤醒"{who}，回 ${n.pct}% 生命，每场一次。有人倒下时，敌人的攻击也会变弱。`,
+    `就算没人唤醒，赢下这一场后也会以 ${n.pct}% 生命复活。两个人都倒下才算输——加油！`,
+  ].map((t) => fill(t, c));
+}
+
+/** 填模板：{me} {mate} {who} + nums()。缺的占位原样去掉花括号（不把键名漏给玩家）。 */
+export function fill(t, c) {
+  const n = nums();
+  return String(t).replace(/\{(\w+)\}/g, (m, k) => {
+    if (c && c[k] != null) return String(c[k]);
+    if (n[k] != null) return String(n[k]);
+    return k === 'mate' ? '搭档' : k === 'who' || k === 'me' ? '你' : '';
+  });
+}
+
+/** 一条提示的显示文案。 */
+export function tipText(id, c) {
+  const t = TIPS[id];
+  return t ? fill(t.text, c) : '';
+}
+
+/** 设计文档 / 单测用：全部 id（不含首场引导的四步）。 */
+export const CORE_TIP_IDS = Object.keys(TIPS).filter((k) => !k.startsWith('b.guide.'));

@@ -1,0 +1,22 @@
+{
+  "name": "twin-spire",
+  "version": "0.0.1",
+  "private": true,
+  "description": "双人合作爬塔肉鸽卡牌（代号）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "prebuild": "node tools/fonts/check.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "smoke": "node tools/run.mjs smoke",
+    "lan": "npm run build && node tools/lan_server.mjs",
+    "lan:serve": "node tools/lan_server.mjs",
+    "test:net": "node tools/net/test_net.mjs",
+    "fonts": "node tools/fonts/charset.mjs --write && python -P tools/fonts/build.py && node tools/fonts/check.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.0",
+    "vite": "^6.4.6"
+  }
+}

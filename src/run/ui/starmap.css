@@ -1,0 +1,262 @@
+/* 主页② 星盘仪 + 地图 A 星盘投影（页面落地 v1，美术策划 2026-11-21）。来源：doc/twin-spire/ui/页面重设计_v2（草图）；面板 / 按钮用 src/ui/components.css 的 ui- 配方。
+ * 规则：只动 transform / opacity；没有 infinite；没有 backdrop-filter；SVG filter 不做动画。地图的类名一律 sn- / se- / sr- / sm- 前缀（旧地图的 .mn / .me-* 规则还在 run.css 里，不能撞）。 */
+
+/* —— 全局舞台透出来：主页、地图的局内舞台底色让掉（没有全局舞台时下面两条兜底渐变照常）—— */
+#app[data-gstage="home"] #rn-stage, #app[data-gstage="astro"] #rn-stage { background: transparent; }
+.hv-page, .sm-map { position: absolute; inset: 0; }
+#app:not([data-gstage]) .hv-page { background: radial-gradient(ellipse at 40% 50%, #2b3163 0%, #1d2245 55%, #141832 100%); }
+#app:not([data-gstage]) .sm-map { background: radial-gradient(ellipse at 50% 50%, #3b4270 0%, #232a52 60%, #161a36 100%); }
+
+/* ===================== 图标（src/ui/icons.js 的样式串）===================== */
+.si{fill:none;stroke:currentColor;stroke-width:var(--si-w,1.6);stroke-linecap:round;stroke-linejoin:round;overflow:visible;flex:none;vertical-align:middle}
+.si .f{fill:currentColor;stroke:none}
+.si .a{fill:var(--si-a,currentColor);stroke:none;transform-box:fill-box;transform-origin:center;transition:transform var(--mo-t2,160ms) var(--ease-enter,ease-out)}
+.si .h{opacity:.5}
+.si[data-s="16"]{--si-w:2.05}.si[data-s="24"]{--si-w:1.6}.si[data-s="32"]{--si-w:1.45}.si[data-s="48"]{--si-w:1.25}
+.si[data-s="16"] .h{opacity:0}
+:hover>.si .a,.is-hover .si .a,.si.is-hover .a{transform:scale(1.32)}
+.si.si-off,.si-off .si{opacity:.38}.si.si-off .a,.si-off .si .a{fill:currentColor;transform:scale(.8)}
+.ts-p1 .si,.si.ts-p1{color:var(--c-p1)}.ts-p2 .si,.si.ts-p2{color:var(--c-p2)}
+.si-glow{display:inline-grid;place-items:center;border-radius:50%;background:radial-gradient(farthest-side,var(--si-glow,rgba(255,246,228,.34)) 0%,var(--si-glow2,rgba(255,246,228,.12)) 58%,transparent 100%)}
+.si-relief{display:inline-grid;place-items:center;border-radius:50%;color:var(--text,#1b2040);--si-a:var(--gold-deep,#8c6a2a);background:radial-gradient(circle at 36% 30%,var(--porcelain-hi,#fbf9f4) 0%,var(--porcelain,#f3eee3) 52%,var(--porcelain-2,#e4ddcf) 100%);box-shadow:inset 0 1px 1px var(--glaze-hi,rgba(255,255,255,.85)),inset 0 -2px 4px rgba(20,24,50,.16),0 2px 6px rgba(12,16,40,.32)}
+
+/* ===================== 主页② 星盘仪 ===================== */
+.hv-page > * { position: absolute; }
+.hv-ver { right: 28px; bottom: 22px; margin: 0; font-size: 15px; color: var(--text-on-indigo-dim); }
+.hv-title { color: var(--porcelain-hi); }
+.hv-sds { left: 0; top: 0; width: 0; height: 0; }
+.hv-sds > * { position: absolute; }
+.hv-sd { display: block; pointer-events: none; -webkit-user-drag: none; filter: drop-shadow(-1px -1px 0 rgba(248,240,220,.35)) drop-shadow(0 0 1.5px rgba(29,34,69,.9)); }
+.hv-sdsh { width: 120px; height: 18px; border-radius: 50%; background: radial-gradient(farthest-side, rgba(20,24,50,.55), rgba(20,24,50,0)); }
+.hv-title { left: 1086px; top: 62px; width: 460px; }
+.hv-logo { display: flex; align-items: center; gap: 12px; font: var(--fw-num, 600) 60px/1.2 var(--font-num); letter-spacing: .04em; color: var(--porcelain-hi); }
+.hv-twin { position: relative; width: 40px; height: 40px; flex: none; }
+.hv-twin i { position: absolute; top: 4px; width: 32px; height: 32px; clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%); }
+.hv-twin .s1 { left: -2px; background: var(--c-p1); }
+.hv-twin .s2 { left: 10px; background: var(--c-p2); opacity: .92; }
+.hv-strand { display: block; width: 360px; height: 14px; margin: 14px 0 0 2px; overflow: visible; transform-origin: 0 50%; }
+.hv-strand .a { fill: none; stroke: var(--c-p1); stroke-width: 1.4; opacity: .85; }
+.hv-strand .b { fill: none; stroke: var(--c-p2); stroke-width: 1.4; opacity: .85; }
+.hv-strand .d { fill: var(--gold-bright); }
+.hv-sub { margin-top: 16px; display: flex; align-items: baseline; gap: 12px; font: var(--fw-em, 500) var(--fs-m)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow, .12em); color: var(--porcelain-hi); opacity: .9; }
+.hv-sub small { font: var(--fw-body, 400) 15px/1 var(--font-ui); letter-spacing: 0; padding: 4px 8px; border-radius: var(--radius-s); background: var(--surf-on-dark); color: var(--text-on-indigo-dim); }
+.hv-ver { right: 28px; bottom: 22px; font-size: 15px; color: var(--text-on-indigo-dim); }
+.hv-dial { left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; pointer-events: none; }
+.hv-dial .rot { transform-box: view-box; transform-origin: 660px 470px; }
+.hv-dial .porc { fill: url(#hv-g-porc); }
+.hv-dial .porcR { fill: url(#hv-g-porcR); }
+.hv-dial .edge { fill: none; stroke: var(--edge); stroke-width: 1; }
+.hv-dial .edgeS { fill: none; stroke: var(--edge); stroke-width: .8; opacity: .55; }
+.hv-dial .gilt { fill: none; stroke: url(#hv-g-gold); stroke-width: 2; }
+.hv-dial .gilt1 { fill: none; stroke: url(#hv-g-gold); stroke-width: 1.2; }
+.hv-dial .tkd { stroke: var(--gold-deep); stroke-width: 1.1; stroke-linecap: round; }
+.hv-dial .tkb { stroke: var(--gold-bright); stroke-width: 1; opacity: .6; }
+.hv-dial .spec { fill: none; stroke: var(--porcelain-hi); stroke-linecap: round; }
+.hv-dial .self { fill: none; stroke: var(--indigo); stroke-linecap: round; opacity: .14; }
+.hv-dial .band { fill: url(#hv-g-ind); }
+.hv-dial .ins { font: 17px var(--font-ui); letter-spacing: 7px; fill: var(--gold-bright); opacity: .82; }
+.hv-dial .inl { fill: url(#hv-g-cab); stroke: url(#hv-g-gold); stroke-width: 1.2; }
+.hv-dial .spk { fill: var(--gold-bright); }
+.hv-dial .path0 { fill: none; stroke: var(--porcelain); stroke-width: 1.2; stroke-dasharray: 2 6; opacity: .5; stroke-linecap: round; }
+.hv-dial .pl { stroke: var(--indigo); stroke-width: 1; }
+.hv-dial .plOn { fill: none; stroke: var(--gold-bright); stroke-width: 1.4; }
+.hv-dial .plab { font: 15px var(--font-ui); letter-spacing: .12em; fill: var(--text-on-indigo-dim); }
+.hv-dial .plab.on { fill: var(--gold-bright); font-weight: 700; }
+.hv-dial .sh { fill: #0a0c1e; stroke: #0a0c1e; opacity: .32; }
+.hv-dial .rete { fill: none; stroke: var(--porcelain-hi); stroke-width: 2.2; opacity: .85; }
+.hv-dial .strut { stroke: var(--porcelain); stroke-width: 1.4; opacity: .5; }
+.hv-dial .reteG { fill: none; stroke: var(--gold-bright); stroke-width: 1; opacity: .9; }
+.hv-dial .leaf { fill: url(#hv-g-porc); stroke: var(--edge); stroke-width: .7; }
+.hv-dial .leafL { stroke: var(--gold-deep); stroke-width: .9; }
+.hv-dial .orb { fill: none; stroke: var(--porcelain); stroke-width: 1; opacity: .3; stroke-dasharray: 2 5; }
+.hv-dial .p1 { fill: var(--c-p1); } .hv-dial .p2 { fill: var(--c-p2); }
+.hv-dial .glo1 { fill: url(#hv-g-p1); } .hv-dial .glo2 { fill: url(#hv-g-p2); }
+.hv-dial .aliBar { fill: url(#hv-g-porcA); stroke: var(--edge); stroke-width: 1; }
+.hv-dial .aliIn { stroke: url(#hv-g-gold); stroke-width: 1.4; }
+.hv-dial .vane { fill: url(#hv-g-porcA); stroke: var(--edge); stroke-width: .9; }
+.hv-dial .slot { fill: var(--indigo); }
+.hv-dial .hub { fill: url(#hv-g-hub); stroke: var(--edge); stroke-width: 1; }
+.hv-dial .hubI { fill: url(#hv-g-cab); }
+.hv-dial .jwB { fill: url(#hv-g-gold); }
+.hv-dial .jw { fill: url(#hv-g-cab); }
+.hv-dial .jwHalo { fill: url(#hv-g-halo); opacity: 0; transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.hv-dial .jwOn { fill: var(--gold-bright); opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.4); transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter), transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-impact); }
+.hv-dial .is-on .jwOn { opacity: 1; transform: none; } .hv-dial .is-on .jwHalo { opacity: 1; }
+.hv-dial .lead { stroke: var(--gold-bright); stroke-width: 1.2; opacity: .35; transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.hv-dial .is-on .lead { opacity: 1; }
+.hv-dial .offArc { fill: none; stroke: var(--text-mute); stroke-width: 1.6; stroke-linecap: round; }
+.hv-dial .tideRim { fill: none; stroke: var(--porcelain-hi); stroke-width: 40; opacity: 0; }
+.hv-item { width: 440px; height: 88px; padding: 0 0 0 28px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--porcelain-hi); font: inherit; box-sizing: border-box; touch-action: manipulation; }
+.hv-item b { display: block; font: var(--fw-title, 600) var(--fs-xl, 30px)/var(--lh-tight, 1.25) var(--font-title); letter-spacing: var(--ls-title, .04em); opacity: .74; text-shadow: 0 0 3px var(--text-halo-dark), 0 0 12px var(--text-halo-dark); transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.hv-item i { display: block; margin-top: 4px; font: normal var(--fw-body, 400) var(--fs-s-ui)/var(--lh-tight, 1.25) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 0 3px var(--text-halo-dark), 0 0 8px var(--text-halo-dark); transition: color calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.hv-item .mk { position: absolute; left: 2px; top: 16px; width: 16px; height: 16px; background: var(--gold-bright); clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%); transform: scale(0); transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-impact); }
+.hv-item .ul { position: absolute; left: 28px; bottom: 12px; width: 240px; height: 2px; background: linear-gradient(90deg, var(--gold-bright), color-mix(in srgb, var(--gold-bright) 0%, transparent)); transform: scaleX(0); transform-origin: 0 50%; transition: transform calc(var(--mo-t3) * var(--mo-k)) var(--ease-enter); }
+.hv-item.is-on b { opacity: 1; } .hv-item.is-on i { color: var(--porcelain); } .hv-item.is-on .mk { transform: none; } .hv-item.is-on .ul { transform: none; }
+.hv-item[data-off] b { color: var(--text-on-indigo-dim); opacity: .6; }
+.hv-item:focus-visible { outline: none; } .hv-item:focus-visible .ul { transform: none; height: 3px; }
+
+/* ===================== 地图 A 星盘投影 ===================== */
+.sm-map > * { position: absolute; }
+.sm-svg { left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; touch-action: none; cursor: grab; }
+.is-plan .sm-svg { cursor: default; }
+/* 节点：星辉暗晕 + 32px 图标；可达 = 金星芒；当前 = 青 / 琥珀各半的双弧；远层 = 无图标淡星；首领 = 虫洞门 */
+.sn { cursor: pointer; }
+.sn .hit { fill: transparent; stroke: none; }
+.sn .glow { opacity: .5; }
+.sn .spk { fill: none; stroke: var(--gold-bright); stroke-width: 1.3; stroke-linejoin: round; opacity: 0; }
+.sn .core { fill: var(--porcelain-hi); }
+.sn .si { color: var(--porcelain-hi); }
+.sn.is-reach .glow, .sn.is-cur .glow, .sn.is-plan1 .glow, .sn.is-plan2 .glow, .sn.is-rec .glow { opacity: 1; }
+.sn.is-fut .glow { opacity: .75; }
+.sn.is-reach .spk { opacity: .9; }
+.sn.is-B .spk { opacity: .7; }
+.sn.is-rec .spk { opacity: .95; }
+.sn.is-visited .si, .sn.is-past .si { color: var(--text-on-indigo-dim); }
+.sn.is-past { opacity: .4; }
+.is-plan .sn.is-past { opacity: .45 !important; }
+.sn.is-E .si { color: var(--debuff); }
+.sn.is-V .si { color: var(--eclipse); }   /* 异变节点「星蚀之夜」 */
+.sn.is-V .glow { opacity: .85; }
+/* 暗域（第三幕）：看不清类型的节点 = 没有图标的灰点（map.darkView 把 type 换成 X） */
+.sn.is-X .glow { opacity: .22 !important; }
+.sn.is-X .core { opacity: .6 !important; fill: var(--text-on-indigo-dim); }
+.sm-top .dk { margin-left: 2px; padding-left: var(--sp-3); border-left: 1px solid var(--line); font-size: var(--fs-s-ui); color: var(--text-dim); }
+.sn .ring { fill: none; stroke: var(--gold-bright); stroke-width: 1.4; opacity: 0; transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.sn.is-sel .ring, .sn:hover .ring { opacity: 1; }
+.sn .ico { transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); transform-box: fill-box; transform-origin: center; }
+.sn:hover .ico, .sn.is-sel .ico { transform: scale(1.12); }
+.sn .two1 { fill: none; stroke: var(--c-p1); stroke-width: 2.2; }
+.sn .two2 { fill: none; stroke: var(--c-p2); stroke-width: 2.2; }
+.sn .gate { fill: none; stroke: #e4e7ef; stroke-width: 1.6; opacity: .85; }
+.sn .gate2 { fill: none; stroke: #e4e7ef; stroke-width: 1; opacity: .3; }
+.sn .goal { fill: none; stroke-width: 2.4; opacity: 0; }
+.sn.is-goal1 .goal1 { stroke: var(--c-p1); opacity: 1; }
+.sn.is-goal2 .goal2 { stroke: var(--c-p2); opacity: 1; }
+.sn-in { transform-box: fill-box; transform-origin: center; }
+/* 线（地图上唯一的线 = 路线）：两人计划 ＞ 推荐（瓷白虚线 = 未定）＞ 悬停 / 下一步点线 ＞ 将来 .30 ＞ 走不到 .10 */
+.se { fill: none; stroke-linecap: round; }
+.se.walk1 { stroke: var(--c-p1); stroke-width: 1.8; stroke-dasharray: 7 7; }
+.se.walk2 { stroke: var(--c-p2); stroke-width: 1.8; stroke-dasharray: 7 7; stroke-dashoffset: 7; }
+.se.next { stroke: var(--porcelain-hi); stroke-width: 1.8; stroke-dasharray: 1 7; opacity: .95; }
+.se.fut { stroke: var(--porcelain); stroke-width: 1.1; opacity: .30; }
+.se.dead { stroke: var(--porcelain); stroke-width: 1; opacity: .10; }
+.se.case { stroke: var(--space-0); stroke-width: 4; opacity: .28; }
+.se.case.is-dead { opacity: 0; }
+.sr { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.sr.case { stroke: var(--space-0); stroke-width: 7; opacity: .5; }
+.sr.hov { stroke: var(--porcelain-hi); stroke-width: 1.8; stroke-dasharray: 1 7; opacity: .9; }
+.sm-hov .sr.case { stroke-width: 5; opacity: .35; }
+.rseg .sr.case { stroke-width: 7; opacity: .45; }
+.rseg .sr.glow { stroke: var(--porcelain-hi); stroke-width: 9; opacity: .12; }
+.rseg .sr.rec:not(.glow) { stroke: var(--porcelain-hi); stroke-width: 2.6; stroke-dasharray: 7 6; opacity: .95; }
+.pseg .sr.case { stroke-width: 7.5; opacity: .5; }
+.pseg .sr.glow { stroke: var(--pc); stroke-width: 10; opacity: .2; }
+.pseg .sr.core { stroke: var(--pc); stroke-width: 2.8; }
+.pseg.is-both .sr.case { opacity: .32; }
+.pseg.is-both .sr.glow { opacity: .1; }
+.pseg.is-both .sr.core { stroke-width: 2.4; }
+.sm-pin { pointer-events: none; }
+.sm-pin .pb { fill: url(#sm-g-ind); stroke: var(--pc); stroke-width: 2; }
+.sm-pin text { font: var(--fw-em) 15px var(--font-ui); fill: var(--pc); text-anchor: middle; }
+.sm-pin .pt { fill: var(--pc); }
+.sm-tlab { font: var(--fw-num) 17px var(--font-num); fill: var(--gold-bright); text-anchor: middle; opacity: 0; pointer-events: none; }
+
+/* 顶部角标：幕名 · 层数（左上 P2）；设置（右上 B4）；星图总览（右上 B2，总览里藏起来） */
+.sm-top { left: 24px; top: 20px; height: 48px; display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-5) 0 var(--sp-2); border-radius: var(--radius-pill); }
+.sm-top .act { width: 32px; height: 32px; padding: 0; border-radius: 50%; justify-content: center; font: var(--fw-num) 17px var(--font-num); }
+.sm-top .nm { font: var(--fw-title) var(--fs-m)/1 var(--font-title); letter-spacing: var(--ls-title); }
+.sm-top .fl { font-size: var(--fs-s-ui); color: var(--text-dim); }
+.sm-top .fl b { font: var(--fw-num) var(--fs-num) var(--font-num); font-variant-numeric: var(--num-features); color: var(--text); }
+.sm-set { right: 24px; top: 20px; }
+.sm-ovbtn { right: 92px; top: 20px; height: 48px; border-radius: var(--radius-pill); padding: 0 var(--sp-4); }
+.sm-ovbtn .si { color: var(--gold-bright); }
+.sm-ovbtn kbd { font: var(--fw-num) 15px var(--font-num); color: var(--text-on-indigo-dim); padding: 0 2px; }
+.is-plan .sm-ovbtn { display: none; }
+
+/* 推荐芯片（总览顶部一排）：胶囊、珍珠底、无边，选中变靛；"适合现在"一颗金点 */
+.sm-chips { left: 0; top: 84px; width: 1600px; display: flex; justify-content: center; gap: var(--sp-2); pointer-events: none; }
+.sm-chips > * { pointer-events: auto; }
+.sm-map:not(.is-plan) .sm-chips, .sm-map:not(.is-plan) .sm-panel { display: none; }
+.sm-chip { position: relative; height: 64px; min-width: 152px; display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-5) 0 var(--sp-4); cursor: pointer; font: inherit; color: var(--text); text-align: left;
+  background: var(--pearl); border: 0; border-radius: var(--radius-pill); box-shadow: var(--elev-2); transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); touch-action: manipulation; }
+.sm-chip:hover { transform: translateY(-1px); }
+.sm-chip .si { color: var(--text-dim); flex: none; }
+.sm-chip .cn b { display: flex; align-items: center; gap: 6px; font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); }
+.sm-chip .cn small { display: block; margin-top: 4px; font: var(--fw-body) 15px/var(--lh-tight) var(--font-ui); color: var(--text-dim); white-space: nowrap; }
+.sm-chip .cn small .warn { font-style: normal; margin-left: 6px; color: var(--danger-ink); }
+.sm-chip .sug { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+.sm-chip.is-on { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-2); }
+.sm-chip.is-on .si { color: var(--gold-bright); }
+.sm-chip.is-on .cn small { color: var(--text-on-indigo-dim); }
+.sm-chip.is-on .cn small .warn { color: var(--danger); }
+.sm-chip.is-on .sug { background: var(--gold-bright); }
+
+/* 计划面板（总览底部 P1）：给谁规划 · 摘要 · 采用推荐 / 清除 / 开始推进（一屏只有一个 B1） */
+.sm-panel { left: 248px; top: 784px; width: 1104px; height: 100px; display: flex; align-items: center; gap: var(--sp-5); padding: 0 var(--sp-5); }
+.sm-whos { display: flex; gap: 6px; flex: none; }
+.sm-who { height: 56px; min-width: 120px; padding: 0 var(--sp-3); line-height: 1.25; }
+.sm-who i { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px var(--indigo); }
+.sm-who small { font: var(--fw-body) 15px var(--font-num); color: var(--text-dim); }
+.sm-who.is-on { background: var(--indigo); color: var(--text-on-indigo); }
+.sm-who.is-on small { color: var(--text-on-indigo-dim); }
+.sm-sum { flex: 1; min-width: 0; }
+.sm-sum .h { font-size: var(--fs-s-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-sum .h b { margin-right: var(--sp-3); font: var(--fw-title) var(--fs-m)/1 var(--font-title); }
+.sm-sum .s { margin-top: var(--sp-2); font-size: 15px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-acts { display: flex; gap: var(--sp-2); flex: none; }
+.sm-acts .ui-b1, .sm-acts .ui-b2 { height: 56px; padding: 0 var(--sp-4); }
+.sm-map .ui-b1, .sm-map .ui-b2 { line-height: 1.25; }
+.sm-acts .ui-b2 .si { color: var(--gold-deep); }
+
+/* 浮签（P1 小号，贴在节点上方，放不下翻到下方） */
+.sm-tip { z-index: 30; min-width: 240px; max-width: 380px; padding: var(--sp-4); border-radius: var(--radius-m); color: var(--text);
+  background: linear-gradient(180deg, var(--porcelain-hi), var(--porcelain)); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-2); font-size: var(--fs-s-ui); line-height: var(--lh-dense);
+  pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter), transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.sm-tip.is-on { opacity: 1; transform: none; }
+.sm-tip.is-pin { pointer-events: auto; }
+.sm-tip b { font-size: var(--fs-m); font-weight: var(--fw-em); }
+.sm-tip .t-h { display: flex; align-items: center; gap: var(--sp-2); }
+.sm-tip .t-h .si { color: var(--gold-deep); }
+.sm-tip .t-sub { color: var(--text-dim); }
+.sm-tip .t-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.sm-tip .ui-b1 { height: 44px; padding: 0 var(--sp-4); font-size: var(--fs-s-ui); }
+.sm-tip .t-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-2); }
+.sm-tip .tg { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--sp-3); border-radius: var(--radius-s); background: var(--indigo); color: var(--text-on-indigo); font-size: 15px; }
+.sm-tip .tg i { width: 8px; height: 8px; border-radius: 50%; background: var(--pc, var(--gold-bright)); }
+.sm-tip .tg.rec i { background: var(--porcelain-hi); }
+.sm-tip::before { content: ""; position: absolute; left: var(--tx, 50%); width: 12px; height: 12px; background: var(--porcelain); box-shadow: 1px 1px 0 var(--edge); transform: translateX(-50%) rotate(45deg); }
+.sm-tip.is-up::before { bottom: -6px; }
+.sm-tip.is-dn::before { top: -6px; box-shadow: -1px -1px 0 var(--edge); background: var(--porcelain-hi); }
+
+/* 头像徽章（队伍条收成两枚：血量弧环 + 识别色细环 + 1P/2P）+ 点开的小卡（血、金币、构筑、牌组 / 遗物） */
+.sm-badges { left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
+.sm-badges > * { pointer-events: auto; }
+.sm-badge { position: absolute; width: 84px; height: 84px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 20; }
+.sm-badge .bd-av { position: absolute; left: 8px; top: 8px; width: 68px; height: 68px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background-repeat: no-repeat;
+  background-color: var(--porcelain); box-shadow: inset 0 -3px 5px rgba(20, 24, 50, .3), 0 6px 14px rgba(10, 14, 34, .5); }
+.sm-badge .bd-av b { font: var(--fw-title) 30px var(--font-title); color: var(--text); }
+.sm-badge svg.bd-ring { position: absolute; left: 0; top: 0; width: 84px; height: 84px; overflow: visible; }
+.bd-ring .tr { fill: none; stroke: var(--indigo); stroke-width: 5; opacity: .75; }
+.bd-ring .hp { fill: none; stroke: var(--hp-player); stroke-width: 5; stroke-linecap: round; }
+.bd-ring .id { fill: none; stroke: var(--pc); stroke-width: 1.6; }
+.sm-badge.is-low .bd-ring .hp { stroke: var(--danger); }
+.sm-badge.is-danger .bd-ring .tr { stroke: var(--danger); opacity: 1; }
+.sm-badge .bd-pin { position: absolute; right: -6px; top: -4px; height: 26px; padding: 0 8px; border-radius: 13px; font: var(--fw-num) 15px var(--font-num); }
+.sm-badge .bd-pin em { font-style: normal; color: var(--pc); }
+.sm-badge .bd-plan { position: absolute; left: -6px; top: -4px; width: 28px; height: 26px; padding: 0; border-radius: 13px; justify-content: center; color: var(--pc); }
+.sm-badge .bd-hp { position: absolute; left: 50%; top: 86px; transform: translateX(-50%); white-space: nowrap; font: var(--fw-num) 17px var(--font-num); color: var(--text-on-indigo); text-shadow: 0 0 3px var(--text-halo-dark), 0 0 8px var(--text-halo-dark); opacity: 0; transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.sm-badge:hover .bd-hp, .sm-badge.is-open .bd-hp { opacity: 1; }
+.sm-team { position: absolute; width: 420px; padding: var(--sp-4) var(--sp-5); z-index: 19; opacity: 0; transform: translateY(8px) scale(.98); pointer-events: none;
+  transition: opacity calc(var(--mo-t3) * var(--mo-k)) var(--ease-enter), transform calc(var(--mo-t3) * var(--mo-k)) var(--ease-enter); }
+.sm-team.is-on { opacity: 1; transform: none; pointer-events: auto; }
+.sm-team .tm-h { display: flex; align-items: center; gap: var(--sp-3); }
+.sm-team .tm-hpbar { flex: 1; height: 14px; border-radius: 7px; background: var(--hp-track); position: relative; overflow: hidden; }
+.sm-team .tm-hpbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--hp-player); border-radius: 7px; }
+.sm-team .tm-rows { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); align-items: center; }
+.sm-team .tm-acts { display: flex; gap: var(--sp-2); margin-top: var(--sp-3); }
+.sm-stat { display: inline-flex; align-items: center; gap: 4px; font: var(--fw-num) var(--fs-num) var(--font-num); font-variant-numeric: var(--num-features); white-space: nowrap; }
+.sm-stat .si { color: var(--text-dim); }
+.sm-stat i { font: var(--fw-em) 15px var(--font-ui); font-style: normal; color: var(--text-dim); }
+
+/* 主页人物 v2：悬停热区（透明、无 data-act，点了没有副作用） */
+.hv-hot { position: absolute; width: 124px; height: 222px; z-index: 3; }

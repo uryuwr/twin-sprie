@@ -1,0 +1,40 @@
+/* 全局基础样式（整合岗）。颜色、字体一律用 tokens.css 的令牌。
+ * 舞台：#app 铺满窗口、留黑；#ts-stage 是 1600×900 的设计画布，由控制器按窗口等比缩放并居中（transform，左上角为原点）。
+ * #ts-world（战场，震屏只作用于它）与 #ts-ui（界面，不震）叠在一起，各自 isolation: isolate；
+ * 两者都 pointer-events: none，只有各模块里可点的元素自己打开（契约 §8），所以界面层不会挡住战场的点击。 */
+html, body {
+  margin: 0; height: 100%;
+  overflow: clip;                       /* 不出滚动条，也不被程序滚动（UI设计/坑.md #18） */
+  background: var(--letterbox);
+}
+body {
+  font-family: var(--font-ui);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+#app {
+  position: fixed; inset: 0;
+  overflow: hidden;
+  background: var(--letterbox);
+}
+#ts-stage {
+  position: absolute; left: 0; top: 0;
+  width: 1600px; height: 900px;
+  transform-origin: 0 0;
+  overflow: hidden;                     /* 震屏露出的边、飞出画布的特效都裁在舞台内 */
+  background: var(--space-0);
+  user-select: none; -webkit-user-select: none;
+}
+#ts-world, #ts-ui {
+  position: absolute; left: 0; top: 0;
+  width: 1600px; height: 900px;
+  isolation: isolate;
+  pointer-events: none;
+}
+/* 启动失败时的提示（window.__fatal） */
+.ts-fatal {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: 80vw; padding: 16px 20px; box-sizing: border-box;
+  background: var(--glass-strong); border: var(--line-w) solid var(--danger); border-radius: var(--radius-m);
+  color: var(--text); font-size: var(--fs-s); white-space: pre-wrap;
+}

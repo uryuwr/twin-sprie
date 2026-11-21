@@ -1,0 +1,345 @@
+/* cards 模块样式（卡牌组件、扇形手牌、选目标、预备中、卡牌详情）。
+ * 由整合入口 src/battle/styles.js 统一 import（模块 JS 里不 import CSS，契约 §3）。
+ * 规则：只用 src/ui/tokens.css 的令牌，不写字面色值（需要淡化时用 color-mix 混令牌）；类名 / keyframes 前缀 ts-card-；
+ *       动画只动 transform / opacity；没有 infinite 动画；filter / box-shadow 不做动画（静态的选中光晕可以）。
+ * 尺寸与坐标来自 layout.js（JS 写到 style 上）；这里只有卡面 168×236 的内部排版。 */
+
+/* ===================== 层 ===================== */
+.ts-cards, .ts-detail {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  pointer-events: none; isolation: isolate;
+  user-select: none; -webkit-user-select: none;             /* 拖拽时不选中文字（UI设计/坑.md #19） */
+  font-family: var(--font-ui); color: var(--text);
+}
+.ts-cards { z-index: var(--z-cards); }
+.ts-detail { z-index: var(--z-detail); }
+.ts-card-defsbox { position: absolute; width: 0; height: 0; overflow: hidden; }   /* 渐变定义：不能 display:none，否则 url(#…) 失效 */
+.ts-card-defs { position: absolute; width: 0; height: 0; }
+.ts-card-lines { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ts-card-hand, .ts-card-fly { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* 没有类型色令牌的类型（诅咒等）：--tc 兜底成靛上浅灰（:where 特异性 0，.ts-t-<类型> 一定覆盖它） */
+:where(.ts-card) { --tc: var(--text-on-indigo-dim); }
+
+/* ===================== 卡牌组件（织星白瓷卡框 + 卡图分层；卡面合成 v1.1 定稿，见 card.js 文件头与 art/frame.js）===================== */
+.ts-card { position: relative; box-sizing: border-box; color: var(--text); font-family: var(--font-ui); border-radius: var(--card-r); }
+.ts-card[data-dim] { opacity: var(--card-off); }
+.ts-card-face { position: absolute; left: 0; top: 0; width: 168px; height: 236px; transform-origin: 0 0; border-radius: var(--card-r); }
+.ts-card-face > * { position: absolute; }
+.ts-card-ly { left: 0; top: 0; width: 168px; height: 236px; pointer-events: none; }
+.ts-card-fsvg { position: absolute; left: 0; top: 0; overflow: visible; }
+/* 边光（静态 box-shadow，不做动画）：普通只有投影；罕见一圈淡金发丝；稀有金色外光 */
+.ts-card[data-size="hand"], .ts-card[data-size="detail"] { box-shadow: var(--float-shadow); }
+.ts-card[data-tier="1"] { box-shadow: 0 0 0 1px var(--rc3), var(--float-shadow); }
+.ts-card[data-tier="2"] { box-shadow: 0 0 0 1px var(--rc2), 0 0 9px 1px color-mix(in srgb, var(--rc3) 70%, transparent), 0 0 22px color-mix(in srgb, var(--rc2) 38%, transparent), var(--float-shadow); }
+.ts-card[data-size="prep"], .ts-card[data-size="mini"] { box-shadow: none; }
+
+/* —— 卡框各部件（结构按 data-tier = RARITY 的 order；颜色 = --rl / --rc1..4 / --rg 渐变）—— */
+.ts-card-fb { fill: url(#ts-card-g-card); stroke: var(--edge); stroke-width: 1; }
+.ts-card[data-tier="1"] .ts-card-fb { fill: url(#ts-card-g-pearl); }               /* 罕见：珍珠釉卡身 */
+.ts-card-fsh { fill: url(#ts-card-g-sheen); opacity: 0.7; }                        /* 罕见 / 稀有：斜向釉光（静态） */
+.ts-card-fd { fill: var(--card-desc-bg); opacity: 0.8; }
+.ts-card-fg { fill: none; stroke: url(#ts-card-g-glaze); stroke-width: 1.2; }
+.ts-card-fr { fill: none; stroke: var(--rl); stroke-width: 1; }                     /* 普通：一根细线 */
+.ts-card-frw { stroke: var(--rg); stroke-width: 3.2; }                              /* 罕见 / 稀有：宽描金带 */
+.ts-card-frg { fill: none; stroke: var(--porcelain-hi); stroke-width: 1.2; }        /* 罕见：瓷白芯把金带分成双线 */
+.ts-card[data-tier="2"] .ts-card-frw { stroke-width: 4.4; }
+.ts-card[data-tier="2"] .ts-card-frg { stroke: var(--rc3); stroke-width: 1; opacity: 0.9; }   /* 稀有：浮雕亮脊 */
+.ts-card-frh { fill: none; stroke: var(--rc1); stroke-width: 0.8; }                 /* 稀有：受光上缘 */
+.ts-card-frl { fill: none; stroke: var(--rc4); stroke-width: 0.8; }                 /* 稀有：背光下缘 */
+.ts-card-fr2 { fill: none; stroke: var(--rl); stroke-width: 0.8; opacity: 0.8; }
+.ts-card-fn { stroke: var(--rg); stroke-width: 3.4; }
+.ts-card-fo1 { fill: none; stroke: var(--rl); stroke-width: 1.3; stroke-linecap: round; }
+.ts-card-fow { stroke: var(--rg); stroke-width: 2.4; }
+.ts-card-foh { fill: none; stroke: var(--rc1); stroke-width: 0.6; }
+.ts-card-fo2 { fill: none; stroke: var(--rl); stroke-width: 0.8; opacity: 0.85; }
+.ts-card-fof { fill: var(--rl); }
+.ts-card-fof2 { fill: var(--rg); stroke: var(--rc4); stroke-width: 0.5; }
+.ts-card-fc { fill: var(--porcelain-hi); }
+.ts-card-fw { fill: url(#ts-card-g-ind); }
+.ts-card-fwr { fill: none; stroke: var(--gold-deep); stroke-width: 1.2; }
+.ts-card-fwrw { stroke: var(--rl); stroke-width: 3; }
+.ts-card-fwrg { fill: none; stroke: var(--porcelain-hi); stroke-width: 1; }
+.ts-card[data-tier="2"] .ts-card-fwrw { stroke: var(--rg); stroke-width: 3.4; }
+.ts-card[data-tier="2"] .ts-card-fwrg { stroke: var(--rc3); stroke-width: 0.9; }
+.ts-card-fse { fill: none; stroke: var(--tc); stroke-width: 1.1; stroke-dasharray: 4 3; opacity: 0.8; }
+.ts-card-ffi { fill: var(--rg); stroke: var(--rc4); stroke-width: 0.7; }
+.ts-card-fft { fill: var(--rl); }
+.ts-card-frb { fill: url(#ts-card-g-ind); stroke: var(--space-0); stroke-width: 0.8; }
+.ts-card-frbl { stroke: var(--gold-bright); stroke-width: 0.7; opacity: 0.55; }
+.ts-card-ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ts-card-ic .f { fill: currentColor; stroke: none; }
+.ts-card-tic { color: var(--tc); }
+.ts-card-mo { fill: url(#ts-card-g-porc); stroke: var(--gold-deep); stroke-width: 1.2; }
+.ts-card-mt { stroke: var(--gold-deep); stroke-width: 0.8; }
+.ts-card-mi { fill: url(#ts-card-g-ind); stroke: var(--gold-bright); stroke-width: 0.8; }
+.ts-card-sb { fill: url(#ts-card-g-porc); stroke: var(--gold-deep); stroke-width: 1; }
+.ts-card-sic { color: var(--indigo); }
+.ts-card-dp { fill: url(#ts-card-g-ind); stroke: var(--gold-bright); stroke-width: 0.8; }
+.ts-card-d1 { fill: none; stroke: var(--cl); stroke-width: 1.7; }
+.ts-card-d2 { fill: none; stroke: var(--cr); stroke-width: 1.7; }
+
+/* —— 卡图分层：卡窗层（按卡窗形状裁切）/ 出框层（卡窗上沿以上，压在卡框和窗沿之上）。图片都由 bake.js 的 <style id="ts-card-art"> 按 data-k 给 —— */
+.ts-card-win, .ts-card-pop { left: 0; top: 0; width: 168px; height: 236px; pointer-events: none; }
+.ts-card-win > *, .ts-card-pop > *, .ts-card-marti > * { position: absolute; display: block; }
+.ts-card-bgl { left: 0; top: 0; width: 168px; height: 140px; background: linear-gradient(180deg, var(--space-1) 0%, var(--space-2) 52%, var(--space-0) 100%); background-size: 100% 100%; }
+.ts-card-figl { background-size: 100% 100%; background-repeat: no-repeat; transform-origin: 50% 40%; }
+.ts-card-em { left: 0; top: 0; width: 168px; height: 236px; }
+.ts-card-em > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ts-card-em-st { fill: var(--star-dot); }
+.ts-card-em-ln { fill: none; stroke: var(--line); }
+.ts-card-em-ac { fill: none; stroke: var(--tc); stroke-linecap: round; stroke-linejoin: round; }
+.ts-card-em-glow { fill: none; stroke: color-mix(in srgb, var(--tc) 22%, transparent); stroke-linecap: round; }
+.ts-card-em-fl { fill: color-mix(in srgb, var(--tc) 14%, transparent); stroke: none; }
+.ts-card-em-hi { fill: var(--text-on-indigo); }
+/* 视差：悬停 / 选中放大 / 详情时，人物两层同一 transform，背景反向错开（一次性 CSS 过渡，只动 transform；静止零动画） */
+.ts-card-figl, .ts-card-win > .ts-card-bgl { transition: transform var(--dur-l) var(--ease-out); }
+.ts-card-slot[data-hover] .ts-card-figl, .ts-card-slot[data-sel="big"] .ts-card-figl, .ts-card[data-size="detail"] .ts-card-figl, .ts-card-pv:hover .ts-card-figl { transform: translate(-1.5px, -4px) scale(1.035); }
+.ts-card-slot[data-hover] .ts-card-win > .ts-card-bgl, .ts-card-slot[data-sel="big"] .ts-card-win > .ts-card-bgl, .ts-card-pv:hover .ts-card-win > .ts-card-bgl { transform: translate(2.5px, 2px) scale(1.045); }
+
+/* —— 双人卡效果底图（移植自双人卡小样；左股 = 出牌人色 --cl，右股 = 搭档色 --cr）—— */
+.ts-card[data-l="p1"] { --cl: var(--c-p1); --cr: var(--c-p2); }
+.ts-card[data-l="p2"] { --cl: var(--c-p2); --cr: var(--c-p1); }
+.ts-card-xart { left: 12px; top: 12px; width: 144px; height: 100px; }
+.ts-card-xbase, .ts-card-xstr, .ts-card-xbase > svg, .ts-card-xlyr, .ts-card-xlyr > svg { position: absolute; left: 0; top: 0; }
+.ts-card-xbase, .ts-card-xlyr { width: 144px; height: 100px; }
+.ts-card-xlyr > .ts-card-xhi { opacity: 0; }
+.ts-card-xhi .ts-card-xl, .ts-card-xhi .ts-card-xr { stroke: var(--porcelain-hi); }
+.ts-card-xhi .ts-card-xlg, .ts-card-xhi .ts-card-xrg { stroke: var(--porcelain-hi); opacity: 0.35; }
+.ts-card-xhi .ts-card-xlf, .ts-card-xhi .ts-card-xrf, .ts-card-xhi .ts-card-xlfg, .ts-card-xhi .ts-card-xrfg { fill: var(--porcelain-hi); }
+.ts-card-xhi .ts-card-xgap { display: none; }
+.ts-card-xn { fill: none; stroke: var(--link); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.ts-card-xnf { fill: var(--link); }
+.ts-card-xg { fill: none; stroke: var(--gold-bright); stroke-width: 0.8; opacity: 0.5; }
+.ts-card-xgd { fill: none; stroke: var(--gold-bright); stroke-width: 0.8; opacity: 0.35; stroke-dasharray: 2 2.4; }
+.ts-card-xcore { fill: url(#ts-card-g-core); }
+.ts-card-xring { fill: none; stroke: var(--gold-bright); stroke-width: 0.8; opacity: 0.14; }
+.ts-card-xtick { stroke: var(--gold-bright); stroke-width: 0.8; opacity: 0.18; }
+.ts-card-xdot { fill: var(--porcelain); opacity: 0.5; }
+.ts-card-xl, .ts-card-xr { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ts-card-xl { stroke: var(--cl); }
+.ts-card-xr { stroke: var(--cr); }
+.ts-card-xlg, .ts-card-xrg { fill: none; stroke-width: 6; opacity: 0.22; stroke-linecap: round; stroke-linejoin: round; }
+.ts-card-xlg { stroke: var(--cl); }
+.ts-card-xrg { stroke: var(--cr); }
+.ts-card-xlf { fill: var(--cl); }
+.ts-card-xrf { fill: var(--cr); }
+.ts-card-xlfg { fill: var(--cl); opacity: 0.22; }
+.ts-card-xrfg { fill: var(--cr); opacity: 0.22; }
+.ts-card-xgap { fill: none; stroke: var(--indigo); stroke-width: 4.2; stroke-linecap: butt; }
+.ts-card-xthin { stroke-width: 1; }
+.ts-card-xs1 { fill: none; stroke: var(--cl); stroke-width: 1.3; opacity: 0.95; }
+.ts-card-xs2 { fill: none; stroke: var(--cr); stroke-width: 1.3; opacity: 0.95; }
+/* 悬停：两股往中线收紧 + 亮色副本闪一下（一次性 CSS 动画，属性出现时播一次） */
+.ts-card-slot[data-hover] .ts-card-xlyr-l, .ts-card-pv:hover .ts-card-xlyr-l { animation: ts-card-xin-l 420ms ease-out; }
+.ts-card-slot[data-hover] :is(.ts-card-xlyr-r, .ts-card-xlyr-rx), .ts-card-pv:hover :is(.ts-card-xlyr-r, .ts-card-xlyr-rx) { animation: ts-card-xin-r 420ms ease-out; }
+.ts-card-slot[data-hover] .ts-card-xlyr > .ts-card-xhi, .ts-card-pv:hover .ts-card-xlyr > .ts-card-xhi { animation: ts-card-xhi 420ms ease-out; }
+@keyframes ts-card-xin-l { 40% { transform: translateX(2.5px); } }
+@keyframes ts-card-xin-r { 40% { transform: translateX(-2.5px); } }
+@keyframes ts-card-xhi { 35% { opacity: 0.7; } }
+
+/* —— 卡面文字（白瓷：靛缎带上瓷白字，瓷面上墨字）—— */
+.ts-card-cost { left: 4.5px; top: 4.5px; width: 33px; height: 33px; }
+.ts-card-cv {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--font-num); font-size: 19px; font-weight: var(--fw-num); color: var(--text-on-indigo);
+}
+.ts-card-name { left: 30px; right: 34px; top: 113px; height: 25px; display: flex; align-items: center; justify-content: center; }
+.ts-card-nm {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--fs-s); font-weight: var(--fw-em); letter-spacing: 0.06em; white-space: nowrap; color: var(--text-on-indigo);
+}
+.ts-card-tl { right: 13px; top: 113px; height: 25px; display: flex; align-items: center; font-size: var(--fs-xs); white-space: nowrap; color: var(--tc); }
+
+/* 说明区：瓷白底上的墨字；flex 居中，富文本外包 span（#64）；左右 12 = fan.js FAN.textPad 10 + 旋转余量 2 */
+.ts-card-desc {
+  left: 9px; right: 9px; top: 141px; height: 86px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; padding: 0 3px;
+}
+.ts-card-desc > span { font-size: var(--fs-s); line-height: 1.3; text-align: center; color: var(--text); }
+/* 长文案档（card.js descUnits > DESC_LONG）：行距收紧、从顶部排起——溢出也只会往卡底走，永远不压名字行 */
+.ts-card-desc[data-long] { align-items: flex-start; padding-top: 2px; }
+.ts-card-desc[data-long] > span { line-height: 1.22; }
+.ts-card-desc b { font-family: var(--font-num); font-weight: var(--fw-num); color: var(--text); margin: 0 1px; }
+.ts-card-desc b.up { color: var(--buff); }
+.ts-card-desc b.down { color: var(--debuff); }
+.ts-card-desc em, .ts-card-desc i { font-style: normal; color: var(--gold-deep); }
+.ts-card .ts-card-term { font-weight: var(--fw-em); box-shadow: inset 0 -1.5px 0 var(--gold); }
+
+/* —— 稀有：悬停时珠光釉扫一次 + 星屑沿口沿依次闪一次（一次性；只动 transform / opacity）—— */
+.ts-card-holo { left: 0; top: 0; width: 168px; height: 236px; border-radius: var(--card-r); overflow: hidden; opacity: 0; pointer-events: none; transition: opacity var(--dur-m) var(--ease-out); }
+.ts-card-holo::before { content: ''; position: absolute; top: -20%; bottom: -20%; left: -70%; width: 62%; background: linear-gradient(105deg, transparent 0%, var(--sheen-a) 30%, var(--sheen-b) 52%, var(--sheen-c) 72%, transparent 100%); transform: translateX(0); transition: transform 0.8s var(--ease-out); }
+.ts-card-slot[data-hover] .ts-card-holo, .ts-card-slot[data-sel] .ts-card-holo, .ts-card-pv:hover .ts-card-holo { opacity: 1; }
+.ts-card-slot[data-hover] .ts-card-holo::before, .ts-card-slot[data-sel] .ts-card-holo::before, .ts-card-pv:hover .ts-card-holo::before { transform: translateX(300%); }
+.ts-card-dust { position: absolute; left: 0; top: 0; overflow: visible; }
+.ts-card-dust path { fill: var(--rc1); opacity: 0; transform-box: fill-box; transform-origin: center; }
+.ts-card-slot[data-hover] .ts-card-dust path, .ts-card-pv:hover .ts-card-dust path { animation: ts-card-dust 620ms ease-out backwards; }
+@keyframes ts-card-dust { 0% { opacity: 0; transform: scale(0.3); } 40% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(0.5); } }
+
+/* ---------- 精简版（prep 66×92 / mini 46×64）：卡窗里的卡图（不出框）+ 名字 + 费用 ---------- */
+.ts-card-clip { position: absolute; inset: 0; border-radius: var(--card-r-in); overflow: hidden; background: var(--card-bg); }
+.ts-card-mart { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background: var(--space-1); }
+.ts-card-marti { position: absolute; width: 168px; height: 140px; transform-origin: 0 0; }
+
+/* ---------- 精简版（prep 66×92 / mini 46×64）：卡图 + 名字 + 费用 ---------- */
+.ts-card[data-size="prep"] .ts-card-clip, .ts-card[data-size="mini"] .ts-card-clip {
+  border-radius: var(--card-r-mini); border: var(--line-w) solid var(--rl); box-sizing: border-box;
+}
+.ts-card[data-size="prep"].ts-p1, .ts-card[data-size="prep"].ts-p2,
+.ts-card[data-size="mini"].ts-p1, .ts-card[data-size="mini"].ts-p2 {
+  border-radius: var(--card-r-mini); box-shadow: 0 0 0 1.5px var(--pc);    /* 归属识别色描边（静态） */
+}
+.ts-card-cnm {
+  position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  padding: 2px 2px 3px; background: var(--card-desc-bg);
+  border-top: var(--line-w) solid color-mix(in srgb, var(--rl) 60%, transparent);
+}
+.ts-card-cnm > span {
+  font-size: var(--fs-xs); font-weight: var(--fw-em); line-height: 1.15; text-align: center; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.ts-card .ts-card-term { white-space: nowrap; }
+.ts-card[data-size="prep"] .ts-card-cost, .ts-card[data-size="mini"] .ts-card-cost {
+  left: -5px; top: -5px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--glass-strong); border: var(--line-w) solid var(--gold); box-sizing: border-box;
+}
+.ts-card[data-size="prep"] .ts-card-cv, .ts-card[data-size="mini"] .ts-card-cv { font-size: var(--fs-xs); text-shadow: none; }
+.ts-card-cduo {
+  position: absolute; left: 50%; top: -4px; width: 14px; height: 7px; margin-left: -7px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--c-p1) 50%, var(--c-p2) 50%); border: var(--line-w) solid var(--gold);
+}
+.ts-card-cseal {
+  position: absolute; right: -4px; top: -4px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--glass-strong); border: 1.5px solid var(--t-trap); box-sizing: border-box;
+}
+
+/* ===================== 手牌 ===================== */
+.ts-card-slot {
+  position: absolute; left: 0; top: 0; width: 168px; height: 236px;
+  transform-origin: 50% 100%;                 /* 扇形旋转 / 缩放都绕底边中点（fan.js slotTf） */
+  pointer-events: auto; cursor: pointer; touch-action: none;
+}
+.ts-card-slot > .ts-card { transform-origin: 50% 100%; }
+/* 放大牌底边（y 848）比静止位底边（y 886）高：给放大牌在下方补一段透明命中区，
+ * 否则指针停在这条缝里会"离开 → 缩回到指针下 → 再进入 → 放大"来回闪。 */
+.ts-card-slot[data-hover]::after, .ts-card-slot[data-sel="big"]::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 40px;   /* ×1.3 ≈ 52 → 止于 y 900，不撑出舞台（UI设计/坑.md #2） */
+}
+/* 输送提示（闭环 v1.2，P3）：给搭档能量 / 抽牌的牌，牌顶挂一条小签——搭档本回合还能收多少；收满时改成"→ 替代效果"。静态，不做动画 */
+.ts-card-slot[data-xfer]::before {
+  content: attr(data-xfer-t); position: absolute; left: 50%; top: -26px; transform: translateX(-50%);
+  padding: 2px 8px; white-space: nowrap; pointer-events: none;
+  font: 400 var(--fs-xs)/1.25 var(--font-ui); color: var(--gold);
+  background: var(--glass); border: var(--line-w) solid var(--gold-dim); border-radius: var(--radius-s);
+}
+.ts-card-slot[data-xfer="over"]::before { color: var(--danger-ink); border-color: var(--danger-ink); }
+.ts-card-slot[data-off] > .ts-card { opacity: var(--card-off); }
+.ts-card-slot[data-off="energy"] .ts-card-cv { color: var(--danger); }
+.ts-card-slot[data-pending] > .ts-card { opacity: var(--pending-opacity); }
+.ts-card-slot[data-pending] { cursor: default; }
+/* 选中 / 拖着准备打出：识别色细光边（静态 box-shadow，只随状态切换，不做动画） */
+.ts-card-slot[data-sel] > .ts-card, .ts-card-slot[data-armed] > .ts-card {
+  border-radius: var(--card-r-in);
+  box-shadow: 0 0 0 2px var(--pc), 0 0 16px var(--pc-soft);
+}
+
+/* ===================== 牌上方的提示 / 拒绝原因 / 伏星二选一；目标上的效果预估 ===================== */
+.ts-card-lab { position: absolute; left: 0; top: 0; pointer-events: none; }
+.ts-card-lab-c { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); }   /* 外层定位、这层居中、内层才做动画（UI设计/坑.md #24） */
+.ts-card-hint span, .ts-card-deny span {
+  display: block; white-space: nowrap; padding: 4px 12px;
+  font-size: var(--fs-s-ui); letter-spacing: 0.04em; color: var(--text);
+  background: var(--glass-strong);
+  border-top: var(--line-w) solid var(--gold-dim); border-bottom: var(--line-w) solid var(--gold-dim);
+}
+.ts-card-deny span { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+.ts-card-tag .ts-card-lab-c {
+  transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 3px 10px 4px; border-radius: var(--radius-s);
+  background: var(--glass-strong); border: var(--line-w) solid var(--gold-dim);
+}
+.ts-card-tag b {
+  font-family: var(--font-num); font-size: var(--fs-num-l); font-weight: var(--fw-num); line-height: 1.05;
+  color: var(--text); text-shadow: 0 1px 3px var(--text-halo);
+}
+.ts-card-tag:not([data-main]) b { display: none; }
+.ts-card-tag span { font-size: var(--fs-s-ui); color: var(--text-dim); white-space: nowrap; }
+.ts-card-tag span:empty { display: none; }
+/* v1.4.1：来源算式（core preview.calc）。比副行小一档、可换行、限宽，不压目标 */
+.ts-card-tag span.ts-card-calc { font-size: var(--fs-xs); white-space: normal; width: max-content; max-width: 300px; text-align: center; line-height: 1.25; color: var(--text-dim); }
+
+.ts-card-chooser .ts-card-lab-c { display: flex; gap: 8px; }
+.ts-card-cb {
+  pointer-events: auto; cursor: pointer; margin: 0; padding: 6px 12px;
+  font: inherit; font-size: var(--fs-s-ui); letter-spacing: 0.04em; white-space: nowrap; color: var(--text);
+  background: var(--glass-strong); border: var(--line-w) solid var(--pc); border-radius: var(--radius-s);
+  box-sizing: border-box;
+}
+.ts-card-cb > span { pointer-events: none; }
+.ts-card-cb:hover { background: color-mix(in srgb, var(--pc) 22%, var(--glass-strong)); }
+.ts-card-cb[data-off] { opacity: var(--card-off); cursor: default; }
+
+/* "取消"屏幕按钮（= Esc）：坐标 / 尺寸来自 layout.HUD.cancel（JS 写 style）；瓷面次按钮（同伏星二选一）+ Esc 键帽；命中区竖向外扩到 64（触屏规则，规范 §9.3） */
+.ts-card-cancel {
+  position: absolute; left: 0; top: 0; box-sizing: border-box; margin: 0; padding: 0 10px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  pointer-events: auto; cursor: pointer; font: inherit; font-size: var(--fs-s-ui); white-space: nowrap; color: var(--text);
+  background: var(--glass-strong); border: var(--line-w) solid var(--gold-dim); border-radius: var(--radius-s);
+}
+.ts-card-cancel::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 64px; transform: translateY(-50%); }
+.ts-card-cancel > span { pointer-events: none; }
+.ts-card-cancel:hover { background: color-mix(in srgb, var(--gold-dim) 22%, var(--glass-strong)); }
+.ts-card-kbd {
+  display: grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; box-sizing: border-box;
+  font: var(--fw-num) var(--fs-xs) / 1 var(--font-num); color: var(--text-dim); border: var(--line-w) solid var(--gold-dim); border-radius: var(--radius-s);
+}
+
+/* ===================== 瞄准箭头、搭档预备虚线 ===================== */
+.ts-card-arrow-l { fill: none; stroke: var(--pc); stroke-width: 3; stroke-linecap: round; opacity: 0.85; }
+.ts-card-arrow-h { fill: var(--pc); opacity: 0.9; }
+.ts-card-arrow-on .ts-card-arrow-l { stroke-width: 4; opacity: 1; }
+/* 搭档"预备中"：短点线（2 5，圆头）+ 目标胸口的搭档色准星——和凝视线（实线、箭头在搭档胸口）一眼分开方向。虚线不流动 */
+.ts-card-prepline { fill: none; stroke: var(--pc); stroke-width: 2.5; stroke-dasharray: 2 5; stroke-linecap: round; opacity: 0.85; }
+.ts-card-prepaim circle { fill: none; stroke: var(--pc); stroke-width: 2; opacity: 0.9; }
+.ts-card-prepaim path { fill: none; stroke: var(--pc); stroke-width: 2.5; stroke-linecap: round; }
+
+/* ===================== 搭档"预备中"迷你牌、伏星位悬停卡面、临时飞牌 ===================== */
+.ts-card-prep { position: absolute; left: 0; top: 0; pointer-events: none; }
+.ts-card-prep-l {
+  position: absolute; left: 50%; top: -22px; transform: translateX(-50%);
+  white-space: nowrap; font-size: var(--fs-s-ui); letter-spacing: 0.08em; color: var(--pc);
+  text-shadow: 0 1px 2px var(--text-halo), 0 0 3px var(--text-halo);
+}
+.ts-card-trapface { position: absolute; left: 0; top: 0; pointer-events: none; }
+.ts-card-trapface .ts-card { border-radius: var(--card-r-in); box-shadow: 0 0 0 2px var(--pc), var(--panel-shadow); }
+/* 卡面上方一行：还能等几个敌方回合（selectors.trapView） */
+.ts-card-trapnote { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); }
+.ts-card-trapnote > span {
+  display: block; white-space: nowrap; padding: 3px 10px; font-size: var(--fs-s-ui); color: var(--text);
+  background: var(--glass-strong); border-top: var(--line-w) solid var(--gold-dim); border-bottom: var(--line-w) solid var(--gold-dim);
+}
+.ts-card-ghost { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; pointer-events: none; }
+
+/* ===================== 卡牌详情（右键） ===================== */
+.ts-card-dt {
+  position: absolute; inset: 0; pointer-events: auto; cursor: default;
+  background: color-mix(in srgb, var(--space-0) 72%, transparent);
+}
+.ts-card-dt-card { position: absolute; left: 0; top: 0; }
+.ts-card-dt-meta {
+  margin-top: 10px; text-align: center; font-size: var(--fs-s-ui); letter-spacing: 0.1em; color: var(--text-dim);
+}
+.ts-card-dt-kw { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
+.ts-card-dt-k {
+  box-sizing: border-box; padding: 8px 12px 10px;
+  background: var(--glass); border-top: var(--line-w) solid var(--gold-dim); border-radius: var(--radius-s);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.ts-card-dt-k > b { font-size: var(--fs-m); color: var(--gold); letter-spacing: 0.06em; }
+.ts-card-dt-k > span { font-size: var(--fs-s-ui); line-height: 1.5; color: var(--text-dim); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-card-holo { transition: none; }
+}

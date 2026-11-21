@@ -1,0 +1,147 @@
+/* 主流程界面的纯 Node 空跑（不开浏览器，几秒）：node tools/run/test_screens.mjs [局数=12]
+ * 用一个极小的 DOM 桩（只够 buildCard 拼卡面 outerHTML），从主菜单开始，按界面 HTML 里的 data-act / data-arg 随机"点"按钮，
+ * 一直走到结算（战斗由假桥直接给结果），检查：
+ *   - 每个界面 render 不抛错、HTML 里没有 undefined / NaN / [object Object]；
+ *   - HTML 里每个 data-act 都有处理函数（界面自己的 act、全局 act 或覆盖层）；
+ *   - 带 data-off 的按钮不被当成可点（它们只弹原因）；
+ *   - 每局能走到结算；所有界面类型都被走到。
+ * 浏览器里的排版、点击命中、缩放由测试岗的场景检查（见知识库 玩法系统/工具.md「主流程」）。 */
+import * as flow from '../../src/run/flow.js';
+
+globalThis.localStorage = { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } };
+const escA = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+class E {
+  constructor(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this._html = null; this._text = null; this.style = {}; this.className = ''; this.title = ''; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
+  hasAttribute(k) { return k in this.attrs; }
+  appendChild(c) { this.kids.push(c); return c; }
+  set innerHTML(v) { this._html = String(v); this.kids = []; }
+  get innerHTML() { return this._html || ''; }
+  set textContent(v) { this._text = String(v); this.kids = []; }
+  get outerHTML() {
+    const a = Object.assign({}, this.attrs);
+    if (this.className) a.class = this.className;
+    const st = Object.entries(this.style).map(([k, v]) => k + ':' + v).join(';');
+    if (st) a.style = st;
+    const at = Object.entries(a).map(([k, v]) => ` ${k}="${escA(v)}"`).join('');
+    const inner = this._html != null ? this._html : this._text != null ? this._text : this.kids.map((k) => k.outerHTML).join('');
+    return `<${this.tag}${at}>${inner}</${this.tag}>`;
+  }
+}
+globalThis.document = { createElement: (t) => new E(t), getElementById: () => null };
+
+const { SCREENS } = await import('../../src/run/ui/screens/index.js');
+let fails = 0, passes = 0;
+const check = (name, ok, info) => { if (ok) passes++; else { fails++; if (fails < 40) console.log('FAIL ' + name, info === undefined ? '' : String(info).slice(0, 300)); } return !!ok; };
+const seen = {};
+const OVERLAY_ACTS = new Set(['ovClose', 'ovTab', 'ovPage', 'ovSort', 'setTab', 'setVal', 'saveQuit', 'abandon', 'abandonYes', 'codex']);   // codex = 头像小卡的"星录"（overlays.js → menu/codex.js）
+const GLOBAL_ACTS = new Set(['deck', 'settings', 'toTitle', 'team', 'cst']);   // cst = 流派星座徽章钉住星座盘（app.js GLOBAL_ACT，2026-11-21）
+
+function mkApp(seed) {
+  let s = seed;
+  const rand = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const A = {
+    run: null, menu: { screen: 'title' }, ov: null, gen: 0, fit: { k: 1 }, rand,
+    R: () => {
+      // 与 app.js 相同：rngOf(run)
+      return A._rng(A.run);
+    },
+    render() {}, renderOv() {}, toast() {}, gain() {},
+    cmd(c) { return A._apply(A.run, c, A); },   // 界面 act 发的局内指令（src/run/commands.js；与 app.js 的 A.cmd 单人分支一致）
+    go(screen, extra) { A.run = null; A.menu = Object.assign({ screen }, extra || {}); A.ov = null; },
+    startRun(run) { A.run = run; A.ov = null; A.menu = { screen: null }; },
+    next() { flow.nextStep(A.run); },
+    screenName() { if (A.run) return A.run.step ? A.run.step.t : 'map'; return A.menu.screen || 'title'; },
+  };
+  return A;
+}
+
+const { rngOf } = await import('../../src/run/rng.js');
+const { applyRunCmd } = await import('../../src/run/commands.js');
+const N = Number(process.argv[2] || 12);
+for (let g = 0; g < N; g++) {
+  const A = mkApp(100 + g);
+  A._rng = rngOf;
+  A._apply = applyRunCmd;
+  let steps = 0, done = false;
+  const order = g % 2 ? ['gunner', 'lutia'] : ['lutia', 'gunner'];
+  while (steps++ < 3000) {
+    const name = A.screenName();
+    seen[name] = (seen[name] || 0) + 1;
+    if (name === 'result') { done = true; break; }
+    if (name === 'battle') {   // 假战斗：两人各掉一点血，偶尔有人倒下
+      const st = A.run.step, hp = {}, down = {};
+      for (const p of flow.PIDS) { const P = A.run.P[p]; const h = Math.min(P.hp, 75); hp[p] = Math.max(0, h - Math.floor(A.rand() * 20)); down[p] = hp[p] <= 0; }
+      flow.battleWon(A.run, { won: true, hp, down, passed: { p1: Math.min(A.run.P.p1.hp, 75), p2: Math.min(A.run.P.p2.hp, 75) } }, A);
+      continue;
+    }
+    const S = SCREENS[name];
+    if (!check('有界面模块 ' + name, !!S)) break;
+    let html = '';
+    try { html = S.render(A); } catch (e) { check('render 不抛错 ' + name, false, e.stack); break; }
+    check(`HTML 无 undefined/NaN（${name}）`, !/undefined|NaN|\[object Object\]/.test(html.replace(/data-[a-z-]+="[^"]*"/g, '')), (html.match(/.{60}(undefined|NaN|\[object Object\]).{40}/) || [])[0]);
+    // 可点的 data-act（不带 data-off）
+    const acts = [];
+    const re = /<[^>]*?data-act="([^"]+)"[^>]*>/g;
+    let m;
+    while ((m = re.exec(html))) {
+      const tag = m[0];
+      const act = m[1], arg = (/data-arg="([^"]*)"/.exec(tag) || [])[1];
+      const has = (S.act && S.act[act]) || GLOBAL_ACTS.has(act) || OVERLAY_ACTS.has(act);
+      check(`data-act 有处理函数（${name}.${act}）`, !!has);
+      if (/data-off="/.test(tag)) continue;
+      if (GLOBAL_ACTS.has(act) || OVERLAY_ACTS.has(act)) continue;
+      acts.push([act, arg == null ? undefined : arg.replace(/&quot;/g, '"').replace(/&amp;/g, '&')]);
+    }
+    // 菜单：按固定路径走；其余随机点，偏向"往前走"的按钮
+    let pick = null;
+    if (name === 'title') pick = ['go', 'mode'];
+    else if (name === 'mode') pick = ['mode', 'single'];
+    else if (name === 'select') {
+      const M = A.menu;
+      if (!M.chars.p1) pick = ['pickChar', order[0]]; else if (!M.chars.p2) pick = ['pickChar', order[1]]; else pick = ['startRun'];
+    } else if (name === 'map') {
+      const kids = A.run.map.kids[A.run.pos];
+      const k = kids[Math.floor(A.rand() * kids.length)];
+      flow.enterNode(A.run, k, A);
+      continue;
+    } else {
+      const fwd = ['boxTake', 'rnext', 'leaveShop', 'campGo', 'pkGo', 'pkSkip', 'evNext', 'evEachGo', 'chestGo', 'fragGo', 'wormGo', 'splitJoin'];
+      const forward = acts.filter(([a]) => fwd.includes(a));
+      const other = acts.filter(([a]) => !fwd.includes(a) && a !== 'toMeta' && a !== 'again');
+      pick = forward.length && (A.rand() < 0.35 || !other.length) ? forward[Math.floor(A.rand() * forward.length)] : other.length ? other[Math.floor(A.rand() * other.length)] : null;
+      if (!pick) { check(`界面 ${name} 有可点的按钮`, false, html.slice(0, 200)); break; }
+    }
+    const f = (S.act && S.act[pick[0]]);
+    if (!f) { check('处理函数 ' + name + '.' + pick[0], false); break; }
+    try { f(A, pick[1], null, null); } catch (e) { check(`act 不抛错 ${name}.${pick[0]}(${pick[1]})`, false, e.stack); break; }
+  }
+  check(`第 ${g} 局走到结算`, done, A.screenName());
+}
+for (const s of ['title', 'mode', 'select', 'box', 'map', 'reward', 'shop', 'camp', 'chest', 'pick', 'frag', 'worm', 'result']) check('走到过界面 ' + s, !!seen[s]);
+
+/* 局域网：每人自己的当前步骤（零碎交互岗 2026-11-21）。本机 = 2P，界面读 A.step()（= commands.viewOf），不直接读 run.step。 */
+{
+  const { viewOf } = await import('../../src/run/commands.js');
+  const A = mkApp(7);
+  A._rng = rngOf; A._apply = applyRunCmd;
+  A.net = { active: () => true, pid: 'p2' };
+  A.step = () => viewOf(A.run, 'p2');
+  A.screenName = () => { const st = A.step(); return st ? st.t : 'map'; };
+  const run = flow.newRun(31, { p1: 'lutia', p2: 'gunner' }, 'net');
+  A.startRun(run);
+  run.step = flow.mkCamp(false); run.steps = [];
+  for (const p of ['p1', 'p2']) applyRunCmd(run, { t: 'camp', pid: p, who: p, k: 'smith' }, A, { by: p });
+  applyRunCmd(run, { t: 'campGo', pid: 'p1' }, A, { by: 'p1' }); applyRunCmd(run, { t: 'campGo', pid: 'p2' }, A, { by: 'p2' });
+  check('局域网：营地两人都锻星 → 本机看到自己车道里的选牌', A.screenName() === 'pick' && A.step().by === 'p2', A.screenName());
+  const html = SCREENS.pick.render(A);
+  check('局域网：选牌页渲染本机车道的那一步（2P 的牌组）', html.includes(run.P.p2.deck.length + ' 张') && !/undefined|NaN/.test(html.replace(/data-[a-z-]+="[^"]*"/g, '')));
+  const u = run.P.p2.deck.find((x) => flow.upgradable(run, x)).u;
+  SCREENS.pick.act.pkSel(A, String(u)); SCREENS.pick.act.pkGo(A);
+  check('局域网：本机挑完 → 回到地图（1P 还在挑）', A.screenName() === 'map' && viewOf(run, 'p1').t === 'pick' && run.P.p2.deck.find((x) => x.u === u).up);
+  check('局域网：地图界面在 1P 还在挑时照常渲染', !/undefined|NaN/.test(SCREENS.map.render(A).replace(/data-[a-z-]+="[^"]*"/g, '')));
+}
+console.log('界面覆盖：', JSON.stringify(seen));
+console.log(`${fails ? 'FAIL' : 'PASS'} test_screens：${passes} 项通过，${fails} 项失败`);
+process.exit(fails ? 1 : 0);

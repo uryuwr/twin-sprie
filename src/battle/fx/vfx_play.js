@@ -1,0 +1,361 @@
+/* 特效播放器（特效规范 v1 §7.2）：把战斗事件 + 卡牌配方翻译成母题调用。游戏（fx/index.js）与小样共用。
+ * 不 import 游戏的视图模块；宿主 host 提供位置、卡表、点光、震屏等：
+ *   host.anchor(ref, part, out) → bool     part = chest | head | foot | hit | muzzle | muzzle2（没有就退回胸口）
+ *   host.scale(ref) / host.face(ref)       站位缩放 / 朝向（玩家 1、敌人 −1）
+ *   host.cardDef(id) / host.charOf(pid)    卡表定义 / 出牌人的角色键
+ *   host.foes() → [ref…]（活着的敌人）、host.allies() → ['p1','p2']（没倒下的）
+ *   host.light({x, y, gy, color, k, r, dur})  瞬时点光（游戏 = gs.light）
+ *   host.stageLights                        true = 舞台自己已给受击 / 刻印 / 引爆打光（游戏），播放器不再重复
+ *   host.shake(lv) / host.hitStop(档) → ms  震屏（档 1–3）/ 导演命中档的顿帧时长
+ *   host.tier                               强制档（小样三档对比用：'common' | 'uncommon' | 'rare'；缺省按卡的品级）
+ *   host.lead                               弹道飞行时长（秒，缺省 0.06 = fx 的 T.shotLead）
+ */
+import { makeRng, hashStr, deepen, R } from '../../render/vfx.js';
+import { MOTIFS, flightOf } from './vfx_motifs.js';
+import { recipeFor, TIER } from './vfx_recipes.js';
+
+const WHITE = [1, 1, 1];
+const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const isPid = (r) => r === 'p1' || r === 'p2';
+const deepOf = (c) => deepen(c, 0.85);
+const other = (p) => (p === 'p1' ? 'p2' : 'p1');
+
+/** 主题色：core 芯（亮）/ body 主体（深一档，亮底上读得出）/ glow 辉光（中）/ halo 外晕（浅）/ ember 余烬 / ink 暗托（大爆点下面垫一层，亮底上托出亮色）。 */
+export function themeColors(theme, pal, pid) {
+  const ink = pal.ink || [0.114, 0.133, 0.271];
+  switch (theme) {
+    case 'star': return { core: pal.star0, body: mixc(pal.star2, pal.starDeep, 0.7), glow: mixc(pal.star2, pal.starDeep, 0.4), halo: pal.star2, ember: pal.starGold, starGold: pal.starGold, ink };
+    case 'fire': { const f4 = pal.fire4 || pal.fire3; return { core: pal.fire1, body: deepen(mixc(pal.fire2, pal.fire3, 0.3), 0.35), glow: pal.fire2, halo: pal.fire3, tip: pal.fire3, ember: mixc(pal.fire3, f4, 0.4), smoke: f4, ink: mixc(ink, f4, 0.35) }; }   // 火焰：芯 → 中段 → 焰尖（方案 B 粉红）→ 烟 / 余烬（暗红紫）
+    case 'astro': return { core: pal.hit, body: mixc(pal.neutral, pal.starDeep, 0.4), glow: pal.star2, halo: pal.star2, ember: pal.neutral, starGold: pal.neutral, ink };
+    case 'duo': return { core: WHITE, body: pal[(pid || 'p1') + 'D'] || pal.p1D, glow: pal[pid] || pal.p1, halo: mixc(pal.p1, pal.p2, 0.5), ember: mixc(pal.p1, pal.p2, 0.5), ink };
+    case 'enemy': return { core: pal.hit, body: pal.slashD, glow: pal.slash, halo: pal.slash, ember: pal.slashD, ink };
+    default: return { core: pal.hit, body: mixc(pal.neutral, pal.slashD, 0.5), glow: pal.neutral, halo: pal.hit, ember: pal.slashD, starGold: pal.neutral, ink };
+  }
+}
+
+/** 主题 → 渐变条行（v2 母题用）：main 主体、light 亮（星屑 / 星芒）、accent 点缀、smoke 烟、ember 余烬。 */
+export function themeRows(theme, pid) {
+  switch (theme) {
+    case 'star': return { main: R.star, light: R.star, accent: R.thread, smoke: R.smoke, ember: R.thread };
+    case 'fire': return { main: R.fire, light: R.fire, accent: R.rose, smoke: R.smokeWarm, ember: R.ember };
+    case 'astro': return { main: R.gold, light: R.thread, accent: R.star, smoke: R.smoke, ember: R.thread };
+    case 'duo': { const r = pid === 'p2' ? R.p2 : R.p1; return { main: r, light: r, accent: r === R.p1 ? R.p2 : R.p1, smoke: R.smoke, ember: R.thread }; }
+    case 'enemy': return { main: R.slash, light: R.slash, accent: R.thread, smoke: R.smoke, ember: R.ember };
+    default: return { main: R.gold, light: R.thread, accent: R.star, smoke: R.smoke, ember: R.thread };
+  }
+}
+const MARK_ROW = { p1: R.p1, p2: R.p2 };
+
+export function createVfxPlayer(vfx, host) {
+  const P = { x: 0, y: 0 };
+  function pt(ref, part) {
+    if (!ref || !host.anchor(ref, part, P)) return null;
+    return { x: P.x, y: P.y };
+  }
+  const tierOf = (rec) => { const f = vfx.forceTier || host.tier; return TIER[f && TIER[f] ? f : rec ? rec.rarity : 'common']; };   // 强制档：引擎 forceTier（小样 / 调试）或 host.tier
+
+  /* —— 当前正在结算的牌 —— */
+  let cur = null;   // { uid, id, pid, rec, T, left, rnd, hitN, aoeDone, rareDone, unc, gun }
+
+  /** 建母题上下文。ref = 目标（单位或伏星位）。 */
+  function ctx(o) {
+    const pal = vfx.palette, T = o.T || TIER.common, q = vfx.q;
+    const src = o.src ? pt(o.src, 'chest') : null;
+    const at = o.at || (o.ref ? pt(o.ref, 'hit') || pt(o.ref, 'chest') : null) || src || { x: 800, y: 450 };
+    const atFoot = (o.ref && pt(o.ref, 'foot')) || { x: at.x, y: at.y + 100 };
+    const srcFoot = (o.src && pt(o.src, 'foot')) || { x: (src || at).x, y: (src || at).y + 100 };
+    const pid = isPid(o.src) ? o.src : null, mateId = pid ? other(pid) : null;
+    const C = {
+      vfx, pal, T, ord: T.ord, tk: T.k * q.k, th: themeColors(o.theme || 'neutral', pal, pid), rw: themeRows(o.theme || 'neutral', pid), rnd: o.rnd || makeRng(1),
+      s: o.ref && !isPid(o.ref) && o.ref.indexOf('#') < 0 ? host.scale(o.ref) : (o.src ? host.scale(o.src) : 1),
+      at, atFoot, src: src || at, srcFoot, ref: o.ref || null,
+      face: o.src ? host.face(o.src) : 1, hit: o.hit | 0, hits: o.hits | 0, lead: o.lead || 0,
+      pid, mateId, mate: mateId && host.allies().indexOf(mateId) >= 0 ? pt(mateId, 'chest') : null, char: pid && host.charOf ? host.charOf(pid) : null, mateChar: mateId && host.charOf ? host.charOf(mateId) : null,
+      markCol: o.markCol ? deepOf(o.markCol) : null, markLt: o.markCol || null, markCol2: o.markCol2 ? deepOf(o.markCol2) : null, slot: o.slot || null,
+      markRow: MARK_ROW[o.markKey] != null ? MARK_ROW[o.markKey] : R.slash, markRow2: MARK_ROW[o.markKey2] != null ? MARK_ROW[o.markKey2] : null,
+      mz: null, mz2: null, grip: null,
+      budget: o.budget || null,
+      n(base) {
+        const b = C.budget;
+        let n = Math.max(1, Math.round(base * C.tk));
+        if (b) n = Math.min(n, Math.max(0, b.cap - vfx.groupLive(b.g)));
+        return n;
+      },
+      light(x, y, c, k, r, dur) {
+        const b = C.budget;
+        if (b) { if (b.lights <= 0) return; b.lights--; }
+        host.light({ x, y, gy: y + 110, color: c, k: Math.min(k, T.lightK), r: Math.min(r, T.lightR), dur });
+      },
+      baseLight(x, y, c, k, r, dur) { if (!host.stageLights) host.light({ x, y, gy: y + 110, color: c, k, r, dur }); },
+      foes() {
+        const out = [];
+        for (const ref of host.foes()) { const c = pt(ref, 'chest'); if (!c) continue; const f = pt(ref, 'foot') || { x: c.x, y: c.y + 100 }; out.push({ ref, x: c.x, y: c.y, fx: f.x, fy: f.y }); }
+        return out;
+      },
+      allies() { const out = []; for (const r of host.allies()) { const c = pt(r, 'chest'); if (c) out.push(c); } return out; },
+    };
+    if (o.src) {
+      const gunIdx = o.gun | 0;
+      C.mz = pt(o.src, gunIdx ? 'muzzle2' : 'muzzle') || pt(o.src, 'muzzle') || { x: C.src.x + 40 * C.face, y: C.src.y };
+      C.mz2 = pt(o.src, 'muzzle2') || C.mz;
+      C.grip = pt(o.src, 'hand') || C.mz;
+    }
+    return C;
+  }
+  function run(C, list, phaseArg) {
+    if (!list || !list.length || vfx.muteAttacks) return;
+    for (const it of list) {
+      if (C.ord < it.min) continue;
+      const fn = MOTIFS[it.m];
+      if (!fn) { report(new Error('vfx 母题不存在：' + it.m)); continue; }
+      try { fn(C, phaseArg ? Object.assign({}, it.a, phaseArg) : it.a); } catch (e) { report(e); }
+    }
+  }
+  function later(sec, fn) {
+    if (!(sec > 0)) { fn(); return; }
+    vfx.emit({ delay: sec, dur: 0.0001, tick() { try { fn(); } catch (e) { report(e); } return false; } });
+  }
+  function report(e) { if (host.report) host.report(e); else if (typeof console !== 'undefined') console.error(e); }
+
+  /* ───────── 事件 ───────── */
+  /** 出牌（CARD_PLAY）：记下配方与本卡预算；放施放类母题；伏星牌放"盖下"。 */
+  function cardStart(ev) {
+    const def = host.cardDef(ev.id);
+    const rec = recipeFor(def || { id: ev.id, type: 'skill', rarity: 'common', char: 'colorless' }, host.charOf(ev.pid));
+    const T = tierOf(rec);
+    cur = {
+      uid: ev.uid, id: ev.id, pid: ev.pid, rec, T, target: ev.target || null,
+      budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights }, rnd: makeRng(hashStr(ev.id + '|' + (ev.uid || ''))),
+      hitN: 0, aoeDone: false, rareDone: false, unc: false,
+    };
+    const base = { T, theme: rec.theme, src: ev.pid, rnd: cur.rnd, budget: cur.budget };
+    if (ev.slot != null && def && def.type === 'trap') {
+      const owner = ev.target || ev.pid, slot = pt(owner + '#t' + ev.slot, 'chest');
+      run(ctx(Object.assign({}, base, { ref: owner, slot })), rec.cast);
+      return;
+    }
+    const tgt = ev.target && ev.target !== ev.pid ? ev.target : null;
+    const C = ctx(Object.assign({}, base, { ref: tgt || ev.pid }));
+    if (!tgt) C.at = C.src;
+    run(C, rec.cast);
+    vfx.cue({ type: 'card', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key || null, theme: rec.theme, recipe: rec });
+    // 非攻击牌的全体母题（热浪、燎原、星火相引…）在施放时放
+    if (rec.aoe.length && def && def.type !== 'attack') { run(C, rec.aoe); cur.aoeDone = true; }
+    if (def && def.type !== 'attack') { if (vfx.rim && !vfx.muteAttacks && def.type !== 'trap') vfx.rim(ev.pid, T.ord >= 1 ? 1 : 0.75); rareExtras(C, tgt ? C.at : C.src, true); }
+  }
+  function cardEnd(uid) { if (cur && cur.uid === uid) cur = null; }
+
+  /** 收尾段的档外加成：罕见 = 一盏二次命中光 + 泛光脉冲；稀有 = 屏幕闪光 + 横向光条 + 推镜 + 慢放 + 暗场 + 震屏（每张牌一次）。 */
+  function rareExtras(C, at, isCast) {
+    if (!cur || vfx.muteAttacks) return;
+    const T = cur.T, th = C.th;
+    // 施放（技能 / 能力 / 增益，at = 出手者或队友）：不在人物身上打点光 / 屏幕闪光 / 横向光条（制作人 2026-11-21："人物四周的光很违和，一大团雾状光把人包住"），
+    // 只保留泛光脉冲（罕见）与暗场（稀有）；人物本身由母题给一圈剪影描边光（vfx.rim）。
+    if (T.ord >= 1 && !cur.unc) {
+      cur.unc = true;
+      if (!isCast) C.light(at.x, at.y, th.glow, T.lightK * 0.85, T.lightR * 0.85, 320);
+      if (T.post && T.post.bloom) vfx.screen({ bloom: { k: T.post.bloom * (isCast ? 0.5 : 1), dur: (T.post.bloomMs || 160) / 1000 } });
+    }
+    if (T.ord >= 2 && !cur.rareDone) {
+      cur.rareDone = true;
+      const p = T.post, d = p.ms / 1000;
+      if (isCast) { vfx.screen({ dim: { k: p.dim * 0.7, dur: d } }); return; }
+      vfx.screen({
+        flash: { x: at.x, y: at.y, r: 420, k: p.flash, c: th.body, dur: d },
+        streak: { x: at.x, y: at.y, k: p.streak, c: mixc(th.core, th.glow, 0.4), dur: d * 0.8 },
+        dim: { k: p.dim, dur: d },
+      });
+      // 冲击帧（A 风格：只压暗不全黑、入 / 峰 / 出各 1 帧、命中点附近压得轻；减少闪烁时引擎自己不放）
+      if (p.impact) vfx.impactFrame({ x: at.x, y: at.y, row: C.rw.light, row2: R.ink, th: 0.76, a: p.impact });
+      vfx.screen({ zoom: { x: at.x, y: at.y, k: p.zoom, dur: p.zoomMs / 1000, hold: 0.3 } });
+      vfx.slow(p.slow, p.slowMs / 1000);
+      if (host.shake) host.shake(Math.min(T.shake, 2));
+      C.light(at.x, at.y, th.core, T.lightK, T.lightR, 480);
+    }
+  }
+
+  /**
+   * 一段伤害（DAMAGE）。stop = 导演给这一段的顿帧（ms，已含本卡的稀有下限）。返回命中落点推迟的毫秒（弹道飞行时间；近战 0）。
+   */
+  function hit(ev, stop) {
+    const tgt = ev.target;
+    if (!cur || ev.src !== cur.pid || ev.kind !== 'attack') {
+      if (ev.cause === 'combo') { comboHit(ev, stop); return 0; }
+      if (ev.cause === 'burn' && (ev.hpLoss | 0) > 0 && !vfx.muteAttacks) {   // 灼烧结算：目标身上一小团火光（不是金白斩击闪）
+        const Cb = ctx({ T: TIER.common, theme: 'fire', ref: tgt, rnd: makeRng(hashStr('burn' + tgt + (ev.hp | 0))) });
+        MOTIFS.flameHit(Cb, { size: 0.6 });
+        return 0;
+      }
+      // 敌人出手 / 荆棘 / 直接伤害：通用命中
+      const C = ctx({ T: TIER.common, theme: 'enemy', ref: tgt, src: isPid(ev.src) ? ev.src : null, rnd: makeRng(hashStr(String(tgt) + (ev.hit | 0))) });
+      if (ev.kind === 'attack' && !isPid(ev.src)) {
+        if ((ev.hpLoss | 0) > 0) MOTIFS.enemyHit(C, { heavy: (ev.amount | 0) >= 15, key: host.unitKey ? host.unitKey(ev.src) : null, from: pt(ev.src, 'chest') });
+        else if ((ev.blocked | 0) > 0) MOTIFS.blockedHit(C);
+      } else if ((ev.hpLoss | 0) > 0) MOTIFS.enemyHit(C, { heavy: false });
+      if (stop > 0) vfx.freeze(stop);
+      return 0;
+    }
+    const rec = cur.rec, T = cur.T;
+    cur.hitN++;
+    const shot = rec.travel.length > 0 || rec.launch.length > 0;
+    const gun = rec.p.guns === 2 ? (cur.hitN + 1) % 2 : 0;
+    const base = { T, theme: rec.theme, src: cur.pid, ref: tgt, rnd: cur.rnd, budget: cur.budget, hit: (ev.hit | 0) - 1, hits: ev.hits | 0, lead: 0, gun };
+    const C = ctx(base);
+    // 弹道类：落点等子弹飞到（按枪口到目标的距离算飞行时长，0.07–0.16 秒）；近战 0
+    const lead = shot ? flightOf(C.mz.x, C.mz.y, C.at.x, C.at.y) : 0;
+    C.lead = lead; cur.lead = lead;
+    vfx.cue({ type: 'hit', ev, at: C.at, src: C.src, mz: C.mz, lead, tier: T.key || null, theme: rec.theme, recipe: rec });
+    const first = cur.hitN === 1;
+    // 武器上（命中帧）：枪口焰、弹壳、转轮；弹道
+    run(C, rec.launch);
+    run(C, rec.travel);
+    if (!cur.aoeDone && rec.aoe.length) { cur.aoeDone = true; run(C, rec.aoe); }
+    const last = (ev.hit | 0) >= (ev.hits | 0) || !(ev.hits > 1);
+    later(lead, () => {
+      vfx.cue({ type: 'land', ev, at: C.at, src: C.src, mz: C.mz, lead, tier: T.key || null, theme: rec.theme, recipe: rec, last });
+      run(C, rec.hit);
+      if (last) {
+        run(C, rec.final);
+        rareExtras(C, C.at, false);
+      }
+      if (stop > 0) vfx.freeze(stop);
+    });
+    void first;
+    return Math.round(lead * 1000);
+  }
+
+  /** 合体技（damage{cause: 'combo'}，切入演出之后的那一下）：两人的识别色星辉从两人胸口沿相反弧线汇向首领 → 双色冲击星 + 两道一笔环 + 星屑迸散，
+   *  按稀有档的最强一档收尾（冲击帧 + 推镜 + 暗场 + 震屏 2 档 + 特效慢放）。不新增母题名（音效母题表按名字对），用 duo / duoBurst 组合。 */
+  function comboHit(ev, stop) {
+    if (vfx.muteAttacks) return;
+    const T = TIER.rare, p = T.post;
+    const C = ctx({ T, theme: 'duo', src: 'p1', ref: ev.target, rnd: makeRng(hashStr('combo' + ev.target)), budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights } });
+    MOTIFS.duo(C, { size: 1.7 });
+    later(0.2, () => {
+      MOTIFS.duoBurst(C);
+      MOTIFS.starburst(C);
+      vfx.impactFrame({ x: C.at.x, y: C.at.y, row: R.thread, row2: R.ink, th: 0.76, a: 1 });
+      vfx.screen({ flash: { x: C.at.x, y: C.at.y, r: 460, k: p.flash, c: mixc(vfx.palette.p1, vfx.palette.p2, 0.5), dur: p.ms / 1000 }, dim: { k: p.dim, dur: p.ms / 1000 },
+        zoom: { x: C.at.x, y: C.at.y, k: p.zoom, dur: p.zoomMs / 1000, hold: 0.3 } });
+      vfx.slow(p.slow, p.slowMs / 1000);
+      if (host.shake) host.shake(2);
+      C.light(C.at.x, C.at.y, WHITE, T.lightK, T.lightR, 480);
+      if (stop > 0) vfx.freeze(stop);
+    });
+  }
+
+  /** 引爆（DETONATE）：星痕先收后炸；样式按正在结算的牌（火 / 双色交错），否则碎芒。 */
+  function detonate(ev) {
+    const own = cur && cur.pid === ev.by ? cur : null;
+    const rec = own ? own.rec : null, T = own ? own.T : TIER.common;
+    const style = rec && rec.det.length ? rec.det[0].m : 'shatter';
+    const pal = vfx.palette;
+    const C = ctx({ T, theme: rec ? rec.theme : 'neutral', src: ev.by, ref: ev.target, rnd: own ? own.rnd : makeRng(hashStr('det' + ev.target)), budget: own ? own.budget : null,
+      markCol: pal[ev.color] || pal.hit, markCol2: pal[other(ev.color)], markKey: ev.color, markKey2: other(ev.color) });
+    const lead = own && (own.rec.travel.length || own.rec.launch.length) ? 0 : 0;
+    vfx.cue({ type: 'det', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key || null, theme: rec ? rec.theme : 'neutral', recipe: rec, style });
+    if (vfx.muteAttacks) return;
+    later(lead, () => {
+      MOTIFS.detonate(C, { layers: ev.layers, style });
+      C.baseLight(C.at.x, C.at.y, C.markCol, 1.6, 340, 400);
+    });
+  }
+
+  /** 星痕（MARK）：出牌刻印 = 飞入 / 星落 / 倍增；星魂之助 = 从星魂飞来；回响 = 飞向搭档；消耗 / 衰减不演。 */
+  function mark(ev) {
+    const pal = vfx.palette, col = pal[ev.color] || pal.hit;
+    if (ev.cause === 'card') {
+      if (!(ev.delta > 0)) return;
+      const own = cur && (cur.pid === ev.by || !ev.by) ? cur : null;
+      const style = own && own.rec.mark.length ? own.rec.mark[0].m : 'fly';
+      const C = ctx({ T: own ? own.T : TIER.common, theme: own ? own.rec.theme : 'neutral', src: ev.by || (own && own.pid), ref: ev.target, rnd: own ? own.rnd : makeRng(7), budget: own ? own.budget : null, markCol: col, markKey: ev.color });
+      const shotLead = own && (own.rec.travel.length || own.rec.launch.length) ? (own.lead != null ? own.lead : host.lead != null ? host.lead : 0.06) : 0;
+      if (vfx.muteAttacks) return;
+      later(shotLead, () => {
+        if (style === 'fall') MOTIFS.markFall(C, { delta: ev.delta });
+        else if (style === 'multiply') MOTIFS.markMultiply(C, { delta: ev.delta });
+        else MOTIFS.markFly(C, { delta: ev.delta });
+        C.baseLight(C.at.x, C.at.y, col, 0.5, 170, 220);
+      });
+    } else if (ev.cause === 'soul') {
+      const C = ctx({ T: TIER.common, theme: 'neutral', src: ev.by, ref: ev.target, markCol: col, markKey: ev.color, rnd: makeRng(11) });
+      MOTIFS.markFly(C, { delta: 1 });
+    } else if (ev.cause === 'echo' && !ev.lethal) {
+      const to = pt(other(ev.by), 'chest');
+      const C = ctx({ T: TIER.common, theme: 'neutral', ref: ev.target, markCol: col, markKey: ev.color, rnd: makeRng(13) });
+      MOTIFS.echo(C, { to });
+    }
+  }
+
+  /** 格挡（BLOCK）：本卡给的格挡按配方样式（护盾 / 光环 / 双人盾）；伏星 / 星魂 / 被动给的走护盾普通档。 */
+  function block(ev) {
+    if (!(ev.delta > 0) || vfx.muteAttacks) return;
+    const own = cur && ev.cause === 'card' && ev.src === cur.pid ? cur : null;
+    const style = own && own.rec.block.length ? own.rec.block[0].m : 'shield';
+    const fn = style === 'halo' ? MOTIFS.halo : style === 'duoShield' ? MOTIFS.duoShield : MOTIFS.shield;
+    const C = ctx({ T: own ? own.T : TIER.common, theme: own ? own.rec.theme : 'neutral', src: isPid(ev.src) ? ev.src : null, ref: ev.target, rnd: own ? own.rnd : makeRng(17), budget: own ? own.budget : null });
+    C.at = pt(ev.target, 'chest') || C.at;
+    fn(C, { fromMate: isPid(ev.src) && ev.src !== ev.target, face: host.face(ev.target) });
+  }
+
+  /** 状态（STATUS）：灼烧层数涨 = 引燃（边缘火窜高 + 火舌圈）；易伤 / 虚弱 / 力量 = 附上那一下。 */
+  function status(ev) {
+    if (!(ev.delta > 0)) return;
+    const own = cur && (!ev.src || ev.src === cur.pid) ? cur : null;
+    if (ev.key === 'burn') {
+      vfx.ignite(ev.target);
+      const C = ctx({ T: own ? own.T : TIER.common, theme: 'fire', src: own ? own.pid : null, ref: ev.target, rnd: own ? own.rnd : makeRng(19), budget: own ? own.budget : null });
+      C.at = pt(ev.target, 'chest') || C.at;
+      const lead = own && (own.rec.travel.length || own.rec.launch.length) ? (own.lead != null ? own.lead : host.lead != null ? host.lead : 0.06) : 0;
+      if (!vfx.muteAttacks) later(lead, () => MOTIFS.ignite(C, {}));
+      return;
+    }
+    if (ev.key === 'vuln' || ev.key === 'weak' || ev.key === 'weakNext' || ev.key === 'str') {
+      const C = ctx({ T: TIER.common, theme: 'neutral', ref: ev.target, rnd: makeRng(23) });
+      C.at = pt(ev.target, 'chest') || C.at;
+      if (!vfx.muteAttacks) MOTIFS.statusPop(C, { key: ev.key });
+    }
+  }
+
+  /** 伏星翻开（TRAP_FLIP）：封印碎开（盖牌人色）+ 配方里的追加母题；按这张伏星牌的品级。 */
+  function trapFlip(ev) {
+    const def = host.cardDef(ev.id);
+    const rec = recipeFor(def || { id: ev.id, type: 'trap', rarity: 'common', char: 'colorless' }, host.charOf(ev.by));
+    const T = tierOf(rec), pal = vfx.palette;
+    const slot = pt(ev.owner + '#t' + ev.slot, 'chest');
+    const C = ctx({ T, theme: rec.theme, src: ev.by, ref: ev.owner, slot, markCol: pal[ev.by] || pal.hit, markKey: ev.by, rnd: makeRng(hashStr('flip' + ev.id + ev.slot)), budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights } });
+    C.at = pt(ev.owner, 'chest') || C.at;
+    C.foe = ev.src && !isPid(ev.src) ? pt(ev.src, 'hit') || pt(ev.src, 'chest') : null;   // 触发伏星的敌人（进攻向伏星朝它回敬）
+    const list = rec.flip.length ? rec.flip : [{ m: 'trapFlip', min: 0, a: {} }];
+    vfx.cue({ type: 'flip', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key || null, theme: rec.theme, recipe: rec, slot, foe: C.foe });
+    run(C, list);
+  }
+
+  function simple(kind, ref, by) {
+    if (vfx.muteAttacks) return;
+    const pal = vfx.palette;
+    const C = ctx({ T: TIER.common, theme: 'neutral', ref, rnd: makeRng(hashStr(kind + ref)), markCol: pal[ref] || pal.hit, markKey: ref });
+    C.at = pt(ref, 'chest') || C.at;
+    if (kind === 'revive' && by) C.markCol = pal[ref] || pal.hit;
+    MOTIFS[kind](C, {});
+  }
+
+  /** 本段（收尾段）顿帧下限（ms）：稀有卡收尾段至少导演 3 档；只在掉血时（全挡住不顿帧）。 */
+  function stopFloor(ev) {
+    if (!cur || !ev || ev.src !== cur.pid || ev.kind !== 'attack' || !((ev.hpLoss | 0) > 0)) return 0;
+    const last = (ev.hit | 0) >= (ev.hits | 0) || !(ev.hits > 1);
+    if (!last || !cur.T.stop || !host.hitStop) return 0;
+    return host.hitStop(cur.T.stop) | 0;
+  }
+
+  return {
+    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor,
+    /** 测试 / 自检用：建母题上下文（tools/vfx_edges.mjs 逐个母题渲染查矩形边）。 */
+    _ctx: ctx,
+    death: (ev) => simple('death', ev.target),
+    down: (ev) => simple('down', ev.pid),
+    revive: (ev) => simple('revive', ev.pid, ev.by),
+    get current() { return cur; },
+    clear() { cur = null; },
+  };
+}

@@ -1,0 +1,178 @@
+/* 特效层样式（fx 岗独占；由整合入口 src/battle/styles.js 统一 import，模块 JS 不 import CSS）。
+ * 规则（契约 §8、tokens.css 头注释）：
+ * - 只用令牌，不写字面色值。fx 专用令牌（--fx-num-size 等）都在 tokens.css 的"§ fx"一节；
+ *   这里不再写回退值（令牌补齐后回退值成了第二份数值来源，修复第 1 轮 #27）。
+ * - 动画全部由 JS 的 WAAPI 播，只动 transform / opacity；没有 @keyframes、没有 infinite、没有 filter / backdrop-filter。
+ * - 元素平时 display: none + opacity: 0；位置用 translate / rotate / scale 单独属性（JS 写），关键帧只管 transform。
+ * - 特效层永远不接收指针。
+ */
+
+.ts-fx {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  contain: layout style;
+  z-index: var(--z-fx);
+}
+
+/* 画布：只在有粒子 / 飞行星芒时 visible，播完即 hidden */
+.ts-fx-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 池化元素的公共底子 */
+.ts-fx-e {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.ts-fx-e svg {
+  display: block;
+  overflow: visible;
+}
+
+/* —— 跳字 / 浮字 —— */
+.ts-fx-num {
+  font-family: var(--font-num);
+  font-weight: var(--fw-num);   /* UI 视觉系统 v2：700 → 600（TS Num SemiBold） */
+  font-size: var(--fx-num-size);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--fx-num-dmg);
+  text-shadow:
+    0 0 2px var(--fx-num-stroke),
+    1px 1px 0 var(--fx-num-stroke),
+    -1px -1px 0 var(--fx-num-stroke),
+    1px -1px 0 var(--fx-num-stroke),
+    -1px 1px 0 var(--fx-num-stroke),
+    0 2px 0 var(--fx-num-stroke);
+}
+.ts-fx-num .k {
+  font-family: var(--font-ui);
+  font-size: 0.56em;   /* 格挡数前的"格挡"二字：27 × 0.56 ≈ 15px（1280×720 下 12px） */
+  letter-spacing: 0.08em;
+  margin-right: 0.25em;
+  vertical-align: 0.45em;
+}
+.ts-fx-num .k:empty { display: none; }
+.ts-fx-num.is-big { font-size: var(--fx-num-size-big); }
+.ts-fx-num.is-hurt { color: var(--fx-num-hurt); }
+.ts-fx-num.is-block {
+  font-size: var(--fx-num-size-small);
+  color: var(--fx-num-block);
+  --fx-num-stroke: var(--block-ink);
+}
+/* 文字浮签（状态、引爆、伏星名）：界面字体 + 深色光晕；颜色跟识别色（.ts-p1 / .ts-p2 给 --pc） */
+.ts-fx-num.is-label {
+  font-family: var(--font-ui);
+  font-size: var(--fx-label-size);
+  letter-spacing: 0.08em;
+  color: var(--pc, var(--text));
+  text-shadow:
+    0 0 3px var(--text-halo),
+    0 1px 2px var(--text-halo),
+    0 0 8px var(--text-halo);
+}
+.ts-fx-num.is-small { font-size: var(--fs-s); }
+.ts-fx-num.is-buff { color: var(--fx-num-buff); }
+.ts-fx-num.is-debuff { color: var(--fx-num-debuff); }
+
+/* —— 斩击光弧（光弧半径 110，JS 按 0.6 × 站位缩放 ≈ 骨架的半径 66）—— */
+.ts-fx-slash {
+  width: 300px;
+  height: 300px;
+  margin: -150px 0 0 -150px;
+}
+.ts-fx-slash svg { width: 300px; height: 300px; }
+.ts-fx-sl-glow {
+  fill: none;
+  stroke: var(--fx-slash);
+  stroke-width: 16px;
+  stroke-linejoin: round;
+  opacity: 0.28;
+}
+.ts-fx-sl-body { fill: var(--fx-hit); }
+.ts-fx-sl-edge {
+  fill: none;
+  stroke: var(--pc, var(--fx-slash));
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+
+/* —— 命中闪白：胸口白色冲击光 + 射线 —— */
+.ts-fx-impact {
+  width: 200px;
+  height: 200px;
+  margin: -100px 0 0 -100px;
+  border-radius: 50%;
+  background: radial-gradient(farthest-side, var(--fx-hit) 0, color-mix(in srgb, var(--fx-hit) 55%, transparent) 22%, transparent 62%);
+}
+.ts-fx-impact svg { width: 200px; height: 200px; }
+.ts-fx-ray { fill: var(--fx-spark); }
+
+/* —— 环（引爆、施放、揭晓、倒下、唤醒、伏星翻开）：本身半径 92，JS 按需要的半径缩放 —— */
+.ts-fx-ring {
+  width: 184px;
+  height: 184px;
+  margin: -92px 0 0 -92px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: var(--fx-ring-w) solid var(--pc, var(--fx-hit));
+  background: radial-gradient(farthest-side, transparent 70%, color-mix(in srgb, var(--pc, var(--fx-hit)) 22%, transparent));
+}
+.ts-fx-ring.is-unknown { --pc: var(--c-unknown); }
+.ts-fx-ring.is-soul { --pc: var(--soul); }
+
+/* —— 格挡盾闪：胸口前方的竖椭圆 —— */
+.ts-fx-shield {
+  width: 64px;
+  height: 124px;
+  margin: -62px 0 0 -32px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: var(--fx-ring-w) solid var(--fx-shield);
+  background: radial-gradient(farthest-side, transparent 50%, color-mix(in srgb, var(--fx-shield) 38%, transparent));
+}
+
+/* —— 刻印星芒落点 —— */
+.ts-fx-glint {
+  width: 100px;
+  height: 100px;
+  margin: -50px 0 0 -50px;
+}
+.ts-fx-glint svg { width: 100px; height: 100px; }
+.ts-fx-glint .st { fill: var(--pc, var(--fx-spark)); }
+.ts-fx-glint .co { fill: var(--fx-spark); }
+.ts-fx-glint .ha {
+  fill: none;
+  stroke: var(--pc, var(--fx-spark));
+  stroke-width: 1.5px;
+  opacity: 0.6;
+}
+
+/* —— 弹道光束：本身长 100，JS 用 scale 拉到两点距离 —— */
+.ts-fx-beam {
+  width: 100px;
+  height: var(--fx-beam-h);
+  margin-top: calc(var(--fx-beam-h) / -2);
+  transform-origin: 0 50%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--pc, var(--fx-hit)) 30%, var(--fx-hit));
+}
+
+/* —— 伏星翻开：立牌大小的亮面（尺寸由 JS 按 layout.TRAP 写），边框 = 盖牌人色 —— */
+.ts-fx-flip {
+  box-sizing: border-box;
+  border-radius: var(--card-r-mini);   /* 伏星立牌 = 卡面家族，圆角不随界面令牌变 */
+  border: 2px solid var(--pc, var(--gold));
+  background: var(--trap-up-bg);
+}

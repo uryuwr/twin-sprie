@@ -1,0 +1,28 @@
+/* 规则核心对外接口（契约 contracts.js §5 CoreAPI；契约文档 dev/战斗原型契约_v1.md §5）。
+ * 视图只许用 selectors 与只读数据；apply 只有控制器调用（热座 LocalChannel 直接调，局域网主机 / 各端同序调）。
+ * 【仅模拟】的接口在 ./simapi.js，视图不得 import。 */
+import { RULES } from './rules.js';
+import { CARDS, CARDS_UP, CARD_TYPES, STARTER_DECK, PLAYER_NAMES } from './data/cards.js';
+import { RELICS, RELIC_ICONS } from './data/relics.js';
+import { CHARACTERS, CHARACTER_KEYS } from './data/characters.js';
+import { ENEMIES, ENCOUNTERS, PROTO_ENCOUNTERS } from './data/enemies.js';
+import { KEYWORDS } from './data/keywords.js';
+import { RARITY, RARITY_ORDER } from './rarity.js';
+import { fnv1a } from './serial.js';
+
+export { createBattle, apply, EV_EXTRA, cardFx } from './engine.js';
+export { applyEvent } from './events.js';
+export { clone, serialize, load, checksum } from './serial.js';
+export { selectors } from './selectors.js';
+export { RULES, CARDS, CARDS_UP, CARD_TYPES, STARTER_DECK, PLAYER_NAMES, ENEMIES, ENCOUNTERS, PROTO_ENCOUNTERS, KEYWORDS, RARITY, RARITY_ORDER,
+  RELICS, RELIC_ICONS, CHARACTERS, CHARACTER_KEYS };
+export { SUBSPECIES, SUB_BY_BASE, SUB_BY_KEY, SUB_RULES, familyOf } from './data/subspecies.js';   // 敌人亚种（敌人变体 v1，2026-11-21）
+export { rollSubs, SUB_PLAN, STRONG, strongKeyOf, subKeyOf, mixSlots, looksOf } from './data/sub_dist.js';   // 亚种分布 / 星蚀强化 / 编排（亚种分布岗 2026-11-21）：rollSubs 第一幕走编排表，第二三幕回落 SUB_RULES
+export { starterConfig, battleConfig, rollCardReward, missingCore, canTransfer, cardPool, isNewWordCard, openTiers, relicAllowed, relicPoolIds, CORE_PIECES, REWARD, BASE_WORDS } from './run_api.js';
+
+/** 规则核心修订号：改了结算口径就 +1（局域网 hello.ver 不一致时拒绝开局）。
+ *  2（2026-11-20 修复第 1 轮）：星痕衰减挪到敌人出手前（卡池 P1）；倒下清能量；死亡清星痕；引爆致死的回响带 lethal。 */
+export const CORE_REV = 10;   // 10（进阶，局外成长岗 2026-11-21）：rules.asc 时普通 / 精英战每回合的横扫 / 凝视改写（敌人字段 ovr，只在有 asc 时占位）。   // 9（敌人亚种，2026-11-21）：config.subs 换入同族亚种、slot 按族分配（亚种与基础种互认同伴）。    // 8（第二幕首领轮换，2026-11-21）：环暮（昼夜两面 / 昼鳞 / 日落之咬 / 晨昏环轮转）、千灯（灯数 / 熄灯 / 灯阵盘）、星位盘 rotate、onDet 钩子、halveIfFlag。   // 7（星位盘 / 合体技，2026-11-21）：首领星位盘 + 合体技指令 combo、伊瑟双月盘、第二幕衡、第一幕苍翼 / 孢冠、按幕上限 actCaps。   // 6（v1.4）：8 件新遗物（破晓剑镡、满膛誓约、双星和弦、双子星轨、牧风人的信笛、潮汐月石、星图拓本、织星者会员证）、商店专属池、通用 / 双人小池子不回落。5（v1.3）：选弃牌指令、重放、全部第一幕遗物进战斗、星芒追刺 / 标定弹、伊瑟重标。4（闭环 v1.2）：灼烧、装填 / 射出、输送上限、挺身新口径与改向、直取、反击、三人起始配置。3：星魂的延迟状态。
+
+/** 局域网 hello 用的版本串：修订号 + 规则 / 卡表 / 敌人表的数据哈希（函数不参与，改钩子代码时记得 +CORE_REV）。 */
+export const VERSION = `core${CORE_REV}-${fnv1a(JSON.stringify({ RULES, CARDS, ENEMIES, ENCOUNTERS, RELICS, CHARACTERS }))}`;

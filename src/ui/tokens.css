@@ -1,0 +1,352 @@
+/* 设计令牌 v2 · 织星白瓷（porcelain）—— 制作人选定（2026-11-20），由主流程岗按 doc/twin-spire/ui/视觉风格_v1/porcelain/tokens.css 换入。
+ * 一句话：UI 是织星者留下的白瓷仪器，浮在折隙的靛色里——象牙白瓷 / 珍珠灰面板 + 泥金口沿，语义色只嵌在深靛釉片上。
+ * 本方向三条规则（porcelain/README §2）：
+ *   1. 瓷面只做结构：象牙白瓷 / 珍珠灰 + 泥金细线，永远不承载语义色；
+ *   2. 语义色只落在"靛釉嵌片"上：识别色（1P 青 / 2P 琥珀）、类型色、能量、星痕都画在深靛底上（对比 ≥ 7:1）；
+ *   3. 瓷面上的字用墨色（--text），深靛上的字用瓷白（--text-on-indigo）；战场上的字用"双层结构"（墨字 + 瓷白晕 / 瓷白字 + 靛晕）。
+ * 保护色（--c-p1 / --c-p2 / --t-* / --energy / --block / --hp-player / --danger）值不变：背景工具 bg_tone_check 从这里读。
+ * 规则（契约 §8，沿用）：
+ *   - 模块的 CSS / JS 里不写字面色值，一律 var(--…)；SVG 属性里 var() 不生效，写进 style 或 CSS 类（UI设计/坑.md #62）。
+ *   - JS 需要令牌值（例如特效画布）时，在 mount 里用 getComputedStyle(document.documentElement) 读一次并缓存，不每帧读。
+ *   - 新令牌只加在文末"模块追加区"自己那一节；不改别人的节、不改基础令牌（要改找架构）。
+ *   - 不用 backdrop-filter；待机零动画（不写 infinite）；动画只动 transform / opacity。
+ * 品级键名（common / uncommon / rare）的唯一定义在 src/core/rarity.js；这里只放它们的颜色。
+ * 换入前的旧值（星图风深色玻璃）留档：work/run_ui/tokens.before.css（不进仓库）。
+ * UI 视觉系统 v2（2026-11-21 合并，【暂定·待制作人确认】）：字体三角色（宋标题 / 黑正文 / 窄体数字，随包 OFL 子集 src/ui/fonts/）、
+ *   字号六档 + 数字四档、间距 4 倍数九档、12 栏栅格、圆角三档 + 胶囊、发丝 / 投影三档、"一层框"。名字沿用原令牌，只改值或新增；
+ *   保护色、品级色、动效令牌一个没动。配方（P1–P3 / B1–B4）在 src/ui/components.css。说明 doc/twin-spire/dev/UI视觉系统v2_落地.md。
+ */
+:root {
+  /* —— 玩家识别色（保护色，不改）—— */
+  --c-p1: #7fe0f0;
+  --c-p2: #f0b45a;
+  --c-p1-soft: rgba(127, 224, 240, 0.22);
+  --c-p2-soft: rgba(240, 180, 90, 0.22);
+  --c-p1-ink: #062a31;
+  --c-p2-ink: #2e1c04;
+  --c-unknown: #f3f4f6;          /* 凝视：？ 的白色分叉线（风险：与瓷白同族，README §8） */
+
+  /* —— 空间 / 背景：对齐世界美术主基调 v1.1 的深空靛一族（原值是偏紫的冷黑，已按主基调 §7 建议改）—— */
+  --letterbox: #0c0e1c;
+  --space-0: #141832;
+  --space-1: #1d2245;
+  --space-2: #2c3160;            /* 主基调"深空靛影" */
+  --space-3: #4b5687;            /* 第一幕阴影 */
+  --wormhole-core: rgba(44, 49, 96, 0.55);    /* 主基调 §7：改成深空靛（原值是能力紫） */
+  --wormhole-rim: rgba(239, 233, 214, 0.22);  /* 主基调 §7：改成星丝 #efe9d6（原值是 1P 青） */
+  --star-dot: rgba(248, 240, 220, 0.55);
+
+  /* —— 界面基础：本方向里"玻璃"= 白瓷面板；字色随之翻转为墨色 —— */
+  --glass: rgba(243, 238, 227, 0.96);         /* 主面板：象牙白瓷 */
+  --glass-strong: #f3eee3;                    /* 不透明瓷面（卡牌、按钮） */
+  --glass-soft: rgba(221, 224, 231, 0.9);     /* 次级面板：珍珠灰（顶栏、亮牌条、队伍条） */
+  --gold: #b08a3f;               /* 泥金：瓷面上的金线主色（浅金在白底上会被洗成纸色，美术坑 #10） */
+  --gold-dim: rgba(176, 138, 63, 0.55);
+  --gold-faint: rgba(176, 138, 63, 0.18);     /* v2 停用（现状"框中框"的内圈）；迁移完再删 */
+  --line: rgba(29, 34, 69, 0.12);             /* v2：.22 → .12。瓷面分割线，只画在组与组之间，不围成框 */
+  --text: #1b2040;               /* 墨：瓷面主文字（象牙瓷上 13.7:1） */
+  --text-dim: #464c6c;           /* 次要文字（象牙瓷上 7.3:1、珍珠灰上 6.3:1） */
+  --text-mute: #7b8098;          /* 只给禁用 / 未达成 / 装饰（3.4:1，不给说明文字） */
+  --text-on-gold: #2a1d06;
+  --text-halo: rgba(246, 242, 233, 0.9);      /* 战场上墨字的瓷白外晕 */
+
+  /* —— 语义色（保护色不改；画在靛釉嵌片上）—— */
+  --danger: #ff6b6b;
+  --hp-player: #e0626f;
+  --hp-enemy: #d7dbe3;
+  --hp-lag: rgba(255, 255, 255, 0.55);
+  --hp-preview: rgba(255, 238, 196, 0.9);
+  --hp-track: #1d2245;           /* 血条槽 = 靛釉 */
+  --block: #8fb6ff;
+  --block-ink: #0d1a33;
+  --energy: #ffd877;
+  --energy-glow: rgba(255, 216, 119, 0.45);
+  --energy-off: rgba(29, 34, 69, 0.28);       /* 熄灭的能量珠：瓷面上的淡靛 */
+  --buff: #8be3a8;
+  --debuff: #ff9b8b;
+  --eclipse: #c7b9ff;            /* 星蚀（强化亚种 / 异变节点「星蚀之夜」）：冷紫偏白，深靛上醒目；避开 1P 青 / 2P 琥珀 / 警示红 / 品级色（亚种分布岗 2026-11-21） */
+  --soul: rgba(200, 220, 255, 0.55);
+
+  /* —— 品级（键名见 src/core/rarity.js）：瓷面上的三种口沿材质 ——
+   *   普通 = 锡银口沿（冷灰）；罕见 = 泥金口沿（黄金）；稀有 = 赤金口沿（更深更暖）+ 双线 + 顶钮。
+   *   1–4 是描边渐变的四个色标（亮 / 中 / 次亮 / 暗），line 是单线用色；三档在瓷面上的线对比 ≥ 3:1。 */
+  --r-common-1: #ffffff;   --r-common-2: #9aa2b0;   --r-common-3: #d6dbe3;   --r-common-4: #6a7282;   --r-common-line: #7d8596;
+  --r-uncommon-1: #f6e3ad; --r-uncommon-2: #b38b3e; --r-uncommon-3: #e6c77f; --r-uncommon-4: #7f5e22; --r-uncommon-line: #9c7832;
+  --r-rare-1: #fff4d2;     --r-rare-2: #c08a2c;     --r-rare-3: #f2d080;     --r-rare-4: #7c5418;     --r-rare-line: #8e621f;
+
+  /* —— 卡牌类型色（保护色，不改；只出现在卡名缎带与卡窗的靛底上）—— */
+  --t-attack: #ff9c8a;
+  --t-skill: #8fc8ff;
+  --t-power: #d8a8ff;
+  --t-trap: #9fe6c8;
+  --card-bg: #f3eee3;
+  --card-desc-bg: #f8f5ee;       /* 说明区：比瓷身略亮的"留白" */
+  --card-off: 0.5;
+
+  /* —— 场地（L2–L4）：灰盒值对齐主基调第一幕；代码画的部件用瓷白 / 靛 —— */
+  --platform-top: #829b9b;
+  --platform-edge: #4f566f;
+  --platform-line: rgba(214, 204, 170, 0.35);
+  --actor-body: #8d96aa;
+  --actor-head: #a6afc1;
+  --actor-line: #384057;
+  --enemy-body: #79829a;
+  --enemy-line: #333a4f;
+  --foot-shadow: rgba(20, 24, 50, 0.32);
+  --gaze-alpha: 0.85;
+  --gaze-w: 2.2px;
+  --gaze-w-strong: 4.5px;
+  --gaze-casing: rgba(18, 22, 46, 0.62);      /* 凝视线下的深色衬线：本方向用靛（与瓷面同一套"靛底描"） */
+  --link: #fff6e4;               /* 星光连线芯 = 隙口核淡金白（不用纯白，和瓷白面板拉开） */
+  --link-glow: rgba(255, 246, 228, 0.3);
+  --link-w: 2.5px;
+  --sweep-fill: rgba(255, 255, 255, 0.14);
+  --acting-frame: #ffffff;
+  --trap-down-bg: rgba(29, 34, 69, 0.95);     /* 盖着：靛釉牌面 */
+  --trap-up-bg: rgba(243, 238, 227, 0.97);    /* 翻开：瓷白牌面 */
+  --trap-empty: rgba(243, 238, 227, 0.5);
+  --pending-opacity: 0.6;
+
+  /* —— 特效 —— */
+  --fx-hit: #fff6e0;
+  --fx-slash: #ffd98a;
+  --fx-spark: #fff8e6;
+  --fx-num-dmg: #ffffff;
+  --fx-num-stroke: #1d2245;      /* 伤害数字描边改成靛（原为暗红），与本方向的"瓷白字 + 靛晕"一致 */
+  --fx-num-block: #bcd4ff;
+  --fx-num-buff: #9ff0b5;
+  --fx-shake: 6px;
+  --fx-shake-big: 10px;
+
+  /* —— 字体（UI 视觉系统 v2）：三种角色各一种字体。TS * 是随包 OFL 子集（src/ui/fonts/），后面是系统回退 —— */
+  --font-title: "TS Serif", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;   /* 标题：思源宋体 600，只用于 ≥ 24px */
+  --font-ui: "TS Sans", "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;   /* 正文：思源黑体 400 / 500，不用 700 */
+  --font-num: "TS Num", "Barlow Semi Condensed", "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;   /* 数字：Barlow Semi Condensed 600 */
+  --num-features: tabular-nums lining-nums;   /* 数字一律 font-variant-numeric: var(--num-features) */
+  --fw-body: 400;   --fw-em: 500;   --fw-title: 600;   --fw-num: 600;   /* 界面里只有这四个字重 */
+  /* —— 字号（设计坐标；1280×720 时 ×0.8）：文字六档 15 / 17 / 20 / 24 / 30 / 44 + 数字四档 17 / 20 / 32 / 48；同一面板 ≤ 3 档 —— */
+  --fs-xs: 15px;       /* 角标、计数、≤ 4 字眉题（1280 下 12px = 数字下限） */
+  --fs-s: 15px;        /* 卡面正文（卡面合成 v1.1，不改） */
+  --fs-s-ui: 17px;     /* v2：16.5 → 17。界面正文（1280 下 13.6px） */
+  --fs-m: 20px;        /* v2：17 → 20。强调正文、按钮字、列表名 */
+  --fs-l: 24px;        /* v2：22 → 24。面板标题（宋） */
+  --fs-xl: 30px;       /* v2：34 → 30。页面标题（宋） */
+  --fs-2xl: 44px;      /* 结算 / 胜利大字（宋），全屏只一处 */
+  --fs-num: 20px;      /* v2：18 → 20。常规数字 */
+  --fs-num-s: 17px;    /* 次要数字（"/75"、计数） */
+  --fs-num-l: 32px;    /* v2：30 → 32。大数字 */
+  --fs-num-xl: 48px;   /* 超大数字（能量、结算三大数） */
+  --lh-1: 1;  --lh-tight: 1.25;  --lh-dense: 1.45;  --lh-body: 1.6;   /* 行高只有这四个值（clreq：行距 50–100% 字高） */
+  --ls-0: 0;  --ls-title: 0.04em;  --ls-eyebrow: 0.12em;             /* 字距只有这三个值：正文 / 宋体标题 / ≤ 4 字眉题 */
+
+  /* —— 间距（4 的倍数九档；组间距 ≥ 组内间距 × 2）与栅格（1600 = 12 × 102 + 11 × 24 + 2 × 56）—— */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px;  --sp-4: 16px;  --sp-5: 24px;  --sp-6: 32px;  --sp-7: 48px;  --sp-8: 64px;  --sp-9: 96px;
+  --grid-cols: 12;  --grid-col: 102px;  --grid-gutter: 24px;  --grid-margin: 56px;
+  --band-top: 64px;    /* 顶部带 0–64 */
+  --band-hand: 676px;  /* 战斗手牌带上沿（= layout.js HUD.hand.y） */
+  --hit-min: 64px;     /* 可点区域下限（视觉更小的用透明 ::after 外扩） */
+
+  /* —— 形状（v2）：圆角三档 + 胶囊（原 3 / 6 / 9 + 十几种写死值）；嵌套时内圆角 = 外圆角 − 内边距 —— */
+  --radius-s: 6px;     /* v2：3 → 6。靛嵌片、标签、小按钮 */
+  --radius-m: 12px;    /* v2：6 → 12。按钮、浮签、列表卡 */
+  --radius-l: 18px;    /* v2：9 → 18。面板、弹窗 */
+  --radius-pill: 999px;
+  --line-w: 1px;
+  --panel-shadow: var(--elev-3);   /* v2：指向投影三档（静态，不做动画） */
+
+  /* —— 动效令牌（UI 动效统一 v1，2026-11-21 落地；规范 doc/twin-spire/ui/UI动效统一_v1/规范.md §1）——
+   * 全游戏只用 5 档时长 + 4 条命名缓动；档外数字不许出现，实在要就两档相加。JS 经 shared.readTokens 读一次。 */
+  --mo-t1: 90ms;     /* 微：按下、数字跳一下、抖 */
+  --mo-t2: 160ms;    /* 小：悬停、浮签进出、手牌重排、闪白 */
+  --mo-t3: 240ms;    /* 中：飞牌、前冲、横幅进 / 出、面板内切换 */
+  --mo-t4: 400ms;    /* 大：面板 / 结算展开、滞后条、预兆、入场 */
+  --mo-t5: 700ms;    /* 幕：页面转场、暗场、消散、跳字全程 */
+  --mo-warp: 1800ms; /* 地图 → 战斗跃迁（统一渲染器驱动，缺省 1.8 s） */
+  --mo-stagger: 40ms;
+  --read-short: 1600ms;   /* 阅读时间（拒绝原因等），不随演出倍率 */
+  --ease-enter: cubic-bezier(0.16, 0.84, 0.3, 1);     /* 进入 / 落位（减速） */
+  --ease-exit: cubic-bezier(0.5, 0, 0.84, 0.3);       /* 退出 / 收走（加速） */
+  --ease-charge: cubic-bezier(0.55, -0.3, 0.8, 0.1);  /* 蓄力 → 爆发：出牌飞行、前冲、弹道 */
+  --ease-impact: cubic-bezier(0.2, 1.65, 0.42, 1);    /* 冲击 → 回弹：命中跳字、盖印、格挡标 */
+  /* 命中分级（顿帧 / 震屏；点光与闪白的数值在 src/battle/director.js 的 HIT 表，口径同规范 §1.3） */
+  --hit-stop-1: 40ms;  --hit-stop-2: 80ms;  --hit-stop-3: 120ms;
+  --hit-shake-1: 2px;  --hit-shake-2: 6px;  --hit-shake-3: 10px;
+  --mo-k: 1;         /* = 1 / 演出倍率；控制器写在 <html> 上 */
+  /* 幕色环境光（规范 §2.4）：面板朝舞台的一边 1px 亮边 + 一层淡釉；战斗换幕时 stage 写到 #ts-stage 上，这里是第一幕的缺省 */
+  /* 触屏预留：安全区（规范 §9.6；桌面 = 0） */
+  --safe-l: env(safe-area-inset-left, 0px);  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --amb: #c9d6dd;
+  --amb-rim: #fff1d8;
+  /* 兼容别名（各模块迁移完再删；值已对齐到新档）*/
+  --dur-xs: var(--mo-t1);
+  --dur-s: var(--mo-t2);
+  --dur-m: var(--mo-t3);
+  --dur-l: var(--mo-t4);
+  --dur-banner: 720ms;   /* = t3 进 + t3 停 + t3 出（节拍 = 进 + 停 480） */
+  --ease-out: var(--ease-enter);
+  --ease-in: var(--ease-exit);
+  --ease-pop: var(--ease-impact);
+
+  /* —— 层级（同原文件）—— */
+  --z-l0: 0;
+  --z-l2: 20;
+  --z-l3: 30;
+  --z-l4: 40;
+  --z-l5: 50;
+  --z-fx: 60;
+  --z-unit: 70;
+  --z-intent: 75;
+  --z-hud: 10;
+  --z-cards: 20;
+  --z-over: 40;
+  --z-detail: 50;
+
+  /* ======================================================================
+   * 织星白瓷新增（原文件没有；替换时整节追加到基础令牌末尾）
+   * ====================================================================== */
+  /* 瓷面三档：高光 → 主色 → 下沿暗部（面板做自上而下的釉面渐变） */
+  --porcelain-hi: #fbf9f4;
+  --porcelain: #f3eee3;          /* L* 94，C 5，h 85：象牙白瓷 */
+  --porcelain-2: #e4ddcf;        /* L* 88：瓷身下沿 */
+  /* 珍珠灰三档：次级面板（顶栏、亮牌条、队伍条、奖励栏底），偏冷，和象牙瓷拉开冷暖 */
+  --pearl-hi: #f1f2f5;
+  --pearl: #dde0e7;              /* L* 89，C 4，h 270 */
+  --pearl-2: #c4c8d3;
+  /* 靛釉嵌片：所有语义色的底（卡窗、卡名缎带、费用芯、识别色名签、意图图标、血条槽） */
+  --indigo: #1d2245;             /* L* 14，h 283：落在主基调 H1 深空靛 278–302 内 */
+  --indigo-2: #2b3163;           /* 嵌片上沿亮部 */
+  --indigo-3: #3b4280;           /* 嵌片内缘高光线 */
+  --text-on-indigo: #f3eee3;     /* 靛上 13.4:1 */
+  --text-on-indigo-dim: #b6bad0; /* 靛上 8.0:1 */
+  --text-halo-dark: rgba(18, 22, 46, 0.85);   /* 战场上瓷白字（血量数字）的靛外晕 */
+  --danger-ink: #b8323c;         /* 瓷面上的警示字（--danger 只用在靛底上） */
+  /* 金线三档：泥金（--gold）之外 */
+  --gold-deep: #8c6a2a;          /* 刻线 / 瓷面上需要读的金色细节（象牙瓷上 4.3:1） */
+  --gold-bright: #e7c97f;        /* 靛底上的金（9.6:1）、战场上的"可交互"金框 */
+  /* 面板轮廓：深色发丝线（让浅色面板在亮天空上也有边，"双层结构"的深色本体）。v2：.62 → .28，只给最外层容器一圈（一层框） */
+  --edge: rgba(20, 24, 50, 0.28);
+  --glaze-hi: rgba(255, 255, 255, 0.85);      /* 釉面上缘高光线 */
+  /* 稀有卡悬停的"珠光釉"三色（低彩度，只在悬停时出现，不常驻） */
+  --sheen-a: rgba(206, 230, 255, 0.55);
+  --sheen-b: rgba(255, 236, 214, 0.5);
+  --sheen-c: rgba(232, 222, 255, 0.45);
+  /* 切角尺寸（v2：只留给卡面，界面容器不再切角） */
+  --chamfer: 8px;
+  --chamfer-s: 5px;
+  /* —— v2：选中 / 聚焦环（金色只出现在这里和面板标题短线）、面（分组靠底色深浅）、投影三档（高度）—— */
+  --focus-ring: 0 0 0 2px var(--porcelain), 0 0 0 4px var(--gold-deep);      /* 瓷面上 */
+  --focus-ring-dark: 0 0 0 2px var(--indigo), 0 0 0 4px var(--gold-bright);  /* 深底上 */
+  --surf-1: var(--porcelain);                 /* 面板底 */
+  --surf-2: #e8e2d4;                          /* 面板里的凹区（一组内容的底），比瓷面深一档，不加边 */
+  --surf-hover: rgba(29, 34, 69, 0.06);       /* 瓷面上可点物的底 / 悬停 */
+  --surf-press: rgba(29, 34, 69, 0.11);
+  --surf-on-dark: rgba(243, 238, 227, 0.10);  /* 深底上的次按钮 / 标签底 */
+  --scrim: rgba(8, 10, 26, 0.58);             /* 弹窗背后的压暗 */
+  --elev-1: 0 1px 2px rgba(12, 16, 40, 0.16), 0 2px 6px rgba(12, 16, 40, 0.10);    /* 贴在面板上的可点物 */
+  --elev-2: 0 2px 4px rgba(10, 14, 34, 0.22), 0 8px 20px rgba(10, 14, 34, 0.26);   /* 浮在场景上的卡、徽章、浮签 */
+  --elev-3: 0 6px 14px rgba(8, 10, 28, 0.28), 0 24px 56px rgba(8, 10, 28, 0.42);   /* 面板、弹窗 */
+  /* 悬浮投影（卡牌、浮窗）：v2 指向投影三档 */
+  --float-shadow: var(--elev-2);
+  --float-shadow-hi: var(--elev-3);
+}
+
+/* —— 语义映射（唯一一处；与原文件一致）—— */
+.ts-p1 { --pc: var(--c-p1); --pc-soft: var(--c-p1-soft); --pc-ink: var(--c-p1-ink); }
+.ts-p2 { --pc: var(--c-p2); --pc-soft: var(--c-p2-soft); --pc-ink: var(--c-p2-ink); }
+.ts-r-common   { --rc1: var(--r-common-1);   --rc2: var(--r-common-2);   --rc3: var(--r-common-3);   --rc4: var(--r-common-4);   --rl: var(--r-common-line); }
+.ts-r-uncommon { --rc1: var(--r-uncommon-1); --rc2: var(--r-uncommon-2); --rc3: var(--r-uncommon-3); --rc4: var(--r-uncommon-4); --rl: var(--r-uncommon-line); }
+.ts-r-rare     { --rc1: var(--r-rare-1);     --rc2: var(--r-rare-2);     --rc3: var(--r-rare-3);     --rc4: var(--r-rare-4);     --rl: var(--r-rare-line); }
+.ts-t-attack { --tc: var(--t-attack); }
+.ts-t-skill  { --tc: var(--t-skill); }
+.ts-t-power  { --tc: var(--t-power); }
+.ts-t-trap   { --tc: var(--t-trap); }
+
+/* ======================================================================
+ * 模块追加区：只在自己那一节里加令牌（先 Read 最新内容再 Edit，绝不整文件覆盖）。
+ * 命名前缀：stage --stg-*，cards --card-*，hud --hud-*，fx --fx-*。
+ * ====================================================================== */
+:root {
+  /* § stage（战场层）—— 整合岗按 stage 交付说明追加（2026-11-20）；尺寸 / 不透明度，不含颜色 */
+  --stg-gaze-alpha-strong: 0.9;   /* 敌方回合加粗的凝视线不透明度 */
+  --stg-soul-alpha: 0.72;         /* 星魂灰盒的不透明度 */
+  --stg-mark-zero: 0.35;          /* 星痕 0 层时的淡显 */
+  --stg-trap-fs: 15px;            /* 伏星立牌上的牌名字号（不乘站位缩放；1280×720 下 12px） */
+  --stg-gaze-dim: 0.25;           /* 悬停某只敌人时，其它敌人凝视线的不透明度 */
+  --stg-gaze-casing-w: 3px;       /* 凝视线衬线比彩线宽多少 */
+  --stg-ring-w: 3px;              /* 本机脚下光圈线宽 */
+  --stg-hatch-w: 3px;             /* 横扫椭圆斜线线宽 */
+  --stg-link-glow-w: 10px;        /* 星光连线外晕线宽 */
+
+  /* § cards（卡牌与手牌）—— 卡面接入 v1（2026-11-21）：角色色（只出现在卡窗靛底里的程序招式图形上，不是识别色：
+   * 识别色跟着玩家走，角色色跟着角色走）。露缇亚 = 银白 + 淡金（卡图规范 §4）；火枪少女 = 橙黄火焰（制作人 2026-11-20 定）。 */
+  --ch-lutia-1: #fffaf0;          /* 芯 */
+  --ch-lutia-2: #e9ecf7;          /* 银白 */
+  --ch-lutia-3: #d9c99a;          /* 淡金晕 */
+  --ch-gunner-1: #fff4d6;         /* 焰芯 */
+  --ch-gunner-2: #ffb347;         /* 橙黄 */
+  --ch-gunner-3: #e2552c;         /* 余烬红 */
+  /* UI 视觉系统 v2（2026-11-21）：--radius-s/m/l 改成 6 / 12 / 18 后，卡面自己的圆角固定在原值（卡面合成 v1.1 已定，不随界面圆角走） */
+  --card-r: 9px;                  /* 卡身外角（hand / detail） */
+  --card-r-in: 6px;               /* 卡身裁切、选中光边、伏星悬停卡面 */
+  --card-r-mini: 3px;             /* prep / mini 精简卡、伏星翻开立牌 */
+
+  /* § cst（流派星座）—— 流派星座 v1（UI 设计 + 玩法系统前端 2026-11-21，【暂定·待制作人确认】，doc/twin-spire/design/流派星座_v1.md）。
+   * 流派色只画在星座图形的星点和连线上，而且永远落在靛釉底上（卡面徽章、选卡徽章、星座盘都带靛底）；不做框、环、底色。
+   * 区分原则：识别色（1P 青 / 2P 琥珀）回答"是谁的"，品级色（锡银 / 泥金 / 赤金）只在卡框上回答"多稀有"，流派色只和星座形状一起出现、回答"属于哪套打法"。
+   * 取值：露缇亚落冷色（天蓝 / 堇紫 / 极光绿），菲儿落暖色（焰橙 / 玫瑰粉 / 绯红）；避开 1P 青、2P 琥珀与金色一带。
+   * 对靛釉 --indigo 的对比 ≥ 4.5:1；与 --c-p1 / --c-p2 / 品级色 ΔE2000 ≥ 15；六色两两 ΔE2000 ≥ 20（单测 src/ui/test/constellations.test.mjs 现算）。 */
+  --cst-L1: #5aa8ff;              /* 流星连斩 · 天蓝 */
+  --cst-L2: #b08cff;              /* 星盾守誓 · 堇紫 */
+  --cst-L3: #5fe3a1;              /* 破晓终结 · 极光绿 */
+  --cst-G1: #fd5b0b;              /* 星火连射 · 焰橙 */
+  --cst-G2: #ffabe3;              /* 转轮满膛 · 玫瑰粉（玫瑰绽放） */
+  --cst-G3: #fe4f75;              /* 引爆火 · 绯红 */
+
+  /* § hud（界面）—— */
+
+  /* § fx（特效）—— 整合岗按 fx 交付说明追加（2026-11-20）；fx.css 原先用基础令牌推出的兜底值，与这里一致 */
+  --fx-num-size: 40px;            /* 伤害数字 */
+  --fx-num-size-big: 54px;        /* 重击数字 */
+  --fx-num-size-small: 27px;      /* 格挡 / 小数字 */
+  --fx-num-hurt: var(--danger);   /* 你掉血的数字 */
+  --fx-num-debuff: var(--debuff);
+  --fx-label-size: var(--fs-m);   /* "引爆 ×N""格挡"之类的字样 */
+  --fx-jitter: 2px;               /* 敌人普通掉血的轻抖振幅 */
+  --fx-ring-w: 2px;
+  --fx-beam-h: 4px;
+  --fx-shield: var(--block);
+  --fx-ease-num: var(--ease-enter);      /* 跳字 / 浮签（UI 动效统一：并入四条命名缓动） */
+  --fx-ease-slash: var(--ease-charge);   /* 斩击光弧 */
+  --fx-ease-pop: var(--ease-enter);      /* 冲击光、环、星芒落点（不回弹） */
+  /* GPU 特效层（特效规范 v1，VFX 岗 2026-11-21）：只新增这四个颜色；其余复用 --ch-lutia-* / --ch-gunner-* / --c-p1 / --c-p2 / --block / --fx-hit / --fx-slash / --gold */
+  --fx-star-glow: #a6e4ff;        /* 露缇亚招式的冷青星辉（辉光层；芯 / 主体用 --ch-lutia-1 / -2） */
+  --fx-star-deep: #3f9de6;        /* 冷青星辉的深一档：剑弧 / 星芒在亮底（白瓷平台）上的主体色 */
+  --fx-vuln: var(--t-power);      /* 易伤：脚下紫色裂纹环 + 剪影内缘紫光 */
+  --fx-weak: #9aa3b8;             /* 虚弱：头顶灰蓝落尘 */
+  /* 火焰配色（VFX 岗 2026-11-21，【暂定·待制作人选】doc/twin-spire/art/特效规范_v1.md §2.6）：1 = 焰芯（亮黄白）、2 = 中段、3 = 外缘与焰尖、4 = 烟 / 余烬（暗）。
+   * 作用于枪口焰、焰尾弹、灼烧附着、玫瑰火、焰心爆破；游戏读 --fx-fire-1..4，换默认 = 改下面四行指向的方案。特效小样「火焰配色」可切 A / B / C 对比。 */
+  --fx-fireA-1: #fff4d6; --fx-fireA-2: #ffb347; --fx-fireA-3: #e2552c; --fx-fireA-4: #7a2c1c;   /* A 橙黄（原：= 角色色 --ch-gunner-*） */
+  --fx-fireB-1: #fff6d0; --fx-fireB-2: #ff9b3a; --fx-fireB-3: #ff5f8a; --fx-fireB-4: #6a2450;   /* B 橙黄 + 粉红渐变（暂定默认）：芯黄白 → 中段橙 → 焰尖玫瑰粉 → 烟暗红紫 */
+  --fx-fireC-1: #fff2f0; --fx-fireC-2: #ffab6e; --fx-fireC-3: #f2479a; --fx-fireC-4: #4c1d5a;   /* C 粉金：芯粉白 → 桃橙 → 洋红焰尖 → 梅紫烟（更偏菲儿的粉） */
+  --fx-fire-1: var(--fx-fireB-1);
+  --fx-fire-2: var(--fx-fireB-2);
+  --fx-fire-3: var(--fx-fireB-3);
+  --fx-fire-4: var(--fx-fireB-4);
+
+  /* § cutin（切入演出，src/render/cutin/）—— 技术美术 2026-11-21；颜色全部借基础令牌，这里只放层级与字号 */
+  --z-cutin: 90;                  /* #ts-stage 里压在 #ts-ui（界面层）之上；只在演出期间显示 */
+  --ci-title-size: 64px;          /* 单人 / 双人卡名字卡（宋，≥ 24px） */
+  --ci-big-size: 96px;            /* 合体技名（全屏只一处） */
+  --ci-boss-size: 76px;           /* 首领名 */
+
+  /* § story（剧情演出，src/story/）—— 剧情演出岗 2026-11-21；颜色全部借基础令牌，这里只放层级与尺寸 */
+  --z-story: 95;                  /* 对话框层（showDialog 挂进战斗 #ts-ui 时压在切入层 90 之上）；局内剧情层在 #rn-stage 里按 DOM 顺序排在页面之上、覆盖层之下 */
+  --st-actor-k: 1.15;             /* 立绘在舞台上的缩放（立绘框 400×480 → 460×552） */
+  --st-title-size: 64px;          /* 标题卡（宋，≥ 24px；全屏只一处） */
+
+  /* § tutorial（新手提示，src/tutorial/）—— 新手教学岗 2026-11-21；颜色全部借基础令牌，这里只放层级与尺寸 */
+  --z-tutor: 58;                  /* 战斗 #ts-ui 里压在卡牌详情（--z-detail 50）之上、切入层（90）之下；局内 #rn-stage 里压在页面与浮窗之上 */
+  --tu-bub-w: 460px;              /* 气泡最宽（一句话，三行以内） */
+  --tu-av: 56px;                  /* 啾比头像 */
+}

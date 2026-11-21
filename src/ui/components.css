@@ -1,0 +1,103 @@
+/* 屏幕层组件配方（UI 视觉系统 v2，2026-11-21；【暂定·待制作人确认】）。名字沿用 UI 动效统一规范 §2：
+ *   P1 瓷面板 / P2 珍珠条 / P3 靛嵌片，B1 主按钮 / B2 次按钮 / B3 危险 / B4 图标钮；另有 .ui-tag 只读标签、.ui-seg 分段选择、.ui-well 凹区。
+ * 三条总规则：①一层框：只有最外层容器有边（1px --edge + 投影），内部分组用 --surf-2 或 --line 分割线；
+ *   ②可点物靠实心 / 底色 / 字重认，不靠描边；只读标签永远不和按钮同构；③金色只给面板标题短线和选中 / 聚焦环。
+ * 类名一律 ui- 前缀（UI设计/坑.md #20）；定位类写在 :where() 里，特异性 0，不压舞台层的 position: absolute（坑 U1 / RD3）。
+ * 只动 transform / opacity / box-shadow 过渡，时长走 --mo-t*；命中区 ≥ --hit-min（::after 外扩）。 */
+
+/* ---------- 文字角色 ---------- */
+.ui-t-title  { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.ui-t-page   { font: var(--fw-title) var(--fs-xl)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.ui-t-display{ font: var(--fw-title) var(--fs-2xl)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.ui-t-body   { font: var(--fw-body) var(--fs-s-ui)/var(--lh-body) var(--font-ui); }
+.ui-t-em     { font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); }
+.ui-t-eyebrow{ font: var(--fw-em) var(--fs-xs)/var(--lh-tight) var(--font-ui); letter-spacing: var(--ls-eyebrow); }
+.ui-num      { font: var(--fw-num) var(--fs-num)/var(--lh-1) var(--font-num); font-variant-numeric: var(--num-features); white-space: nowrap; }
+.ui-num .of  { font-size: var(--fs-num-s); font-weight: var(--fw-em); opacity: .7; }
+/* 深色场景上的字：瓷白 + 靛外晕（白瓷规则 3） */
+.ui-on-scene { color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+
+/* ---------- P1 瓷面板 ---------- */
+.ui-p1 { box-sizing: border-box; border-radius: var(--radius-l); color: var(--text);
+  background: linear-gradient(180deg, var(--porcelain-hi), var(--porcelain) 120px);
+  box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-3); }
+.ui-p1-head { display: flex; align-items: baseline; gap: var(--sp-4); }
+.ui-p1-head > .ui-t-title, .ui-p1-head > .ui-t-page { position: relative; padding-bottom: var(--sp-3); }
+.ui-p1-head > .ui-t-title::after, .ui-p1-head > .ui-t-page::after { content: ""; position: absolute; left: 0; bottom: 0; width: 32px; height: 2px; border-radius: 1px; background: var(--gold); }
+.ui-p1-head .sub { font: var(--fw-body) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text-dim); }
+.ui-well { border-radius: var(--radius-m); background: var(--surf-2); }
+.ui-rule { border: 0; border-top: var(--line-w) solid var(--line); margin: 0; }
+.ui-vrule { align-self: stretch; width: 0; border-left: var(--line-w) solid var(--line); }
+
+/* ---------- P2 珍珠条（贴屏幕边）：平涂，朝舞台那边一根环境光发丝 ---------- */
+.ui-p2 { background: var(--pearl); box-shadow: inset 0 -1px 0 var(--amb-rim, var(--glaze-hi)), var(--elev-2); }
+
+/* ---------- P3 靛嵌片：语义色唯一的底 ---------- */
+.ui-p3 { display: inline-flex; align-items: center; gap: var(--sp-2); height: 32px; padding: 0 var(--sp-3); border-radius: var(--radius-s);
+  background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3);
+  font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); white-space: nowrap; text-shadow: none; }
+.ui-p3 small { font: var(--fw-body) var(--fs-xs)/1 var(--font-ui); color: var(--text-on-indigo-dim); }
+.ui-p3.is-pc { color: var(--pc); }
+
+/* ---------- 按钮 ---------- */
+:where(.ui-b1, .ui-b2, .ui-b3, .ui-b4) { position: relative; }
+.ui-b1, .ui-b2, .ui-b3, .ui-b4 {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); box-sizing: border-box;
+  margin: 0; border: 0; cursor: pointer; white-space: nowrap; user-select: none; text-shadow: none;
+  transition: transform var(--mo-t2) var(--ease-enter), box-shadow var(--mo-t2) var(--ease-enter), background-color var(--mo-t2) var(--ease-enter);
+}
+/* 命中区外扩：::after 超出按钮的部分会算进按钮自己的 scrollHeight（UI设计/坑.md #2）——按钮里的字请包一层 <span>，
+   否则文字体检会把按钮报成"溢出 (64 − 高) / 2"（实测 56 高 → oy 4）。 */
+.ui-b1::after, .ui-b2::after, .ui-b3::after, .ui-b4::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--hit-min)); height: max(100%, var(--hit-min)); transform: translate(-50%, -50%); }
+.ui-b1:active, .ui-b2:active, .ui-b3:active, .ui-b4:active { transform: scale(0.97); transition-duration: var(--mo-t1); }
+.ui-b1:focus-visible, .ui-b2:focus-visible, .ui-b3:focus-visible, .ui-b4:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+/* B1 主按钮：实心靛 + 瓷白字 Medium；一屏至多一个 */
+.ui-b1 { height: 56px; padding: 0 var(--sp-6); border-radius: var(--radius-m); background: var(--indigo); color: var(--text-on-indigo);
+  font: var(--fw-em) var(--fs-m)/1 var(--font-ui); box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-1); }
+.ui-b1:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-2); }
+/* B2 次按钮：浅底无边；深底上用 .ui-on-dark */
+.ui-b2 { height: 44px; padding: 0 var(--sp-5); border-radius: var(--radius-m); background: var(--surf-hover); color: var(--text); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); }
+.ui-b2:hover { background: var(--surf-press); }
+.ui-b2.ui-on-dark, .ui-on-dark .ui-b2 { background: var(--surf-on-dark); color: var(--text-on-indigo); }
+.ui-b2.ui-on-dark:hover, .ui-on-dark .ui-b2:hover { background: rgba(243, 238, 227, 0.18); }
+/* B3 危险：B2 外形 + 警示字 */
+.ui-b3 { height: 44px; padding: 0 var(--sp-5); border-radius: var(--radius-m); background: var(--surf-hover); color: var(--danger-ink); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); }
+/* B4 图标钮：静止无底，悬停一枚柔光圆 */
+.ui-b4 { width: 48px; height: 48px; padding: 0; border-radius: var(--radius-pill); background: transparent; color: inherit; }
+.ui-b4:hover { background: var(--surf-hover); }
+.ui-b4.ui-on-dark:hover, .ui-on-dark .ui-b4:hover { background: var(--surf-on-dark); }
+/* 不可用：变淡，仍可点（点了贴原因，hud 坑 H2） */
+.ui-b1.is-off, .ui-b2.is-off, .ui-b3.is-off, .ui-b4.is-off { opacity: 0.45; }
+.ui-b1.is-off:hover, .ui-b2.is-off:hover { transform: none; }
+
+/* ---------- 分段选择：胶囊槽，选中段为靛 ---------- */
+.ui-seg { display: inline-flex; padding: 4px; gap: 4px; border-radius: var(--radius-pill); background: var(--surf-2); }
+.ui-seg > button { position: relative; height: 40px; min-width: 72px; padding: 0 var(--sp-4); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); cursor: pointer; white-space: nowrap; }
+.ui-seg > button::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.ui-seg > button.is-on { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3); }
+.ui-seg.ui-on-dark { background: rgba(18, 22, 46, 0.62); box-shadow: inset 0 0 0 1px rgba(243, 238, 227, 0.1); }
+.ui-seg.ui-on-dark > button { color: var(--text-on-indigo-dim); }
+.ui-seg.ui-on-dark > button.is-on { background: var(--indigo-2); color: var(--text-on-indigo); }
+
+/* ---------- 只读标签：只有底色，没有边 ---------- */
+.ui-tag { display: inline-flex; align-items: center; gap: var(--sp-1); height: 28px; padding: 0 var(--sp-3); border-radius: var(--radius-s);
+  background: var(--surf-2); color: var(--text-dim); font: var(--fw-body) var(--fs-xs)/1 var(--font-ui); white-space: nowrap; }
+.ui-tag.ui-on-dark { background: var(--surf-on-dark); color: var(--text-on-indigo-dim); }
+
+/* ---------- 识别色小点（深底或 P3 上用） ---------- */
+.ui-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pc, var(--gold-bright)); }
+.ui-dot.is-hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--pc, var(--gold-bright)); }
+
+/* ---------- 遗物 / 物资图标（relicIcon，src/ui/icons.js；UI 图标 2026-11-21）----------
+ * 线条跟宿主文字色（currentColor）；点色 .a 与品级托弧 .rr / .rd 跟品级色 --si-r（默认读 svg 自带 .ts-r-<品级> 的 --rc2）。
+ * 深底（靛嵌片、场景）上用 .si-on-dark（加在 svg 或任一祖先上）切到亮一档 --rc3；颜色都只来自 tokens.css 的 --r-<品级>-*。
+ * 普通：无托弧、点色银灰；罕见：一道托弧；稀有：托弧 + 两端星辉。品级另有形状通道，去饱和也分得开。 */
+.si-item { --si-r: var(--rc2, currentColor); }
+.si-on-dark .si-item, .si-item.si-on-dark { --si-r: var(--rc3, currentColor); }
+/* 遗物图标是内容图标：不跟祖先 .ts-p1 / .ts-p2 自动染识别色（starmap.css 的 .ts-p1 .si 规则），颜色由宿主定 */
+.ts-p1 .si.si-item, .ts-p2 .si.si-item { color: inherit; }
+.si.si-item .a { fill: var(--si-r); }   /* 比 .si .a 高一级，不受样式表加载顺序影响 */
+.si.si-item .rr { stroke: var(--si-r); }
+.si.si-item .rd { fill: var(--si-r); stroke: none; }
+.si.si-item.si-off .a, .si-off .si.si-item .a { fill: currentColor; }

@@ -1,0 +1,371 @@
+/* 局内 + 菜单的界面外壳（主流程 · 第一幕闭环）。
+ * - 自己的舞台 #rn-stage（1600×900 设计坐标，等比缩放、留黑居中，与战斗 #ts-stage 同一套算法）；战斗时藏起本舞台、亮出战斗舞台。
+ * - 渲染：每个界面模块 render(A) 返回 HTML 串，只在操作后整屏重写一次（无 rAF、无常驻计时器；待机 CPU ≈ 0）。
+ * - 输入：事件委托 data-act / data-arg；带 data-off 的元素照样可点，点了在提示条说原因（hud 坑 H2）。
+ *         键盘装在 window 捕获阶段、只装一次（UI设计/坑.md #35）：Esc 关覆盖层、Tab 商店切付钱的人、←/→ 卷地图。
+ * - 覆盖层（牌组查看、设置、确认）分页不滚动；Esc 只关栈顶一层。
+ * 界面模块：src/menu/*（主菜单、模式、建房 / 加入占位、选角、局外星图）与 src/run/ui/screens/*（局内各步骤）。 */
+import { rngOf } from '../rng.js';
+import * as flow from '../flow.js';
+import { relicDef, battleConfig, kindOf } from '../core_adapter.js';
+import { SUPPLIES } from '../data/run_data.js';
+import { FAWN_RELIC } from '../events.js';
+import { esc, cardTipHTML, relicTipHTML, mixHint, KINDS, setCardOwner, setCardDeck, cstPanelHTML, cstTipLine } from './widgets.js';
+import { applyCstAttr } from '../constellation.js';
+import { relicIcon, relicIconKey } from '../../ui/icons.js';
+import { defsSVG } from '../../battle/cards/card.js';
+import * as core from '../../core/index.js';
+import { renderOverlay, overlayAct } from './overlays.js';
+import { MO, EASE4 } from '../../battle/shared.js';
+import { safeInsets } from '../../battle/director.js';
+import { getGlobalStage } from '../../render/stage.js';
+import { applyRunCmd, viewOf } from '../commands.js';
+
+const W = 1600, H = 900;
+
+/**
+ * @param {Object} o
+ * @param {HTMLElement} o.root     #app
+ * @param {Object} o.screens       { 名字: {render(A), act?: {…}, after?(A, el), key?(A, e)} }
+ * @param {Object} o.battle        battle_bridge（enter(cfg, onEnd) / hide()）
+ * @param {Function} [o.onEvent]   旁路钩子 (type, payload, A)：screen / toast / gain / battle / ovClose；声音用（src/audio/run_audio.js，音频岗 2026-11-21）
+ */
+export function createRunApp(o) {
+  const doc = o.root.ownerDocument, win = doc.defaultView;
+  const stage = doc.createElement('div');
+  stage.id = 'rn-stage';
+  stage.innerHTML = `<div class="rn-screen" id="rn-scr"></div><div class="rn-ovl" id="rn-ovl"></div><div class="rn-tip" id="rn-tip"></div>`
+    + `<div class="rn-toast" id="rn-toast"></div><div class="rn-gain" id="rn-gain"></div>`;
+  if (!doc.getElementById('ts-card-rg-common')) {
+    const box = doc.createElement('div'); box.className = 'ts-card-defsbox'; box.innerHTML = defsSVG(core.RARITY); stage.appendChild(box);
+  }
+  o.root.appendChild(stage);
+  const scr = stage.querySelector('#rn-scr'), ovl = stage.querySelector('#rn-ovl'), tip = stage.querySelector('#rn-tip');
+  const toastEl = stage.querySelector('#rn-toast'), gainEl = stage.querySelector('#rn-gain');
+  const fit = { k: 1, x: 0, y: 0 };
+  const fire = (t, p) => { if (typeof o.onEvent === 'function') { try { o.onEvent(t, p, A); } catch (e) { report('onEvent ' + t, e); } } };
+
+  const A = {
+    run: null, menu: { screen: 'title' }, ov: null, gen: 0, writes: 0,
+    screens: o.screens, battle: o.battle, doc, stage, scr,
+    R: () => rngOf(A.run),
+    flow,
+    render, toast, gain,
+    /** 菜单界面切换（不在局内）。 */
+    go(screen, extra) { A.run = null; A.menu = Object.assign({ screen }, extra || {}); A.ov = null; render(); },
+    /** 开始 / 读入一局（之后由 run.step 决定界面）。 */
+    startRun(run) { A.run = run; A.ov = null; A.menu = { screen: null }; render(); },
+    /** 当前步骤走完 → 下一个步骤（没有就回地图）。 */
+    next() { flow.nextStep(A.run); render(); },
+    /** 局内指令（commands.js）：界面 act 一律调它。单人双控直接执行并重绘；局域网交给 A.net（主机执行后广播 / 客户端发给主机），重绘由联机层在结果回来时做。 */
+    cmd(c) {
+      if (A.net && A.net.active() && A.run && A.run.mode === 'net') return A.net.cmd(c);
+      const r = applyRunCmd(A.run, c, A);
+      if (!r.ok && r.reason) toast(r.reason, true);
+      render();
+      return r;
+    },
+    /** 局域网：战斗画面收起回到局内（after(run) 先改 run，再重绘；noRender = 只收起，调用方自己切界面）。 */
+    battleDone(after, noRender) {
+      battleOn = false;
+      A.battle.hide();
+      showSelf();
+      if (after && A.run) { try { after(A.run); } catch (e) { report('battleDone', e); } }
+      if (!noRender) render();
+    },
+    toDesign,
+    fit,
+  };
+
+  // 卡面"给谁"→ 角色键（局内卡面的打击按角色显示剑痕 / 弹道）
+  setCardOwner((pid) => (A.run && A.run.P && A.run.P[pid] ? A.run.P[pid].ch : null));
+  // 流派星座：选卡徽章按"卡给谁"的当前牌组算点亮数；<html data-cst> 按设置"星座成型提醒"写一次（默认开，设置里随时改）
+  setCardDeck((pid) => (A.run && A.run.P && A.run.P[pid] ? A.run.P[pid].deck : null));
+  applyCstAttr(doc);
+
+  /** 本机现在看到的步骤（null = 地图）。单人 = run.step；局域网每人有自己的当前步骤（commands.viewOf：车道里的选牌、先到地图投票）。界面模块读它，不直接读 run.step。 */
+  A.step = () => (!A.run ? null : A.net && A.net.active() && A.run.mode === 'net' ? viewOf(A.run, A.net.pid) : A.run.step);
+  function screenName() {
+    if (A.run) {
+      const st = A.step();
+      // 剧情门（src/story）：共享步骤前面有一段没看过的剧情 → 先放剧情（局域网：本机看的正是共享步骤时）
+      if (st && st === A.run.step && A.story && A.story.active()) return 'story';
+      return st ? st.t : 'map';
+    }
+    return A.menu.screen || 'title';
+  }
+  A.screenName = screenName;
+  A.cue = (t, p) => fire(t, p || {});   // 旁路提示（声音）：联机等模块直接发，例如 A.cue('net', { kind: 'join' })（音效补完岗 2026-11-21）
+
+  /* ---------- 渲染 ---------- */
+  function render() {
+    A.gen++;
+    if (A.net && A.net.beforeRender) A.net.beforeRender();
+    hideTip();
+    if (A.story) { try { A.story.preRender(); } catch (e) { report('story.preRender', e); } }   // 剧情"跳过 / 精简"档：能直接看完的段落当场记看过（单人）
+    const name = screenName();
+    fire('screen', { name });
+    if (A.story) { try { A.story.sync(name); } catch (e) { report('story.sync', e); } }   // 剧情播放器是常驻层：在 story 界面建 / 同步，离开就拆
+    // 界面离开钩子（页面落地 · 主页人物 v2）：换到别的界面时调上一个界面的 leave(A)（主页借用的骨骼演员在这里还回去）
+    if (A.lastScreen && A.lastScreen !== name) { const L = A.screens[A.lastScreen]; if (L && L.leave) { try { L.leave(A); } catch (e) { report('leave ' + A.lastScreen, e); } } }
+    A.lastScreen = name;
+    if (name === 'battle') { scr.innerHTML = ''; ovl.innerHTML = ''; enterBattle(); return; }
+    showSelf();
+    const S = A.screens[name];
+    // 全局舞台（页面落地 v1）：界面模块带 stage: true 的（主页、地图）自己在 after() 里切场景；其余界面若还停在页面场景（home / astro）就收掉（零循环）
+    // 其余界面统一用 page 场景（选角与局内页背景，2026-11-21：不再用 act1.webp 生图地表）；界面模块可用 scene / sceneParams(A) 指定别的场景
+    if (!(S && S.stage)) {
+      const gs = getGlobalStage();
+      if (gs && gs.ok) {
+        const want = (S && S.scene) || 'page', P = Object.assign({ act: (A.run && A.run.act) || 1 }, S && S.sceneParams ? S.sceneParams(A) : null);
+        if (gs.scene !== want) gs.setScene(want, P, { transition: 'fade', dur: 0.5 }); else gs.setParams(P, { dur: 0.3 });
+      }
+    }
+    let html;
+    try { html = S ? S.render(A) : `<div class="rn-hdr"><h2>未知界面 ${esc(name)}</h2></div>`; } catch (e) { report('render ' + name, e); html = `<div class="rn-hdr"><h2>界面出错：${esc(name)}</h2><p>${esc(e.message)}</p></div>`; }
+    const prev = scr.getAttribute('data-screen');
+    scr.setAttribute('data-screen', name);
+    scr.innerHTML = html;
+    A.writes++;
+    if (prev && prev !== name) curtain();
+    if (S && S.after) { try { S.after(A, scr); } catch (e) { report('after ' + name, e); } }
+    renderOv();
+    if (A.net && A.net.gate) { try { A.net.gate(scr, name); } catch (e) { report('net.gate', e); } }   // 局域网：搭档的按钮挂 data-off、presence
+    if (A.tutor) { try { A.tutor.afterRender(name); } catch (e) { report('tutor', e); } }   // 新手提示（src/tutorial/run_tutor.js）：首次出现时啾比指一下
+  }
+  /* 星丝帘（UI 动效统一 §7）：换屏时一根星丝自中心展开（t3 · enter），新页随之淡入（t4 · enter；不缩放，可点元素位置稳定），线随后淡去。
+   * 只做"进场"：新内容立即写入（不延迟 innerHTML，测试与输入照常），一次性 WAAPI、不写 fill；减少动态时不播。 */
+  let thread = null;
+  function reducedMotion() { try { return !!(win && win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
+  function curtain() {
+    if (typeof scr.animate !== 'function') return;
+    if (reducedMotion()) return;
+    if (!thread) { thread = doc.createElement('div'); thread.className = 'rn-thread'; stage.appendChild(thread); }
+    thread.animate([{ opacity: 1, transform: 'scaleX(0)', easing: EASE4.enter }, { opacity: 1, transform: 'scaleX(1)', offset: MO.t3 / (MO.t3 + MO.t2) }, { opacity: 0, transform: 'scaleX(1)' }],
+      { duration: MO.t3 + MO.t2 });
+    // 新页只淡入、不缩放：转场期间可点元素的位置必须稳定（缩放会让按坐标点击落空——run_flow 实测，音频岗 2026-11-21 报）
+    scr.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: MO.t4, easing: EASE4.enter });
+  }
+  let ovWas = false;
+  function renderOv() {
+    ovl.innerHTML = A.ov ? renderOverlay(A) : '';
+    if (A.net && A.net.overlayChanged) A.net.overlayChanged();   // 局域网：搭档胶囊里显示"在看牌组"
+    // 弹层"长出来"（UI 动效统一 §7）：刚打开时面板 .92 → 1 + 淡入（t3 · enter）；之后在弹层里翻页 / 切页签不重播
+    const opened = !!A.ov && !ovWas; ovWas = !!A.ov;
+    if (opened && !reducedMotion()) { const p = ovl.querySelector('.rn-ovp'); if (p && typeof p.animate === 'function') p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MO.t3, easing: EASE4.enter }); }   // 只淡入：位置稳定（同上）
+  }
+  A.renderOv = renderOv;
+
+  /* ---------- 战斗 ---------- */
+  let battleOn = false;
+  function enterBattle() {
+    const st = A.run.step;
+    if (A.net && A.net.active() && A.run.mode === 'net') {
+      // 局域网：开战配置由主机定（客户端等主机的 bstart），通道换成联机通道；战斗结束由联机层收起（A.battleDone）
+      if (battleOn) return;
+      const from = scr.getAttribute('data-screen') === 'map' && Number.isFinite(A.mapX) ? { mapX: A.mapX, node: A.run.pos, gate: A.mapGate || null } : null;
+      hideSelf();
+      battleOn = true;
+      fire('battle', { from: !!from, kind: st.kind, enc: st.enc });
+      A.net.enterBattle(st, from);
+      return;
+    }
+    if (st.started) return;          // 已在战斗中（重复 render）
+    st.started = true;
+    A.run.battleSeq = (A.run.battleSeq || 0) + 1;
+    const seed = (A.run.seed * 1009 + A.run.battleSeq * 7919) >>> 0;
+    const cfg = battleConfig(A.run, st.enc, seed);
+    // 从地图点进来的（地图卷动量已知）：交给全局舞台放跃迁转场（统一渲染 v1）
+    const from = scr.getAttribute('data-screen') === 'map' && Number.isFinite(A.mapX) ? { mapX: A.mapX, node: A.run.pos, gate: A.mapGate || null } : null;   // gate = 星图上被点的节点（页面落地 v1：跃迁从当前画面快照起）
+    hideSelf();
+    battleOn = true;
+    fire('battle', { from: !!from, kind: st.kind, enc: st.enc });
+    A.battle.enter(cfg, st, (res) => {
+      battleOn = false;
+      A.battle.hide();
+      showSelf();
+      if (res.won) flow.battleWon(A.run, res, A);
+      else flow.finishRun(A.run, false);
+      render();
+    }, from);
+  }
+  function hideSelf() { stage.style.visibility = 'hidden'; stage.setAttribute('aria-hidden', 'true'); }
+  function showSelf() { if (battleOn) return; stage.style.visibility = ''; stage.removeAttribute('aria-hidden'); }
+
+  /* ---------- 提示条 / 获得提示（F1：提示条固定在顶栏中心偏左；获得提示浮在获得者那半边队伍条上方、不挡点击） ---------- */
+  let toastT = 0;
+  function toast(msg, warn) {
+    fire('toast', { warn: !!warn, msg: String(msg || '') });
+    toastEl.textContent = msg;
+    toastEl.className = 'rn-toast is-on' + (warn ? ' is-warn' : '');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { toastEl.className = 'rn-toast'; }, 2600);
+  }
+  const gainQ = [];
+  let gainOn = false;
+  /** 获得卡片。item（可选）= 遗物 / 物资条目 {id|key, rarity}：卡片左侧画它的专属图标（relicIcon）。 */
+  function gain(p, kind, name, text, res, item) { gainQ.push({ p, kind, name, text, res, item }); if (!gainOn) gainNext(); }
+  function gainNext() {
+    const g = gainQ.shift();
+    for (const a of gainEl.getAnimations()) a.cancel();
+    if (!g) { gainOn = false; gainEl.className = 'rn-gain'; return; }
+    gainOn = true;
+    fire('gain', { p: g.p, kind: g.kind });
+    const gic = !!(g.item && relicIconKey(g.item));
+    gainEl.className = 'rn-gain is-on ts-' + g.p + (gic ? ' has-ic' : '');
+    gainEl.style.left = (g.p === 'p2' ? 960 : 160) + 'px';
+    const who = A.run ? flow.nameOf(A.run, g.p) : '';
+    gainEl.innerHTML = (gic ? `<span class="rn-gain-ic">${relicIcon(g.item, { size: 40 })}</span>` : '') + `<h4><i class="rn-dot"></i>${g.res ? '两人' : esc(who)} 获得${esc(g.kind)}</h4><b>${esc(g.name)}</b><p>${esc(g.text || '')}</p>`;
+    gainEl.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    setTimeout(() => {
+      const a = gainEl.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(90px) scale(.3)', opacity: 0 }], { duration: 260, easing: 'ease-in' });
+      a.finished.then(() => { gainEl.className = 'rn-gain'; gainNext(); }, () => { gainOn = false; });
+    }, gainQ.length > 2 ? 350 : gainQ.length ? 650 : 1100);
+  }
+
+  /* ---------- 浮窗（卡牌 / 遗物） ---------- */
+  function findRelic(key) {
+    if (A.run) for (const p of ['p1', 'p2']) for (const r of A.run.P[p].relics) if ((r.id || r.key || r.name) === key) return r;
+    const d = relicDef(key);
+    if (d) return { id: key, name: d.name, text: d.text, rarity: d.rarity, res: !!d.res };   // 带 id：还没拿到的遗物浮签也能找到专属图标（relicIcon 按 id 查，测试开发岗报）
+    const s = SUPPLIES.find((x) => x.key === key);
+    if (s) return s;
+    if (key === FAWN_RELIC.key) return FAWN_RELIC;
+    return null;
+  }
+  let pinned = null;   // 点按钉住的星座盘（触屏：悬停信息的点按入口）
+  function showTip(el) {
+    let h = '', forP = null, kid = null, cst = false;
+    if (el.dataset.cstp) {
+      // 流派星座盘（选卡徽章 / 头像小卡的星座）：data-cstp = 流派代号，data-cid = 正在看的候选卡（可缺），data-for = 谁的牌组
+      const fe = el.closest('[data-for]');
+      if (A.run && fe) h = cstPanelHTML(A.run, fe.dataset.for, el.dataset.cstp, el.dataset.cid || null);
+      cst = true;
+    } else if (el.dataset.tipc) {
+      const up = el.dataset.tipc.endsWith('+'), id = el.dataset.tipc.replace(/\+$/, '');
+      const fe = el.closest('[data-for]');
+      forP = fe && A.run ? fe.dataset.for : null;
+      kid = id;
+      h = cardTipHTML(id, up, forP ? mixHint(A.run, id, forP) : '');
+      const cl = forP ? cstTipLine(A.run, forP, id) : '';
+      if (cl) h += `<div class="rn-tip-h cst-rm">星座：${esc(cl)}</div>`;
+    } else if (el.dataset.tipr) {
+      const r = findRelic(el.dataset.tipr);
+      if (r) h = relicTipHTML(r);
+    }
+    if (!h) return;
+    tip.innerHTML = h;
+    tip.className = 'rn-tip is-on' + (cst ? ' is-cst' : '');
+    const r = rectOf(el), w = 300, th = tip.offsetHeight;
+    let x = r.x + r.w + 10;
+    if (x + w > W - 8) x = r.x - w - 10;
+    if (x < 8) x = 8;
+    const y = Math.max(56, Math.min(r.y, H - th - 8));
+    tip.style.left = Math.round(x) + 'px';
+    tip.style.top = Math.round(y) + 'px';
+    mixHl(forP, kid);
+  }
+  function hideTip() { tip.className = 'rn-tip'; mixHl(null); if (pinned) { pinned.classList.remove('is-pin'); pinned = null; } }
+  function mixHl(p, id) {
+    for (const e of scr.querySelectorAll('.rn-mix i.is-hl')) e.classList.remove('is-hl');
+    if (!p || !id) return;
+    const k = kindOf(id), box = scr.querySelector(`.rn-mix[data-mix="${p}"]`);
+    if (!box) return;
+    for (const [key] of KINDS) if (k[key]) { const e = box.querySelector(`[data-k="${key}"]`); if (e) e.classList.add('is-hl'); }
+  }
+
+  /* ---------- 坐标 ---------- */
+  function refit() {
+    const r = o.root.getBoundingClientRect();
+    const sa = safeInsets(win, o.root);   // 触屏预留：安全区内缩（桌面 0；规范 §9.6）
+    const vw = (r.width || win.innerWidth) - sa.l - sa.r, vh = (r.height || win.innerHeight) - sa.t - sa.b;
+    const k = Math.min(vw / W, vh / H);
+    const ox = Math.round((vw - W * k) / 2 + sa.l), oy = Math.round((vh - H * k) / 2 + sa.t);
+    fit.k = k; fit.x = r.left + ox; fit.y = r.top + oy;
+    stage.style.transform = `translate(${ox}px,${oy}px) scale(${k})`;
+  }
+  function toDesign(cx, cy) { return { x: (cx - fit.x) / fit.k, y: (cy - fit.y) / fit.k }; }
+  function rectOf(el) {
+    const r = el.getBoundingClientRect(), a = toDesign(r.left, r.top);
+    return { x: a.x, y: a.y, w: r.width / fit.k, h: r.height / fit.k };
+  }
+  A.rectOf = rectOf;
+
+  /* ---------- 输入 ---------- */
+  function onClick(e) {
+    const el = e.target.closest('[data-act],[data-off]');
+    if (pinned && el !== pinned) hideTip();   // 点别处 = 收起钉住的星座盘
+    if (!el || !stage.contains(el)) return;
+    if (el.dataset.off) { toast(el.dataset.off, true); return; }
+    const act = el.dataset.act, arg = el.dataset.arg;
+    if (overlayAct(A, act, arg, el)) return;
+    const S = A.screens[screenName()];
+    const f = (S && S.act && S.act[act]) || GLOBAL_ACT[act];
+    if (f) { try { f(A, arg, el, e); } catch (err) { report('act ' + act, err); } }
+  }
+  const GLOBAL_ACT = {
+    deck(A2, arg) { if (!A2.run) return; const [p, tab] = String(arg || 'p1').split(':'); A2.ov = { t: 'deck', pid: p, tab: tab || 'cards', page: 0, sort: 'get' }; renderOv(); },
+    settings(A2) { A2.ov = { t: 'set', tab: A2.run ? 'run' : 'show' }; renderOv(); },
+    // 头像徽章（widgets.teamBadges）：点开 / 收起小卡，只切类名（不重写页面，选择状态不丢）
+    team(A2, p) {
+      const box = scr.querySelector('.pg-badges'); if (!box) return;
+      const card = box.querySelector(`.sm-team[data-for="${p}"]`), on = !!card && !card.classList.contains('is-on');
+      box.querySelectorAll('.sm-team').forEach((e) => e.classList.toggle('is-on', on && e === card));
+      box.querySelectorAll('.sm-badge').forEach((e) => e.classList.toggle('is-open', on && e.dataset.team === p));
+    },
+    toTitle(A2) { A2.run = null; A2.menu = { screen: 'title' }; A2.ov = null; render(); },
+    // 流派星座徽章（选卡徽章 / 头像小卡）：点按 = 钉住星座盘，再点收起（鼠标悬停也会出现；触屏只有这一个入口）
+    cst(A2, code, el) {
+      if (!el) return;
+      if (pinned === el) { hideTip(); return; }
+      hideTip();
+      showTip(el);
+      if (tip.classList.contains('is-on')) { pinned = el; el.classList.add('is-pin'); }
+    },
+  };
+  function onOver(e) {
+    const el = e.target.closest('[data-cstp],[data-tipc],[data-tipr]');
+    if (el && !pinned && !el.contains(e.relatedTarget)) showTip(el);
+    const S = A.screens[screenName()];
+    if (S && S.over) S.over(A, e);
+  }
+  function onOut(e) {
+    const el = e.target.closest('[data-cstp],[data-tipc],[data-tipr]');
+    if (el && !pinned && !el.contains(e.relatedTarget)) hideTip();
+    const S = A.screens[screenName()];
+    if (S && S.out) S.out(A, e);
+  }
+  function onKey(e) {
+    if (battleOn || stage.style.visibility === 'hidden') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target, tag = t && t.tagName ? t.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (A.ov) { A.ov = A.ov.back || null; renderOv(); fire('ovClose', {}); }
+      else { const S0 = A.screens[screenName()]; if (S0 && S0.esc) S0.esc(A, e); }   // 没有覆盖层时交给界面（剧情：Esc = 跳过 / 关回看）
+      return;
+    }
+    if (A.ov) { if (e.key === 'Tab') e.preventDefault(); return; }
+    const S = A.screens[screenName()];
+    if (S && S.key) S.key(A, e);
+    else if (e.key === 'Tab') e.preventDefault();
+  }
+  stage.addEventListener('click', onClick);
+  stage.addEventListener('mouseover', onOver);
+  stage.addEventListener('mouseout', onOut);
+  stage.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); }, true);
+  stage.addEventListener('contextmenu', (e) => { e.preventDefault(); if (A.ov) { A.ov = A.ov.back || null; renderOv(); fire('ovClose', {}); } });
+  win.addEventListener('keydown', onKey, true);
+  win.addEventListener('resize', refit);
+  refit();
+
+  function report(where, e) {
+    const msg = '[run] ' + where + ': ' + (e && e.message ? e.message : String(e));
+    console.error(msg, e);
+    if (Array.isArray(win.__errors) && win.__errors.length < 100) win.__errors.push(msg);
+  }
+  A.report = report;
+  return A;
+}

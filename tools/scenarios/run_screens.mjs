@@ -1,0 +1,278 @@
+/* 主流程 · 各界面技术体检（测试岗 2026-11-20，第一幕闭环）
+ * 运行：node tools/run.mjs run_screens（1280×720）；W=1600 H=900 node tools/run.mjs run_screens 再跑一次。
+ * 只查技术问题（不评审美）：用局内测试接口 window.__run（app / flow）直接跳到每种界面，每屏检查
+ *   - 整页与面板不滚动、没有内部滚动条；文字溢出（只提示）；
+ *   - 越界：#rn-stage 里看得见的元素都在舞台矩形内（地图卷动层除外）；
+ *   - 点不到：看得见的按钮（[data-act]）至少有一个采样点 elementFromPoint 落在它自己身上（没被别的层盖住）；
+ *   - __errors 为空；截图 work/shots/run_screens_<尺寸>_<界面>.png。
+ * 界面：商店（一屏放下）、营地、门前营地、宝箱、分头行动、事件、精英胜利（星匣 → 奖励）、首领胜利（奖励 → 首领遗物 → 碎片 → 虫洞）、结算（胜 / 负）。
+ * 另：1P 火枪少女的局内战斗（演员按角色认人、开枪时截三帧看弹道起点与跳字）、首领战（光环 / 意图牌不贴顶边）、
+ *     地图存档 → 整页刷新 → 继续旅程 → 能点节点进战斗。 */
+import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hitPoint, textOverflow } from './battle_lib.mjs';
+
+const VW = Number(process.env.W || 1280), VH = Number(process.env.H || 720);
+const TAG = `${VW}x${VH}`;
+const CH = { p1: 'lutia', p2: 'gunner' };
+
+const scr = (page) => page.evaluate(() => window.__run && window.__run.screen());
+
+async function noScroll(page, label) {
+  const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, w: innerWidth, h: innerHeight,
+    inner: [...document.querySelectorAll('#rn-stage *')].filter((e) => { const cs = getComputedStyle(e); return (/(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 1) || (/(auto|scroll)/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 1); }).map((e) => e.className).slice(0, 5) }));
+  check(`${TAG} ${label}：整页与面板都不滚动`, r.sw <= r.w && r.sh <= r.h && r.inner.length === 0, r);
+}
+async function overflow(page, label) {
+  const o = await textOverflow(page, '#rn-stage').catch((e) => [{ err: String(e) }]);
+  if (o && o.length) warn(`${TAG} ${label}：文字溢出 ${o.length} 处`, o.slice(0, 4));
+}
+/** 越界 + 点不到。 */
+async function layout(page, label) {
+  const r = await page.evaluate(() => {
+    const st = document.getElementById('rn-stage'), S = st.getBoundingClientRect();
+    const vis = (e) => { for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false; } return true; };
+    const name = (e) => (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : e.tagName) + (e.dataset.act ? `[${e.dataset.act}${e.dataset.arg ? '=' + e.dataset.arg : ''}]` : '');
+    const out = [], miss = [];
+    for (const e of st.querySelectorAll('*')) {
+      if (e.closest('#rn-mview') || e.closest('#rn-toast') || e.closest('#rn-gain') || e.closest('#rn-tip') || e.closest('svg') && e.tagName !== 'svg') continue;
+      const b = e.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1 || !vis(e)) continue;
+      if (b.left < S.left - 1 || b.top < S.top - 1 || b.right > S.right + 1 || b.bottom > S.bottom + 1) out.push({ el: name(e), l: Math.round(b.left - S.left), t: Math.round(b.top - S.top), r: Math.round(S.right - b.right), b: Math.round(S.bottom - b.bottom) });
+    }
+    for (const e of st.querySelectorAll('button[data-act], [data-act][role="button"]')) {
+      if (e.closest('#rn-mview')) continue;
+      const b = e.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1 || !vis(e)) continue;
+      let ok = false;
+      for (const [fx, fy] of [[0.5, 0.5], [0.3, 0.5], [0.7, 0.5], [0.5, 0.3], [0.5, 0.7], [0.15, 0.5], [0.85, 0.5]]) {
+        const t = document.elementFromPoint(b.left + b.width * fx, b.top + b.height * fy);
+        if (t && (t === e || e.contains(t))) { ok = true; break; }
+      }
+      if (!ok) { const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); miss.push({ el: name(e), by: t ? name(t) : null }); }
+    }
+    return { out: out.slice(0, 6), nOut: out.length, miss: miss.slice(0, 6), nMiss: miss.length };
+  });
+  check(`${TAG} ${label}：看得见的元素都在舞台内`, r.nOut === 0, r.out);
+  check(`${TAG} ${label}：按钮都点得到（没被别的层盖住）`, r.nMiss === 0, r.miss);
+}
+/** 选角与局内页背景（2026-11-21）：背景 = 全局舞台 page 场景（不再有 act1.webp 生图）；不留"生图位 / 演出位 / 台词位 / 立绘位"占位字；
+ *  不再有整条浅色顶栏与旧队伍条；有队伍信息的页面 = 两枚胸像头像徽章（webp 加载成功）。 */
+async function pageLook(page, label) {
+  await page.waitForFunction(() => [...document.querySelectorAll('#rn-scr img')].every((i) => i.complete), null, { timeout: 5000 }).catch(() => {});
+  const r = await page.evaluate(() => {
+    const scr = document.getElementById('rn-scr'), g = window.__tsStage;
+    return { scene: g ? g.scene : null, oldBg: !!scr.querySelector('.rn-menu-bg'), oldBar: !!scr.querySelector('.rn-team, .rn-top'), ph: (scr.textContent.match(/(生图|演出|台词|立绘)位/) || [''])[0],
+      evArt: scr.querySelector('.rn-ev-art') ? (scr.querySelector('.rn-ev-art img') ? (scr.querySelector('.rn-ev-art img').naturalWidth > 0 ? 'img' : 'broken') : (scr.querySelector('.rn-ev-art.pg-emblem') ? 'emblem' : 'none')) : null,
+      badges: scr.querySelectorAll('.pg-badges .sm-badge').length, busts: [...scr.querySelectorAll('.pg-badges .sm-badge img')].filter((i) => i.naturalWidth > 0).length };
+  });
+  check(`${TAG} ${label}：page 场景底，无生图地表 / 整条顶栏 / 旧队伍条 / 占位字`, r.scene === 'page' && !r.oldBg && !r.oldBar && !r.ph, r);
+  if (r.evArt) check(`${TAG} ${label}：事件主视觉 = 烘焙插画（没有插画的回落程序徽记）`, r.evArt === 'img' || r.evArt === 'emblem', r.evArt);
+  if (r.badges) check(`${TAG} ${label}：两枚胸像头像徽章`, r.badges === 2 && r.busts === 2, r);
+}
+async function screen(page, c, label, shot) {
+  await page.waitForTimeout(450);   // 入场动画
+  await noScroll(page, label);
+  await overflow(page, label);
+  await layout(page, label);
+  await pageLook(page, label);
+  await c.shot(`${TAG}_${shot}`);
+  await checkErrors(page, `${TAG} ${label}`);
+}
+
+/** 开一局，直接走进某种节点（type = 地图节点类型；final = 取最后一列的那个）。返回界面名。 */
+function jump(page, o) {
+  return page.evaluate(({ type, seed, final, ch, gold }) => {
+    const R = window.__run, A = R.app, flow = R.flow;
+    const run = flow.newRun(seed, ch, 'single');
+    run.steps = []; run.step = null;
+    if (gold) { run.P.p1.gold = gold; run.P.p2.gold = gold; }
+    const ks = run.map.nodes.filter((n) => run.map.type[n] === type);
+    if (!ks.length) { A.startRun(run); return { screen: A.screenName(), k: null }; }
+    const colOf = (k) => +String(k).split(',')[0];
+    const k = final ? ks.slice().sort((a, b) => colOf(b) - colOf(a))[0] : ks[0];
+    A.startRun(run);
+    flow.enterNode(run, k, A);
+    A.render();
+    return { screen: A.screenName(), k };
+  }, Object.assign({ seed: 3, final: false, ch: CH, gold: 0 }, o));
+}
+
+export default async function (page, c) {
+  const con = watchConsole(page);
+  await page.evaluate(() => { localStorage.removeItem('ts_run_save_v1'); localStorage.removeItem('ts.actors.powerSave'); });
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+
+  /* 商店：给足钱（按钮全可买）也要一屏放下 */
+  let j = await jump(page, { type: 'S', gold: 400 });
+  check(`${TAG} 进商店`, j.screen === 'shop', j);
+  await screen(page, c, '商店', 'shop');
+
+  j = await jump(page, { type: 'C' });
+  check(`${TAG} 进营地`, j.screen === 'camp', j);
+  await screen(page, c, '营地', 'camp');
+
+  j = await jump(page, { type: 'T' });
+  check(`${TAG} 进宝箱`, j.screen === 'chest', j);
+  await screen(page, c, '宝箱', 'chest');
+
+  j = await jump(page, { type: 'D' });
+  if (j.k) { check(`${TAG} 进分头行动`, j.screen === 'split', j); await screen(page, c, '分头行动', 'split'); }
+  else {
+    // 这张图没有分头行动节点：换种子找
+    let found = false;
+    for (let s = 4; s < 30 && !found; s++) { j = await jump(page, { type: 'D', seed: s }); found = !!j.k; }
+    check(`${TAG} 进分头行动（换种子找到）`, found && j.screen === 'split', j);
+    if (found) await screen(page, c, '分头行动', 'split');
+  }
+
+  // 事件：？节点有 20% 是伏击战，换种子直到进事件；多看几种事件
+  const evSeen = new Set();
+  for (let s = 1; s < 40 && evSeen.size < 3; s++) {
+    j = await jump(page, { type: 'Q', seed: s });
+    if (j.screen !== 'event') continue;
+    const id = await page.evaluate(() => window.__run.app.run.step.ev);
+    if (evSeen.has(id)) continue;
+    evSeen.add(id);
+    await screen(page, c, '事件 ' + id, 'event_' + id);
+  }
+  check(`${TAG} 看到 ≥ 2 种事件`, evSeen.size >= 2, [...evSeen]);
+
+  /* 精英胜利：星匣 → 奖励 */
+  await page.evaluate(() => {
+    const R = window.__run, A = R.app, flow = R.flow;
+    const run = flow.newRun(5, { p1: 'lutia', p2: 'gunner' }, 'single');
+    run.steps = []; run.step = { t: 'battle', kind: 'elite', enc: 'L1', tag: '' };
+    A.run = run;   // 不渲染战斗：直接按"胜利"结算
+    flow.battleWon(run, { won: true, hp: { p1: 60, p2: 70 }, down: { p1: false, p2: false }, passed: { p1: 75, p2: 75 }, turns: 5 }, A);
+    A.startRun(run);
+  });
+  check(`${TAG} 精英胜利：先星匣`, (await scr(page)) === 'box', await scr(page));
+  await screen(page, c, '星匣（精英）', 'elite_box');
+  await page.evaluate(() => { const A = window.__run.app; A.next(); });
+  check(`${TAG} 精英胜利：再选卡`, (await scr(page)) === 'reward', await scr(page));
+  await screen(page, c, '奖励（精英）', 'elite_reward');
+
+  /* 首领胜利：奖励 → 首领遗物 → 碎片 → 虫洞 */
+  await page.evaluate(() => {
+    const R = window.__run, A = R.app, flow = R.flow;
+    const run = flow.newRun(6, { p1: 'lutia', p2: 'gunner' }, 'single');
+    run.steps = []; run.step = { t: 'battle', kind: 'boss', enc: 'B1', tag: '' };
+    A.run = run;
+    flow.battleWon(run, { won: true, hp: { p1: 40, p2: 50 }, down: { p1: false, p2: true }, passed: { p1: 75, p2: 75 }, turns: 9 }, A);
+    A.startRun(run);
+  });
+  const bossSeq = [];
+  for (let i = 0; i < 4; i++) {
+    const n = await scr(page);
+    bossSeq.push(n);
+    await screen(page, c, '首领胜利 · ' + n, 'boss_' + i + '_' + n);
+    await page.evaluate(() => window.__run.app.next());
+  }
+  check(`${TAG} 首领胜利的步骤：奖励 → 首领遗物 → 碎片 → 虫洞`, JSON.stringify(bossSeq) === JSON.stringify(['reward', 'box', 'frag', 'worm']), bossSeq);
+
+  /* 结算：胜 / 负 */
+  for (const win of [true, false]) {
+    await page.evaluate((win) => {
+      const R = window.__run, A = R.app, flow = R.flow;
+      const run = flow.newRun(7, { p1: 'lutia', p2: 'gunner' }, 'single');
+      run.path = ['S', ...run.map.nodes.slice(0, 6)];
+      A.startRun(run);
+      flow.finishRun(run, win);
+      A.render();
+    }, win);
+    check(`${TAG} 结算（${win ? '胜' : '负'}）`, (await scr(page)) === 'result', await scr(page));
+    await screen(page, c, `结算（${win ? '胜' : '负'}）`, 'result_' + (win ? 'win' : 'lose'));
+  }
+
+  /* 1P 火枪少女：演员按角色认人；开枪三帧（弹道起点在枪口、跳字与命中同步） */
+  await page.evaluate(() => window.__run.quickBattle('H1', { seed: 2, chars: { p1: 'gunner', p2: 'lutia' } }));
+  await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().phase === 'player', null, { timeout: 20000 });
+  await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors'); }, null, { timeout: 15000 }).catch(() => {});
+  await idle(page);
+  const g = await page.evaluate(() => {
+    const S = window.__ts.state(), skel = {};
+    for (const a of document.querySelectorAll('[data-ts="actor"]')) skel[a.getAttribute('data-ref')] = a.getAttribute('data-skel');
+    return { names: [S.players.p1.name, S.players.p2.name], skel, hand: S.players.p1.hand.map((h) => h.id) };
+  });
+  check(`${TAG} 1P 火枪少女：名字与演员按角色`, g.names[0] === '菲儿' && g.skel.p1 === 'gunner' && g.skel.p2 === 'lutia', g);
+  await c.shot(`${TAG}_gunner1p`);
+  {
+    const S = await page.evaluate(() => window.__ts.state());
+    const card = S.players.p1.hand.find((h) => ['twinShot', 'strike', 'rapidFire'].includes(h.id));
+    const foe = S.enemies.find((e) => e.alive);
+    if (card && foe) {
+      // 量弹道起点：beam 元素出现时的位置 vs p1 枪口锚点；跳字出现时刻 vs 受击
+      await page.evaluate(() => {
+        window.__shotLog = [];
+        const t0 = performance.now();
+        const mo = new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1 && /ts-fx|ts-hud-pop|ts-num|ts-pop/.test(n.className || '')) window.__shotLog.push({ t: Math.round(performance.now() - t0), cls: String(n.className).slice(0, 60) }); });
+        mo.observe(document.getElementById('app'), { subtree: true, childList: true });
+        window.__shotMo = mo;
+      });
+      await page.evaluate(({ u, t }) => window.__ts.dispatch({ type: 'playCard', pid: 'p1', uid: u, target: t }), { u: card.uid, t: foe.id });
+      for (const ms of [330, 120, 150]) { await page.waitForTimeout(ms); await c.shot(`${TAG}_gunner_shot_${ms}`); }
+      await idle(page);
+      const log = await page.evaluate(() => { window.__shotMo.disconnect(); return window.__shotLog.slice(0, 12); });
+      c.log('开枪时序（新加的特效 / 跳字节点）：', JSON.stringify(log));
+    } else warn(`${TAG} 1P 火枪少女：手里没有射击牌，跳过开枪截图`, g.hand);
+  }
+  await checkErrors(page, `${TAG} 1P 火枪少女`);
+
+  /* 首领战：光环 / 意图牌 / 首领名签不贴顶边 */
+  await page.evaluate(() => window.__run.quickBattle('B1', { seed: 1, kind: 'boss' }));
+  await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().phase === 'player', null, { timeout: 20000 });
+  await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors'); }, null, { timeout: 15000 }).catch(() => {});
+  await idle(page);
+  await page.waitForTimeout(600);
+  const top = await page.evaluate(() => {
+    const st = document.getElementById('ts-stage').getBoundingClientRect(), k = st.width / 1600;
+    const bar = document.querySelector('.ts-hud-top, [data-ts="topbar"]');
+    const barB = bar ? (bar.getBoundingClientRect().bottom - st.top) / k : 56;
+    const items = [];
+    for (const sel of ['[data-ts="intent"]', '.ts-stg-ring', '[data-ts="marks"]', '.ts-hud-boss, [data-ts="bossbar"]']) {
+      for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); if (r.width && r.height && getComputedStyle(e).visibility !== 'hidden') items.push({ sel, top: Math.round((r.top - st.top) / k) }); }
+    }
+    // 世界层（GPU）在画时意图牌 / 星痕牌画在舞台上：按渲染器清单（设计坐标）
+    const wd = window.__tsStage && window.__tsStage.world;
+    if (wd && wd.active()) for (const o of wd.debugList()) if ((o.type === 'intent' || o.type === 'marks' || o.type === 'ring') && o.visible) items.push({ sel: 'world:' + o.type, top: Math.round(o.y) });
+    // 伊瑟的光环：演员实时头顶锚点（设计坐标）
+    const R = globalThis.__tsActorRenderer, ise = R && R.actors.find((a) => a.id === 'ise');
+    const pt = { x: 0, y: 0 };
+    const head = ise && ise.getAnchor && ise.getAnchor('head', pt) ? Math.round(pt.y) : null;
+    return { barB: Math.round(barB), items, head };
+  });
+  c.log('首领战顶部：', JSON.stringify(top));
+  const minTop = Math.min(...top.items.map((x) => x.top), top.head == null ? 999 : top.head);
+  check(`${TAG} 首领战：意图牌 / 光环 / 头顶锚点都在顶栏下面（≥ 顶栏底 + 4）`, minTop >= top.barB + 4, top);
+  await c.shot(`${TAG}_boss`);
+  await checkErrors(page, `${TAG} 首领战`);
+
+  /* 存档 → 整页刷新 → 继续旅程 → 点节点进战斗 */
+  await page.evaluate(() => {
+    const R = window.__run, A = R.app, flow = R.flow;
+    const run = flow.newRun(8, { p1: 'lutia', p2: 'gunner' }, 'single');
+    run.steps = []; flow.toMap(run);   // toMap 会存档
+    A.startRun(run);
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+  await clickSel(page, '[data-ts="runMenu"][data-k="cont"]');
+  await page.waitForFunction(() => window.__run.screen() === 'map', null, { timeout: 5000 }).catch(() => {});
+  check(`${TAG} 刷新后"继续旅程"回到地图`, (await scr(page)) === 'map', await scr(page));
+  // 地图 A：开局（还在坠落点）进来是星图总览，先"开始推进"回推进视图（页面落地 v1）
+  if (await page.evaluate(() => !!document.querySelector('.sm-map.is-plan'))) { await clickSel(page, '[data-ts="mapGo"]'); await page.waitForTimeout(1000); }
+  const p = await hitPoint(page, '#rn-nodes .sn.is-reach .hit');
+  if (p) { await page.mouse.move(p.x, p.y, { steps: 3 }); await page.mouse.down(); await page.mouse.up(); }
+  await page.waitForFunction(() => { const s = window.__run.screen(); return s !== 'map'; }, null, { timeout: 5000 }).catch(() => {});
+  const after = await scr(page);
+  check(`${TAG} 读档后能继续走：点可达节点离开地图`, !!p && after !== 'map', after);
+  if (after === 'battle') {
+    await page.waitForFunction(() => window.__ts.state() && window.__ts.state().phase === 'player', null, { timeout: 20000 }).catch(() => {});
+    check(`${TAG} 读档后的战斗正常开局`, await page.evaluate(() => window.__ts.state().phase === 'player'));
+  }
+  await checkErrors(page, `${TAG} 读档继续`);
+
+  check(`${TAG} 控制台没有 error`, con.error.length === 0, con.error.slice(0, 5));
+  if (con.warn.length) warn(`${TAG} 控制台警告 ${con.warn.length} 条`, con.warn.slice(0, 6));
+  summary('run_screens ' + TAG);
+}

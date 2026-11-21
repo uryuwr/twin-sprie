@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>双人爬塔（代号 twin-spire）</title>
+  <link rel="icon" href="data:," />
+  <script>
+    // 测试约定：运行错误收集到 window.__errors（放在所有模块之前，模块求值阶段的报错也收得到）；
+    // 启动完成前的未捕获错误同时记成 window.__fatal（tools/run.mjs 据此判定启动失败，不用干等 __ready）。
+    window.__errors = [];
+    addEventListener("error", function (e) { var m = String(e.message || e.error || "error"); window.__errors.push(m); if (!window.__ready && !window.__fatal) window.__fatal = m; });
+    addEventListener("unhandledrejection", function (e) { window.__errors.push(String(e.reason && e.reason.stack || e.reason)); });
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

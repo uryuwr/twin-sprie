@@ -1,0 +1,69 @@
+{
+  "_说明": "敌人单图档（tools/actor_enemy.mjs build 生成骨架）。重跑 build 只改 v / id / kind / cls / ref / refSize / scale / motion / parts[0].x,y,w,h；其余字段手写：fit（脚底锚点 + 头顶 y + k 体型微调）、bones（root 不进权重；body / front / back 的关节 → 末端线段 = 自动权重）、anchors、shadow、actions（动作模块 beast 解释，见 src/actors/motions/beast.js 文件头）。坐标一律是 ref 像素。",
+  "v": 1,
+  "id": "rock",
+  "name": "浮岩",
+  "kind": "enemy",
+  "cls": "S",
+  "ref": "src_rock.png",
+  "refSize": [1536,1536],
+  "scale": 0.47,
+  "faceDrawn": -1,
+  "fit": {"foot":[828,730],"top":139,"k":1},
+  "range": "melee",
+  "motion": "beast",
+  "bones": [
+    {"name":"root","parent":null,"x":828,"y":730,"tx":828,"ty":600},
+    {"name":"body","parent":"root","x":828,"y":560,"tx":828,"ty":160}
+  ],
+  "parts": [
+    {"name":"body","x":549,"y":130,"w":557,"h":454,"z":10,"bone":"body","mesh":{"cols":6,"rows":6,"auto":true}}
+  ],
+  "anchors": {
+    "foot": {"bone":"root","x":828,"y":730},
+    "chest": {"bone":"body","x":828,"y":380},
+    "head": {"bone":"body","x":828,"y":80},
+    "hit": {"bone":"body","x":828,"y":380}
+  },
+  "faces": {"part":"body","blink":null,"items":{}},
+  "shadow": {"w":420,"a":0.55},
+  "actions": {
+    "idle": {
+      "dur": 2.6,
+      "p": {
+        "waves": [
+          {"bone":"root","ch":"fy","amp":14,"period":2.6},
+          {"bone":"body","ch":"rot","amp":0.03,"period":3.4,"phase":0.8}
+        ]
+      }
+    },
+    "attack": {
+      "dur": 0.7,
+      "hit": 0.35,
+      "p": {
+        "keys": {"root":[[0,0,0,0,1,1],[0.2,-0.05,-20,-30,1,1,"io"],[0.35,0.08,60,10,1,1,"in3"],[0.7,0,0,0,1,1,"io"]]}
+      }
+    },
+    "hit": {
+      "dur": 0.4,
+      "p": {
+        "heavy": 1.5,
+        "blocked": 0.45,
+        "keys": {"root":[[0,0,0,0],[0.05,-0.08,-30,-10,1,1,"out"],[0.4,0,0,0,1,1,"io"]]},
+        "out": {"flash":[[0,0.75],[0.05,0.75],[0.12,0,"in"]]}
+      }
+    },
+    "cast": {"dur":0.6,"hit":0.3,"p":{"keys":{"root":[[0,0,0,0,1,1],[0.25,0,0,-24,1.04,1.04,"io"],[0.6,0,0,0,1,1,"io"]]}}},
+    "down": {"dur":0.6,"end":"down","p":{"out":{"air":[[0,0],[0.6,60,"io"]],"alpha":[[0,1],[0.6,0.55,"io"]]}}},
+    "revive": {"dur":0.5,"p":{"out":{"air":[[0,60],[0.5,0,"io"]],"alpha":[[0,0.55],[0.5,1,"io"]]}}},
+    "death": {
+      "dur": 0.7,
+      "end": "dead",
+      "p": {
+        "keys": {"root":[[0,0,0,0,1,1],[0.1,0,0,-10,1.05,1.05,"out"],[0.7,0.2,0,80,0.7,0.7,"in"]]},
+        "out": {"flash":[[0,0.9],[0.1,0.9],[0.3,0,"in"]],"alpha":[[0,1],[0.2,1],[0.7,0,"in"]]}
+      }
+    },
+    "move": {"dur":0.4,"p":{}}
+  }
+}

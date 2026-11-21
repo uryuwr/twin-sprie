@@ -1,0 +1,45 @@
+/* 局域网联机 · 浮层样式（状态胶囊 / 等待条 / 报价确认 / 断线遮罩）与建房页的小块。
+ * 织星白瓷：深靛底 + 瓷白字，1P 青 / 2P 琥珀只出现在名字和圆点上；只动 opacity（无 filter / box-shadow 动画）。
+ * 胶囊与等待条在 .net-band（1600×900 设计坐标层，和舞台同一套缩放，net_ui.place 写 transform）：底边带 y 806–896（页面主按钮一律在 y ≤ 800），
+ *   等待条最宽 1040（不碰左右下角的头像徽章）、文字最多两行，按钮命中区 64 只在条里，所以窄屏 / 低高度 / 折行都不会盖住营地"结算"、物资"收下"（零碎交互岗 2026-11-21）。
+ * 报价卡与断线遮罩仍在屏幕坐标（position: fixed），字号按视口夹住；战斗里胶囊收起（战斗 HUD 自己有搭档状态）。 */
+.net-ui { position: fixed; inset: 0; pointer-events: none; z-index: 900; font: 500 clamp(12px, 1.05vw, 15px)/1.35 var(--font-ui); color: var(--text-on-indigo); }
+.net-cap:not(.is-on), .net-bar:not(.is-on), .net-prompt:not(.is-on), .net-block:not(.is-on) { display: none; }
+.net-band { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; pointer-events: none; font: var(--fw-em, 500) var(--fs-s-ui, 17px)/1.25 var(--font-ui); }
+.net-cap { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 16px; border-radius: 999px;
+  background: rgba(29, 34, 69, 0.86); white-space: nowrap; pointer-events: none; max-width: 1040px; overflow: hidden; }
+.net-cap b { font-family: var(--font-num); letter-spacing: 0.12em; color: var(--gold-bright); }
+.net-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-on-indigo-dim); flex: none; }
+.net-dot.is-on { background: #6fd39a; }
+.net-mate { padding-left: 10px; border-left: 1px solid rgba(243, 238, 227, 0.25); }
+.net-mate.ts-p1 { color: var(--c-p1); }
+.net-mate.ts-p2 { color: var(--c-p2); }
+.net-bar { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; justify-content: center;
+  width: max-content; max-width: 1040px; box-sizing: border-box; padding: 6px 14px; border-radius: 6px; background: rgba(29, 34, 69, 0.9); pointer-events: auto; }
+/* 文字最多两行（再长就省略号，title 不需要：每段都是一句短提示）；按钮不折行、不收缩 → 条高 ≤ 12 + 2 × 21.25 ≈ 55，顶边 ≥ 805 */
+.net-say { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.net-band .net-btn { flex: none; min-width: 64px; white-space: nowrap; }
+.net-sep { width: 1px; height: 18px; background: rgba(243, 238, 227, 0.25); }
+.net-btn { position: relative; pointer-events: auto; border: 0; border-radius: 4px; padding: 6px 12px; font: inherit; cursor: pointer; background: var(--porcelain); color: var(--text, #1d2245); }
+/* 触屏规则：命中区 ≥ 64（规范 §9.3）。外扩只在竖直方向（按钮本身 ≥ 64 宽），条高 ≤ 55、居中 → 命中区落在 y 801–866，不压页面主按钮（≤ 800） */
+.net-btn::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 64px; transform: translateY(-50%); }
+.net-btn.is-pri { background: var(--gold-bright); color: #1d2245; }
+.net-btn:hover { opacity: 0.88; }
+.net-prompt { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); pointer-events: auto; }
+.net-pcard, .net-bcard { padding: 16px 22px; border-radius: 8px; background: rgba(29, 34, 69, 0.95); box-shadow: 0 0 0 1px rgba(231, 201, 127, 0.5); max-width: min(560px, 90vw); }
+.net-pcard p, .net-bcard p { margin: 0 0 10px; }
+.net-pcard small { display: block; margin-top: 8px; color: var(--text-on-indigo-dim); }
+.net-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.net-block { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(12, 14, 30, 0.55); pointer-events: auto; }
+.net-bcard b { display: block; margin-bottom: 8px; font-size: 1.2em; color: var(--gold-bright); }
+.net-dim { color: var(--text-on-indigo-dim); }
+/* 局域网里搭档的按钮：照样能点（点了说原因），看起来退一步 */
+.net-theirs:is(button, .rn-btn) { opacity: 0.6; cursor: not-allowed; }
+[data-act].net-theirs { cursor: not-allowed; }
+/* 建房 / 加入页 */
+.net-code { font: var(--fw-num, 600) 40px/1 var(--font-num); letter-spacing: 0.24em; color: var(--indigo); }
+.net-code-in { width: 160px; letter-spacing: 0.3em; text-transform: uppercase; }
+.net-ver { font: 13px/1.2 var(--font-num); word-break: break-all; }
+.net-err { margin: 0; color: #b5443a; font: var(--fs-s-ui)/1.4 var(--font-ui); }
+.net-ok { margin: 0; color: #2f7a52; font: var(--fs-s-ui)/1.4 var(--font-ui); }
+.net-sub { margin: 6px 0 0; font: var(--fs-s-ui)/1.3 var(--font-ui); color: var(--text-dim); }

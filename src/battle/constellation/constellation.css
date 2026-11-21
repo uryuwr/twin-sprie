@@ -1,0 +1,66 @@
+/* 首领星位盘 + 合体技（src/battle/constellation/index.js）。规则同各视图模块：不写字面色值、类名带 ts-const- 前缀、
+ * 待机零动画（没有 infinite，演出只用 WAAPI）、过渡只动 transform / opacity、不用 backdrop-filter、不出滚动条。 */
+
+/* —— 世界层：SVG 兜底 + 星位下方的费用字 —— */
+.ts-const {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px;
+  pointer-events: none; z-index: var(--z-l4);
+  font-family: var(--font-ui);
+}
+.ts-const-svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.ts-const-svg[data-gpu] .ts-const-star,
+.ts-const-svg[data-gpu] .ts-const-edge { display: none; }   /* 统一渲染时由世界层画，SVG 只留几何与测试 */
+.ts-const-edge { stroke: var(--text-on-indigo-dim); stroke-width: 1.2; stroke-dasharray: 2 6; opacity: 0.45; }
+.ts-const-edge[data-lit] { stroke: var(--gold-bright); stroke-dasharray: none; opacity: 0.85; }
+.ts-const-edge[data-pv] { stroke: var(--gold-bright); stroke-dasharray: 5 4; opacity: 0.95; }
+.ts-const-star { fill: var(--text-on-indigo-dim); opacity: 0.7; }
+.ts-const-star[data-lit="p1"] { fill: var(--c-p1); opacity: 1; }
+.ts-const-star[data-lit="p2"] { fill: var(--c-p2); opacity: 1; }
+
+.ts-const-lb {
+  position: absolute; transform: translate(-50%, 0); min-width: 22px; padding: 0 5px; text-align: center;
+  font: var(--fw-num, 600) var(--fs-xs)/20px var(--font-num); color: var(--text-on-indigo);
+  background: var(--indigo); border-radius: var(--radius-s); box-shadow: inset 0 1px 0 var(--indigo-2);
+  opacity: 0.82;
+}
+.ts-const-lb[data-lit="p1"] { color: var(--c-p1-ink); background: var(--c-p1); box-shadow: none; opacity: 1; }
+.ts-const-lb[data-lit="p2"] { color: var(--c-p2-ink); background: var(--c-p2); box-shadow: none; opacity: 1; }
+.ts-const-lb[data-blocked] { color: var(--debuff); background: var(--indigo); opacity: 0.6; text-decoration: line-through; }
+.ts-const-lb[data-pv="p1"] { box-shadow: 0 0 0 2px var(--c-p1); opacity: 1; }
+.ts-const-lb[data-pv="p2"] { box-shadow: 0 0 0 2px var(--c-p2); opacity: 1; }
+
+.ts-const-float {
+  position: absolute; transform: translate(-50%, 0); white-space: nowrap; text-align: center;
+  font: var(--fw-title, 600) var(--fs-m)/1.2 var(--font-title, var(--font-ui)); color: var(--gold-bright);
+  text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark);
+}
+.ts-const-float small { display: block; font: var(--fw-em, 500) var(--fs-s-ui)/1.2 var(--font-ui); color: var(--text-on-indigo); }
+
+/* —— 界面层：右上角星位盘面板（一层框：只有面板外圈发丝 + 投影）—— */
+.ts-const-panel {
+  position: absolute; box-sizing: border-box; padding: 8px 12px 10px; pointer-events: auto; user-select: none; -webkit-user-select: none;
+  z-index: var(--z-hud);
+  font-family: var(--font-ui); color: var(--text-on-indigo);
+  background: var(--indigo); border-radius: var(--radius-m);
+  box-shadow: inset 0 1px 0 var(--indigo-2), 0 0 0 1px var(--edge, var(--indigo-2)), var(--elev-2, var(--float-shadow));
+}
+.ts-const-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; cursor: help; }
+.ts-const-title { font: var(--fw-title, 600) var(--fs-s-ui)/1.3 var(--font-title, var(--font-ui)); color: var(--gold-bright); white-space: nowrap; }
+.ts-const-prog { font: var(--fw-num, 600) var(--fs-xs)/1.3 var(--font-num); font-variant-numeric: var(--num-features, tabular-nums); color: var(--text-on-indigo-dim); white-space: nowrap; }
+.ts-const-list { margin: 4px 0 6px; }
+.ts-const-row { display: flex; gap: 6px; align-items: baseline; font-size: var(--fs-xs); line-height: 1.35; color: var(--text-on-indigo-dim); white-space: nowrap; overflow: hidden; }
+.ts-const-row[data-now] { color: var(--text-on-indigo); }
+.ts-const-sn { font-weight: var(--fw-em, 500); color: var(--text-on-indigo); flex: none; }
+.ts-const-st { overflow: hidden; text-overflow: ellipsis; }
+.ts-const-btn {
+  display: block; width: 100%; height: 36px; margin: 0; padding: 0 8px; border: 0; cursor: pointer;
+  font: var(--fw-em, 500) var(--fs-s-ui)/36px var(--font-ui); color: var(--text-on-indigo-dim); white-space: nowrap;
+  background: var(--indigo-2); border-radius: var(--radius-s);
+  transition: transform calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter);
+}
+.ts-const-btn[data-mode="ready"], .ts-const-btn[data-mode="partner"] { color: var(--indigo); background: var(--gold-bright); }
+.ts-const-btn[data-mode="ready"]:hover, .ts-const-btn[data-mode="partner"]:hover { transform: translateY(-1px); }
+.ts-const-btn[data-mode="on"] { color: var(--text-on-indigo); box-shadow: 0 0 0 2px var(--gold-bright); }
+.ts-const-btn[data-mode="locked"], .ts-const-btn[data-mode="used"], .ts-const-btn[data-mode="off"] { cursor: default; opacity: 0.6; }
+.ts-const-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-dark, 0 0 0 2px var(--gold-bright)); }
+.ts-const-sub { margin-top: 4px; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-on-indigo-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

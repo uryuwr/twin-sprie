@@ -1,0 +1,813 @@
+{
+ "v": 1,
+ "id": "gunner",
+ "name": "火枪少女",
+ "kind": "hero",
+ "cls": "hero",
+ "ref": "gunner_sd_idle_v2.png",
+ "refSize": [
+  1536,
+  1536
+ ],
+ "scale": 0.34,
+ "faceDrawn": 1,
+ "fit": {
+  "foot": [
+   778,
+   1541
+  ],
+  "top": 136,
+  "k": 1
+ },
+ "range": "ranged",
+ "motion": "gunner",
+ "reshape": null,
+ "reshapes": {
+  "q": {
+   "_说明": "Q 版比例（技术美术 2026-11-21；制作人：向露缇亚旧版 Q 版的比例看齐）。src/actors/reshape.js 在绑定姿势里按骨骼缩放，不改 PNG：数 = 等比，[沿骨, 横向]；腿按真实骨骼方向（axis bone），其余离横竖轴 20° 内对齐；腿的比例父改成 hip。parts = 腿网格的膝 / 踝过渡带按 1 / 腿缩放放宽（原几何口径）。actions = 新比例下的动作幅度：贴地下压类（knee / sag / land）× 0.7（腿短了，同样的下压会屈得更深），平移类（hipY / push / lift / kick）× 0.89（身高 1405 → 1250 ref px，同屏幅度不变）。生成 / 调参 / 自检：work/actors/gunner_q/。 move.head 上移 20 + parts.torso.neck（躯干改网格、颈部一列渐变挂 head）= 头上移时脖子被拉长露出来（制作人 2026-11-21：Q 版看起来没脖子）。",
+   "snap": 20,
+   "link": {
+    "legR": "hip",
+    "legL": "hip"
+   },
+   "bones": {
+    "hip": [
+     0.88,
+     1.1
+    ],
+    "chest": [
+     0.77,
+     1.12
+    ],
+    "head": 1.27,
+    "tailR1": [
+     0.84,
+     1.2
+    ],
+    "tailL1": [
+     0.84,
+     1.2
+    ],
+    "armRU": [
+     0.85,
+     1.12
+    ],
+    "armRF": [
+     0.85,
+     1.12
+    ],
+    "gunR": 0.86,
+    "armLU": [
+     0.85,
+     1.12
+    ],
+    "armLF": [
+     0.85,
+     1.12
+    ],
+    "gunL": 0.92,
+    "legR": {
+     "s": [
+      0.69,
+      1.06
+     ],
+     "axis": "bone"
+    },
+    "shinR": {
+     "s": [
+      0.71,
+      1.06
+     ],
+     "axis": "bone"
+    },
+    "footR": 1.1,
+    "legL": {
+     "s": [
+      0.69,
+      1.06
+     ],
+     "axis": "bone"
+    },
+    "shinL": {
+     "s": [
+      0.71,
+      1.06
+     ],
+     "axis": "bone"
+    },
+    "footL": 1.1
+   },
+   "move": {
+    "head": [
+     0,
+     -20
+    ]
+   },
+   "parts": {
+    "torso": {
+     "neck": {
+      "bone": "head",
+      "x": [
+       782,
+       30,
+       22
+      ],
+      "y": [
+       452,
+       492
+      ],
+      "cols": 27,
+      "rows": 32
+     }
+    },
+    "leg_r": {
+     "band": [
+      62,
+      22
+     ],
+     "spread": [
+      1.45,
+      1
+     ]
+    },
+    "leg_l": {
+     "band": [
+      57,
+      20
+     ],
+     "spread": [
+      1.45,
+      1
+     ]
+    }
+   },
+   "shadow": {
+    "w": 470
+   },
+   "actions": {
+    "idle": {
+     "p": {
+      "hipY": 17,
+      "hipX": 4.5
+     }
+    },
+    "attack": {
+     "p": {
+      "kick": 5
+     }
+    },
+    "cast": {
+     "p": {
+      "kick": 5
+     }
+    },
+    "hit": {
+     "p": {
+      "push": 80,
+      "knee": 8
+     }
+    },
+    "down": {
+     "p": {
+      "lift": 142,
+      "sag": 18,
+      "crouch": 10
+     }
+    },
+    "revive": {
+     "p": {
+      "lift": 142,
+      "land": 6.5
+     }
+    },
+    "death": {
+     "p": {
+      "sag": 24,
+      "sink": 9
+     }
+    }
+   }
+  }
+ },
+ "_说明": "B 岗 2026-11-20。坐标 = ref 像素（gunner_sd_idle_v2.png 1536²）。部件 PNG 由 work/actors/gunner/export.mjs 从 art/角色_v1/gunner/sd_layers 的身份名文件导出（不读 _raw；躯干袖子已搬进上臂层、身侧已补外套色，见该脚本头注释），它只改 scale 与 parts[].x/y/w/h/z，其余字段手写。左右按角色自身：arm_r / gun_r / leg_r / hair_tail_r = 画面左。fit.top = 头发顶（不含火焰发饰），foot = 两鞋底中点（y 取较低的近侧鞋底）。flameR / flameL 的关节在火焰尖（网格链要求关节按链顺序排），动作模块绕火焰根部 FLAME_BASE 转 / 缩（补平移）。tail*、flame* 的网格链让马尾在关节处弯成弧线；spring = [刚度, 阻尼, 平移惯性增益, 角度上限]。",
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "x": 778,
+   "y": 1541,
+   "tx": 790,
+   "ty": 800
+  },
+  {
+   "name": "hip",
+   "parent": "root",
+   "x": 790,
+   "y": 800,
+   "tx": 785,
+   "ty": 770
+  },
+  {
+   "name": "chest",
+   "parent": "hip",
+   "x": 785,
+   "y": 770,
+   "tx": 765,
+   "ty": 460
+  },
+  {
+   "name": "head",
+   "parent": "chest",
+   "x": 765,
+   "y": 460,
+   "tx": 760,
+   "ty": 136
+  },
+  {
+   "name": "flameR",
+   "parent": "head",
+   "x": 585,
+   "y": 30,
+   "tx": 605,
+   "ty": 165
+  },
+  {
+   "name": "tailR1",
+   "parent": "head",
+   "x": 610,
+   "y": 180,
+   "tx": 455,
+   "ty": 700,
+   "spring": [
+    90,
+    7.5,
+    0.45,
+    0.22
+   ]
+  },
+  {
+   "name": "tailR2",
+   "parent": "tailR1",
+   "x": 455,
+   "y": 700,
+   "tx": 330,
+   "ty": 1320,
+   "spring": [
+    70,
+    6,
+    0.55,
+    0.3
+   ]
+  },
+  {
+   "name": "flameL",
+   "parent": "head",
+   "x": 925,
+   "y": 85,
+   "tx": 885,
+   "ty": 200
+  },
+  {
+   "name": "tailL1",
+   "parent": "head",
+   "x": 888,
+   "y": 205,
+   "tx": 935,
+   "ty": 680,
+   "spring": [
+    95,
+    7.5,
+    0.45,
+    0.22
+   ]
+  },
+  {
+   "name": "tailL2",
+   "parent": "tailL1",
+   "x": 935,
+   "y": 680,
+   "tx": 1000,
+   "ty": 1230,
+   "spring": [
+    75,
+    6,
+    0.55,
+    0.3
+   ]
+  },
+  {
+   "name": "armRU",
+   "parent": "chest",
+   "x": 648,
+   "y": 560,
+   "tx": 600,
+   "ty": 725
+  },
+  {
+   "name": "armRF",
+   "parent": "armRU",
+   "x": 600,
+   "y": 725,
+   "tx": 602,
+   "ty": 875
+  },
+  {
+   "name": "gunR",
+   "parent": "armRF",
+   "x": 602,
+   "y": 875,
+   "tx": 787,
+   "ty": 1178
+  },
+  {
+   "name": "armLU",
+   "parent": "chest",
+   "x": 895,
+   "y": 560,
+   "tx": 1020,
+   "ty": 600
+  },
+  {
+   "name": "armLF",
+   "parent": "armLU",
+   "x": 1020,
+   "y": 600,
+   "tx": 1120,
+   "ty": 560
+  },
+  {
+   "name": "gunL",
+   "parent": "armLF",
+   "x": 1120,
+   "y": 560,
+   "tx": 1472,
+   "ty": 428
+  },
+  {
+   "name": "legR",
+   "parent": "root",
+   "x": 737,
+   "y": 890,
+   "tx": 666,
+   "ty": 1160
+  },
+  {
+   "name": "shinR",
+   "parent": "legR",
+   "x": 666,
+   "y": 1160,
+   "tx": 585,
+   "ty": 1465
+  },
+  {
+   "name": "footR",
+   "parent": "shinR",
+   "x": 585,
+   "y": 1465,
+   "tx": 640,
+   "ty": 1535,
+   "contact": [
+    [
+     552,
+     1508
+    ],
+    [
+     610,
+     1541
+    ],
+    [
+     645,
+     1537
+    ]
+   ]
+  },
+  {
+   "name": "legL",
+   "parent": "root",
+   "x": 872,
+   "y": 890,
+   "tx": 889,
+   "ty": 1130
+  },
+  {
+   "name": "shinL",
+   "parent": "legL",
+   "x": 889,
+   "y": 1130,
+   "tx": 909,
+   "ty": 1400
+  },
+  {
+   "name": "footL",
+   "parent": "shinL",
+   "x": 909,
+   "y": 1400,
+   "tx": 995,
+   "ty": 1465,
+   "contact": [
+    [
+     895,
+     1446
+    ],
+    [
+     960,
+     1469
+    ],
+    [
+     1000,
+     1464
+    ]
+   ]
+  }
+ ],
+ "parts": [
+  {
+   "name": "hair_tail_l",
+   "x": 827,
+   "y": 72,
+   "w": 358,
+   "h": 1194,
+   "z": 10,
+   "bone": "tailL1",
+   "mesh": {
+    "cols": 4,
+    "rows": 16,
+    "chain": [
+     "flameL",
+     "tailL1",
+     "tailL2"
+    ],
+    "band": [
+     36,
+     150
+    ],
+    "spread": [
+     0.3,
+     0.4
+    ]
+   }
+  },
+  {
+   "name": "hair_tail_r",
+   "x": 150,
+   "y": 16,
+   "w": 535,
+   "h": 1330,
+   "z": 12,
+   "bone": "tailR1",
+   "mesh": {
+    "cols": 6,
+    "rows": 16,
+    "chain": [
+     "flameR",
+     "tailR1",
+     "tailR2"
+    ],
+    "band": [
+     36,
+     160
+    ],
+    "spread": [
+     0.3,
+     0.4
+    ]
+   }
+  },
+  {
+   "name": "leg_l",
+   "x": 813,
+   "y": 835,
+   "w": 195,
+   "h": 637,
+   "z": 20,
+   "bone": "legL",
+   "mesh": {
+    "cols": 3,
+    "rows": 20,
+    "chain": [
+     "legL",
+     "shinL",
+     "footL"
+    ],
+    "band": [
+     40,
+     14
+    ],
+    "spread": [
+     1,
+     0.7
+    ],
+    "limb": "leg"
+   }
+  },
+  {
+   "name": "leg_r",
+   "x": 517,
+   "y": 857,
+   "w": 295,
+   "h": 686,
+   "z": 22,
+   "bone": "legR",
+   "mesh": {
+    "cols": 4,
+    "rows": 22,
+    "chain": [
+     "legR",
+     "shinR",
+     "footR"
+    ],
+    "band": [
+     44,
+     16
+    ],
+    "spread": [
+     1,
+     0.7
+    ],
+    "limb": "leg"
+   }
+  },
+  {
+   "name": "shorts",
+   "x": 657,
+   "y": 773,
+   "w": 334,
+   "h": 193,
+   "z": 30,
+   "bone": "hip"
+  },
+  {
+   "name": "torso",
+   "x": 514,
+   "y": 414,
+   "w": 542,
+   "h": 475,
+   "z": 40,
+   "bone": "chest"
+  },
+  {
+   "name": "arm_l_upper",
+   "x": 873,
+   "y": 508,
+   "w": 184,
+   "h": 188,
+   "z": 50,
+   "bone": "armLU"
+  },
+  {
+   "name": "gun_l",
+   "x": 1061,
+   "y": 368,
+   "w": 417,
+   "h": 338,
+   "z": 52,
+   "bone": "gunL"
+  },
+  {
+   "name": "arm_l_fore",
+   "x": 942,
+   "y": 515,
+   "w": 227,
+   "h": 100,
+   "z": 54,
+   "bone": "armLF"
+  },
+  {
+   "name": "gun_r",
+   "x": 540,
+   "y": 834,
+   "w": 288,
+   "h": 349,
+   "z": 62,
+   "bone": "gunR"
+  },
+  {
+   "name": "arm_r_fore",
+   "x": 563,
+   "y": 684,
+   "w": 91,
+   "h": 249,
+   "z": 64,
+   "bone": "armRF"
+  },
+  {
+   "name": "arm_r_upper",
+   "x": 514,
+   "y": 505,
+   "w": 180,
+   "h": 287,
+   "z": 66,
+   "bone": "armRU"
+  },
+  {
+   "name": "head",
+   "x": 557,
+   "y": 135,
+   "w": 392,
+   "h": 355,
+   "z": 70,
+   "bone": "head"
+  }
+ ],
+ "anchors": {
+  "foot": {
+   "bone": "root",
+   "x": 778,
+   "y": 1541
+  },
+  "chest": {
+   "bone": "chest",
+   "x": 790,
+   "y": 640
+  },
+  "head": {
+   "bone": "head",
+   "x": 760,
+   "y": 56
+  },
+  "hit": {
+   "bone": "chest",
+   "x": 790,
+   "y": 650
+  },
+  "muzzle": {
+   "bone": "gunL",
+   "x": 1478,
+   "y": 427
+  },
+  "muzzle2": {
+   "bone": "gunR",
+   "x": 790,
+   "y": 1184
+  },
+  "hand": {
+   "bone": "gunL",
+   "x": 1120,
+   "y": 540
+  }
+ },
+ "faces": {
+  "part": "head",
+  "blink": {
+   "min": 3,
+   "range": 2,
+   "dur": 0.1,
+   "double": 0.2,
+   "gap": 0.25,
+   "_说明": "制作人 2026-11-20 定：自动眨眼用 v1 眯眼笑（head_blink.png，她默认表情是笑着的）；v2 中性闭眼不用。整段 0.1 秒 = 30fps 下 3 帧 blink"
+  },
+  "items": {
+   "attack": {
+    "file": "head_attack.png"
+   },
+   "hurt": {
+    "file": "head_hurt.png"
+   },
+   "blink": {
+    "file": "head_blink.png"
+   }
+  }
+ },
+ "shadow": {
+  "w": 520,
+  "a": 1
+ },
+ "actions": {
+  "idle": {
+   "dur": 0,
+   "p": {
+    "breath": 2.6,
+    "hipY": 19,
+    "hipX": 5,
+    "gunSway": 0.018,
+    "tail": 0.052,
+    "flame": [
+     0.07,
+     0.05
+    ]
+   }
+  },
+  "attack": {
+   "dur": 0.92,
+   "hit": 0.36,
+   "stop": 0.032,
+   "end": "idle",
+   "p": {
+    "raise": [
+     0,
+     0.25
+    ],
+    "lower": [
+     0.58,
+     0.92
+    ],
+    "shots": [
+     [
+      0.36,
+      "muzzle"
+     ]
+    ],
+    "recoil": 0.12,
+    "kick": 6,
+    "aimMax": 0.42
+   },
+   "face": [
+    [
+     0.29,
+     "attack"
+    ],
+    [
+     0.53,
+     null
+    ]
+   ]
+  },
+  "hit": {
+   "dur": 0.42,
+   "end": "idle",
+   "p": {
+    "push": 90,
+    "lean": 0.18,
+    "knee": 11,
+    "heavy": 1.4,
+    "blocked": 0.4
+   },
+   "face": [
+    [
+     0,
+     "hurt"
+    ],
+    [
+     0.31,
+     null
+    ]
+   ]
+  },
+  "cast": {
+   "dur": 0.9,
+   "hit": 0.46,
+   "stop": 0.04,
+   "end": "idle",
+   "p": {
+    "load": [
+     0,
+     0.36
+    ],
+    "snap": [
+     0.36,
+     0.45
+    ],
+    "shots": [
+     [
+      0.46,
+      "muzzle"
+     ]
+    ],
+    "lower": [
+     0.6,
+     0.9
+    ],
+    "recoil": 0.12,
+    "kick": 6,
+    "aimMax": 0.42
+   },
+   "face": [
+    [
+     0.4,
+     "attack"
+    ],
+    [
+     0.6,
+     null
+    ]
+   ]
+  },
+  "down": {
+   "dur": 0.7,
+   "end": "down",
+   "p": {
+    "lift": 160,
+    "alpha": 0.6,
+    "sag": 26
+   }
+  },
+  "revive": {
+   "dur": 0.6,
+   "end": "idle",
+   "p": {
+    "lift": 160,
+    "alpha": 0.6,
+    "flash": 0.6,
+    "land": 9
+   }
+  },
+  "death": {
+   "dur": 0.7,
+   "end": "dead",
+   "p": {
+    "sag": 34,
+    "sink": 10
+   }
+  }
+ }
+}

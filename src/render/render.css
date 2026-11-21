@@ -1,0 +1,23 @@
+/* 统一渲染 v1 · 全局舞台的样式（由 src/battle/styles.js 统一引入；JS 模块不 import CSS）。
+ * 全局舞台的画布 canvas.ts-gstage 在 #app 最底层，内联样式定位（z-index 0）；画着某个场景时 #app 带 data-gstage="<场景>"。
+ * 规则：哪个页面让舞台透出来，就在这里按 data-gstage 把自己的不透明底去掉；没有 data-gstage（旧画面 ?render=legacy / 没有 WebGL2）一律不变。
+ */
+
+/* 战斗：舞台画了折隙、星盘平台、演员影子、本机光圈 → 战斗舞台的底色、DOM 背景层（L0）、平台灰盒（L2）、SVG 光圈都让出来 */
+#app[data-gstage="battle"] #ts-stage { background: transparent; }
+#app[data-gstage="battle"] #ts-stage .ts-l0,
+#app[data-gstage="battle"] #ts-stage .ts-l2 { visibility: hidden; }
+#app[data-gstage="battle"] #ts-stage .ts-stg-ring { visibility: hidden; }
+/* 留黑区也画舞台（折隙自然延伸），#app 的留黑底色让出来 */
+#app[data-gstage] { background: transparent; }
+
+/* 手牌高光随星潮扫过（hand_sheen.js）：只动 <i> 的 opacity 与 <b> 的 transform；颜色用星辉白令牌，不另起色值 */
+.ts-tide-sheen {
+  position: absolute; inset: 0; border-radius: var(--radius-m); overflow: hidden;
+  pointer-events: none; opacity: 0; z-index: 6;
+}
+.ts-tide-sheen > b {
+  position: absolute; top: -12%; bottom: -12%; left: -132px; width: 96px;
+  background: linear-gradient(100deg, transparent 0%, var(--star-dot) 50%, transparent 100%);
+  transform: translateX(0px);
+}

@@ -1,0 +1,78 @@
+/* 归途星图（局外成长）四页签、选角页进阶选择、星盘配色（局外成长岗 2026-11-21）。
+ * 颜色一律复用 tokens.css 已有的色令牌（不另起色值；星盘配色只是把金线换成识别色 / 深金）。版式在 1600×900 舞台坐标里。 */
+
+/* ---------- 归途星图：右侧面板改为页签 ---------- */
+.mt-panel { top: 112px; padding: var(--sp-4) var(--sp-5); }
+.mt-tabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.mt-tab { flex: 1; height: 48px; padding: 0 var(--sp-2); justify-content: center; font: var(--fw-em) var(--fs-s-ui)/1.3 var(--font-ui); }
+.mt-tab.is-on { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 2px var(--gold-bright); }
+.mt-body { height: 548px; display: flex; flex-direction: column; overflow: hidden; }
+.mt-core small + small { margin-top: 2px; }
+.mt-core b.ui-num { line-height: 1.2; }
+
+/* 解锁页：10 行紧凑行 */
+.mt-urow { display: flex; align-items: center; gap: var(--sp-3); height: 54px; border-top: var(--line-w) solid var(--line); opacity: .62; }
+.mt-urow:first-child { border-top: 0; }
+.mt-urow.is-on, .mt-urow.is-next { opacity: 1; }
+.mt-uic { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surf-2); color: var(--indigo); }
+.mt-urow.is-on .mt-uic { background: var(--indigo); color: var(--gold-bright); }
+.mt-utx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mt-utx b { font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text); white-space: nowrap; }
+.mt-utx span { font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-urow > i { flex: none; display: inline-flex; align-items: center; gap: 4px; font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); font-style: normal; color: var(--gold-deep); white-space: nowrap; }
+.mt-urow.is-next > i { color: var(--indigo); }
+.mt-new { margin-left: var(--sp-2); padding: 1px 6px; border-radius: 8px; background: var(--gold-bright); color: var(--indigo); font: var(--fw-em) var(--fs-xs)/1.3 var(--font-ui); font-style: normal; vertical-align: 2px; }
+
+/* 归途页：四段 + 诺瓦 */
+.mt-srow { display: flex; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: var(--line-w) solid var(--line); opacity: .7; }
+.mt-srow:first-child { border-top: 0; }
+.mt-srow.is-lit { opacity: 1; }
+.mt-sn { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surf-2); color: var(--indigo); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); }
+.mt-srow.is-lit .mt-sn { background: var(--gold-bright); color: var(--indigo); }
+.mt-stx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mt-stx b { font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text); }
+.mt-stx span { font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); }
+.mt-stx q { quotes: none; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--gold-deep); }
+
+/* 进阶页：13 行 */
+.mt-ahead { margin: 0 0 var(--sp-2); font: var(--fw-em) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); }
+.mt-arow { display: grid; grid-template-columns: 28px 148px 1fr auto; align-items: center; gap: var(--sp-2); height: 38px; border-top: var(--line-w) solid var(--line); opacity: .5; }
+.mt-arow.is-open { opacity: 1; }
+.mt-an { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--surf-2); color: var(--indigo); font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); }
+.mt-arow.is-open .mt-an { background: var(--indigo); color: var(--gold-bright); }
+.mt-arow b { font: var(--fw-em) var(--fs-xs)/1.2 var(--font-ui); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-arow span { font: var(--fw-body) var(--fs-xs)/1.15 var(--font-ui); color: var(--text-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mt-arow i { display: inline-flex; align-items: center; gap: 3px; font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); font-style: normal; color: var(--gold-deep); white-space: nowrap; }
+
+/* 外观页 */
+.mt-cos { display: flex; flex-direction: column; gap: 4px; padding: var(--sp-3) 0; border-top: var(--line-w) solid var(--line); }
+.mt-cos:first-child { border-top: 0; }
+.mt-cos > b { font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text); }
+.mt-cos > span { font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); }
+.mt-chips { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin-top: var(--sp-2); }
+.mt-chip { height: 48px; justify-content: center; gap: 6px; }
+.mt-chip.is-on { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 2px var(--gold-bright); }
+.mt-chip.is-off { opacity: .45; }
+
+/* ---------- 选角页：进阶选择（出发按钮左边）---------- */
+.sl-foot { gap: var(--sp-5); align-items: center; }
+.sl-asc { pointer-events: auto; height: 88px; width: 520px; padding: 0 var(--sp-3); display: flex; align-items: center; gap: var(--sp-3); }
+.sl-ascb { width: 52px; height: 52px; flex: none; justify-content: center; padding: 0; }
+.sl-ascb[data-off] { opacity: .4; }
+.sl-asct { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: center; }
+.sl-asct b { font: var(--fw-em) var(--fs-m)/1.1 var(--font-ui); color: var(--text); }
+.sl-asct span { font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-asc[data-asc]:not([data-asc="0"]) { box-shadow: 0 0 0 2px var(--gold-bright), var(--elev-2); }
+
+/* ---------- 星舟 / 着陆物资 5 件（结识同伴后）：卡片收窄放进一行 ---------- */
+.bx-row:has(> .bx-card:nth-child(5)) { gap: var(--sp-3); }
+.bx-row:has(> .bx-card:nth-child(5)) > .bx-card { width: 276px; }
+
+/* ---------- 星盘配色（归途星图外观页；根元素 data-ts-dial，meta_screen.applyCosmetic 写）---------- */
+[data-ts-dial="frost"] .hv-dial, [data-ts-dial="frost"] .mt-dial, [data-ts-dial="frost"] .mt-core { --gold: var(--c-p1); --gold-bright: var(--c-p1); --gold-deep: var(--c-p1-ink); }
+[data-ts-dial="dusk"] .hv-dial, [data-ts-dial="dusk"] .mt-dial, [data-ts-dial="dusk"] .mt-core { --gold: var(--gold-deep); --gold-bright: var(--c-p2); }
+[data-ts-dial="duo"] .hv-dial, [data-ts-dial="duo"] .mt-dial, [data-ts-dial="duo"] .mt-core { --gold: var(--c-p1); --gold-bright: var(--c-p2); }
+[data-ts-dial="duo"] .mt-seg:nth-of-type(2n).is-lit .l, [data-ts-dial="duo"] .mt-seg:nth-of-type(2n).is-lit .st { stroke: var(--c-p1); }
+
+/* ---------- 结算页「账」里的局外变化（一行，最多 4 条）---------- */
+.rn-res-unl { margin: 10px 0 0; padding-top: 8px; border-top: var(--line-w) solid var(--line); font: var(--fw-em) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--gold-deep); }

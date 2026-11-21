@@ -1,0 +1,203 @@
+/* 选角与局内页背景（页面落地 v1 续，美术策划 2026-11-21）。颜色 / 字号 / 圆角一律走 tokens.css；面板 / 按钮用 components.css 的 ui- 配方。
+ * 规则同 starmap.css：只动 transform / opacity；没有 infinite；没有 backdrop-filter。类名前缀：sl-（选角）、pg-（通用页面）、rn-bust（胸像）。 */
+
+/* —— 页面底：全局舞台 page 场景透出来；没有全局舞台（?render=legacy / 无 WebGL2）时用兜底渐变 —— */
+#app[data-gstage="page"] #rn-stage { background: transparent; }
+.rn-pagebg { left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
+#app:not([data-gstage="page"]) .rn-pagebg { background: radial-gradient(ellipse 60% 55% at 50% 38%, #f3efe6 0%, #c9cfe2 45%, #7d86ad 80%, #59618c 100%); }
+
+/* —— 胸像（tools/select_bake.mjs 烘焙；眼—下巴统一取景）—— */
+.rn-bust { position: relative; display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, var(--porcelain-hi), var(--porcelain-2)); }
+.rn-bust img { display: block; width: 100%; height: 100%; -webkit-user-drag: none; }
+.rn-bust b { font: var(--fw-title) 30px/1 var(--font-title); color: var(--text); }
+
+/* ===================== 选角 ===================== */
+.sl-head { left: 0; top: 30px; width: 1600px; text-align: center; pointer-events: none; }
+.sl-head h2 { margin: 0; color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 2px 8px var(--text-halo-dark); }
+/* 席位：一块瓷面板（一层框）；正在选的那位 = 识别色环 */
+.sl-seat { top: 92px; width: 660px; height: 136px; display: flex; align-items: center; gap: var(--sp-5); padding: 0 var(--sp-5) 0 var(--sp-4); cursor: pointer;
+  transition: box-shadow calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.sl-seat.is-act { box-shadow: 0 0 0 3px var(--pc), 0 0 22px 2px var(--pc-soft), var(--elev-3); }
+.sl-bust { box-shadow: 0 0 0 3px var(--pc), 0 0 0 5px var(--indigo), var(--elev-2); }
+.sl-bust.is-empty { background: var(--surf-2); box-shadow: inset 0 0 0 2px var(--line); }
+.sl-bust.is-empty b { color: var(--text-dim); }
+.sl-pin { position: absolute; left: 14px; top: 10px; z-index: 1; }
+.sl-now { position: absolute; right: 18px; top: 14px; font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--text-dim); }
+.sl-seat.is-act .sl-now { color: var(--text); }
+.sl-seat.is-act .sl-now::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 1.5px var(--indigo); vertical-align: 1px; }
+.sl-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.sl-id b { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); color: var(--text); }
+.sl-id i { font: var(--fw-body) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-seat.is-empty .sl-id b { color: var(--text-dim); }
+.sl-more { align-self: flex-end; margin-bottom: var(--sp-4); height: 48px; padding: 0 var(--sp-3) 0 var(--sp-4); gap: 6px; }
+.sl-chev { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* 展开：起始遗物 / 牌组 / 打法（浮在卡上，P1 面板） */
+.sl-info { top: 240px; width: 660px; padding: var(--sp-4) var(--sp-5); z-index: 6; display: flex; flex-direction: column; gap: var(--sp-3); box-shadow: 0 0 0 var(--line-w) var(--edge), 0 0 0 3px var(--pc-soft), var(--elev-3); }
+.sl-tend { margin: 0; font: var(--fw-em) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text); }
+.sl-flows { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sl-row { display: flex; gap: var(--sp-4); align-items: baseline; }
+.sl-k { flex: none; width: 132px; font: var(--fw-em) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); }
+.sl-relic { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-s-ui); line-height: var(--lh-dense); }
+.sl-relic .si { color: var(--gold-deep); }
+.sl-relic i { font-style: normal; color: var(--text-dim); }
+.sl-deck { font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text); }
+/* 角色卡：整卡 = 立绘（深靛卡底 + 头后一团隙口光），底部名牌；一层框 */
+.sl-cards { left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
+.sl-card { position: absolute; top: 252px; width: 320px; height: 470px; border-radius: var(--radius-l); overflow: hidden; cursor: pointer; pointer-events: auto;
+  background: linear-gradient(180deg, var(--indigo-2) 0%, var(--indigo) 70%); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-3);
+  transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter), box-shadow calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.sl-card:hover { transform: translateY(-4px); }
+.sl-glow { position: absolute; left: -40px; top: -30px; width: 400px; height: 330px; background: radial-gradient(ellipse 48% 46% at 50% 40%, rgba(255, 246, 228, .42), rgba(255, 246, 228, .10) 60%, rgba(255, 246, 228, 0) 100%); pointer-events: none; }
+.sl-art { position: absolute; left: 0; top: 0; width: 320px; height: 470px; -webkit-user-drag: none; pointer-events: none; }
+.sl-sil { position: absolute; left: 0; top: 0; width: 320px; height: 470px; pointer-events: none; }
+.sl-sil .b { fill: #1b2046; stroke: rgba(201, 212, 242, .55); stroke-width: 1.5; }
+.sl-sil .h { fill: #0f1330; }
+.sl-sil .s { fill: none; stroke: #1b2046; stroke-width: 6; stroke-linecap: round; }
+.sl-sil .w { fill: none; stroke: rgba(201, 212, 242, .32); stroke-width: 2; stroke-linecap: round; }
+.sl-flash { position: absolute; left: 0; top: 0; width: 320px; height: 470px; opacity: 0; pointer-events: none; background: linear-gradient(105deg, rgba(255, 255, 255, 0) 35%, rgba(255, 250, 236, .55) 50%, rgba(255, 255, 255, 0) 65%); }
+.sl-plate { position: absolute; left: 0; bottom: 0; width: 320px; padding: 64px var(--sp-5) var(--sp-4); display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(29, 34, 69, 0) 0%, rgba(29, 34, 69, .82) 42%, rgba(22, 26, 54, .96) 100%); }
+.sl-plate b { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); color: var(--text-on-indigo); }
+.sl-plate i { font: var(--fw-body) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--text-on-indigo-dim); }
+.sl-plate p { margin: 0; max-height: 0; opacity: 0; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo); transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.sl-card:hover .sl-plate p { max-height: 60px; opacity: 1; }
+.sl-card.is-by { box-shadow: 0 0 0 3px var(--pc), 0 0 0 5px var(--indigo), 0 0 28px 4px var(--pc-soft), var(--elev-3); }
+.sl-by { position: absolute; left: 14px; top: 14px; z-index: 2; }
+.sl-card.is-lock { cursor: default; }
+.sl-card.is-lock:hover { transform: none; }
+.sl-card.is-lock .sl-glow { opacity: .35; }
+.sl-lock { position: absolute; left: 0; top: 168px; width: 320px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); color: var(--porcelain-hi); pointer-events: none; }
+.sl-lockc { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; background: rgba(22, 26, 54, .78); box-shadow: 0 0 0 1px rgba(201, 212, 242, .4); }
+.sl-lock i { font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); font-style: normal; letter-spacing: var(--ls-eyebrow); color: var(--text-on-indigo); }
+.sl-card.is-lock .sl-plate b { color: var(--text-on-indigo-dim); }
+.sl-foot { left: 0; top: 760px; width: 1600px; display: flex; justify-content: center; pointer-events: none; }
+.sl-go { pointer-events: auto; height: 88px; min-width: 320px; padding: 0 var(--sp-6); gap: var(--sp-3); font-size: var(--fs-l); }
+
+/* ===================== 头像徽章（局内各页；样式主体在 starmap.css 的 .sm-badge / .sm-team）===================== */
+.pg-badges { left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; z-index: 5; }
+.pg-badges > * { pointer-events: auto; }
+/* 收起的头像小卡（opacity 0）不吃鼠标：上一条和 starmap.css 的 .sm-team { pointer-events: none } 同特异性、本文件后加载，会把收起的小卡（420 宽，钉在左右下角）变成透明挡板，
+   挡住营地"两件事"、商店、奖励等页左下 / 右下的按钮（测试开发岗 autoplay 报，零碎交互岗 2026-11-21 修） */
+.pg-badges > .sm-team:not(.is-on) { pointer-events: none; }
+.sm-badge .bd-pay { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); height: 24px; padding: 0 8px; font: var(--fw-em) var(--fs-xs)/24px var(--font-ui); white-space: nowrap; }
+.sm-badge.is-payer .bd-hp { top: 104px; }
+.sm-team .rn-mix i { font-style: normal; }
+
+/* ===================== 开局物资 / 星匣（共享桌面）===================== */
+.bx-row { top: 176px; gap: var(--sp-5); align-items: stretch; }
+.bx-card { width: 296px; height: 400px; padding: 0 0 var(--sp-4); display: flex; flex-direction: column; align-items: stretch; transition: box-shadow calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.bx-card.is-taken { box-shadow: 0 0 0 3px var(--pc), 0 0 0 5px var(--indigo), 0 0 26px 2px var(--pc-soft), var(--elev-3); }
+/* 卡里的遗物块不再自带面板（去框中框）：大图标 → 名字 → 品级 · 来源 → 效果一句 */
+.rn-relic.is-box { flex: 1; width: auto; height: auto; padding: var(--sp-6) var(--sp-5) var(--sp-3); gap: var(--sp-2); background: none; box-shadow: none; border-radius: 0; }
+.rn-relic.is-box .rn-relic-ic { width: 112px; height: 112px; margin-bottom: var(--sp-2); background: radial-gradient(circle at 50% 42%, var(--surf-2) 0%, var(--surf-2) 55%, rgba(232, 226, 212, 0) 72%); box-shadow: none; color: var(--indigo); }
+.rn-relic.is-box .rn-relic-n { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.rn-relic.is-box .rn-relic-r { font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--text-dim); }
+.rn-relic.is-box .rn-relic-t { font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text); }
+.bx-btns { display: flex; gap: var(--sp-2); padding: 0 var(--sp-4); }
+.bx-give { flex: 1; min-width: 0; height: 52px; padding: 0 6px; gap: 6px; justify-content: center; }
+.bx-give span { display: inline-flex; align-items: center; gap: 4px; }
+.bx-card.is-taken .rn-relic.is-box { box-shadow: none; }
+.bx-give span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bx-av { box-shadow: 0 0 0 2px var(--pc); }
+.bx-give.is-on { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 2px var(--pc); }
+.bx-give.is-off { opacity: .45; }
+.bx-note { flex: 1; text-align: center; font: var(--fw-em) var(--fs-xs)/52px var(--font-ui); color: var(--gold-deep); }
+.bx-foot { left: 0; top: 628px; width: 1600px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); pointer-events: none; }
+.bx-foot > * { pointer-events: auto; }
+.bx-hint { font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+
+/* —— 场景上的"返回"（page 场景压暗 .35 后是中深靛：用深底次按钮配方）—— */
+.rn-back .rn-btn:not(.is-pri) { background: var(--surf-on-dark); color: var(--text-on-indigo); box-shadow: 0 0 0 1px rgba(243, 238, 227, .22); }
+.rn-back .rn-btn:not(.is-pri):hover { background: rgba(243, 238, 227, .18); }
+.rn-back .rn-btn .rn-ic { color: var(--gold-bright); }
+
+/* ===================== 归途星图（home 场景：深空 + 底板透镜；SVG 星盘四段归途）===================== */
+#app[data-gstage="home"] .mt-bg { background: none; }
+.mt-head { left: 0; top: 30px; width: 1600px; text-align: center; pointer-events: none; }
+.mt-head h2 { margin: 0; color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 2px 8px var(--text-halo-dark); }
+.mt-head p { margin: var(--sp-2) 0 0; font: var(--fw-body) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo-dim); }
+.mt-dial { left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; pointer-events: none; }
+.mt-dial .o { fill: none; stroke: var(--porcelain); stroke-width: 1.2; opacity: .35; }
+.mt-dial .o2 { fill: none; stroke: var(--porcelain); stroke-width: 1; opacity: .22; }
+.mt-dial .i { fill: rgba(20, 24, 50, .42); stroke: var(--gold); stroke-width: 1; opacity: .9; }
+.mt-dial .tk { fill: none; stroke: var(--porcelain); stroke-width: 1; opacity: .3; }
+.mt-seg .g { fill: none; stroke: var(--gold-bright); stroke-width: 14; stroke-linecap: round; opacity: 0; }
+.mt-seg .l { fill: none; stroke: var(--porcelain); stroke-width: 2; stroke-dasharray: 2 8; stroke-linecap: round; opacity: .5; }
+.mt-seg .st { fill: rgba(20, 24, 50, .6); stroke: var(--porcelain); stroke-width: 1.2; opacity: .7; }
+.mt-seg text { font: var(--fw-em) var(--fs-s-ui) var(--font-ui); fill: var(--text-on-indigo-dim); text-anchor: middle; }
+.mt-seg.is-lit .g { opacity: .16; }
+.mt-seg.is-lit .l { stroke: var(--gold-bright); stroke-width: 4; stroke-dasharray: none; opacity: 1; }
+.mt-seg.is-lit .st { fill: var(--gold-bright); stroke: var(--porcelain-hi); opacity: 1; }
+.mt-seg.is-lit text { fill: var(--gold-bright); }
+.mt-core { left: 320px; top: 430px; width: 300px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-on-indigo); pointer-events: none; }
+.mt-core .ui-t-eyebrow { color: var(--gold-bright); }
+.mt-core b { font-size: 64px; line-height: 1; color: var(--porcelain-hi); text-shadow: 0 0 12px rgba(20, 24, 50, .8); }
+.mt-core small { font: var(--fw-body) var(--fs-xs)/1.2 var(--font-ui); color: var(--text-on-indigo-dim); }
+.mt-panel { left: 900px; top: 132px; width: 640px; padding: var(--sp-5) var(--sp-6); display: flex; flex-direction: column; gap: 0; }
+.mt-panel .ui-p1-head { margin-bottom: var(--sp-3); }
+.mt-row { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0; border-top: var(--line-w) solid var(--line); }
+.mt-ic { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surf-2); color: var(--indigo); }
+.mt-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mt-tx b { font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); color: var(--text); }
+.mt-tx span { font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); }
+.mt-row > i { flex: none; font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); font-style: normal; color: var(--gold-deep); white-space: nowrap; }
+.mt-rule { margin: var(--sp-3) 0 0; padding-top: var(--sp-3); border-top: var(--line-w) solid var(--line); font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-dim); }
+.mt-acts { margin-top: var(--sp-3); display: flex; justify-content: flex-end; }
+
+/* —— 局内顶部眉题（widgets.topBar）：左上胶囊 = .sm-top（starmap.css）；右上 牌组 / 设置 两枚 B4 —— */
+.pg-top { z-index: 5; }
+.pg-deck { right: 92px; top: 20px; z-index: 5; }
+.pg-top-r { right: 160px; top: 20px; height: 48px; display: flex; align-items: center; gap: var(--sp-2); z-index: 5; }
+
+/* —— 程序徽记（事件 / 星匣：没有生图时的正式画面，不写"生图位"）：深靛底 + 隙口光 + 两道细环 + 大图标 —— */
+.pg-emblem { overflow: hidden; background: radial-gradient(ellipse 70% 50% at 50% 42%, rgba(255, 246, 228, .20), rgba(255, 246, 228, 0) 70%), linear-gradient(180deg, var(--indigo-2), var(--indigo)); }
+.rn-chest-art.pg-emblem { position: relative; }
+.pg-emb-ring { display: none; }
+.pg-emb-ic { position: relative; display: grid; place-items: center; width: 168px; height: 168px; margin-bottom: var(--sp-3); color: var(--gold-bright); }
+.pg-emb-ic::before { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 1px rgba(232, 200, 120, .55), 0 0 0 16px rgba(243, 238, 227, .05), 0 0 0 17px rgba(243, 238, 227, .22); }
+.pg-emb-ic .si { filter: drop-shadow(0 0 10px rgba(232, 200, 120, .35)); }
+.rn-chest-art.pg-emblem .pg-emb-ic { width: 120px; height: 120px; margin-bottom: 0; }
+.rn-chest-art.pg-emblem .pg-emb-ic::before { box-shadow: 0 0 0 1px rgba(232, 200, 120, .55); }
+.rn-ev-art.pg-emblem i { letter-spacing: var(--ls-eyebrow); }
+.rn-ev-art.pg-emblem b { position: relative; font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+/* 结算：每人一枚胸像 + 名签 */
+.pg-res-h { display: flex; align-items: center; gap: var(--sp-3); }
+.pg-res-av { box-shadow: 0 0 0 2px var(--pc), 0 0 0 4px var(--indigo); }
+/* 商店"离开商队"让出右上图标钮 */
+.rn-shop-r { top: 80px; }
+
+/* —— 模式选择：卡头不再是靛色图位块（框中框）→ 图标 / 两枚胸像 + 眉题 —— */
+.pg-mc-ic { height: 72px; display: flex; align-items: center; gap: 0; color: var(--indigo); }
+.pg-mc-av { box-shadow: 0 0 0 2px var(--pc), 0 0 0 4px var(--porcelain-hi); }
+.pg-mc-av + .pg-mc-av { margin-left: -14px; }
+.pg-mc-sub { color: var(--text-dim); }
+
+/* ===================== 事件插画（tools/events_bake.mjs；透明主体直接站在 page 场景上，不加框）===================== */
+.rn-ev-art.pg-evart { left: 40px; top: 100px; width: 520px; height: 520px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--sp-3); background: none; box-shadow: none; border-radius: 0; }
+.pg-evart img { display: block; width: 520px; height: 440px; -webkit-user-drag: none; pointer-events: none; }
+.pg-evart b { font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+.pg-evart b::before { content: ""; display: inline-block; width: 24px; height: 1px; margin-right: 10px; vertical-align: 5px; background: var(--gold); }
+.pg-evart b::after { content: ""; display: inline-block; width: 24px; height: 1px; margin-left: 10px; vertical-align: 5px; background: var(--gold); }
+.pg-evart ~ .rn-ev-main { left: 600px; width: 960px; }
+/* 开局"坠毁的星舟"：顶部横幅插画，标题 / 物品排随之下移 */
+.bx-banner { left: 610px; top: 40px; width: 380px; height: 200px; pointer-events: none; }
+.bx-banner img { display: block; width: 380px; height: 200px; }
+.rn-hdr.bx-hdr { top: 236px; }
+.rn-hdr.bx-hdr p { margin-top: 4px; }
+.bx-row.has-ban { top: 318px; }
+.bx-row.has-ban .bx-card { height: 356px; }
+.bx-row.has-ban .rn-relic.is-box { padding-top: var(--sp-4); }
+.bx-row.has-ban .rn-relic.is-box .rn-relic-ic { width: 92px; height: 92px; }
+.bx-foot.has-ban { top: 690px; }
+
+/* ===================== 营地（各自决定 = 两栏；去掉外层面板的框中框，四个选项是直接放在场景上的瓷卡，2×2 填满）===================== */
+.rn-rcol.is-camp { top: 150px; height: auto; padding: 0; background: none; box-shadow: none; }
+.rn-rcol.is-camp .rn-rcol-h { height: 64px; padding: 0 var(--sp-2); }
+.rn-rcol.is-camp .rn-rstatus { color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+.pg-col-av { box-shadow: 0 0 0 2px var(--pc), 0 0 0 4px var(--indigo); }
+.rn-rcol.is-camp .rn-copts { gap: var(--sp-4); }
+.rn-rcol.is-camp .rn-copt { min-height: 176px; padding: var(--sp-5); gap: var(--sp-2); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-2); }
+.rn-rcol.is-camp .rn-copt.is-on { box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 3px var(--pc), var(--elev-3); }
+.pg-cico { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--surf-2); color: var(--indigo); }
+.rn-copt.is-on .pg-cico { background: rgba(243, 238, 227, .12); color: var(--gold-bright); }
+.rn-rcol.is-camp .rn-two { background: var(--porcelain); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-2); padding: var(--sp-4) var(--sp-5); }

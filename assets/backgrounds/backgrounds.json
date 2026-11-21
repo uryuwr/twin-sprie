@@ -1,0 +1,389 @@
+{
+ "acts": {
+  "1": {
+   "palKey": "1",
+   "src": {
+    "l0": "act1_L0_v2.png",
+    "l1": "act1_L1.png"
+   },
+   "l0": "assets/backgrounds/act1_L0.png",
+   "l1": "assets/backgrounds/act1_L1.png",
+   "l1Boss": "assets/backgrounds/act1_L1_boss.png",
+   "size": [
+    1920,
+    1080
+   ],
+   "fit": "整张铺满 1600×900 舞台（object-fit: cover 等比，16:9 不裁）",
+   "horizonY": 330,
+   "remap": {
+    "sTop": 246,
+    "hs": 386,
+    "tTop": 242
+   },
+   "fold": {
+    "bleed": 0.7,
+    "innerTint": "#4b5687",
+    "wallAlpha": 0.25,
+    "threadAlpha": 0.35,
+    "veilTop": "#7cb9d6",
+    "veilHorizon": "#d8d1c3",
+    "mouth": {
+     "x": 400,
+     "y": -60
+    }
+   },
+   "runtime": {
+    "lightAlpha": 0.1,
+    "handDark": 0.28,
+    "fogAlpha": 0.2
+   },
+   "fog": {
+    "color": "#82968f",
+    "band": {
+     "y0": 420,
+     "y1": 470
+    }
+   },
+   "l1Pieces": [
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 728.3,
+     "y": 100.8,
+     "w": 74.2,
+     "h": 119.2,
+     "srcBox": {
+      "x": 614,
+      "y": 49,
+      "w": 542,
+      "h": 877
+     },
+     "skyL": 79.2
+    },
+    {
+     "zone": "右（只普通战）",
+     "x": 1204.2,
+     "y": 120.8,
+     "w": 80,
+     "h": 95,
+     "srcBox": {
+      "x": 1127,
+      "y": 538,
+      "w": 426,
+      "h": 508
+     },
+     "skyL": 78.9
+    },
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 875,
+     "y": 73.3,
+     "w": 50.8,
+     "h": 81.7,
+     "srcBox": {
+      "x": 367,
+      "y": 628,
+      "w": 191,
+      "h": 305
+     },
+     "skyL": 75.1
+    }
+   ]
+  },
+  "2": {
+   "palKey": "2b",
+   "src": {
+    "l0": "act2_L0.png",
+    "l1": "act2_L1_v2.png"
+   },
+   "l0": "assets/backgrounds/act2_L0.png",
+   "l1": "assets/backgrounds/act2_L1.png",
+   "l1Boss": "assets/backgrounds/act2_L1_boss.png",
+   "size": [
+    1920,
+    1080
+   ],
+   "fit": "整张铺满 1600×900 舞台（object-fit: cover 等比，16:9 不裁）",
+   "horizonY": 330,
+   "remap": {
+    "sTop": 230,
+    "hs": 330,
+    "tTop": 230
+   },
+   "fold": {
+    "bleed": 0.5,
+    "innerTint": "#374067",
+    "wallAlpha": 0.4,
+    "threadAlpha": 0.32,
+    "veilTop": "#696b89",
+    "veilHorizon": "#b1958a",
+    "mouth": {
+     "x": 400,
+     "y": -60
+    }
+   },
+   "runtime": {
+    "lightAlpha": 0.12,
+    "handDark": 0.22,
+    "fogAlpha": 0.2
+   },
+   "fog": {
+    "color": "#a3908d",
+    "band": {
+     "y0": 420,
+     "y1": 470
+    }
+   },
+   "l1Pieces": [
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 725,
+     "y": 128.3,
+     "w": 80,
+     "h": 63.3,
+     "srcBox": {
+      "x": 390,
+      "y": 154,
+      "w": 511,
+      "h": 403
+     },
+     "skyL": 56.7
+    },
+    {
+     "zone": "右（只普通战）",
+     "x": 1204.2,
+     "y": 133.3,
+     "w": 80,
+     "h": 69.2,
+     "srcBox": {
+      "x": 1025,
+      "y": 594,
+      "w": 415,
+      "h": 359
+     },
+     "skyL": 56.7
+    },
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 873.3,
+     "y": 94.2,
+     "w": 54.2,
+     "h": 40,
+     "srcBox": {
+      "x": 1017,
+      "y": 164,
+      "w": 563,
+      "h": 411
+     },
+     "skyL": 50.8
+    },
+    {
+     "zone": "右（只普通战）",
+     "x": 1393.3,
+     "y": 100.8,
+     "w": 54.2,
+     "h": 37.5,
+     "srcBox": {
+      "x": 267,
+      "y": 531,
+      "w": 620,
+      "h": 431
+     },
+     "skyL": 42.1
+    }
+   ]
+  },
+  "3": {
+   "palKey": "3b",
+   "src": {
+    "l0": "act3_L0_v2.png",
+    "l1": "act3_L1.png"
+   },
+   "l0": "assets/backgrounds/act3_L0.png",
+   "l1": "assets/backgrounds/act3_L1.png",
+   "l1Boss": "assets/backgrounds/act3_L1_boss.png",
+   "size": [
+    1920,
+    1080
+   ],
+   "fit": "整张铺满 1600×900 舞台（object-fit: cover 等比，16:9 不裁）",
+   "horizonY": 330,
+   "remap": {
+    "sTop": 283,
+    "hs": 368,
+    "tTop": 248
+   },
+   "fold": {
+    "bleed": 0.25,
+    "innerTint": "#2a2f49",
+    "wallAlpha": 0.55,
+    "threadAlpha": 0.28,
+    "veilTop": "#36425d",
+    "veilHorizon": "#536672",
+    "mouth": {
+     "x": 400,
+     "y": -60
+    }
+   },
+   "runtime": {
+    "lightAlpha": 0.14,
+    "handDark": 0.12,
+    "fogAlpha": 0.18
+   },
+   "fog": {
+    "color": "#7a8e93",
+    "band": {
+     "y0": 420,
+     "y1": 470
+    }
+   },
+   "l1Pieces": [
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 725,
+     "y": 114.2,
+     "w": 80,
+     "h": 92.5,
+     "srcBox": {
+      "x": 713,
+      "y": 245,
+      "w": 586,
+      "h": 675
+     },
+     "skyL": 36.5
+    },
+    {
+     "zone": "右（只普通战）",
+     "x": 1204.2,
+     "y": 128.3,
+     "w": 80,
+     "h": 80,
+     "srcBox": {
+      "x": 1258,
+      "y": 491,
+      "w": 508,
+      "h": 506
+     },
+     "skyL": 36.1
+    },
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 878.3,
+     "y": 73.3,
+     "w": 44.2,
+     "h": 81.7,
+     "srcBox": {
+      "x": 214,
+      "y": 128,
+      "w": 406,
+      "h": 749
+     },
+     "skyL": 31.2
+    }
+   ]
+  },
+  "4": {
+   "palKey": "4",
+   "src": {
+    "l0": "act4_L0.png",
+    "l1": "act4_L1.png"
+   },
+   "l0": "assets/backgrounds/act4_L0.png",
+   "l1": "assets/backgrounds/act4_L1.png",
+   "l1Boss": "assets/backgrounds/act4_L1_boss.png",
+   "size": [
+    1920,
+    1080
+   ],
+   "fit": "整张铺满 1600×900 舞台（object-fit: cover 等比，16:9 不裁）",
+   "horizonY": 330,
+   "remap": {
+    "sTop": 288,
+    "hs": 422,
+    "tTop": 242
+   },
+   "fold": {
+    "bleed": 0,
+    "innerTint": "#202340",
+    "wallAlpha": 0.5,
+    "threadAlpha": 0.22,
+    "veilTop": "#23263f",
+    "veilHorizon": "#3f425e",
+    "mouth": {
+     "x": 400,
+     "y": -60
+    }
+   },
+   "runtime": {
+    "lightAlpha": 0.14,
+    "handDark": 0.1,
+    "fogAlpha": 0.18
+   },
+   "fog": {
+    "color": "#8b8798",
+    "band": {
+     "y0": 420,
+     "y1": 470
+    }
+   },
+   "l1Pieces": [
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 725,
+     "y": 120.8,
+     "w": 80,
+     "h": 78.3,
+     "srcBox": {
+      "x": 272,
+      "y": 603,
+      "w": 425,
+      "h": 418
+     },
+     "skyL": 23.7
+    },
+    {
+     "zone": "右（只普通战）",
+     "x": 1204.2,
+     "y": 140,
+     "w": 80,
+     "h": 55.8,
+     "srcBox": {
+      "x": 1114,
+      "y": 85,
+      "w": 531,
+      "h": 368
+     },
+     "skyL": 23.1
+    },
+    {
+     "zone": "左（四幕、首领房通用）",
+     "x": 873.3,
+     "y": 90.8,
+     "w": 54.2,
+     "h": 45.8,
+     "srcBox": {
+      "x": 1209,
+      "y": 616,
+      "w": 441,
+      "h": 373
+     },
+     "skyL": 18.5
+    },
+    {
+     "zone": "右（只普通战）",
+     "x": 1393.3,
+     "y": 100,
+     "w": 54.2,
+     "h": 40,
+     "srcBox": {
+      "x": 292,
+      "y": 102,
+      "w": 437,
+      "h": 324
+     },
+     "skyL": 16.7
+    }
+   ]
+  }
+ },
+ "note": "由 tools/bg_compose.mjs 生成；L0 不透明 1920×1080，L1 透明 1920×1080（与 L0 同尺寸整张叠），首领房用 L1_boss。fold / runtime 摘自 tools/bg_palette.json。"
+}

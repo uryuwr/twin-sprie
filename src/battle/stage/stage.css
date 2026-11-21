@@ -1,0 +1,194 @@
+/* 战场层（stage）样式 —— 由整合入口 src/battle/styles.js 统一 import（模块 JS 不 import CSS）。
+ * 规则：颜色只用 src/ui/tokens.css 的令牌（不写字面色值）；SVG 的颜色写在这里的类上（属性里 var() 不生效，UI设计/坑.md #62）；
+ *       待机零动画：没有 animation / transition 循环，演出全在 JS 里用 WAAPI 播（只动 transform / opacity）。
+ * --stg-* 令牌都在 tokens.css「§ stage」节（尺寸 / 不透明度）；这里不再写回退值（第二份数值来源，修复第 1 轮 #27）。
+ */
+
+/* ---------- 层容器（契约 §8：层容器 pointer-events:none，只在可点的元素上打开） ---------- */
+.ts-l0, .ts-l2, .ts-l3, .ts-l4, .ts-l5, .ts-intent {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px;
+  pointer-events: none; user-select: none;
+}
+.ts-l0 { z-index: var(--z-l0); }
+.ts-l2 { z-index: var(--z-l2); }
+.ts-l3 { z-index: var(--z-l3); }
+.ts-l4 { z-index: var(--z-l4); }
+.ts-l5 { z-index: var(--z-l5); }
+.ts-intent { z-index: var(--z-intent); }
+.ts-stg-svg { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; }
+
+/* ---------- L0 背景：深空色 + 两层静态径向渐变的"虫洞"（不动） ---------- */
+.ts-l0 {
+  background-color: var(--space-1);
+  background-image:
+    radial-gradient(70px 34px at 800px 176px, var(--wormhole-core) 0%, var(--wormhole-core) 35%, transparent 100%),
+    radial-gradient(190px 92px at 800px 176px, var(--wormhole-rim) 0%, var(--wormhole-rim) 45%, transparent 100%),
+    linear-gradient(to bottom, var(--space-0) 0px, var(--space-2) 300px, var(--space-3) 336px, var(--space-1) 470px, var(--space-0) 900px);
+}
+.ts-stg-star { fill: var(--star-dot); }
+.ts-stg-hole { fill: none; stroke: var(--wormhole-rim); stroke-width: 1.5px; }
+.ts-stg-hole.in { stroke: var(--wormhole-core); stroke-width: 1px; }
+
+/* ---------- L2 平台灰盒（台面 + 前沿 + 少量金线几何） ---------- */
+.ts-stg-plat { fill: var(--platform-top); }
+.ts-stg-plat-edge { fill: var(--platform-edge); }
+.ts-stg-plat-line { fill: none; stroke: var(--platform-line); stroke-width: 1px; }
+.ts-stg-horizon { fill: none; stroke: var(--line); stroke-width: 1px; }
+
+/* ---------- L3 单位（灰盒 Actor） ---------- */
+.ts-stg-ring { fill: var(--pc-soft); stroke: var(--pc); stroke-width: var(--stg-ring-w); transform-box: fill-box; transform-origin: 50% 50%; }
+.ts-stg-actor { position: absolute; pointer-events: none; }
+/* 骨骼演员共享画布（cast.js）：盖在 L3 的本机光圈之上、单位 DOM（z-index = 脚底 y，高亮框 / 命中区）之下；
+ * 位置与 CSS 尺寸由渲染器 setView 写（设计坐标矩形），像素尺寸 = 矩形 × 舞台缩放 × DPR。 */
+.ts-stg-actors { position: absolute; z-index: 1; pointer-events: none; }
+/* 模板加载中：将要换成骨骼演员的灰盒先藏起来（只藏身体与影子，高亮框 / 命中区照常），加载完或 3 秒兜底后去掉 data-actors */
+.ts-l3[data-actors="loading"] .ts-stg-actor[data-wait] .ts-stg-a-float,
+.ts-l3[data-actors="loading"] .ts-stg-actor[data-wait] .ts-stg-a-shadow { visibility: hidden; }
+.ts-stg-a-move, .ts-stg-a-float, .ts-stg-a-pose { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.ts-stg-a-pose { transform-origin: 50% 100%; }
+.ts-stg-a-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.ts-stg-a-shadow { position: absolute; left: 14%; width: 72%; border-radius: 50%; background: var(--foot-shadow); }
+.ts-stg-a-svg .b  { fill: var(--actor-body); stroke: var(--actor-line); stroke-width: 2px; stroke-linejoin: round; }
+.ts-stg-a-svg .hd { fill: var(--actor-head); stroke: var(--actor-line); stroke-width: 2px; stroke-linejoin: round; }
+.ts-stg-a-svg .ac { fill: var(--actor-head); stroke: none; }
+.ts-stg-a-svg .st { fill: var(--pc); stroke: none; }
+.ts-stg-a-svg .ln { fill: none; stroke: var(--actor-line); stroke-width: 3px; stroke-linecap: round; }
+.ts-stg-a-svg .lb { fill: none; stroke: var(--actor-body); stroke-width: 9px; stroke-linecap: round; }
+.ts-stg-actor[data-kind="enemy"] .b  { fill: var(--enemy-body); stroke: var(--enemy-line); }
+.ts-stg-actor[data-kind="enemy"] .hd { stroke: var(--enemy-line); }
+.ts-stg-actor[data-kind="enemy"] .ln { stroke: var(--enemy-line); }
+.ts-stg-actor[data-kind="enemy"] .lb { stroke: var(--enemy-body); }
+/* 受击闪白：同形白色剪影，平时透明，只在受击时由 WAAPI 动 opacity */
+.ts-stg-a-fl { opacity: 0; }
+.ts-stg-actor .ts-stg-a-svg .ts-stg-a-fl * { fill: var(--fx-hit); stroke: var(--fx-hit); }   /* 特异性压过上面敌人的配色 */
+.ts-stg-actor .ts-stg-a-svg .ts-stg-a-fl .ln, .ts-stg-actor .ts-stg-a-svg .ts-stg-a-fl .lb { fill: none; }
+/* 姿势（都是静止样子）：已准备 = 识别色竖条变淡；星魂 = 半透明上浮（上浮量由 JS 按 layout.UNIT.soulLift 写）；消散 = 隐藏、槽位保留 */
+.ts-stg-actor[data-pose="ready"] .st { opacity: 0.45; }
+.ts-stg-actor[data-pose="down"] .ts-stg-a-float { opacity: var(--stg-soul-alpha); }
+.ts-stg-actor[data-pose="down"] .ts-stg-a-body .b,
+.ts-stg-actor[data-pose="down"] .ts-stg-a-body .hd { fill: var(--soul); }
+.ts-stg-actor[data-pose="dead"] { opacity: 0; }
+.ts-stg-actor[data-pose="dead"] .ts-stg-hit { display: none; }
+/* 高亮框：合法目标虚线、正被瞄准实线（界面金）、出手者白框（--acting-frame） */
+.ts-stg-a-frame { position: absolute; left: 12%; width: 76%; top: -4px; bottom: -4px; box-sizing: border-box; border-radius: var(--radius-m); display: none; }
+/* UI 动效统一 §3：虚线只表示"空 / 未定"——合法目标改细实线，正被瞄准 = 亮金，出手者 = 白（并由意图牌亮起表达） */
+.ts-stg-actor[data-hl="targetable"] .ts-stg-a-frame { display: block; border: var(--line-w) solid var(--gold-dim); }
+.ts-stg-actor[data-hl="targeted"] .ts-stg-a-frame { display: block; border: 2px solid var(--gold-bright); }
+.ts-stg-actor[data-hl="acting"] .ts-stg-a-frame { display: block; border: 2px solid var(--acting-frame); }
+/* 指针命中区（身体宽 ≈ 框宽 × 0.72）；死亡的敌人不接收指针 */
+.ts-stg-hit { position: absolute; pointer-events: auto; }
+
+/* ---------- L4 场地机制 ---------- */
+/* 聚焦圈：本机色虚线（不做流动） */
+.ts-stg-focus { fill: none; stroke: var(--pc); stroke-width: var(--stg-ring-w); }   /* 实线：瞄准是"确定"的（虚线只留给空 / 未定） */
+/* 凝视线：被点名者识别色；己方回合细（--gaze-w，α --gaze-alpha），敌方回合粗（--gaze-w-strong）。
+ * 起点 = 意图牌顶边中点，绕开别的敌人的意图牌（geom.gazePlan）；彩线下垫一条深色衬线（--gaze-casing），交叉的两条线能分开。 */
+.ts-stg-gz { opacity: var(--gaze-alpha); }
+/* UI 动效统一 §11（制作人 2026-11-21）：连线不常驻——只在悬停 / 钉住 / 出手时 data-show；统一渲染时线由世界层画（data-gpu），DOM 路径只留几何 */
+.ts-stg-gz:not([data-show]) { visibility: hidden; }
+.ts-stg-gazes[data-gpu] .ts-stg-gz path { visibility: hidden; }
+.ts-stg-gz[data-strong] { opacity: var(--stg-gaze-alpha-strong); }
+.ts-stg-gz[data-acting] { opacity: 1; }
+.ts-stg-gz[data-dim] { opacity: var(--stg-gaze-dim); }   /* 悬停某只敌人（或它的意图牌）时，其它敌人的线压暗 */
+.ts-stg-gz path { fill: none; stroke-width: var(--gaze-w); stroke-linecap: round; }
+.ts-stg-gz[data-strong] path { stroke-width: var(--gaze-w-strong); }
+.ts-stg-gz path.cs { stroke: var(--gaze-casing); stroke-width: calc(var(--gaze-w) + var(--stg-gaze-casing-w)); }
+.ts-stg-gz[data-strong] path.cs { stroke-width: calc(var(--gaze-w-strong) + var(--stg-gaze-casing-w)); }
+.ts-stg-gz .m { stroke: var(--pc); }
+.ts-stg-gz .q { stroke: var(--c-unknown); stroke-dasharray: 8 5; }
+/* "？"揭晓那一下：同路径的识别色亮线闪一次（只在 play 里显示），"？"圈滑向被打者淡出 */
+.ts-stg-gz path.fl { stroke: var(--pc); stroke-width: calc(var(--gaze-w-strong) + var(--stg-gaze-casing-w)); opacity: 0; }
+.ts-stg-qg { opacity: 0; }
+.ts-stg-gz path.sw, .ts-stg-gz[data-strong] path.sw { stroke: var(--c-unknown); stroke-width: 1.5px; stroke-dasharray: 2 5; }
+.ts-stg-qc { fill: var(--glass-strong); stroke: var(--c-unknown); stroke-width: 2px; }
+.ts-stg-qt { fill: var(--text); font: var(--fw-em) var(--fs-s) var(--font-ui); text-anchor: middle; dominant-baseline: central; }
+.ts-stg-ar path { fill: var(--pc); }
+.ts-stg-ar-q path { fill: var(--c-unknown); }
+/* 横扫：存活者脚下的斜线椭圆（白色 = 两人都挨打，不属于哪一方） */
+.ts-stg-sweep { stroke: var(--c-unknown); stroke-width: 1.5px; stroke-dasharray: 5 4; opacity: 0.8; }
+.ts-stg-sweep[data-strong] { opacity: 1; }
+.ts-stg-hatch { stroke: var(--sweep-fill); stroke-width: var(--stg-hatch-w); }
+/* 星光连线：平时隐藏，只在刻印 / 引爆 / 回响时由 WAAPI 亮一下 */
+.ts-stg-link { opacity: 0; }
+.ts-stg-link .glow { fill: none; stroke: var(--link-glow); stroke-width: var(--stg-link-glow-w); stroke-linecap: round; }
+.ts-stg-link .core { fill: none; stroke: var(--link); stroke-width: var(--link-w); stroke-linecap: round; }
+
+/* 伏星立牌：空 = 虚线框；盖着 = 深底 + 盖牌人色边框 + 纹章与牌名（明牌）；翻开 = 亮面（只在翻开演出里出现） */
+.ts-stg-trap {
+  position: absolute; box-sizing: border-box; border-radius: var(--radius-s);
+  pointer-events: auto; user-select: none;
+  font-family: var(--font-ui); font-weight: var(--fw-em, 500); line-height: 1; color: var(--text);
+  font-size: var(--stg-trap-fs);   /* 不乘站位缩放：后排 ×0.92 在 1280×720 下会低于 12px */
+}
+.ts-stg-trap[data-st="empty"] {   /* 空位 = 地面上一枚浅刻的星位（椭圆刻线 + 中心点），不再画虚线方框（UI 动效统一 §3） */
+  background:
+    radial-gradient(ellipse 18% 5% at 50% 92%, var(--trap-empty) 60%, transparent 100%),
+    radial-gradient(ellipse 50% 13% at 50% 92%, transparent 66%, var(--trap-empty) 72%, transparent 82%);
+}
+.ts-stg-trap[data-st="down"] { background: var(--trap-down-bg); border: 2px solid var(--pc); }
+.ts-stg-trap[data-st="empty"] .ts-stg-t-face { display: none; }
+.ts-stg-trap[data-hover] { outline: var(--line-w) solid var(--gold-dim); outline-offset: 2px; }
+.ts-stg-trap[data-aim="legal"] { outline: var(--line-w) solid var(--gold-dim); outline-offset: 2px; }
+.ts-stg-trap[data-aim="target"] { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.ts-stg-t-face, .ts-stg-t-up {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.08em;
+  border-radius: inherit; pointer-events: none;
+}
+.ts-stg-t-up { background: var(--trap-up-bg); color: var(--text-on-gold); opacity: 0; }
+.ts-stg-t-glyph { width: 0.6em; height: 0.6em; flex: none; }   /* 立牌 34×46：两个竖排字 + 小纹章才放得下 15px 字 */
+.ts-stg-t-glyph path { fill: var(--t-trap); }
+.ts-stg-t-up .ts-stg-t-glyph path { fill: var(--pc); }
+.ts-stg-t-name { writing-mode: vertical-rl; letter-spacing: 0; white-space: nowrap; }
+/* 剩余回合点（右上角）：还能被触发几个敌方回合（data-left = 2 / 1 / 0） */
+.ts-stg-t-left { position: absolute; right: 2px; top: 2px; display: flex; flex-direction: column; gap: 2px; }
+.ts-stg-t-left > i { display: none; width: 4px; height: 4px; border-radius: 50%; background: var(--pc); }
+.ts-stg-trap[data-left="1"] .ts-stg-t-left > i:first-child,
+.ts-stg-trap[data-left="2"] .ts-stg-t-left > i { display: block; }
+.ts-stg-t-emb { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.ts-stg-t-emb[hidden] { display: none; }
+
+/* 星痕层数牌：贴胸口；青 / 琥珀两个计数，0 层淡显 */
+.ts-stg-marks {
+  position: absolute; width: 64px; height: 20px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--indigo); border: 0; border-radius: var(--radius-pill, 999px);
+  box-shadow: inset 0 1px 0 var(--indigo-3); color: var(--text-on-indigo);   /* P3 平涂胶囊：识别色只落在靛底上（白瓷规则 2；视觉系统 v2 不加框） */
+  font: var(--fw-num, 600) var(--fs-xs) / 1 var(--font-num); font-variant-numeric: var(--num-features, tabular-nums); white-space: nowrap;
+}
+.ts-stg-marks[hidden] { display: none; }
+.ts-stg-marks .ts-p1, .ts-stg-marks .ts-p2 { color: var(--pc); }
+.ts-stg-marks [data-zero] { opacity: var(--stg-mark-zero); }
+
+/* ---------- 意图牌（头顶；z = --z-intent） ---------- */
+.ts-stg-intent {
+  position: absolute; box-sizing: border-box; pointer-events: auto; cursor: help;   /* 悬停出招式名与目标说明（不发 HOVER） */
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 0 6px; border: 0; border-radius: var(--radius-m);
+  background: radial-gradient(farthest-side, var(--text-halo-dark) 0%, var(--hp-track) 55%, transparent 100%);   /* UI 视觉系统 v2：图标 + 数字 + 目标色点，底下一团无边暗晕 */
+  color: var(--text-on-indigo); font: var(--fw-num, 600) var(--fs-num) / 1 var(--font-num); font-variant-numeric: var(--num-features, tabular-nums); white-space: nowrap;
+  text-shadow: 0 0 3px var(--text-halo-dark);
+}
+.ts-stg-intent[hidden] { display: none; }
+.ts-stg-intent[data-on] { background: radial-gradient(farthest-side, var(--indigo-2) 0%, var(--hp-track) 60%, transparent 100%); color: var(--gold-bright); }   /* 连线显示中 / 钉住 / 出手预兆：暗晕亮一档、数字转亮金 */
+.ts-stg-i-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; font-size: var(--fs-s); }
+.ts-stg-i-icon > svg { width: 22px; height: 22px; }
+.ts-stg-i-chg { color: var(--gold-bright); font-size: var(--fs-s); }
+.ts-stg-i-chg[hidden], .ts-stg-i-tgt[hidden], .ts-stg-i-ext[hidden] { display: none; }
+.ts-stg-i-tgt { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font: var(--fw-em) var(--fs-s) / 1 var(--font-ui); }
+.ts-stg-i-tgt > i { display: none; width: 10px; height: 10px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px var(--indigo-3); }
+.ts-stg-i-tgt > b { font-weight: var(--fw-em, 500); }
+.ts-stg-i-tgt.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px var(--indigo-3); }
+.ts-stg-i-tgt.q { color: var(--c-unknown); }
+.ts-stg-i-tgt.both > i { display: block; }   /* 横扫：1P + 2P 两颗识别色圆点 */
+.ts-stg-i-ext { display: inline-flex; gap: 1px; }
+.ts-stg-i-ext > svg { width: 14px; height: 14px; }
+
+/* ---------- 世界层迁 GPU（2026-11-21）：统一渲染器画意图牌 / 星痕层数 / 伏星位 / 刻环时（#ts-stage[data-wui]，stage 按 world.active() 写）---------- */
+/* DOM 版退成不可见代理：opacity 0（还在无障碍树里，几何照常写，测试与教学定位能读），不接指针（命中测试改走渲染器 world.hitTest）。
+ * 画质 low / 没有 WebGL / 上下文丢失时 data-wui 去掉，下面的规则全部失效，回到上面的 DOM 版。 */
+#ts-stage[data-wui] .ts-stg-intent,
+#ts-stage[data-wui] .ts-stg-marks,
+#ts-stage[data-wui] .ts-stg-trap { opacity: 0; pointer-events: none; }
+#ts-stage[data-wui] .ts-stg-focus,
+#ts-stage[data-wui] .ts-stg-a-frame { visibility: hidden; }   /* 聚焦圈、合法目标 / 被瞄准 / 出手者框 → 地面刻环（规范 §3） */

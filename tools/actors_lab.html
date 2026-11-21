@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>actors_lab · 演员系统 v1 浏览器验证页（Vite）</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #070a18; }
+  #stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; overflow: hidden;
+    background: radial-gradient(1200px 600px at 30% 0%, #1d2556 0%, #0d1233 45%, #060914 100%); }
+  #stage canvas { position: absolute; }
+  #plat { position: absolute; left: 0; top: 440px; width: 1600px; height: 260px; background: linear-gradient(#2b3266, #151a3a); clip-path: polygon(30px 0, 1570px 0, 100% 100%, 0 100%); }
+</style>
+</head>
+<body>
+<!-- 测试岗在 Test 阶段用 `node tools/run.mjs actors_lab` 跑（场景 tools/scenarios/actors_lab.mjs）；开发岗只写不跑。
+     与演示页 doc/twin-spire/art/actors_v1/index.html 同一套站位，但走 Vite + urlSource('/assets/actors/')（游戏的加载路径）。
+     URL 参数：?still=1 待机不动；?dpr=2 强制 DPR。window.__lab 是给场景用的钩子。 -->
+<div id="stage"><div id="plat"></div><canvas id="gl"></canvas></div>
+<script type="module">
+window.__errors = [];
+addEventListener('error', (e) => window.__errors.push(String(e.message || e)));
+addEventListener('unhandledrejection', (e) => window.__errors.push(String((e.reason && e.reason.message) || e.reason)));
+import * as T from '/src/actors/index.js';
+
+const q = new URLSearchParams(location.search);
+const RECT = T.DEFAULT_VIEW_RECT;
+const ECLS = { S: { w: 120, h: 130, figH: 120 }, M: { w: 180, h: 220, figH: 200 } };
+const CAST = [
+  { key: 'P1', id: 'lutia', x: 430, y: 600, s: 1, face: 1, figH: 210, w: 160, h: 220 },
+  { key: 'P2', id: 'gunner', x: 215, y: 492, s: 0.92, face: 1, figH: 210, w: 160, h: 220 },
+  { key: 'E1', id: 'crystal', x: 960, y: 606, s: 1, face: -1, cls: 'M' },
+  { key: 'E2', id: 'spore', x: 1072, y: 500, s: 0.9, face: -1, cls: 'S' },
+  { key: 'E3', id: 'stalker', x: 1185, y: 606, s: 1, face: -1, cls: 'M' },
+  { key: 'E4', id: 'spore', x: 1297, y: 500, s: 0.9, face: -1, cls: 'S' },
+];
+for (const c of CAST) if (c.cls) Object.assign(c, { figH: ECLS[c.cls].figH, w: ECLS[c.cls].w, h: ECLS[c.cls].h });
+const byKey = Object.fromEntries(CAST.map((c) => [c.key, c]));
+const box = (c) => ({ x: c.x - (c.w * c.s) / 2, y: c.y - c.h * c.s, w: c.w * c.s, h: c.h * c.s });
+function lungeOffset(self, tgt) {
+  const b = box(tgt), toRight = tgt.x > self.x, x = toRight ? b.x - 50 : b.x + b.w + 50;
+  return { dx: Math.round((x - self.x) * 10) / 10, dy: Math.round((tgt.y - self.y) * 10) / 10 };
+}
+const canvas = document.getElementById('gl');
+let r;
+function fit() {
+  const k = Math.min(innerWidth / 1600, innerHeight / 900);
+  document.getElementById('stage').style.transform = 'scale(' + k + ')';
+  r.setView({ rect: RECT, k, dpr: +q.get('dpr') || devicePixelRatio || 1 });
+}
+const tmp = { x: 0, y: 0 };
+
+try {
+  r = T.createActorRenderer(canvas, { source: T.urlSource('/assets/actors/'), idleMode: q.get('still') ? 'still' : 'breathe', rect: RECT });
+  await r.preload(Array.from(new Set(CAST.map((c) => c.id))));
+  for (const c of CAST) { c.actor = r.spawn(c.id, { ref: c.key }); c.actor.place({ x: c.x, y: c.y, s: c.s, face: c.face, figH: c.figH }); }
+  fit();
+  addEventListener('resize', fit);
+  window.__lab = {
+    r, cast: CAST,
+    stats: () => r.stats(),
+    /** 播一个动作，返回 { v: 兑现值, ms: 用时, hitMs: onHit 时刻 }。attack：人物打 E1，敌人打 P1；命中时目标受击。 */
+    async play(key, name, extra) {
+      const c = byKey[key], a = c.actor, o = Object.assign({}, extra || {});
+      let hitMs = -1;
+      const t0 = performance.now();
+      if (name === 'attack') {
+        const tgt = key[0] === 'P' ? byKey.E1 : byKey.P1;
+        Object.assign(o, lungeOffset(c, tgt));
+        if (tgt.actor.getAnchor('chest', tmp)) o.aim = { x: tmp.x, y: tmp.y };
+        o.onHit = () => { hitMs = performance.now() - t0; if (tgt.actor.state !== 'dead') tgt.actor.playAction('hit'); };
+      }
+      const v = await a.playAction(name, o);
+      if (name === 'attack') { await a.whenIdle(); if (a.lunged) await a.playAction('move'); }
+      return { v, ms: performance.now() - t0, hitMs, lunged: a.lunged, state: a.state };
+    },
+    anchor(key, name) { return byKey[key].actor.getAnchor(name, { x: 0, y: 0 }); },
+    bounds(key) { return byKey[key].actor.bounds({ x: 0, y: 0, w: 0, h: 0 }); },
+    /** 补画一帧并立刻读回像素（同一个任务里，缓冲还没被呈现清掉）：每个演员包围盒里不透明像素的占比 + 整块画布的占比。 */
+    coverage() {
+      r.redraw();
+      const gl = canvas.getContext('webgl2'), W = canvas.width, H = canvas.height, pk = r.view.pk;
+      const px = new Uint8Array(W * H * 4);
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const alphaAt = (x, y) => px[((H - 1 - y) * W + x) * 4 + 3];
+      let all = 0, n = 0;
+      for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { n++; if (alphaAt(x, y) > 8) all++; }
+      const per = {};
+      for (const c of CAST) {
+        const b = c.actor.bounds({ x: 0, y: 0, w: 0, h: 0 });
+        let hit = 0, m = 0;
+        const x0 = Math.max(0, Math.floor((b.x - RECT.x) * pk)), x1 = Math.min(W - 1, Math.ceil((b.x + b.w - RECT.x) * pk));
+        const y0 = Math.max(0, Math.floor((b.y - RECT.y) * pk)), y1 = Math.min(H - 1, Math.ceil((b.y + b.h - RECT.y) * pk));
+        for (let y = y0; y <= y1; y += 3) for (let x = x0; x <= x1; x += 3) { m++; if (alphaAt(x, y) > 8) hit++; }
+        per[c.key] = m ? Math.round((hit / m) * 1000) / 1000 : 0;
+      }
+      return { all: Math.round((all / n) * 1000) / 1000, per, w: W, h: H };
+    },
+    loseContext() { const ext = canvas.getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose = ext; ext.loseContext(); return !!ext; },
+    restoreContext() { window.__lose.restoreContext(); },
+  };
+  window.__ready = true;
+} catch (e) {
+  window.__fatal = String((e && e.message) || e);
+  window.__errors.push(window.__fatal);
+}
+</script>
+</body>
+</html>

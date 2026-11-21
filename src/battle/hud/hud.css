@@ -1,0 +1,464 @@
+/* hud（界面）样式 · 战斗 HUD · UI 视觉系统 v2 皮肤（UI 动效统一落地岗 2026-11-21，按 doc/twin-spire/ui/UI视觉系统_v2/ tokens_v2 + components_v2）
+ * v2 三条：①一层框——只有最外层面板留一圈 --edge 发丝 + 投影，内部不画框；②可点物靠实心 / 底色 / 字重认，不靠描边（B1 实心靛、B2 浅底、B4 无底图标）；
+ *         ③字：标题宋体（--font-title）、正文黑体 400 / 500（不用 700）、数字窄体等宽（--font-num + --num-features）。顶栏整条去掉，调试钮只在调试模式。
+ * 令牌：直接用 v2 名字，并带现有令牌兜底（v2 令牌入库前后都能显示，入库后自动切到新值）；兜底只用令牌，不写字面色值。
+ * 规则（契约 §8 / tokens.css 头注释，单测 hud.stub 会查）：
+ *   - 不写字面色值（transparent 除外）；SVG 颜色走类。类名与关键帧 ts-hud- 前缀；层容器 ts-unit / ts-hud / ts-over。
+ *   - 待机零动画：没有 infinite；过渡只动 transform / opacity，时长 × --ts-hud-k（= 1 / vm.speed，speed 0 时为 0）。
+ *   - 不用 backdrop-filter；不出滚动条；面板 border-box；可点区域 user-select: none。
+ * 由整合入口 src/battle/styles.js 统一 import。
+ */
+
+/* ============ 层 + v2 令牌的本地别名（兜底到现有令牌）============ */
+.ts-hud-layer {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+  font-family: var(--font-ui); font-weight: var(--fw-body, 400); color: var(--text);
+  --ts-hud-k: 1;
+  --hv-em: var(--fw-em, 500);
+  --hv-num: var(--fw-num, 600);
+  --hv-title: var(--fw-title, 600);
+  --hv-nf: var(--num-features, tabular-nums);
+  --hv-serif: var(--font-title, var(--font-ui));
+  --hv-pill: var(--radius-pill, 999px);
+  --hv-e1: var(--elev-1, var(--float-shadow));
+  --hv-e2: var(--elev-2, var(--float-shadow));
+  --hv-e3: var(--elev-3, var(--panel-shadow));
+  --hv-hover: var(--surf-hover, var(--line));
+  --hv-press: var(--surf-press, var(--line));
+  --hv-dark: var(--surf-on-dark, var(--wormhole-rim));
+  --hv-scrim: var(--scrim, var(--text-halo-dark));
+  --hv-surf2: var(--surf-2, var(--porcelain-2));
+  --hv-halo: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark);   /* 深底上的瓷白字：靛外晕（白瓷规则 3） */
+}
+.ts-unit.ts-hud-layer { z-index: var(--z-unit); }
+.ts-hud.ts-hud-layer { z-index: var(--z-hud); }
+.ts-over.ts-hud-layer { z-index: var(--z-over); }
+:where(.ts-hud-layer [class*="ts-hud-"]) { box-sizing: border-box; }
+
+/* ============ 通用按钮：缺省 = 深底上的 B2（浅一层底、无边、Medium）============ */
+.ts-hud-btn {
+  position: absolute; margin: 0; padding: 0; pointer-events: auto; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  font: inherit; font-weight: var(--hv-em); color: var(--text-on-indigo); text-shadow: var(--hv-halo);
+  background: var(--hv-dark); border: 0; border-radius: var(--radius-m);
+  transition: transform calc(var(--mo-t2) * var(--ts-hud-k)) var(--ease-enter);
+}
+.ts-hud-btn:hover { background: var(--hv-dark); transform: translateY(-1px); }
+.ts-hud-btn:active { transform: scale(0.97); transition: transform calc(var(--mo-t1) * var(--ts-hud-k)) var(--ease-enter); }
+.ts-hud-btn[data-off] { cursor: default; opacity: 0.45; }   /* 仍可点：点了贴原因（hud 坑 H2） */
+.ts-hud-btn[data-off]:hover { transform: none; }
+.ts-hud-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-dark, 0 0 0 2px var(--gold-bright)); }
+
+/* ============ 图标（services.icon；颜色 = currentColor，默认色特异性 0，调用方用自己的类覆盖）============ */
+.ts-hud-ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.ts-hud-ic .ts-hud-icf { fill: currentColor; stroke: none; }
+:where(.ts-hud-ic-attack) { color: var(--danger); }
+:where(.ts-hud-ic-defend, .ts-hud-ic-block, .ts-hud-ic-guard, .ts-hud-ic-plating) { color: var(--block); }
+:where(.ts-hud-ic-buff, .ts-hud-ic-str, .ts-hud-ic-ready) { color: var(--buff); }
+:where(.ts-hud-ic-debuff, .ts-hud-ic-weak, .ts-hud-ic-weakNext, .ts-hud-ic-vuln, .ts-hud-ic-clog) { color: var(--debuff); }
+:where(.ts-hud-ic-special, .ts-hud-ic-mark) { color: var(--gold-bright); }
+:where(.ts-hud-ic-energy) { color: var(--energy); }
+:where(.ts-hud-ic-none, .ts-hud-ic-unknown) { color: var(--text-on-indigo-dim); }
+/* 闭环 v1.2：灼烧用警示暖色（沿用 --danger）；挺身 / 反击按增益；直取按攻击；转轮 / 输送按金色 */
+:where(.ts-hud-ic-burn, .ts-hud-ic-fixedAim) { color: var(--danger); }
+:where(.ts-hud-ic-taunt, .ts-hud-ic-thorns) { color: var(--buff); }
+:where(.ts-hud-ic-ammo, .ts-hud-ic-transfer) { color: var(--gold-bright); }
+/* 首领星位盘（星座与合体技岗）：压制 / 星座减半 / 星位盘按金色；日夜交错按攻击；天平 / 孤秤按增益 */
+:where(.ts-hud-ic-suppressed, .ts-hud-ic-constHalf, .ts-hud-ic-constBoard) { color: var(--gold-bright); }
+:where(.ts-hud-ic-bothHit) { color: var(--danger); }
+:where(.ts-hud-ic-balance, .ts-hud-ic-lonely, .ts-hud-ic-high, .ts-hud-ic-highWind) { color: var(--buff); }
+:where(.ts-hud-ic-grounded, .ts-hud-ic-featherFall) { color: var(--gold-bright); }
+:where(.ts-hud-ic-sporePod, .ts-hud-ic-sporeOcc) { color: var(--debuff); }
+:where(.ts-hud-ic-soul, .ts-hud-ic-lock, .ts-hud-ic-reveal, .ts-hud-ic-hand, .ts-hud-ic-draw, .ts-hud-ic-discard, .ts-hud-ic-exhaust) { color: var(--text-on-indigo-dim); }
+
+/* ============ 单位条（ts-unit，世界层读数；DOM 版）：靛槽胶囊 + 暗衬，不加框 ============ */
+.ts-hud-unit { position: absolute; left: 0; top: 0; }
+.ts-hud-hp {
+  position: absolute; left: 0; top: 0; width: 100%;
+  background: var(--hp-track); border-radius: var(--hv-pill); overflow: hidden;
+  box-shadow: 0 0 0 2px var(--text-halo-dark);
+}
+.ts-hud-hp > i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 50%; }
+.ts-hud-hp-lag {
+  background: var(--hp-lag);
+  transition: transform calc(var(--dur-l) * var(--ts-hud-k)) var(--ease-out) calc(var(--dur-m) * var(--ts-hud-k));
+}
+.ts-hud-hp-fill { background: var(--hp-enemy); transition: transform calc(var(--dur-s) * var(--ts-hud-k)) var(--ease-out); }
+.ts-hud-unit.is-player .ts-hud-hp-fill { background: var(--hp-player); }
+.ts-hud-hp-pv { background: var(--hp-preview); }
+.ts-hud-hp[data-lethal] .ts-hud-hp-pv { background: var(--danger); }
+.ts-hud-hp-tx {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font: var(--hv-num) var(--fs-xs)/1 var(--font-num); font-variant-numeric: var(--hv-nf); color: var(--text-on-indigo);
+  text-shadow: 0 0 3px var(--text-halo-dark), 0 0 2px var(--text-halo-dark);
+}
+/* 玩家：血条右侧"将受 N"（本回合预计受伤，格挡后）；挡得住（0）时淡 */
+.ts-hud-inc {
+  position: absolute; left: calc(100% + 8px); top: -3px; display: flex; align-items: center; gap: 2px; white-space: nowrap;
+  font: var(--hv-em) var(--fs-s-ui)/1.2 var(--font-ui); font-variant-numeric: var(--hv-nf); color: var(--danger);
+  text-shadow: var(--hv-halo);
+}
+.ts-hud-inc[data-zero] { color: var(--text-on-indigo-dim); }
+/* 敌人：名字（指着它或它出手时）——P3 平涂小牌 */
+.ts-hud-ename {
+  position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); white-space: nowrap;
+  padding: 2px 10px; font-size: var(--fs-s-ui); font-weight: var(--hv-em); line-height: 1.2; color: var(--text-on-indigo);
+  background: var(--indigo); border-radius: var(--radius-s); box-shadow: inset 0 1px 0 var(--indigo-3);
+}
+.ts-hud-unit.is-local .ts-hud-hp { box-shadow: 0 0 0 2px var(--text-halo-dark), 0 0 0 3px var(--gold-bright); }
+
+.ts-hud-blk { position: absolute; display: grid; place-items: center; color: var(--block); }
+.ts-hud-blk > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ts-hud-blk-n { position: relative; font: var(--hv-num) var(--fs-xs)/1 var(--font-num); font-variant-numeric: var(--hv-nf); color: var(--block-ink); }
+.ts-hud-blk-pv {
+  position: absolute; display: flex; align-items: center; white-space: nowrap;
+  font: var(--hv-num) var(--fs-xs)/1 var(--font-num); color: var(--block); text-shadow: var(--hv-halo);
+}
+
+.ts-hud-st { position: absolute; left: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ts-hud-chip {
+  display: flex; align-items: center; gap: 2px; height: 100%; pointer-events: auto; cursor: help;
+  font: var(--hv-num) var(--fs-xs)/1 var(--font-num); font-variant-numeric: var(--hv-nf); color: var(--text-on-indigo);
+  text-shadow: var(--hv-halo);
+}
+.ts-hud-chip > svg { width: 16px; height: 16px; }
+.ts-hud-chip.is-buff { color: var(--buff); }
+.ts-hud-chip.is-debuff { color: var(--debuff); }
+.ts-hud-chip-dot { display: block; width: 9px; height: 9px; margin-left: 1px; border-radius: 50%; background: var(--pc); }
+/* 灼烧徽记：火舌 + 大号层数（灼烧数字要大于星痕数字） */
+.ts-hud-chip[data-key="burn"] { color: var(--danger); }
+.ts-hud-chip[data-key="burn"] > svg { width: 20px; height: 20px; }
+.ts-hud-chip[data-key="burn"] .ts-hud-chip-v { font-size: var(--fs-m); }
+/* 转轮：玩家血条下方 6 个弹孔；装填 / 射出时只改 opacity */
+.ts-hud-unit.is-local .ts-hud-ammo { left: calc(100% + 6px); top: var(--am-side); }
+.ts-hud-ammo { position: absolute; left: 0; top: var(--am-below); display: flex; align-items: center; gap: 3px; height: 14px; pointer-events: auto; cursor: help; color: var(--gold-bright); }
+.ts-hud-ammo > svg { width: 14px; height: 14px; }
+.ts-hud-ammo-pip { display: block; width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor; opacity: 0.35; transition: opacity calc(var(--mo-t2) * var(--ts-hud-k)) linear; }
+.ts-hud-ammo-pip[data-on] { background: currentColor; opacity: 1; }
+.ts-hud-ammo-n { font: var(--hv-num) var(--fs-xs)/1 var(--font-num); font-variant-numeric: var(--hv-nf); text-shadow: var(--hv-halo); margin-left: 2px; }
+/* 敌人被动：一行眉题字（只读，不做成按钮模样；悬停出说明） */
+.ts-hud-chip.is-passive {
+  height: auto; padding: 0;
+  font: var(--fw-body, 400) var(--fs-s-ui) / 1.2 var(--font-ui); letter-spacing: var(--ls-eyebrow, 0.12em); color: var(--text-on-indigo-dim);
+}
+/* 星蚀强化亚种的被动小标：和头顶星蚀环、地图异变节点同一个色（亚种分布岗 2026-11-21） */
+.ts-hud-chip.is-passive[data-passive="eclipsed"] { color: var(--eclipse); }
+
+.ts-hud-soultag {
+  position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 12px; white-space: nowrap;
+  font-size: var(--fs-s-ui); color: var(--text-on-indigo);
+  background: var(--indigo); border-radius: var(--hv-pill); box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--soul);
+}
+.ts-hud-soultag > svg { width: 14px; height: 14px; }
+
+.ts-hud-revive {
+  left: 0; top: 0; font-size: var(--fs-s-ui); color: var(--text-on-indigo); text-shadow: none;
+  background: var(--indigo); box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--pc, var(--gold-bright)), var(--hv-e1);
+}
+.ts-hud-revive > svg { width: 16px; height: 16px; color: var(--pc, var(--gold-bright)); }
+.ts-hud-revive[data-off] > svg { color: var(--text-on-indigo-dim); }
+
+/* 中文字号下限：1280×720 下 ≥ 13px → 中文一律 ≥ --fs-s-ui（R2）；--fs-xs 只给数字 / 符号 */
+/* ============ 顶部带：没有整条顶栏；左眉题（遭遇）、中回合（宋体），字直接落在舞台上 ============ */
+.ts-hud-top { position: absolute; display: none; }   /* v2：顶栏整条去掉（矩形仍在 layout 里占位，不再画） */
+.ts-hud-floor {
+  position: absolute; display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  font-size: var(--fs-s-ui); letter-spacing: var(--ls-eyebrow, 0.12em); color: var(--text-on-indigo-dim); text-shadow: var(--hv-halo);
+}
+.ts-hud-floor::before { content: ""; flex: none; width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold-bright); }
+.ts-hud-floor-t { overflow: hidden; text-overflow: ellipsis; }
+.ts-hud-round {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; white-space: nowrap;
+  color: var(--text-on-indigo); text-shadow: var(--hv-halo);
+}
+.ts-hud-round-n { font: var(--hv-title) var(--fs-l) / 1.1 var(--hv-serif); letter-spacing: var(--ls-title, 0.04em); }
+.ts-hud-round-s { margin-top: 2px; font-size: var(--fs-s-ui); letter-spacing: var(--ls-eyebrow, 0.12em); color: var(--text-on-indigo-dim); }
+.ts-hud-round[data-phase="enemy"] .ts-hud-round-s { color: var(--danger); }
+/* 开发钮（动效规范 §2.2 D）：只在调试模式（#app.ts-hud-devmode：开发启动的 ?enc= 入口）与"调试"抽屉钮并排出现；正式流程与默认开发启动都不显示 */
+.ts-hud-sys { position: absolute; display: none; gap: 8px; }
+.ts-hud-devmode .ts-hud-sys { display: flex; }
+.ts-hud-sysbtn {
+  position: relative; flex: 1; height: 100%; font-size: var(--fs-s-ui); font-weight: var(--fw-body, 400); color: var(--text-on-indigo-dim);
+  background: transparent; border-radius: var(--radius-s); box-shadow: inset 0 0 0 1px var(--hv-dark);
+}
+.ts-hud-sysbtn:hover { color: var(--text-on-indigo); background: var(--hv-dark); transform: none; }
+.ts-hud-sysbtn[data-armed] { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }   /* "确认重开？"：再点一次才执行 */
+
+/* ============ 能量：一枚靛盘 + 一圈刻度，数字是全屏最大的数 ============ */
+.ts-hud-energy { position: absolute; pointer-events: auto; }
+.ts-hud-en-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ts-hud-en-bg { fill: var(--indigo); }
+.ts-hud-en-tick { fill: none; stroke: var(--indigo-3); stroke-width: 0.8; }
+.ts-hud-en-ring { fill: none; stroke: var(--indigo-3); stroke-width: 1; }
+.ts-hud-en-pc { fill: none; stroke: var(--pc, var(--gold-bright)); stroke-width: 2; }
+.ts-hud-gem0 { stop-color: var(--indigo-2); }
+.ts-hud-gem1 { stop-color: var(--indigo); }
+.ts-hud-en-gem { fill: url(#ts-hud-gem); }
+.ts-hud-en-gemline { fill: none; stroke: var(--indigo-3); stroke-width: 1.1; }
+.ts-hud-en-cross { fill: var(--energy-off); opacity: 0.35; }
+.ts-hud-pip-glow { fill: var(--energy-glow); opacity: 0; }
+.ts-hud-pip-star { fill: var(--indigo-3); }
+.ts-hud-pip.is-on .ts-hud-pip-glow { opacity: 1; }
+.ts-hud-pip.is-on .ts-hud-pip-star { fill: var(--energy); }
+.ts-hud-en-deny { fill: none; stroke: var(--danger); stroke-width: 3; opacity: 0; }
+.ts-hud-en-n { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.ts-hud-en-w { display: flex; align-items: baseline; gap: 2px; font-family: var(--font-num); font-variant-numeric: var(--hv-nf); color: var(--energy); }
+.ts-hud-en-v { font-size: var(--fs-num-xl, var(--fs-num-l)); font-weight: var(--hv-num); line-height: 1.15; }   /* TS Num 的 ascent + descent > 1em，行高 1 会溢出 5px（smoke WARN） */
+.ts-hud-en-m { font-size: var(--fs-num-s, var(--fs-s)); font-weight: var(--hv-em); color: var(--text-on-indigo-dim); }
+.ts-hud-energy.is-soul { opacity: 0.5; }
+.ts-hud-energy.is-soul .ts-hud-en-pc { stroke: var(--soul); }
+
+/* ============ 热座切换：深色胶囊里的两段，当前那段是靛嵌片 ============ */
+.ts-hud-switch { position: absolute; display: flex; gap: 4px; padding: 4px; border-radius: var(--hv-pill); background: var(--hv-scrim); box-shadow: inset 0 0 0 1px var(--hv-dark); }
+.ts-hud-tab {
+  position: relative; flex: 1; height: 100%; flex-direction: column; gap: 1px; line-height: 1.1;
+  background: transparent; border-radius: var(--hv-pill); color: var(--text-on-indigo-dim);
+}
+.ts-hud-tab:hover { background: var(--hv-dark); transform: none; }
+.ts-hud-tab-nm { font-size: var(--fs-s-ui); font-weight: var(--hv-em); color: var(--text-on-indigo-dim); }
+.ts-hud-tab-st { font-size: var(--fs-s-ui); color: var(--text-on-indigo-dim); }
+/* 键帽（Tab / E）：核心快捷键直接画在按钮旁 */
+.ts-hud-kbd {
+  position: absolute; display: grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; box-sizing: border-box;
+  font: var(--hv-num) var(--fs-xs) / 1 var(--font-num); color: var(--text-on-indigo-dim); pointer-events: none; text-shadow: none;
+  background: var(--hv-dark); border-radius: var(--radius-s);
+}
+.ts-hud-sw-kbd { right: -8px; top: -14px; }
+.ts-hud-end-kbd { right: 8px; bottom: 6px; }
+.ts-hud-end[data-off] .ts-hud-end-kbd { display: none; }
+.ts-hud-tab.is-active { background: var(--indigo-2); box-shadow: inset 0 1px 0 var(--indigo-3); }
+.ts-hud-tab.is-active .ts-hud-tab-nm { color: var(--pc); }
+.ts-hud-tab.is-active .ts-hud-tab-st { color: var(--text-on-indigo); }
+.ts-hud-tab.is-active::before {
+  content: ""; position: absolute; left: 12px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--pc);
+}
+
+/* ============ 牌堆：B4（静止无底，图标 + 数字），悬停出一枚柔光圆 ============ */
+.ts-hud-pile { flex-direction: column; gap: 2px; background: transparent; border-radius: var(--radius-l); }
+.ts-hud-pile:hover { background: var(--hv-dark); transform: none; }
+.ts-hud-pile > svg { width: 40px; height: 40px; color: var(--text-on-indigo-dim); }
+.ts-hud-pile-n {
+  position: absolute; right: 6px; top: 30px; min-width: 24px; height: 22px; padding: 0 6px; border-radius: var(--hv-pill);
+  display: grid; place-items: center; font: var(--hv-num) var(--fs-xs)/1 var(--font-num); font-variant-numeric: var(--hv-nf); color: var(--text-on-indigo); text-shadow: none;
+  background: var(--indigo); box-shadow: inset 0 1px 0 var(--indigo-3);
+}
+.ts-hud-pile-lb { font-size: var(--fs-s-ui); font-weight: var(--fw-body, 400); color: var(--text-on-indigo-dim); }
+.ts-hud-pile.is-small > svg { width: 22px; height: 22px; }
+.ts-hud-pile.is-small .ts-hud-pile-n { right: -4px; top: 18px; min-width: 20px; height: 18px; padding: 0 4px; }
+.ts-hud-pile.is-small.is-empty { opacity: 0.55; }
+
+/* ============ 亮牌：深底上的 B2 ============ */
+.ts-hud-reveal { font-size: var(--fs-s-ui); }
+.ts-hud-reveal > svg { width: 16px; height: 16px; }
+/* 触屏预留：命中区外扩到 ≥ 64 高（layout.HIT_MIN；视觉不变，透明伪元素） */
+.ts-hud-reveal::after { content: ""; position: absolute; left: 0; right: 0; top: -14px; bottom: -14px; }
+.ts-hud-tab::after { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
+.ts-hud-reveal.is-on { color: var(--pc); background: var(--indigo-2); box-shadow: inset 0 1px 0 var(--indigo-3); }
+.ts-hud-reveal.is-on > svg { color: var(--pc); }
+
+/* ============ 搭档准备：一行字（不再是一条框）============ */
+.ts-hud-ready {
+  position: absolute; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  font-size: var(--fs-s-ui); color: var(--text-on-indigo-dim); text-shadow: var(--hv-halo);
+}
+.ts-hud-ready-w { display: flex; align-items: center; gap: 8px; }
+.ts-hud-ready-nm { color: var(--pc); font-weight: var(--hv-em); }
+.ts-hud-ready[data-kind="ready"] .ts-hud-ready-st { color: var(--text-on-indigo); font-weight: var(--hv-em); }
+
+/* ============ 结束回合：B1（实心靛，全屏唯一主操作）============ */
+.ts-hud-end {
+  flex-direction: column; gap: 4px; color: var(--text-on-indigo); text-shadow: none;
+  background: var(--indigo); border-radius: var(--radius-m); box-shadow: inset 0 1px 0 var(--indigo-3), var(--hv-e1);
+}
+.ts-hud-end:hover { background: var(--indigo); box-shadow: inset 0 1px 0 var(--indigo-3), var(--hv-e2); }
+.ts-hud-end-main { font-size: var(--fs-m); font-weight: var(--hv-em); letter-spacing: 0.04em; line-height: 1.2; }
+.ts-hud-end-sub { font-size: var(--fs-s-ui); font-weight: var(--fw-body, 400); color: var(--pc); line-height: 1.2; }   /* 识别色字在靛底上（白瓷规则 2） */
+.ts-hud-end[data-mode="cancel"] { background: var(--indigo-2); box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 2px var(--pc), var(--hv-e1); }
+.ts-hud-end[data-mode="cancel"] .ts-hud-end-main { font-size: var(--fs-s-ui); }
+.ts-hud-end[data-off] .ts-hud-end-main { font-size: var(--fs-s-ui); color: var(--text-on-indigo-dim); }
+
+/* ============ 搭档卡：P1 小号（一层框：发丝 + 投影），内部三行靠间距分组 ============ */
+.ts-hud-partner {
+  position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer;
+  display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 4px 16px;
+  background: linear-gradient(180deg, var(--porcelain-hi), var(--porcelain) 60%); border-radius: var(--radius-m);
+  box-shadow: 0 0 0 var(--line-w) var(--edge), var(--hv-e3);
+  transition: transform calc(var(--mo-t2) * var(--ts-hud-k)) var(--ease-enter);
+}
+.ts-hud-partner::after {   /* 幕色环境光：朝舞台的右缘一根发丝（动效规范 §2.4） */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border-right: 1px solid var(--amb-rim);
+}
+.ts-hud-partner.is-lan { cursor: default; }
+.ts-hud-partner:hover:not(.is-lan) { transform: translateY(-1px); }
+.ts-hud-pt-r1 { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ts-hud-pt-nm {
+  font-size: var(--fs-s-ui); font-weight: var(--hv-em); color: var(--pc); padding: 2px 10px; border-radius: var(--radius-s);
+  background: var(--indigo); box-shadow: inset 0 1px 0 var(--indigo-3);
+}
+.ts-hud-pt-tag { font-size: var(--fs-s-ui); line-height: 1; white-space: nowrap; color: var(--text-dim); }   /* 只读状态：平字，不画框 */
+.ts-hud-pt-tag[data-kind="ready"] { color: var(--text); font-weight: var(--hv-em); }
+.ts-hud-pt-tag.is-rv { color: var(--text); font-weight: var(--hv-em); }
+.ts-hud-pt-sw { margin-left: auto; font-size: var(--fs-s-ui); color: var(--text-dim); }
+.ts-hud-partner:hover .ts-hud-pt-sw { color: var(--gold-deep); }
+.ts-hud-pt-r2 { display: flex; align-items: center; gap: 12px; white-space: nowrap; font: var(--hv-num) var(--fs-xs)/1 var(--font-num); font-variant-numeric: var(--hv-nf); }
+.ts-hud-pt-bar { position: relative; width: 64px; height: 8px; overflow: hidden; background: var(--hp-track); border-radius: var(--hv-pill); }
+.ts-hud-pt-bar > i {
+  position: absolute; inset: 0; background: var(--hp-player); transform-origin: 0 50%;
+  transition: transform calc(var(--dur-s) * var(--ts-hud-k)) var(--ease-out);
+}
+.ts-hud-pt-hp { min-width: 40px; }
+.ts-hud-pt-kv { display: flex; align-items: center; gap: 2px; }
+.ts-hud-pt-kv > svg { width: 15px; height: 15px; }
+.ts-hud-pt-attack { color: var(--danger-ink); }             /* 搭档本回合预计受伤（格挡后）；瓷面上用 --danger-ink */
+.ts-hud-pt-attack[data-zero] { color: var(--text-dim); }
+.ts-hud-pt-r3 { font-size: var(--fs-s-ui); line-height: 1.4; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-hud-pt-r3 b { color: var(--text); font-weight: var(--hv-em); }
+.ts-hud-pt-r3:not(.is-empty) { color: var(--text); }
+.ts-hud-partner.is-down .ts-hud-pt-r2 { color: var(--text-dim); }
+
+/* ============ 搭档亮牌条：P1 小号 ============ */
+.ts-hud-strip {
+  position: absolute; left: 0; top: 0; pointer-events: auto; padding: 6px 12px;
+  background: linear-gradient(180deg, var(--porcelain-hi), var(--porcelain) 60%); border-radius: var(--radius-m);
+  box-shadow: 0 0 0 var(--line-w) var(--edge), var(--hv-e2);
+}
+.ts-hud-strip-hd { height: 20px; line-height: 20px; white-space: nowrap; font-size: var(--fs-s-ui); color: var(--text-dim); }
+.ts-hud-strip-hd b { color: var(--text); font-weight: var(--hv-em); }
+.ts-hud-strip-cards { position: absolute; left: 10px; right: 10px; top: 26px; height: 64px; }
+.ts-hud-mini { position: absolute; top: 0; pointer-events: auto; }
+.ts-hud-mini:hover { z-index: 1; }
+
+/* ============ 星魂之助 ============ */
+.ts-hud-soul-title {
+  position: absolute; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  font-size: var(--fs-s-ui); font-weight: var(--hv-em); color: var(--text-on-indigo); text-shadow: var(--hv-halo);
+}
+.ts-hud-soulopt { flex-direction: column; gap: 4px; background: var(--hv-dark); box-shadow: inset 0 0 0 1px var(--soul); }
+.ts-hud-soulopt:hover { box-shadow: inset 0 0 0 1px var(--pc, var(--gold-bright)); }
+.ts-hud-soulopt-r { display: flex; align-items: center; gap: 6px; }
+.ts-hud-soulopt-ic { display: flex; }
+.ts-hud-soulopt-ic > svg { width: 18px; height: 18px; }
+.ts-hud-soulopt[data-kind="mark"] .ts-hud-soulopt-ic > svg { color: var(--pc, var(--gold-bright)); }
+.ts-hud-soulopt-nm { font-size: var(--fs-m); font-weight: var(--hv-em); }
+.ts-hud-soulopt-ds { font-size: var(--fs-s-ui); font-weight: var(--fw-body, 400); color: var(--text-on-indigo-dim); }
+.ts-hud-soulopt.is-picking { background: var(--indigo-2); box-shadow: inset 0 0 0 2px var(--pc); }
+.ts-hud-soulopt[data-off] .ts-hud-soulopt-ic > svg { color: var(--text-on-indigo-dim); }
+
+/* ============ 回合横幅（动效规范 §7）：一根星丝自中心展开，靛釉带（P3 平涂）落位；静止样式 = 播完（display:none 由 overlay 管）============ */
+.ts-hud-banner { position: absolute; pointer-events: none; }
+.ts-hud-banner-th {
+  position: absolute; left: -60px; right: -60px; top: 50%; height: 2px; margin-top: -1px; transform-origin: 50% 50%;
+  background: linear-gradient(90deg, transparent, var(--link) 18%, var(--gold-bright) 50%, var(--link) 82%, transparent);
+  box-shadow: 0 0 10px var(--link-glow);
+}
+.ts-hud-banner-in {
+  position: absolute; inset: 4px 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  color: var(--text-on-indigo); background: var(--indigo); border-radius: var(--radius-m);
+  box-shadow: inset 0 1px 0 var(--indigo-3), var(--hv-e2);
+}
+.ts-hud-banner-t { font: var(--hv-title) var(--fs-xl) / 1.1 var(--hv-serif); letter-spacing: 0.24em; text-indent: 0.24em; color: var(--text-on-indigo); }
+.ts-hud-banner-s { font-size: var(--fs-s-ui); color: var(--text-on-indigo-dim); letter-spacing: var(--ls-eyebrow, 0.12em); }
+.ts-hud-banner[data-kind="enemy"] .ts-hud-banner-t { color: var(--danger); }
+
+/* 热座切换提示"操作：XX"（颜色 = 本机识别色，落在靛底上） */
+.ts-hud-swtoast { position: absolute; pointer-events: none; }
+.ts-hud-swtoast-in {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  font-size: var(--fs-m); font-weight: var(--hv-em); color: var(--pc);
+  background: var(--indigo); border-radius: var(--hv-pill); box-shadow: inset 0 1px 0 var(--indigo-3), var(--hv-e2);
+}
+
+/* ============ 结算面板：P1（一层框）+ 宋体大字 + 一道泥金短线 ============ */
+.ts-hud-result {
+  position: absolute; pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 24px 32px; transform-origin: 50% 50%;
+  background: linear-gradient(180deg, var(--porcelain-hi), var(--porcelain) 120px); border-radius: var(--radius-l);
+  box-shadow: 0 0 0 var(--line-w) var(--edge), var(--hv-e3);
+}
+.ts-hud-result-t {
+  position: relative; padding-bottom: 12px;
+  font: var(--hv-title) var(--fs-2xl, var(--fs-xl)) / 1.1 var(--hv-serif); letter-spacing: 0.2em; text-indent: 0.2em; color: var(--text);
+}
+.ts-hud-result-t::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 32px; height: 2px; margin-left: -16px; border-radius: 1px; background: var(--gold); }
+.ts-hud-result[data-outcome="lost"] .ts-hud-result-t { color: var(--danger-ink); }
+.ts-hud-result-s { font-size: var(--fs-s-ui); color: var(--text-dim); white-space: nowrap; }
+/* 换种子再来 / 下一场 / 切换遭遇 = 开发钮：只在调试模式（动效规范 §2.2 D） */
+.ts-hud-result-btns, .ts-hud-result-lb, .ts-hud-enc-grid { display: none !important; }
+.ts-hud-devmode .ts-hud-result-btns { display: flex !important; }
+.ts-hud-devmode .ts-hud-result-lb { display: block !important; }
+.ts-hud-devmode .ts-hud-enc-grid { display: grid !important; }
+.ts-hud-result-btns { gap: 12px; margin-top: 2px; }
+.ts-hud-result-btn { position: relative; width: 150px; height: 40px; font-size: var(--fs-s-ui); color: var(--text); text-shadow: none; background: var(--hv-hover); }
+.ts-hud-result-btn:hover { background: var(--hv-press); }
+.ts-hud-result-lb { align-self: stretch; margin-top: 4px; font-size: var(--fs-s-ui); color: var(--text-dim); letter-spacing: var(--ls-eyebrow, 0.12em); border-top: var(--line-w) solid var(--line); padding-top: 8px; }
+.ts-hud-enc-grid { align-self: stretch; grid-template-columns: 36px repeat(4, 1fr); grid-auto-rows: 38px; gap: 6px; }
+.ts-hud-enc-g { align-self: center; font-size: var(--fs-s-ui); color: var(--text-dim); }
+.ts-hud-enc { position: relative; min-width: 0; flex-direction: column; gap: 1px; line-height: 1.1; padding: 0 6px; color: var(--text); text-shadow: none; background: var(--hv-surf2); border-radius: var(--radius-s); }
+.ts-hud-enc:hover { background: var(--hv-press); }
+.ts-hud-enc-id { font: var(--hv-num) var(--fs-xs)/1 var(--font-num); }
+.ts-hud-enc-nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-s-ui); font-weight: var(--fw-body, 400); color: var(--text-dim); }
+.ts-hud-enc.is-cur { box-shadow: inset 0 0 0 2px var(--gold-deep); }
+.ts-hud-enc.is-cur .ts-hud-enc-id { color: var(--gold-deep); }
+
+/* ============ 牌堆查看（分页 6×2，不滚动）：压暗 + P1 ============ */
+.ts-hud-viewer { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: auto; background: var(--hv-scrim); }
+.ts-hud-vpanel {
+  position: absolute; display: flex; flex-direction: column; padding: 8px 24px;
+  background: linear-gradient(180deg, var(--porcelain-hi), var(--porcelain) 120px); border-radius: var(--radius-l);
+  box-shadow: 0 0 0 var(--line-w) var(--edge), var(--hv-e3);
+}
+.ts-hud-vhd { flex: none; height: 48px; display: flex; align-items: center; gap: 16px; }
+.ts-hud-vtitle { font: var(--hv-title) var(--fs-l) / 1.1 var(--hv-serif); letter-spacing: var(--ls-title, 0.04em); white-space: nowrap; }
+.ts-hud-vnote { font-size: var(--fs-s-ui); color: var(--text-dim); white-space: nowrap; }
+.ts-hud-vclose { position: relative; margin-left: auto; width: 40px; height: 40px; font-size: var(--fs-m); color: var(--text); text-shadow: none; background: transparent; border-radius: var(--hv-pill); }
+.ts-hud-vclose:hover { background: var(--hv-hover); }
+.ts-hud-vgrid {
+  flex: none; height: 488px; display: grid; grid-template-columns: repeat(6, 168px); grid-auto-rows: 236px;
+  gap: 16px 24px; justify-content: center; align-content: start;
+}
+.ts-hud-vcell { position: relative; width: 168px; height: 236px; }
+.ts-hud-vempty { grid-column: 1 / -1; grid-row: 1 / 3; align-self: center; text-align: center; font-size: var(--fs-m); color: var(--text-dim); }
+.ts-hud-vpg { flex: none; height: 44px; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.ts-hud-vpg-b { position: relative; width: 110px; height: 36px; font-size: var(--fs-s-ui); color: var(--text); text-shadow: none; background: var(--hv-hover); }
+.ts-hud-vpg-b:hover { background: var(--hv-press); }
+.ts-hud-vpg-n { min-width: 96px; text-align: center; font: var(--hv-num) var(--fs-s-ui)/1 var(--font-num); font-variant-numeric: var(--hv-nf); color: var(--text-dim); }
+
+/* ============ 关键词浮窗 / 原因字 / 亮牌放大：P1 小号（浮签）============ */
+.ts-hud-tip {
+  position: absolute; left: 0; top: 0; pointer-events: none; padding: 12px 16px;
+  font-size: var(--fs-s-ui); line-height: var(--lh-dense, 1.45); color: var(--text);
+  background: var(--porcelain); border-radius: var(--radius-m); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--hv-e2);
+}
+.ts-hud-tip-title { font-weight: var(--hv-em); color: var(--text); margin-bottom: 4px; }
+.ts-hud-tip-row + .ts-hud-tip-row { margin-top: 8px; padding-top: 8px; border-top: var(--line-w) solid var(--line); }
+.ts-hud-tip-nm { display: block; font-weight: var(--hv-em); color: var(--gold-deep); }
+.ts-hud-tip-tx b { color: var(--gold-deep); font-weight: var(--hv-em); }
+
+.ts-hud-hint { position: absolute; left: 0; top: 0; pointer-events: none; transform: translate(-50%, -100%); }
+.ts-hud-hint-in {
+  padding: 6px 14px; white-space: nowrap; font-size: var(--fs-s-ui); color: var(--danger-ink);
+  background: var(--porcelain); border-radius: var(--radius-m); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--hv-e2);
+}
+
+.ts-hud-rvpv { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+/* cards 的 renderCard 没挂上时的占位卡面（只写牌名） */
+.ts-hud-fbcard {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 4px; text-align: center;
+  font-size: var(--fs-s); color: var(--text); background: var(--card-bg); border-radius: var(--radius-s); box-shadow: 0 0 0 var(--line-w) var(--edge);
+}
+.ts-hud-fbcard.is-mini { font-size: var(--fs-xs); line-height: 1.1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-hud-layer { --ts-hud-k: 0 !important; }
+}
+
+/* ============ 世界层迁 GPU（2026-11-21）：统一渲染器画血条 / 格挡徽 / 状态小标时（#ts-stage[data-wui]），DOM 版退成不可见代理 ============
+ * opacity 0（还在无障碍树里、几何照常写），不接指针（悬停改走渲染器命中测试）；名字、"将受 N"、星魂标、唤醒钮、转轮仍是 DOM。 */
+#ts-stage[data-wui] .ts-hud-hp,
+#ts-stage[data-wui] .ts-hud-blk,
+#ts-stage[data-wui] .ts-hud-blk-pv,
+#ts-stage[data-wui] .ts-hud-st { opacity: 0; }
+#ts-stage[data-wui] .ts-hud-st .ts-hud-chip { pointer-events: none; }

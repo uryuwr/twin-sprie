@@ -1,0 +1,115 @@
+// 局内流程纯 Node 自测（不开浏览器，约 1 秒）：开局 → 地图 → 逐节点走到首领（战斗结果用假数据）→ 结算。
+// 运行：node tools/run/test_flow.mjs [局数=30]
+// 检查：地图生成约束、坐标表、开局配置、每类步骤都能走通、奖励 / 商店 / 遗物抽取结果合法、存档可 JSON 往返、同种子结果确定。
+import * as flow from '../../src/run/flow.js';
+import { rngOf } from '../../src/run/rng.js';
+import { colOf, nodeXY, threadPath, routeTo } from '../../src/run/map.js';
+import { cardDef, battleConfig, toCoreDeck, startConfig, relicDef, charOpen } from '../../src/run/core_adapter.js';
+import { ACT1_MAP } from '../../src/run/data/act1_map.js';
+import { eventById, resolveEvent } from '../../src/run/events.js';
+import * as core from '../../src/core/index.js';
+
+globalThis.localStorage = { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } };
+let fails = 0, passes = 0;
+const check = (name, ok, info) => { if (ok) passes++; else { fails++; console.log('FAIL ' + name, info === undefined ? '' : JSON.stringify(info).slice(0, 300)); } };
+const fx = { toast() {}, gain() {} };
+const N = Number(process.argv[2] || 30);
+const seen = {};
+
+// —— 坐标表 ——
+for (let c = 1; c <= 10; c++) check(`坐标表第 ${c} 列 6 道`, (ACT1_MAP.slots[c] || []).length === 6);
+check('坠落点 / 首领坐标', ACT1_MAP.start.length === 2 && ACT1_MAP.boss.length === 2);
+
+// —— 开局配置 ——
+for (const ch of ['lutia', 'gunner']) {
+  const s = startConfig(ch);
+  check(`${ch} 起始牌组 10 张`, s.deck.length === 10, s.deck);
+  check(`${ch} 起始牌都在卡表`, s.deck.every((id) => cardDef(id)), s.deck);
+  check(`${ch} 起始遗物`, s.relics.length === 1 && relicDef(s.relics[0]), s.relics);
+}
+
+function playRun(seed, chars, pickPolicy) {
+  const run = flow.newRun(seed, chars, 'single');
+  check('开局停在物资', run.step && run.step.t === 'box' && run.step.items.length === flow.landingCount(run, 1));   // 结识牧风人同伴后 4 → 5 件（局外成长，src/run/meta.js）
+  let guard = 0;
+  while (guard++ < 400) {
+    const st = run.step;
+    if (!st) {
+      const kids = run.map.kids[run.pos] || [];
+      if (!kids.length) { check('地图走到头前应已遇首领', false, run.pos); break; }
+      const k = pickPolicy(run, kids);
+      flow.enterNode(run, k, fx);
+      continue;
+    }
+    seen[st.t] = (seen[st.t] || 0) + 1;
+    if (st.t === 'result') break;
+    if (st.t === 'box') { st.own.p1 = 0; st.own.p2 = 1; for (const p of flow.PIDS) { const it = st.items[st.own[p]]; if (it.supply) flow.applySupply(run, p, flow.supplyDef(it.supply), fx); else flow.addRelic(run, p, flow.relicItem(it.id), fx); } flow.nextStep(run); continue; }
+    if (st.t === 'battle') {
+      const cfg = battleConfig(run, st.enc, 1);
+      check('开战配置：遭遇存在', !!core.ENCOUNTERS[cfg.enc], cfg.enc);
+      let r;
+      try { r = core.createBattle(cfg); } catch (e) { check('core.createBattle 接受局内配置', false, e.message); }
+      check('core 开战成功', !!(r && r.state), st.enc);
+      const hp = { p1: Math.max(0, cfg.hp.p1 - 12), p2: Math.max(0, cfg.hp.p2 - 30) };
+      flow.battleWon(run, { won: true, hp, down: { p1: false, p2: hp.p2 <= 0 }, passed: cfg.hp }, fx);
+      continue;
+    }
+    if (st.t === 'reward') {
+      for (const p of flow.PIDS) {
+        const c = st.cols[p];
+        if (st.kind === 'card') check('奖励卡都在卡表', c.opts.every((x) => cardDef(x.id)), c.opts);
+        if (!c.none) { c.pick = c.opts[0].id; c.done = true; }
+      }
+      for (const p of flow.PIDS) { const c = st.cols[p]; if (c.none || !c.pick) continue; if (st.kind === 'card') flow.addCard(run, p, c.pick); else flow.addRelic(run, p, flow.relicItem(c.pick), fx); }
+      flow.nextStep(run); continue;
+    }
+    if (st.t === 'shop') {
+      check('商店货架各 5 张', st.shelf.p1.length === 5 && st.shelf.p2.length === 5, [st.shelf.p1.length, st.shelf.p2.length]);
+      check('共享柜台 3 件遗物', st.cr.length === 3 && st.cr.every((w) => relicDef(w.id)), st.cr);
+      flow.nextStep(run); continue;
+    }
+    if (st.t === 'split') { flow.nextStep(run); continue; }
+    if (st.t === 'camp') { flow.nextStep(run); continue; }
+    if (st.t === 'chest') { flow.pushFront(run, [flow.mkRelicBox(run, rngOf(run), 't', 's', [40, 45, 15])]); flow.nextStep(run); continue; }
+    if (st.t === 'event') {
+      const ev = eventById(st.ev);
+      const ch = ev.st === 'joint' || ev.st === 'claim' ? { k: ev.opts[0].k, who: ev.opts[0].who ? 'p1' : null } : { p1: ev.opts[0].k, p2: ev.opts[ev.opts.length - 1].k };
+      const out = resolveEvent(run, rngOf(run), ev, ch, fx);
+      check('事件结算有结果行', out.res.length > 0, ev.id);
+      flow.nextStep(run); flow.pushFront(run, out.after); if (!run.step && run.steps.length) flow.nextStep(run);
+      continue;
+    }
+    if (st.t === 'pick' || st.t === 'frag') { flow.nextStep(run); continue; }
+    if (st.t === 'worm') { flow.finishRun(run, true); continue; }
+    check('未知步骤 ' + st.t, false); flow.nextStep(run);
+  }
+  return run;
+}
+
+for (let i = 0; i < N; i++) {
+  const seed = 1000 + i;
+  const chars = i % 2 ? { p1: 'gunner', p2: 'lutia' } : { p1: 'lutia', p2: 'gunner' };
+  const pol = (run, kids) => kids[Math.floor(rngOf({ seed, rs: { x: seed * 31 + run.path.length } }).rnd('x') * kids.length)];
+  const run = playRun(seed, chars, pol);
+  check(`第 ${i} 局走到结算`, run.step && run.step.t === 'result' && run.result && run.result.win, run.step);
+  check(`第 ${i} 局经过首领`, run.path.includes('B'));
+  // 地图约束
+  const m = run.map;
+  check('第 1 列全是普通战', m.nodes.filter((k) => k.startsWith('1,')).every((k) => m.type[k] === 'F'));
+  check('第 6 列全是宝箱', m.nodes.filter((k) => k.startsWith('6,')).every((k) => m.type[k] === 'T'));
+  check('第 10 列全是营地', m.nodes.filter((k) => k.startsWith('10,')).every((k) => m.type[k] === 'C'));
+  check('每个节点都能从坠落点到达', m.nodes.every((k) => routeTo(m, 'S', k)));
+  check('所有节点坐标在图内', ['S', 'B', ...m.nodes].every((k) => { const [x, y] = nodeXY(k); return x > 0 && y > 0 && x < 2300 && y < 768; }));
+  check('星丝路径可生成', Object.keys(m.kids).every((a) => m.kids[a].every((b) => /^M/.test(threadPath(a, b, 20, 20).d))));
+  check('存档 JSON 往返', JSON.stringify(JSON.parse(JSON.stringify(run))) === JSON.stringify(run));
+}
+// 确定性
+const a = flow.newRun(77, { p1: 'lutia', p2: 'gunner' }), b = flow.newRun(77, { p1: 'lutia', p2: 'gunner' });
+check('同种子开局与地图一致', JSON.stringify(a) === JSON.stringify(b));
+// 牌组换算：诅咒不进战斗、升级随牌走
+const sub = toCoreDeck([{ id: 'twinBurst', up: false }, { id: 'curse1', up: false }, { id: 'strike', up: true }]);
+check('诅咒随 core 进战斗（core 有 curse1 时）、升级随牌走', (core.CARDS.curse1 ? sub.length === 3 && sub[1] === 'curse1' : sub.length === 2) && sub[0] === 'twinBurst' && sub[sub.length - 1].id === 'strike' && sub[sub.length - 1].up === 1, sub);
+check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia') && charOpen('gunner'));
+console.log('步骤覆盖：', JSON.stringify(seen));
+console.log(`${fails ? 'FAIL' : 'PASS'} test_flow：${passes} 项通过，${fails} 项失败`);
+process.exit(fails ? 1 : 0);

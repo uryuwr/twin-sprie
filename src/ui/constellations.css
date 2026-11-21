@@ -1,0 +1,96 @@
+/* 流派星座（UI 设计 + 玩法系统前端 2026-11-21；设计 doc/twin-spire/design/流派星座_v1.md【暂定·待制作人确认】）。
+ * 图形由 src/ui/constellations.js 出静态 SVG；这里只给颜色、线宽和摆位。规则：
+ *   - 流派色（tokens.css § cst）只画在星点和连线上，背后永远是靛釉（.cst-bg 圆底 / 靛色面板）：织星白瓷规则 2。
+ *   - 金色只给"预览会点亮的那颗星"的聚焦环（金 = 界面的可交互 / 聚焦色）；虚线不用（本项目虚线 = 未定）。
+ *   - 没有动画、没有 filter（局内每次操作整屏重写，入场动画会每点一下就重播一次）。
+ *   - 设置"星座成型提醒"关掉 → <html data-cst="off">：卡面徽章（.ts-card-cst）与选卡提醒（.cst-rm）一起藏起；星录的星座筛选不受影响。
+ * 类名前缀 cst-（UI设计/坑.md #20）。 */
+
+.cst-L1 { --cst: var(--cst-L1); }
+.cst-L2 { --cst: var(--cst-L2); }
+.cst-L3 { --cst: var(--cst-L3); }
+.cst-G1 { --cst: var(--cst-G1); }
+.cst-G2 { --cst: var(--cst-G2); }
+.cst-G3 { --cst: var(--cst-G3); }
+
+/* ---------- 图形 ---------- */
+svg.cst { display: inline-block; flex: none; vertical-align: middle; overflow: visible; }
+.cst .cst-bg { fill: var(--indigo); stroke: var(--gold-dim); stroke-width: 0.8px; }
+.cst .cst-ln { fill: none; stroke: var(--cst); stroke-width: var(--cst-lw); stroke-linecap: round; stroke-linejoin: round; opacity: 0.4; }
+.cst .cst-ln.on { opacity: 0.9; }
+.cst.is-id .cst-ln { opacity: 0.8; }
+.cst.is-mark .cst-ln { opacity: 0.8; }
+.cst.is-formed .cst-ln.on { stroke-width: calc(var(--cst-lw) * 1.35); opacity: 1; }
+.cst .cst-st { fill: var(--indigo); stroke: var(--cst); stroke-width: calc(var(--cst-lw) * 0.85); opacity: 0.9; }
+.cst .cst-st.on { fill: var(--cst); stroke: none; opacity: 1; }
+.cst .cst-st.dim { fill: var(--cst); stroke: none; opacity: 0.85; }
+.cst .cst-st.me { fill: var(--text-on-indigo); stroke: var(--cst); stroke-width: calc(var(--cst-lw) * 1.1); }
+.cst .cst-halo { fill: var(--cst); opacity: 0.2; }
+.cst .cst-halo.me { opacity: 0.42; }
+.cst .cst-pv { fill: none; stroke: var(--gold-bright); stroke-width: calc(var(--cst-lw) * 1.05); }
+.cst .cst-st.pv { fill: var(--cst); fill-opacity: 0.55; stroke: var(--gold-bright); stroke-width: calc(var(--cst-lw) * 0.9); opacity: 1; }
+.cst .cst-spk { fill: var(--cst); opacity: 0.55; }
+
+/* ---------- 卡面徽章（card.js：卡窗左下角，类型图标正上方；位置 = constellations.js CST_FACE）---------- */
+.ts-card-face > .ts-card-cst { left: 9px; top: 87px; width: 24px; height: 24px; pointer-events: none; }
+.ts-card-cst > svg { display: block; }
+
+/* ---------- 选卡徽章（奖励 / 商店 / 事件给的卡；widgets.cstChipsHTML）：卡的右上角，压一点在卡外 ---------- */
+.cst-chips { position: absolute; right: -10px; top: -14px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }
+.cst-chip { position: relative; height: 32px; padding: 0 var(--sp-2) 0 1px; display: inline-flex; align-items: center; gap: var(--sp-1); border: 0; border-radius: var(--radius-pill);
+  background: var(--indigo); color: var(--text-on-indigo); box-shadow: 0 0 0 1px var(--gold-dim), var(--elev-1); cursor: help; }
+.cst-chip::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--hit-min)); height: var(--hit-min); transform: translate(-50%, -50%); }
+.cst-chip:hover, .cst-chip.is-pin { box-shadow: var(--focus-ring-dark), var(--elev-1); }
+.cst-chip > span { font: var(--fw-num) var(--fs-num-s)/var(--lh-tight) var(--font-num); font-variant-numeric: var(--num-features); white-space: nowrap; }
+.cst-chip > span i { font-style: normal; opacity: 0.7; }
+/* 克制的"快成型"提示：只在"拿了它就成型"时出现一个小字，金字靛底，不闪不跳 */
+.cst-chip > em { font: var(--fw-em) var(--fs-xs)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--gold-bright); white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.cst-chip > em .cst-fs { fill: currentColor; }
+/* 商店货架窄（卡 0.76–0.8 倍），"成型"只留星芒；有徽章的货把"半价"签挪到左边一点、抬高一点，不和徽章叠 */
+.rn-ware .cst-chip > em > span { display: none; }
+.rn-ware:has(.cst-chips) .rn-half { left: 30%; top: -16px; }
+.cst-chip.is-formed > span { color: var(--text-on-indigo-dim); }
+
+/* ---------- 星座盘（悬停 / 点按徽章：#rn-tip 里）---------- */
+.rn-tip.is-cst { width: 300px; }
+.cst-pan-h { display: flex; gap: var(--sp-3); align-items: center; }
+.cst-pan-g { flex: none; width: 112px; height: 112px; display: grid; place-items: center; border-radius: var(--radius-m); background: var(--indigo); }
+.cst-pan-id { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.cst-pan-id b { font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); color: var(--text); }
+.cst-pan-id .cst-k { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-dim); }
+.cst-pan-n { font: var(--fw-num) var(--fs-num)/var(--lh-tight) var(--font-num); font-variant-numeric: var(--num-features); color: var(--text); }
+.cst-pan-n i { font-style: normal; font-size: var(--fs-num-s); color: var(--text-dim); }
+.cst-pan-s { font: var(--fw-em) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-dim); }
+.cst-pan-s.is-on { color: var(--gold-deep); }
+.rn-tip > .cst-pan-p { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: var(--line-w) solid var(--line); }
+.cst-pan-p b { font-weight: var(--fw-em); }
+.cst-pan-r { color: var(--text-dim); font-size: var(--fs-xs); }
+.cst-pan-r b { font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); color: var(--text); margin: 0 2px; }
+.cst-pan-pair { display: flex; align-items: center; gap: var(--sp-2); }
+.cst-pan-pair .cst-pg { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-s); background: var(--indigo); }
+
+/* ---------- 队伍头像小卡：两人各自的三个星座（widgets.teamCstRow；地图与局内各页同一份）---------- */
+.sm-team .tm-cst { display: flex; gap: var(--sp-2); margin-top: var(--sp-3); }
+.cst-mini { position: relative; flex: 1; min-width: 0; height: 44px; padding: 0 var(--sp-2) 0 var(--sp-1); display: flex; align-items: center; gap: var(--sp-2); border: 0; border-radius: var(--radius-m);
+  background: var(--indigo); color: var(--text-on-indigo); cursor: help; }
+.cst-mini::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.cst-mini:hover, .cst-mini.is-pin { box-shadow: var(--focus-ring-dark); }
+.cst-mini > span { min-width: 0; display: flex; flex-direction: column; gap: 0; text-align: left; }
+.cst-mini > span b { font: var(--fw-num) var(--fs-num-s)/var(--lh-tight) var(--font-num); font-variant-numeric: var(--num-features); white-space: nowrap; }
+.cst-mini > span b i { font-style: normal; opacity: 0.7; }
+.cst-mini > span small { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cst-mini.is-formed > span small { color: var(--gold-bright); }
+
+/* ---------- 星录：左栏"流派"一节 = 星座筛选（src/menu/codex.js）---------- */
+/* 三行都是 64 高的整行按钮（不用外扩命中区，免得叠到邻行）；行间距收成 0，左栏 760 高的竖向预算才放得下（codex.js charPanel 注释） */
+.cx-sec:has(> .cst-f) { gap: 0; padding-top: var(--sp-2); margin-bottom: calc(-1 * var(--sp-3)); }   /* 最后一行按钮可以伸进面板底边距（透明底），菲儿页文案最长也放得下 */
+.cx-flow.cst-f { position: relative; width: 100%; min-height: 64px; margin: 0; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1); gap: var(--sp-2); box-sizing: border-box; border: 0; border-radius: var(--radius-m);
+  background: transparent; text-align: left; cursor: pointer; align-items: center; color: inherit; font: inherit; }
+.cx-flow.cst-f:hover { background: var(--surf-hover); }
+.cx-flow.cst-f.is-on { background: var(--surf-2); box-shadow: var(--focus-ring); }
+.cx-flow.cst-f .cst-fg { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-s); background: var(--indigo); }
+.cx-flow.cst-f .cst-fon { flex: none; margin-left: auto; font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); color: var(--gold-deep); white-space: nowrap; }
+
+/* ---------- 设置关掉"星座成型提醒" ---------- */
+html[data-cst="off"] .ts-card-cst, html[data-cst="off"] .cst-rm { display: none; }
+

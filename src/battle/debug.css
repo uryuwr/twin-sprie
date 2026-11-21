@@ -1,0 +1,41 @@
+/* 开发用调试面板样式（只在 DEV 下随 debug.js 加载）。只用令牌；没有动画。 */
+.ts-dbg {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px;
+  pointer-events: none;
+  z-index: calc(var(--z-detail) + 10);
+  font-family: var(--font-ui); color: var(--text); font-size: var(--fs-xs);
+}
+.ts-dbg-chip {
+  position: absolute; box-sizing: border-box; pointer-events: auto; cursor: pointer;
+  background: transparent; color: var(--text-on-indigo-dim);   /* 调试抽屉钮（动效规范 D / 视觉系统 v2）：与开发钮同一套"深底细线"，不像游戏按钮 */
+  border: 0; box-shadow: inset 0 0 0 1px var(--surf-on-dark, var(--wormhole-rim)); border-radius: var(--radius-s);
+  font: inherit; letter-spacing: 0.2em;
+}
+.ts-dbg-chip:hover, .ts-dbg-chip.is-on { color: var(--text-on-indigo); background: var(--surf-on-dark, var(--wormhole-rim)); }
+.ts-dbg-panel {
+  position: absolute; left: 916px; top: 50px; width: 420px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  pointer-events: auto;
+  background: var(--glass-strong); border: var(--line-w) solid var(--gold-dim); border-radius: var(--radius-m);
+  box-shadow: var(--panel-shadow);
+}
+.ts-dbg-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ts-dbg-lb { color: var(--text-dim); white-space: nowrap; }
+.ts-dbg-ck { display: flex; align-items: center; gap: 4px; margin-left: 8px; cursor: pointer; }
+.ts-dbg-in {
+  box-sizing: border-box; height: 26px; padding: 0 6px;
+  background: var(--glass); color: var(--text);
+  border: var(--line-w) solid var(--line); border-radius: var(--radius-s);
+  font: inherit;
+}
+.ts-dbg-seed { width: 84px; }
+.ts-dbg-btn {
+  box-sizing: border-box; height: 26px; padding: 0 10px; cursor: pointer;
+  background: var(--glass); color: var(--text);
+  border: var(--line-w) solid var(--gold-dim); border-radius: var(--radius-s);
+  font: inherit; white-space: nowrap;
+}
+.ts-dbg-btn:hover { border-color: var(--gold); }
+.ts-dbg-info { color: var(--text); font-family: var(--font-num); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-dbg-note { min-height: 1em; color: var(--buff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-dbg-note.is-bad { color: var(--danger); }

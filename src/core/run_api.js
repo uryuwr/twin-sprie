@@ -1,0 +1,243 @@
+/* 局内流程用的纯函数（玩法系统岗 / 流程岗调用；本文件不碰战斗状态、不碰 DOM）。
+ * 规则单一来源：卡池分层、品级、标志牌、起始配置都读 data/*，不在流程层另写一份。
+ *   starterConfig(charKey)            起始配置（10 张起始牌、起始遗物、首手引爆牌、标志牌）
+ *   battleConfig(opts)                局内一场战斗 → createBattle 的 BattleConfig（名字、牌组、生命、遗物、首手固定）
+ *   cardPool(source, opts)            某来源（角色键 / 'colorless' / 'duo'）在已开放分层里的卡 id
+ *   rollCardReward(run, rng, opts)    一名玩家一次战后卡牌奖励（三选一）：来源 77/8/15、品级 + 软保底、分层、新词预算、隐性偏置
+ *   missingCore(deck, char)           隐性偏置的候选：本角色已起步但未拿到的流派核心件（已成型 / 没起步 → []）
+ *   canTransfer(cardId, kind)         赠予 / 代买 / 交换的合法性（标志牌、起始牌）
+ *   isNewWordCard(id, seen)           这张牌带不带"本局没见过的关键词"
+ * 随机：rng = {s}（core 的 mulberry32 状态对象，rngNext 推进）；流程层按用途从 run 种子派生（局内流程 M7），不要和战斗共用一条流。
+ * 依据：design/局内流程_v1.md §2.2、design/卡池与构筑_v1.md §6.2 / v1.2 决定、dev/闭环实现_规则变更_v1.md 第 7、8 条。 */
+import { rngNext } from './rng.js';
+import { CARDS } from './data/cards.js';
+import { CHARACTERS } from './data/characters.js';
+import { RELICS } from './data/relics.js';
+import { RARITY_ORDER } from './rarity.js';
+
+/** 奖励口径（局内流程 §2.2；数值归数值岗）。 */
+export const REWARD = Object.freeze({
+  sources: Object.freeze({ char: 77, colorless: 8, duo: 15 }),
+  rarity: Object.freeze({ normal: [63, 34, 3], elite: [50, 40, 10], boss: [0, 0, 100] }),
+  // 按幕的品级曲线（第二幕_v1 §5.2 / 数值框架 §8.5；玩法系统 2026-11-21 加）：run.act 缺省或没有条目时用上面第一幕的常量，第一幕结果逐位不变
+  byAct: Object.freeze({ 2: Object.freeze({ normal: [55, 38, 7], elite: [43, 42, 15], boss: [0, 0, 100] }),
+    3: Object.freeze({ normal: [47, 41, 12], elite: [36, 44, 20], boss: [0, 0, 100] }) }),   // 第三幕_v1 §5.2
+  pityStep: 1, pityCap: 10,            // 稀有软保底：一次奖励没出稀有 → 下次每格稀有 +1%，封顶 +10%，出稀有清零
+  bias: 0.25, biasFrom: 4,             // 隐性偏置：第 4 场战斗结算起，每格独立 25% 换成缺的核心件（Q4 A）
+  wordBudget: 1,                       // 每屏最多 1 张带新关键词的牌（审查 #32）
+  formedAt: 4,                         // 某流派已拿到 ≥ 4 张不同核心件 = 已成型，不再偏置
+});
+/** 玩家熟悉的爬塔词：不算"新词"（卡池 §5.1；格挡 / 易伤 / 虚弱 / 力量 / 消耗）。 */
+export const BASE_WORDS = Object.freeze(['block', 'vuln', 'weak', 'str', 'exhaust']);
+
+/** 流派核心件（卡池与构筑 §2.1、卡池_火枪少女 §3；只列本角色卡池里的牌）。隐性偏置按它找缺件。 */
+export const CORE_PIECES = Object.freeze({
+  lutia: Object.freeze({
+    L1: Object.freeze(['meteorSlash', 'starDance', 'multiply', 'galaxyArray', 'fullMoon', 'starRing', 'starChase', 'starGrant', 'starKeep']),   // v1.3 +星芒追刺（普通堆层件）；v1.5 +星辉授予、星河不息（T3）
+    L2: Object.freeze(['stepUp', 'haloCounter', 'watchOath', 'morningOath', 'oathHalo', 'starThorn', 'shieldBash', 'thornAura', 'thornSigil', 'oathCrown']),   // v1.5 +星棘光纹、万星守誓
+    L3: Object.freeze(['riftPierce', 'fallingStar', 'dawnStrike', 'meteorRain', 'auroraPierce', 'swordMomentum', 'gatherStar', 'dawnCombo', 'heavenFall']),   // v1.5 +破晓连锋、回天星陨
+  }),
+  gunner: Object.freeze({
+    G1: Object.freeze(['twinBurst', 'roseRapid', 'sparkSpray', 'heatWave', 'burnOut', 'wildfire', 'ember', 'flameRounds', 'eternalFlame', 'sunWind']),   // v1.5 +永燃星核、烈阳焚风（T3）
+    G2: Object.freeze(['reloadCover', 'fireLine', 'openingShot', 'ammoBelt', 'coBurn', 'volley', 'fullBarrage', 'roseBloom', 'starShells', 'ammoNest', 'crossFire']),   // v1.5 +连环弹巢、交叉火力
+    G3: Object.freeze(['ignite', 'blastShell', 'flowBarrage', 'heartBlast', 'starSpark', 'steadyAim', 'beaconShell', 'fuseShell', 'flareEcho']),   // v1.3 +标定弹（给搭档喂 2 层）；v1.5 +星火引信、星火回响
+  }),
+  nova: Object.freeze({}),
+});
+
+const idOf = (it) => (it && typeof it === 'object' ? it.id : it);
+
+/** 起始配置（选角页、开局用）。 */
+export function starterConfig(charKey) {
+  const ch = CHARACTERS[charKey];
+  if (!ch) throw new Error('未知角色 ' + charKey);
+  return { char: ch.key, name: ch.name, deck: ch.deck.slice(), relics: [ch.relic], firstDet: ch.firstDet, signature: ch.signature.slice(), word: ch.word };
+}
+
+/**
+ * 局内一场战斗的 BattleConfig。
+ * @param {Object} o
+ * @param {string} o.enc  遭遇 id；@param {number} o.seed  战斗种子（流程层派生）
+ * @param {{p1: string, p2: string}} o.chars       角色键
+ * @param {{p1?: Array, p2?: Array}} [o.decks]       当前牌组（卡 id 或 {id, up}）；缺省 = 起始牌组
+ * @param {{p1?: number, p2?: number}} [o.hp]       当前生命
+ * @param {{p1?: string[], p2?: string[], shared?: string[]}} [o.relics]   缺省 = 各自起始遗物
+ * @param {boolean} [o.firstBattle]                 每局第一战：首手固定各自的起始引爆牌（P13）
+ */
+export function battleConfig(o) {
+  const c1 = CHARACTERS[o.chars.p1], c2 = CHARACTERS[o.chars.p2];
+  if (!c1 || !c2) throw new Error('未知角色 ' + o.chars.p1 + ' / ' + o.chars.p2);
+  const decks = o.decks || {};
+  const rl = o.relics || {};
+  const cfg = {
+    enc: o.enc, seed: o.seed,
+    decks: { p1: (decks.p1 || c1.deck).slice(), p2: (decks.p2 || c2.deck).slice() },
+    names: { p1: c1.name, p2: c2.name },
+    relics: { p1: (rl.p1 || [c1.relic]).slice(), p2: (rl.p2 || [c2.relic]).slice(), shared: (rl.shared || []).slice() },
+  };
+  if (o.hp) cfg.hp = { ...o.hp };
+  if (o.firstBattle) cfg.firstHand = { p1: c1.firstDet, p2: c2.firstDet };
+  if (o.rules) cfg.rules = o.rules;
+  if (o.subs) cfg.subs = Object.assign({}, o.subs);   // 敌人亚种：{ 槽位下标: 亚种 key }（rollSubs 掷出）
+  return cfg;
+}
+
+/** 已开放的分层：T0 一直开；T1a 第 4 场起；T1b / T2 打过第一个精英后（含这场精英自己的奖励）；
+ *  T3 第二幕起（act ≥ 2，卡池扩充 v1.5，数值框架 §8.5）。act 缺省 = 1，第一幕结果逐位不变。 */
+export function openTiers(battleNo, eliteCleared, act) {
+  const t = ['T0'];
+  if (battleNo >= 4) t.push('T1a');
+  if (eliteCleared) t.push('T1b', 'T2');
+  if ((act || 1) >= 2) t.push('T3');
+  return t;
+}
+
+/** 某来源在已开放分层里的卡 id（不含起始牌）。source = 角色键 | 'colorless' | 'duo'。 */
+export function cardPool(source, opts = {}) {
+  const tiers = opts.tiers || ['T0', 'T1a', 'T1b', 'T2'];   // 缺省不含 T3（第二幕起的层）：要 T3 就传 openTiers(…, act)
+  const out = [];
+  for (const [id, c] of Object.entries(CARDS)) {
+    if (c.starter || !c.pool || c.char !== source || !tiers.includes(c.pool)) continue;
+    if (opts.rarity && c.rarity !== opts.rarity) continue;
+    out.push(id);
+  }
+  return out;
+}
+
+/** 这张牌带不带"没见过的关键词"（seen = 已见关键词键列表）。 */
+export function isNewWordCard(id, seen) {
+  const c = CARDS[id];
+  if (!c) return false;
+  return c.kw.some((k) => !seen.includes(k) && !BASE_WORDS.includes(k));
+}
+const newWordsOf = (id, seen) => CARDS[id].kw.filter((k) => !seen.includes(k) && !BASE_WORDS.includes(k));
+
+/** 隐性偏置候选：本角色已起步（持有 ≥ 1 张核心件）、但还没成型的流派里，没拿到的核心件。 */
+export function missingCore(deck, charKey) {
+  const cp = CORE_PIECES[charKey] || {};
+  const have = new Set((deck || []).map(idOf));
+  const out = [];
+  for (const list of Object.values(cp)) {
+    const got = list.filter((id) => have.has(id)).length;
+    if (got < 1 || got >= REWARD.formedAt) continue;
+    for (const id of list) if (!have.has(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** 赠予（gift）/ 代买（buy）/ 交换（trade）的合法性：标志牌三种都禁；起始牌一律不能交换（也不进奖励与货架）。 */
+export function canTransfer(cardId, kind) {
+  const c = CARDS[idOf(cardId)];
+  if (!c) return { ok: false, reason: '未知卡牌' };
+  if (c.signature) return { ok: false, reason: '标志牌不能赠予、代买或交换' };
+  if (c.starter) return { ok: false, reason: kind === 'trade' ? '起始牌不能交换' : '起始牌不能流通' };
+  return { ok: true };
+}
+
+const pickIdx = (rng, n) => Math.floor(rngNext(rng) * n);
+function rollWeighted(rng, weights) {
+  let tot = 0; for (const w of weights) tot += w;
+  let x = rngNext(rng) * tot;
+  for (let i = 0; i < weights.length; i++) { x -= weights[i]; if (x < 0) return i; }
+  return weights.length - 1;
+}
+
+/**
+ * 一名玩家一次战后卡牌奖励（三选一）。纯函数：只推进 rng。
+ * @param {Object} run
+ * @param {string} run.char                 本角色键（'lutia' | 'gunner' | 'nova'）
+ * @param {Array}  run.deck                 当前牌组（id 或 {id, up}）
+ * @param {number} run.battleNo             这是本局第几场战斗（1 起；这场的奖励）
+ * @param {boolean} [run.eliteCleared]      已打过第一个精英（含本场就是精英）
+ * @param {'normal'|'elite'|'boss'} [run.kind]   战斗类型（默认 normal）
+ * @param {number} [run.rarePity]           稀有软保底当前值（百分点，0–10）
+ * @param {number} [run.act]               第几幕（缺省 1；按 REWARD.byAct 取品级曲线）
+ * @param {string[]} [run.seen]             本局这名玩家已见过的关键词键（缺省 = 牌组里所有牌的关键词）
+ * @param {{s: number}} rng
+ * @param {Object} [opts]  { n: 3, sources, bias, biasFrom, wordBudget, exclude: [id] }
+ * @returns {{cards: Array<{id: string, source: string, rarity: string, biased: boolean}>, rarePity: number, newWords: string[]}}
+ */
+export function rollCardReward(run, rng, opts = {}) {
+  const n = opts.n || 3;
+  const kind = run.kind || 'normal';
+  const src = opts.sources || REWARD.sources;
+  const biasP = opts.bias == null ? REWARD.bias : opts.bias;
+  const biasFrom = opts.biasFrom || REWARD.biasFrom;
+  const budget = opts.wordBudget == null ? REWARD.wordBudget : opts.wordBudget;
+  const tiers = openTiers(run.battleNo, !!run.eliteCleared, run.act);
+  const t0Only = !tiers.includes('T1a') && !run.eliteCleared;
+  const ch = CHARACTERS[run.char];
+  const charReady = !!(ch && ch.poolReady);
+  const deckIds = (run.deck || []).map(idOf);
+  const seen = run.seen ? run.seen.slice() : [...new Set(deckIds.flatMap((id) => (CARDS[id] ? CARDS[id].kw : [])))];
+  const pity = Math.max(0, Math.min(REWARD.pityCap, run.rarePity || 0));
+  const chosen = [], exclude = new Set(opts.exclude || []);
+  let newWordUsed = 0, sawRare = false;
+  const newWords = [];
+  const missing = run.battleNo >= biasFrom && kind !== 'boss' ? missingCore(run.deck, run.char) : [];
+
+  const okWord = (id) => !isNewWordCard(id, seen) || newWordUsed < budget;   // 同屏第二张带本局新词的牌（哪怕是同一个新词）也不行
+  const take = (id, source, biased) => {
+    const c = CARDS[id];
+    chosen.push({ id, source, rarity: c.rarity, biased });
+    const nw = newWordsOf(id, seen);
+    if (nw.length) { newWordUsed++; for (const k of nw) if (!newWords.includes(k)) newWords.push(k); }
+    if (c.rarity === 'rare') sawRare = true;
+  };
+  const free = (id) => !exclude.has(id) && !chosen.some((x) => x.id === id);
+
+  for (let slot = 0; slot < n; slot++) {
+    // 来源（本角色池未实现时改由通用 / 双人补位）
+    let source = ['char', 'colorless', 'duo'][rollWeighted(rng, [src.char, src.colorless, src.duo])];
+    if (source === 'char' && !charReady) source = 'duo';
+    const poolKey = source === 'char' ? run.char : source;
+    // 品级（软保底从普通里挪）
+    const base = ((run.act && REWARD.byAct[run.act]) || REWARD.rarity)[kind] || REWARD.rarity.normal;
+    const w = kind === 'boss' ? base.slice() : [Math.max(0, base[0] - pity), base[1], base[2] + pity];
+    let ri = rollWeighted(rng, w);
+    if (t0Only && ri === 2 && kind !== 'boss') ri = 1;   // T0 阶段掷出稀有改罕见
+    // 隐性偏置：同品级、已开放层、合法卡池（本角色 / 通用 / 双人）、同屏去重、新词预算
+    if (missing.length && rngNext(rng) < biasP) {
+      const cands = missing.filter((id) => { const c = CARDS[id]; return c && c.rarity === RARITY_ORDER[ri] && tiers.includes(c.pool) && free(id) && okWord(id); });
+      if (cands.length) { take(cands[pickIdx(rng, cands.length)], 'char', true); continue; }
+    }
+    // 常规：该来源该品级，不够 3 张就回落到下一品级；新词超预算的换成关键词都见过的
+    let picked = null;
+    for (let r = ri; r >= 0 && !picked; r--) {
+      const pool = cardPool(poolKey, { tiers, rarity: RARITY_ORDER[r] });
+      if (pool.length < (poolKey === run.char ? 3 : 1) && r > 0) continue;   // 本角色池该品级不够 3 张：回落；通用 / 双人小池子只要有牌就不回落（v1.4）
+      const ok = pool.filter(free).filter(okWord);
+      if (ok.length) picked = ok[pickIdx(rng, ok.length)];
+    }
+    // 兜底链：其它来源（同品级向下回落、守新词预算）→ 任意来源任意品级（放开新词预算）。保证每屏凑满 n 张
+    const keys = [charReady ? run.char : null, 'colorless', 'duo'].filter((k) => k && k !== poolKey);
+    for (let k = 0; k < keys.length && !picked; k++) for (let r = ri; r >= 0 && !picked; r--) {
+      const ok = cardPool(keys[k], { tiers, rarity: RARITY_ORDER[r] }).filter(free).filter(okWord);
+      if (ok.length) { picked = ok[pickIdx(rng, ok.length)]; source = keys[k] === run.char ? 'char' : keys[k]; }
+    }
+    if (!picked) {
+      const all = [poolKey, ...keys].flatMap((k) => cardPool(k, { tiers })).filter(free);
+      if (all.length) { picked = all[pickIdx(rng, all.length)]; const c = CARDS[picked].char; source = c === run.char ? 'char' : c; }
+    }
+    if (picked) take(picked, source, false);
+  }
+  const rarePity = sawRare ? 0 : Math.min(REWARD.pityCap, pity + REWARD.pityStep);
+  return { cards: chosen, rarePity, newWords };
+}
+
+/** 某件遗物能不能进这支队伍的星匣 / 商店 / 事件随机池（v1.3：只收 source = 'pool'；起始、首领、开局物资、事件固定遗物都不进；
+ *  双焰之誓只在队伍里有火枪少女时进池，角色专属遗物要求队伍里有该角色）。opts.boss = true 时改问首领遗物池；
+ *  opts.shop = true 时改问商店专属池（source 'shop'，v1.4）。opts.act = 当前第几幕（缺省 1）：fromAct 更晚的遗物不进池（第三幕起）。 */
+export function relicAllowed(relicId, chars, opts = {}) {
+  const r = RELICS[relicId];
+  if (!r || r.starter) return false;
+  if (r.source !== (opts.boss ? 'boss' : opts.shop ? 'shop' : 'pool')) return false;   // v1.4：opts.shop = 商店专属池
+  if (r.fromAct && (opts.act || 1) < r.fromAct) return false;
+  if (r.onlyWith && !chars.includes(r.onlyWith)) return false;
+  if (r.char && !r.shared && !chars.includes(r.char)) return false;
+  return true;
+}
+/** 这支队伍的遗物池 id 列表（星匣 / 商店；boss = 首领遗物池）。顺序 = RELICS 的定义顺序（抽取的随机流由调用方管）。 */
+export function relicPoolIds(chars, opts = {}) {
+  return Object.keys(RELICS).filter((id) => relicAllowed(id, chars, opts));
+}

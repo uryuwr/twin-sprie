@@ -1,0 +1,78 @@
+/* 局内抽取（第一幕闭环）：战后卡牌奖励转给 core.rollCardReward；core 还没有的部分在这里本地实现（TODO 规则岗）。
+ *   rollCards     战斗 / 首领奖励 → core.rollCardReward（来源 77/8/15、软保底、分层 openTiers、新词预算、第 4 场起 25% 偏置）；
+ *                 事件的"罕见卡三选一（本角色池）""稀有卡三选一"→ 本地从 core.cardPool 抽（core 没有按品级的奖励入口）。
+ *   rollRelics    遗物（星匣 / 商店 / 事件）：池 = core_adapter.relicPool（core.relicPoolIds；v1.3 起第一幕遗物全部在 core 实现、战斗里生效，设计表补位为空）。
+ *   genShop       商店（局内流程 §3.1：个人货架 5 张 1 张半价 + 共享柜台 2 卡 3 遗物；价格 局内流程 §5）。
+ * 随机：局内分流 run.rs.<流>（整数）↔ core 的 {s} 状态对象，调用前后互相写回，结果确定。 */
+import * as core from '../core/index.js';
+import { cardDef, relicDef, relicPool, RARITY_ORDER } from './core_adapter.js';
+
+const RORD = RARITY_ORDER;
+const seenOf = (run, p) => run.P[p].seenKw || (run.P[p].seenKw = []);
+export function markSeen(run, p, ids) {
+  const S = seenOf(run, p);
+  for (const id of ids) { const c = core.CARDS[id]; if (c) for (const k of c.kw) if (!S.includes(k)) S.push(k); }
+}
+/* 局外解锁（归途星图，src/run/meta.js）：run.unl.lockCards / lockRelics 是这一局还没开放的卡 / 遗物（开局从局外进度读一次）。
+ * 没有 run.unl（旧存档）或列表为空时一律不过滤、不改随机消耗（= 全解锁 = 现行口径）。 */
+const lockSet = (run, k) => { const a = run && run.unl && run.unl[k]; return a && a.length ? new Set(a) : null; };
+/** 卡池过滤（商店货架 / 柜台、事件三选一、以物易物都走它）：core.cardPool 去掉这一局还没解锁的卡。 */
+export function poolOf(run, src, opts) { const L = lockSet(run, 'lockCards'), pool = core.cardPool(src, opts); return L ? pool.filter((id) => !L.has(id)) : pool; }
+const tiersOf = (run) => core.openTiers(run.battlesDone, run.elitesDone > 0, run.act || 1);   // 第二幕起多开 T3（卡池扩充 v1.5）
+
+/** 用局内的某条随机流跑一段 core 的随机函数（{s} 状态写回 run.rs）。 */
+function withStream(run, stream, fn) {
+  const rng = { s: run.rs[stream] | 0 };
+  const out = fn(rng);
+  run.rs[stream] = rng.s | 0;
+  return out;
+}
+
+/** 卡牌三选一。kind：fight / elite / boss（战斗奖励，走 core）；unc / rare（事件，本地）。ownOnly：只从本角色池。 */
+export function rollCards(run, R, p, kind, ownOnly) {
+  const P = run.P[p];
+  if (kind === 'fight' || kind === 'elite' || kind === 'boss') {
+    const r = withStream(run, 'reward', (rng) => core.rollCardReward({
+      char: P.ch, deck: P.deck.map((x) => (x.up ? { id: x.id, up: 1 } : x.id)), battleNo: run.battlesDone, eliteCleared: run.elitesDone > 0,
+      kind: kind === 'fight' ? 'normal' : kind, rarePity: P.pity, seen: seenOf(run, p).slice(), act: run.act || 1,
+    }, rng, lockSet(run, 'lockCards') ? { exclude: run.unl.lockCards } : undefined));   // 局外未解锁的卡不出（只在有锁时传，全解锁逐位不变）
+    P.pity = r.rarePity;
+    const ids = r.cards.map((c) => c.id);
+    markSeen(run, p, ids);
+    return ids;
+  }
+  // 事件：罕见（本角色池）/ 稀有（本角色 + 通用 + 双人）三选一，不受分层限制（事件奖励本来就是"超前拿一张"）
+  const rarity = kind === 'unc' ? 'uncommon' : 'rare';
+  const tiers = (run.act || 1) >= 2 ? core.openTiers(99, true, run.act) : undefined;   // 第二幕起事件也能出 T3 新卡（第一幕缺省分层，结果逐位不变）
+  let pool = poolOf(run, P.ch, { rarity, tiers });
+  if (!ownOnly) pool = pool.concat(poolOf(run, 'colorless', { rarity, tiers }), poolOf(run, 'duo', { rarity, tiers }));
+  const ids = R.shuffle('reward', pool).slice(0, 3);
+  markSeen(run, p, ids);
+  return ids;
+}
+
+export const ownedRelicIds = (run, p) => run.P[p].relics.map((r) => r.id).filter(Boolean);
+const charsOf = (run) => [run.P.p1.ch, run.P.p2.ch];
+
+/** 遗物抽取：n 件、品级权重 w（普通 / 罕见 / 稀有）、resChance = 其中一格是共鸣遗物的概率、excl = 不能再出的 id。 */
+export function rollRelics(run, R, n, w, resChance, excl) {
+  const LR = lockSet(run, 'lockRelics');   // 局外未解锁的遗物不进星匣 / 商店 / 事件
+  const all = relicPool(charsOf(run), false, run.act || 1).filter((id) => !excl.includes(id) && !(LR && LR.has(id)));
+  const out = [], resSlot = R.rnd('relic') < resChance ? Math.floor(R.rnd('relic') * n) : -1;
+  for (let i = 0; i < n; i++) {
+    const rar = R.wpick('relic', [['common', w[0]], ['uncommon', w[1]], ['rare', w[2]]]);
+    let res = i === resSlot, pool = [];
+    for (let g = 0; g < 2 && !pool.length; g++) {
+      for (let j = RORD.indexOf(rar); j >= 0 && !pool.length; j--) pool = all.filter((id) => { const r = relicDef(id); return r.rarity === RORD[j] && r.res === res && !out.includes(id); });
+      for (let j = RORD.indexOf(rar) + 1; j < RORD.length && !pool.length; j++) pool = all.filter((id) => { const r = relicDef(id); return r.rarity === RORD[j] && r.res === res && !out.includes(id); });
+      if (!pool.length) res = !res;
+    }
+    if (pool.length) out.push(R.pick('relic', pool));
+  }
+  return out;
+}
+/** 首领遗物：首领池抽 4 件（v1.3：首领遗物已进 core 并在战斗里生效；伊瑟之心的营地 / 虫洞代价读 core.RELICS.iseHeart.noRest / wormholeHeal，流程侧待接）。 */
+export function rollBossRelics(run, R) { return R.shuffle('relic', relicPool(charsOf(run), true, run.act || 1)).slice(0, 4); }
+
+/* 商店（生成、价格、购买、刷新）v1.3 起在 shop.js；这里保留旧导出名，免得界面 / 测试的 import 断掉。 */
+export { genShop, removePrice } from './shop.js';

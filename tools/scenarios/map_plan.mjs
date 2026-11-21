@@ -1,0 +1,194 @@
+/* 地图 A · 路线规划 + 主页② 星盘仪（页面落地 v1，美术策划 2026-11-21）
+ * 运行：node tools/run.mjs map_plan（默认 1280×720）；W=1600 H=900 node tools/run.mjs map_plan
+ * 路线（真鼠标；结果从 window.__run / window.__tsStage 核对）：
+ *   A 主页：全局舞台在画 home 场景；四个菜单项都在、悬停转照准规（ali-r 的 transform 变）；无存档"继续旅程"点了说原因；待机主线程
+ *   B 开一局（__run.newRun 跳过选角）→ 收下物资 → 地图：开局自动在星图总览；舞台 astro 场景、第一幕；六个推荐芯片带摘要；点"精英多"→ 推荐星丝；
+ *     "采用推荐"→ 1P 计划 = 推荐路线、存档里有 run.plans；切到 2P 手动钉一颗星（点一下钉浮签、再点钉进计划）→ 2P 计划非空；两条计划有共有段时出现交织
+ *   C "开始推进"→ 推进视图（远层淡星无图标）；待机 0 rAF；拖动卷动；点可达节点 → 两枚投票针 → 跃迁进战斗（舞台 battle、跃迁进行中）
+ *   D 第二 / 三 / 终幕地表（?act= 预览）各截一张；地图静止时 CPU 回到 0
+ * 截图：work/shots/map_plan_*.png */
+import { check, warn, summary, watchConsole, checkErrors, clickSel, hoverSel, hitPoint } from './battle_lib.mjs';
+
+const scr = (page) => page.evaluate(() => window.__run && window.__run.screen());
+const stage = (page) => page.evaluate(() => { const g = window.__tsStage; return g ? { scene: g.scene, act: g.params.act, warping: g.warping, stats: g.stats() } : null; });
+async function waitScreen(page, name, ms = 15000) { try { await page.waitForFunction((n) => window.__run && window.__run.screen() === n, name, { timeout: ms }); return true; } catch (e) { return false; } }
+
+export default async function (page, c) {
+  const con = watchConsole(page);
+  await page.evaluate(() => { localStorage.removeItem('ts_run_save_v1'); });
+  await page.addInitScript(() => {
+    const W = window, C = (W.__probe = { raf: 0, to: 0, iv: 0 });
+    const raf = W.requestAnimationFrame.bind(W), st = W.setTimeout.bind(W), si = W.setInterval.bind(W);
+    W.requestAnimationFrame = (f) => { C.raf++; return raf(f); };
+    W.setTimeout = (f, ms, ...a) => { C.to++; return st(f, ms, ...a); };
+    W.setInterval = (f, ms, ...a) => { C.iv++; return si(f, ms, ...a); };
+  });
+  // 主页人物 v2：从首帧起盯着——主页上任何时刻都不许出现静态立绘 / Q 版图（只认骨骼演员）
+  await page.addInitScript(() => {
+    const W = window; W.__homeStatic = [];
+    const look = () => { for (const im of document.querySelectorAll('.hv-page img, img[src*="_sd"], img[src*="assets/ui/home"]')) W.__homeStatic.push(im.getAttribute('src')); };
+    const go = () => { look(); new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true }); };
+    if (document.documentElement) go(); else document.addEventListener('DOMContentLoaded', go);
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const td = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;
+  async function cpu(ms = 2500) {
+    const p0 = await page.evaluate(() => ({ ...window.__probe })); const t0 = await td();
+    await page.waitForTimeout(ms);
+    const t1 = await td(); const p1 = await page.evaluate(() => ({ ...window.__probe }));
+    return { cpu: +(((t1 - t0) / (ms / 1000)) * 100).toFixed(2), raf: p1.raf - p0.raf, timers: p1.to - p0.to + p1.iv - p0.iv };
+  }
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+
+  /* A 主页 */
+  check('启动进主菜单', (await scr(page)) === 'title');
+  await page.waitForTimeout(1600);
+  let S = await stage(page);
+  check('全局舞台在画主页场景（home）', S && S.scene === 'home', S && S.scene);
+  // 主页人物 v2：骨骼演员就绪 → 两位站在台面上；就绪前没有任何静态立绘；部件不脱节（锚点距离稳定）
+  const castReady = await page.waitForFunction(() => { const r = globalThis.__tsActorRenderer; if (!r) return false; const h = r.actors.filter((a) => /^home_/.test(a.ref) && a._visible()); return h.length === 2; }, null, { timeout: 15000 }).then(() => true, () => false);
+  check('主页：两位骨骼演员上台（home_p1 / home_p2）', castReady);
+  check('主页：首帧到演员就绪之间没有渲染静态立绘', await page.evaluate(() => window.__homeStatic.length === 0), await page.evaluate(() => window.__homeStatic.slice(0, 3)));
+  const joints = [];
+  for (let i = 0; i < 6; i++) {
+    joints.push(await page.evaluate(() => globalThis.__tsActorRenderer.actors.filter((a) => /^home_/.test(a.ref)).map((a) => {
+      const P = {}; for (const n of ['foot', 'chest', 'head']) { const o = { x: 0, y: 0 }; P[n] = a.getAnchor(n, o) ? [o.x, o.y] : null; }
+      const d = (u, v) => (u && v ? Math.hypot(u[0] - v[0], u[1] - v[1]) : NaN);
+      return { ref: a.ref, footY: P.foot && P.foot[1], fc: d(P.foot, P.chest), ch: d(P.chest, P.head) };
+    })));
+    await page.waitForTimeout(330);
+  }
+  const jr = ['home_p1', 'home_p2'].map((ref) => {
+    const L = joints.map((f) => f.find((x) => x.ref === ref)).filter(Boolean), med = (k) => { const v = L.map((x) => x[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
+    const fc = med('fc'), ch = med('ch'), fy = med('footY');
+    return { ref, n: L.length, fc: Math.round(fc), ch: Math.round(ch), fcDev: Math.max(...L.map((x) => Math.abs(x.fc - fc) / fc)), chDev: Math.max(...L.map((x) => Math.abs(x.ch - ch) / ch)), footDrift: Math.max(...L.map((x) => Math.abs(x.footY - fy))) };
+  });
+  check('主页演员部件不脱节：6 帧里 脚—胸 / 胸—头 关节距离偏差 ≤ 12%，脚底不漂（≤ 4px）', jr.every((x) => x.n === 6 && x.fcDev <= 0.12 && x.chDev <= 0.12 && x.footDrift <= 4), jr);
+  const feet = await page.evaluate(() => { const g = window.__tsStage; const st = g.params.stand, f = g.params.feet; return { st, f, r: globalThis.__tsActorRenderer.actors.filter((a) => /^home_/.test(a.ref)).map((a) => { const o = { x: 0, y: 0 }; a.getAnchor('foot', o); return [Math.round(o.x), Math.round(o.y)]; }) }; });
+  check('主页：两位脚底落在织星台顶面内、接触阴影对准脚底（≤ 6px）', feet.st && feet.r.every(([x, y], i) => Math.hypot((x - feet.st[0]) / feet.st[2], (y - feet.st[1]) / feet.st[3]) < 0.95 && Math.hypot(x - feet.f[i * 2], y - feet.f[i * 2 + 1]) <= 6), feet);
+  // 星盘仪不裁人物：枪口点不在星盘仪圆内；两人包围盒（含枪 / 剑 / 马尾，实测 6 帧）和星盘仪不相交；排版时的空隙 ≥ 24px
+  const dg = [];
+  for (let i = 0; i < 6; i++) {
+    dg.push(await page.evaluate(() => {
+      const r = globalThis.__tsActorRenderer, V = r.view, HL = window.__homeLayout, d = HL && HL.dial, B = new Float32Array(4), o = { x: 0, y: 0 };
+      if (!d) return null;
+      let gap = Infinity, mz = null;
+      for (const a of r.actors.filter((x) => /^home_/.test(x.ref))) {
+        a._box(B);
+        const x0 = B[0] / V.pk + V.rx, y0 = B[1] / V.pk + V.ry, x1 = B[2] / V.pk + V.rx, y1 = B[3] / V.pk + V.ry;
+        const cx = Math.max(x0, Math.min(d.x, x1)), cy = Math.max(y0, Math.min(d.y, y1));
+        gap = Math.min(gap, Math.hypot(d.x - cx, d.y - cy) - d.r);
+        if (a.ref === 'home_p2' && a.getAnchor('muzzle', o)) mz = Math.hypot(d.x - o.x, d.y - o.y) - d.r;
+      }
+      return { gap: Math.round(gap), mz: mz == null ? null : Math.round(mz), planned: Math.round(HL.gap), L: HL.L };
+    }));
+    await page.waitForTimeout(250);
+  }
+  check('主页：枪口点不在星盘仪圆内、两人包围盒与星盘仪不相交（6 帧）；排版空隙 ≥ 24px', dg.every((x) => x && x.gap > 0 && x.mz != null && x.mz > 0) && dg[0].planned >= 24, dg.slice(0, 2));
+  check('主菜单五项（含星录）', await page.evaluate(() => document.querySelectorAll('[data-ts="runMenu"]').length === 5));
+  await c.shot('title');
+  const t0 = await page.evaluate(() => document.querySelector('.ali-r').style.transform);
+  await hoverSel(page, '[data-ts="runMenu"][data-k="frag"]');
+  await page.waitForTimeout(500);
+  const t1 = await page.evaluate(() => document.querySelector('.ali-r').style.transform);
+  check('悬停"归途星图"：照准规转过去', t0 !== t1 && /rotate\(0deg\)/.test(t1), { t0, t1 });
+  await c.shot('title_hover');
+  // 待机要在第一次点击之前量：第一次点击会唤醒声音模块（建 AudioContext + 分片预渲染，约数秒的高占用，不属于主页）
+  await page.mouse.move(5, 5);
+  const ct = await cpu();
+  check('主页待机：主线程 ≤ 3%（舞台 30fps 星潮）', ct.cpu <= 3, ct);
+  c.log('主页待机', JSON.stringify(ct), JSON.stringify((await stage(page)).stats));
+  await clickSel(page, '[data-ts="runMenu"][data-k="cont"]');
+  check('无存档"继续旅程"说明原因', /存档/.test(await page.evaluate(() => (document.getElementById('rn-toast') || {}).textContent || '')));
+
+  /* B 开局 → 地图总览 → 推荐 → 计划 */
+  await page.evaluate(() => window.__run.newRun({ p1: 'lutia', p2: 'gunner' }, 4242));
+  await clickSel(page, '[data-act="boxGive"][data-arg="p1:0"]');
+  await clickSel(page, '[data-act="boxGive"][data-arg="p2:1"]');
+  await clickSel(page, '[data-act="boxTake"]');
+  check('收下后进地图', await waitScreen(page, 'map'));
+  await page.waitForTimeout(1200);
+  S = await stage(page);
+  check('舞台 astro 场景、第一幕', S && S.scene === 'astro' && String(S.act) === '1', S && [S.scene, S.act]);
+  check('开局自动在星图总览', await page.evaluate(() => document.querySelector('.sm-map').classList.contains('is-plan')));
+  const chips = await page.evaluate(() => [...document.querySelectorAll('[data-ts="mapChip"]')].map((b) => b.textContent.trim()));
+  check('六个推荐芯片（各带摘要）', chips.length === 6 && chips.every((t) => /\d/.test(t)), chips);
+  const nNodes = await page.evaluate(() => document.querySelectorAll('#rn-nodes [data-node]').length), st0 = await page.evaluate(() => window.__run.state());
+  check('节点数 = 地图节点 + 坠落点 + 首领', nNodes === st0.map.nodes.length + 2, nNodes);
+  check('总览里远层也显示图标', await page.evaluate(() => [...document.querySelectorAll('#rn-nodes .ico')].every((e) => +e.style.opacity >= 0.95)));
+  await c.shot('overview');
+  await clickSel(page, '[data-ts="mapChip"][data-arg="elite"]');
+  await page.waitForTimeout(700);
+  const recN = await page.evaluate(() => document.querySelectorAll('.sm-rec .rseg').length);
+  check('点"精英多"：推荐星丝点亮（逐段）', recN >= 10, recN);
+  await c.shot('overview_rec');
+  await clickSel(page, '[data-act="mapAdopt"]');
+  await page.waitForTimeout(500);
+  let st = await page.evaluate(() => window.__run.state());
+  check('采用推荐：1P 计划 = 一条走到首领的路', st.plans && st.plans.p1.length >= 10 && st.plans.p1[st.plans.p1.length - 1] === 'B', st.plans);
+  check('计划随存档', await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('ts_run_save_v1') || 'null'); return !!(s && s.plans && s.plans.p1.length); }));
+  await clickSel(page, '[data-act="mapWho"][data-arg="p2"]');
+  // 2P 钉第 1 层里 1P 计划之外的那一颗（点一下钉浮签，再点钉进计划）
+  const target = await page.evaluate(() => { const s = window.__run.state(); return s.map.nodes.find((k) => k.startsWith('1,') && !s.plans.p1.includes(k)) || s.plans.p1[0]; });
+  const sel = `#rn-nodes [data-node="${target}"] .hit`;
+  await clickSel(page, sel); await page.waitForTimeout(500);
+  st = await page.evaluate(() => window.__run.state());
+  check('鼠标点一颗星：直接钉进 2P 计划', st.plans.p2.includes(target), st.plans.p2);
+  // 2P 再接上首领（从计划末端走得到就接上）
+  await clickSel(page, '#rn-nodes [data-node="B"] .hit'); await page.waitForTimeout(500);
+  st = await page.evaluate(() => window.__run.state());
+  check('2P 计划接到首领', st.plans.p2[st.plans.p2.length - 1] === 'B', st.plans.p2.length);
+  const both = await page.evaluate(() => document.querySelectorAll('.sm-plans .pseg.is-both').length);
+  if (both) check('两人共有的段双色交织', both > 0, both); else warn('这张图两条计划没有共有段（交织未出现）');
+  await page.mouse.move(5, 5);
+  await c.shot('plans');
+
+  /* C 推进视图 → 投票 → 跃迁 */
+  await clickSel(page, '[data-ts="mapGo"]');
+  await page.waitForTimeout(1100);
+  check('"开始推进"回到推进视图', await page.evaluate(() => !document.querySelector('.sm-map').classList.contains('is-plan')));
+  check('推进视图：远层是无图标的淡星', await page.evaluate(() => [...document.querySelectorAll('#rn-nodes .ico')].some((e) => +e.style.opacity === 0)));
+  check('下一步节点挂计划识别色环', await page.evaluate(() => !!document.querySelector('#rn-nodes .sn.is-goal1')));
+  await page.mouse.move(5, 5);
+  const cm = await cpu();
+  check('地图静止：CPU 回到 0（主线程 < 1%、rAF 0、计时器 0）', cm.cpu < 1 && cm.raf === 0 && cm.timers === 0, cm);
+  await c.shot('advance');
+  const reach = await hitPoint(page, '#rn-nodes .sn.is-reach .hit');
+  check('可达节点点得到', !!reach);
+  const rk = await page.evaluate(() => document.querySelector('#rn-nodes .sn.is-reach').getAttribute('data-node'));
+  if (reach) {
+    // 触屏口径：第一下钉住浮签、第二下才投票（鼠标点一下就投，见 run_flow）
+    await page.evaluate((k) => window.__run.app.mapCtl.onTap(k, 'touch'), rk);
+    await page.waitForTimeout(250);
+    check('触屏点一下：钉住浮签（推进视图）', await page.evaluate(() => document.getElementById('sm-tip').classList.contains('is-pin')));
+    await page.evaluate((k) => window.__run.app.mapCtl.onTap(k, 'touch'), rk);
+    await page.waitForTimeout(120);
+    check('再点 = 投票：两枚投票针', (await page.evaluate(() => document.querySelectorAll('.sm-pin').length)) === 2);
+    await page.waitForTimeout(600);
+    const sc = await scr(page);
+    if (sc === 'battle') {
+      S = await stage(page);
+      check('地图 → 战斗：跃迁（从当前画面快照起）', S && S.scene === 'battle' && S.warping, S && [S.scene, S.warping]);
+      await page.waitForTimeout(500);
+      await c.shot('warp');
+    } else c.log('第 1 层不是战斗：', sc);
+  }
+
+  /* D 四幕地表预览（?act=） */
+  const base = page.url().split('?')[0];
+  for (const act of [2, 3, 4]) {
+    await page.goto(base + '?act=' + act);
+    await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
+    await page.evaluate((act) => { window.__run.newRun({ p1: 'lutia', p2: 'gunner' }, 99); const A = window.__run.app; A.run.act = act; A.run.steps = []; A.run.step = null; A.render(); }, act);   // run.act 已由 flow 维护（多幕框架），预览直接设 run.act
+    await page.waitForTimeout(1500);
+    S = await stage(page);
+    check(`第 ${act} 幕地表：astro 场景、色板第 ${act} 幕`, S && S.scene === 'astro' && String(S.act) === String(act), S && [S.scene, S.act]);
+    await page.mouse.move(5, 5);
+    await c.shot('act' + act);
+  }
+  check('控制台没有报错', con.error.length === 0, con.error.slice(0, 4));
+  await checkErrors(page, 'map_plan');
+  summary('map_plan');
+}

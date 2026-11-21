@@ -1,0 +1,121 @@
+{
+  "_说明": "敌人单图档（tools/actor_enemy.mjs build 生成骨架）。重跑 build 只改 v / id / kind / cls / ref / refSize / scale / motion / parts[0].x,y,w,h；其余字段手写：fit（脚底锚点 + 头顶 y + k 体型微调）、bones（root 不进权重；body / front / back 的关节 → 末端线段 = 自动权重）、anchors、shadow、actions（动作模块 beast 解释，见 src/actors/motions/beast.js 文件头）。坐标一律是 ref 像素。",
+  "v": 1,
+  "id": "spore",
+  "name": "孢子菇",
+  "kind": "enemy",
+  "cls": "S",
+  "ref": "act1_spore_shroom.png",
+  "refSize": [1536,1536],
+  "scale": 0.26,
+  "faceDrawn": -1,
+  "fit": {"foot":[755,1314],"top":240,"k":1},
+  "range": "ranged",
+  "motion": "beast",
+  "bones": [
+    {"name":"root","parent":null,"x":755,"y":1314,"tx":755,"ty":1100},
+    {"name":"body","parent":"root","x":760,"y":1270,"tx":760,"ty":900},
+    {"name":"front","parent":"body","x":800,"y":800,"tx":760,"ty":380}
+  ],
+  "parts": [
+    {"name":"body","x":150,"y":228,"w":1241,"h":1107,"z":10,"bone":"body","mesh":{"cols":6,"rows":6,"auto":true}}
+  ],
+  "anchors": {
+    "foot": {"bone":"root","x":755,"y":1314},
+    "chest": {"bone":"body","x":700,"y":1050},
+    "head": {"bone":"body","x":760,"y":133},
+    "hit": {"bone":"body","x":640,"y":950},
+    "hand": {"bone":"front","x":480,"y":420}
+  },
+  "faces": {"part":"body","blink":null,"items":{}},
+  "shadow": {"w":520,"a":1},
+  "actions": {
+    "idle": {
+      "dur": 2.4,
+      "p": {
+        "waves": [
+          {"bone":"body","ch":"sy","amp":0.061,"period":2.4},
+          {"bone":"body","ch":"sx","amp":-0.034,"period":2.4},
+          {"bone":"front","ch":"fy","amp":-44,"period":1.2,"shape":"bounce"},
+          {"bone":"front","ch":"sx","amp":-0.068,"bias":0.034,"period":1.2,"shape":"bounce"},
+          {"bone":"front","ch":"sy","amp":0.076,"bias":-0.038,"period":1.2,"shape":"bounce"},
+          {"bone":"front","ch":"rot","amp":0.055,"period":2.4,"phase":-1}
+        ]
+      }
+    },
+    "attack": {
+      "dur": 0.9,
+      "hit": 0.42,
+      "stop": 0.05,
+      "p": {
+        "keys": {
+          "root": [
+            [0,0,0,0,1,1],
+            [0.3,-0.06,-16,0,1.06,0.9,"io"],
+            [0.42,0.1,20,0,0.94,1.08,"out3"],
+            [0.55,0.06,14,0,1.04,0.97,"out"],
+            [0.9,0,0,0,1,1,"io"]
+          ],
+          "front": [
+            [0,0],
+            [0.3,-0.08,0,0,0.94,1.1,"io"],
+            [0.42,0.14,0,0,1.12,0.88,"out3"],
+            [0.6,0.03,0,0,1,1,"out"],
+            [0.9,0,0,0,1,1,"io"]
+          ]
+        },
+        "osc": [{"bone":"front","ch":"sy","amp":0.05,"period":0.2,"decay":8,"t0":0.42}]
+      }
+    },
+    "hit": {
+      "dur": 0.4,
+      "p": {
+        "heavy": 1.5,
+        "blocked": 0.45,
+        "keys": {"root":[[0,0,0,0],[0.05,-0.06,-40,0,1,1,"out"],[0.4,0,0,0,1,1,"io"]]},
+        "osc": [
+          {"bone":"body","ch":"sx","amp":0.08,"period":0.24,"decay":8,"phase":1.5708},
+          {"bone":"body","ch":"sy","amp":-0.1,"period":0.24,"decay":8,"phase":1.5708},
+          {"bone":"front","ch":"rot","amp":-0.08,"period":0.22,"decay":7}
+        ],
+        "out": {"flash":[[0,0.75],[0.05,0.75],[0.12,0,"in"]]}
+      }
+    },
+    "cast": {
+      "dur": 0.6,
+      "hit": 0.3,
+      "p": {
+        "keys": {"root":[[0,0,0,0,1,1],[0.26,0,0,0,1.06,1.06,"io"],[0.3,0,0,0,1.08,0.94,"out3"],[0.6,0,0,0,1,1,"io"]]},
+        "osc": [{"bone":"front","ch":"sy","amp":0.06,"period":0.2,"decay":8,"t0":0.3}]
+      }
+    },
+    "down": {"dur":0.6,"end":"down","p":{"out":{"air":[[0,0],[0.6,60,"io"]],"alpha":[[0,1],[0.6,0.55,"io"]]}}},
+    "revive": {"dur":0.5,"p":{"out":{"air":[[0,60],[0.5,0,"io"]],"alpha":[[0,0.55],[0.5,1,"io"]]}}},
+    "death": {
+      "dur": 0.75,
+      "end": "dead",
+      "p": {
+        "keys": {
+          "root": [[0,0,0,0,1,1],[0.1,0,0,0,1.08,0.92,"out"],[0.75,0,0,0,0.4,0.15,"in"]],
+          "front": [[0,0],[0.35,0.15,0,0,1,1,"io"]]
+        },
+        "out": {"flash":[[0,0.9],[0.1,0.9],[0.3,0,"in"]],"alpha":[[0,1],[0.2,1],[0.75,0,"in"]]}
+      }
+    },
+    "move": {
+      "dur": 0.4,
+      "p": {
+        "keys": {
+          "root": [
+            [0,0,0,0,1,1],
+            [0.1,0,0,0,0.94,1.06,"out"],
+            [0.2,0,0,0,1.08,0.92,"in"],
+            [0.3,0,0,0,0.94,1.06,"out"],
+            [0.4,0,0,0,1,1,"in"]
+          ]
+        },
+        "out": {"air":[[0,0],[0.1,30,"out"],[0.2,0,"in"],[0.3,30,"out"],[0.4,0,"in"]]}
+      }
+    }
+  }
+}

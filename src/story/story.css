@@ -1,0 +1,154 @@
+/* 剧情演出（src/story）：程序舞台 / 立绘站位 / 对话框 / 过场插画页 / 标题卡 / 选择支 / 结局投票 / 回看。
+ * 织星白瓷：对话框 = P1 瓷面板（一层框）；名字牌 = P3 靛嵌片（识别色只进靛嵌片）；场景上的字 = 瓷白字 + 靛外晕。
+ * 颜色只借令牌；动画只动 opacity / transform，全部一次性（逐字 = 每个字一段有限时长的 opacity 动画）。类名前缀 st- / ss-。 */
+
+/* ---------- 剧情层（局内：#rn-stage 里，#rn-scr 之上、覆盖层 #rn-ovl(50) 之下） ---------- */
+.st-layer { position: absolute; inset: 0; z-index: 45; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; color: var(--text-on-indigo); font-family: var(--font-ui); }
+.rn-screen > .st-veil { inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 48%, color-mix(in srgb, var(--space-0) 72%, transparent) 100%); }
+.st-scene { position: absolute; inset: 0; }
+.st-setwrap, .st-cutin { position: absolute; inset: 0; }
+.st-set { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; display: block; }
+
+/* 程序舞台（sets.js）的类：深空靛 / 白瓷 / 泥金 / 靛上次要字，不用识别色与品级色 */
+.st-set .ss-gnd { fill: var(--space-0); opacity: 0.7; }
+.st-set .ss-mid, .st-set .ss-mid path, .st-set .ss-mid ellipse { fill: var(--indigo); }
+.st-set .ss-mid { opacity: 0.92; }
+.st-set .ss-far, .st-set .ss-far * { fill: var(--indigo-2); }
+.st-set .ss-far { opacity: 0.5; }
+.st-set .ss-star circle { fill: var(--text-on-indigo); opacity: 0.45; }
+.st-set .ss-moon { fill: var(--porcelain); opacity: 0.42; }
+.st-set .ss-moon.is-far { opacity: 0.26; }
+.st-set .ss-moon.is-cold { fill: var(--text-on-indigo-dim); opacity: 0.6; }
+.st-set .ss-ring { fill: none; stroke: var(--porcelain); stroke-opacity: 0.16; stroke-width: 2; }
+.st-set .ss-ring.is-hot { stroke: var(--gold-bright); stroke-opacity: 0.32; }
+.st-set .ss-gring { fill: none; stroke: var(--porcelain); stroke-opacity: 0.5; stroke-width: 14; }
+.st-set .ss-gring.is-in { stroke-width: 4; stroke-opacity: 0.3; }
+.st-set .ss-gring.is-cold { stroke: var(--text-on-indigo-dim); stroke-opacity: 0.4; }
+.st-set .ss-core { fill: var(--gold-bright); opacity: 0.16; }
+.st-set .ss-core.is-cold { fill: var(--text-on-indigo-dim); opacity: 0.18; }
+.st-set .ss-sun { fill: var(--gold-bright); opacity: 0.32; }
+.st-set .ss-thr path, .st-set path.ss-thr { fill: none; stroke: var(--gold-bright); stroke-opacity: 0.14; stroke-width: 1.5; }
+.st-set path.ss-thr.is-one { stroke-opacity: 0.42; stroke-width: 2.5; }
+.st-set .ss-smoke path { fill: none; stroke: var(--text-on-indigo-dim); stroke-opacity: 0.22; stroke-width: 10; stroke-linecap: round; }
+.st-set .ss-grass path, .st-set .ss-line path { fill: none; stroke: var(--indigo-2); stroke-width: 3; stroke-linecap: round; }
+.st-set .ss-cut { fill: none; stroke: var(--indigo-3); stroke-width: 3; }
+.st-set .ss-emb { fill: none; stroke: var(--gold); stroke-width: 3; opacity: 0.6; }
+.st-set .ss-fire { fill: var(--gold-bright); opacity: 0.7; }
+.st-set .ss-lamp, .st-set .ss-lamp circle { fill: var(--gold-bright); opacity: 0.75; }
+.st-set .ss-cold circle { fill: var(--text-on-indigo-dim); opacity: 0.7; }
+.st-set .ss-plat { fill: var(--porcelain); opacity: 0.2; }
+.st-set .ss-planet circle { fill: var(--indigo-2); stroke: var(--porcelain); stroke-opacity: 0.4; stroke-width: 2; }
+
+/* 地点眉题（左上） */
+.st-where { position: absolute; left: 24px; top: 26px; z-index: 4; font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); letter-spacing: var(--ls-eyebrow);
+  color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); pointer-events: none; }
+.st-where:empty { display: none; }
+
+/* ---------- 立绘站位（立绘框 400×480 × --st-actor-k；L 左 = 1P、R 右 = 2P、C 中 = NPC） ---------- */
+.st-cast { position: absolute; inset: 0; pointer-events: none; transition: opacity var(--mo-t3) var(--ease-enter); }
+.st-layer.is-cutting .st-cast { opacity: 0; }
+.st-actor { position: absolute; top: 148px; width: 460px; height: 552px; opacity: 0; }
+.st-actor[data-slot="L"] { left: 100px; }
+.st-actor[data-slot="R"] { left: 1040px; }
+.st-actor[data-slot="C"] { left: 570px; }
+.st-actor.is-in { opacity: 1; }
+.st-fig { position: absolute; inset: 0; transition: transform var(--mo-t3) var(--ease-enter), opacity var(--mo-t3) var(--ease-enter); }
+.st-fig > img, .st-fig > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+.st-actor.is-on .st-fig { transform: translateY(-6px); }
+.st-actor.is-off .st-fig { opacity: 0.6; }
+.st-actor.is-big .st-fig { transform: scale(1.25); transform-origin: 50% 70%; }
+.st-sil .b { fill: var(--indigo); stroke: var(--text-on-indigo-dim); stroke-opacity: 0.55; stroke-width: 3; stroke-linejoin: round; }
+.st-fig .st-holo { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, transparent 0 5px, color-mix(in srgb, var(--text-on-indigo-dim) 18%, transparent) 5px 6px); }
+
+/* ---------- 对话框（P1 瓷面板 + P3 名字牌） ---------- */
+.st-box { position: absolute; left: 160px; width: 1280px; bottom: 28px; min-height: 176px; padding: 36px 112px 28px 56px; z-index: 3; color: var(--text); pointer-events: auto; }
+.st-box.is-top { top: 40px; bottom: auto; }
+.st-box.has-bust { padding-left: 236px; }
+.st-box.has-bust:has(.st-bust.is-empty) { padding-left: 56px; }
+.st-bust { position: absolute; left: 20px; bottom: 0; width: 200px; height: 240px; overflow: hidden; border-radius: 0 0 0 var(--radius-l); pointer-events: none; }
+.st-bust > img, .st-bust > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.st-bust.is-empty { display: none; }
+.st-box:not(.has-bust) .st-bust { display: none; }
+.st-name { position: absolute; left: 44px; top: -22px; height: 44px; padding: 0 22px; display: inline-flex; align-items: center; border-radius: var(--radius-m); font: var(--fw-em) var(--fs-m)/1 var(--font-ui); white-space: nowrap; }
+.st-box.has-bust .st-name { left: 236px; }
+.st-box.has-bust:has(.st-bust.is-empty) .st-name { left: 44px; }
+.st-name.is-boss { background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 -2px 0 var(--danger), var(--elev-1); }
+.st-name.is-hidden { display: none; }
+.st-text { min-height: 64px; font: var(--fw-body) var(--fs-m)/var(--lh-body) var(--font-ui); color: var(--text); word-break: break-all; }
+.st-box.is-narr .st-text { font-family: var(--font-title); font-weight: var(--fw-title); color: var(--text-dim); text-align: center; }
+.st-ch { opacity: 0; animation: st-ch-in var(--mo-t2) var(--ease-enter) both; }
+.st-text.is-all .st-ch { animation: none; opacity: 1; }
+.st-text.is-line { animation: st-ch-in var(--mo-t2) var(--ease-enter) both; }
+@keyframes st-ch-in { from { opacity: 0; } to { opacity: 1; } }
+.st-next { position: absolute; right: 22px; bottom: 20px; width: 52px; height: 52px; padding: 0; border: 0; border-radius: var(--radius-pill); display: inline-flex; align-items: center; justify-content: center;
+  background: var(--indigo); color: var(--text-on-indigo); box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-1); cursor: pointer; }
+.st-next::after { content: ""; position: absolute; left: 50%; top: 50%; width: var(--hit-min); height: var(--hit-min); transform: translate(-50%, -50%); }
+.st-next svg path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.st-next:hover { box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-2); }
+.st-box:not(.is-done) .st-next { opacity: 0.55; }
+.st-layer.is-fast .st-next { box-shadow: var(--focus-ring); }
+
+/* ---------- 右上控制（回看 / 快进 / 跳过 / 设置） ---------- */
+.st-ctrl { position: absolute; right: 24px; top: 20px; z-index: 6; display: flex; gap: var(--sp-2); }
+.st-ctrl .st-cb { height: 40px; padding: 0 var(--sp-4); border-radius: var(--radius-pill); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); }
+.st-layer.is-fast .st-ctrl [data-ts="storyFast"] { background: var(--indigo); box-shadow: var(--focus-ring-dark); }
+
+/* ---------- 过场插画页 / 标题卡 ---------- */
+.st-cut { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.st-cutin { transform-origin: 50% 44%; }
+.st-cutin.is-subject img { position: absolute; left: 410px; top: 56px; width: 780px; height: 660px; display: block; }
+.st-cutin.is-cover img { position: absolute; inset: 0; width: 1600px; height: 900px; object-fit: cover; display: block; }
+.st-title { position: absolute; left: 0; right: 0; top: 318px; z-index: 3; text-align: center; pointer-events: none; }
+.st-title b { display: block; font: var(--fw-title) var(--st-title-size)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 2px 14px var(--text-halo-dark); }
+.st-title i { display: block; margin-top: var(--sp-4); font: var(--fw-body) var(--fs-m)/var(--lh-tight) var(--font-ui); font-style: normal; letter-spacing: var(--ls-eyebrow); color: var(--text-on-indigo-dim); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 6px var(--text-halo-dark); }
+
+/* ---------- 选择支 / 结局投票 / 等搭档 ---------- */
+.st-panel { position: absolute; z-index: 5; color: var(--text); }
+.st-panel h3 { margin: 0; font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
+.st-note { margin: var(--sp-3) 0 0; font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text-dim); }
+.st-choice { left: 400px; width: 800px; top: 250px; padding: var(--sp-6); }
+.st-choice h3 { display: none; }
+.st-opts { display: flex; flex-direction: column; gap: var(--sp-3); }
+.st-opt { width: 100%; height: 60px; justify-content: space-between; font-size: var(--fs-m); }
+.st-opt.is-on { background: var(--indigo); color: var(--text-on-indigo); }
+.st-opt em { font-style: normal; display: inline-flex; align-items: center; height: 28px; padding: 0 var(--sp-3); border-radius: var(--radius-s); background: var(--indigo); color: var(--pc); font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); }
+.st-ending { left: 200px; width: 1200px; top: 96px; text-align: center; }
+.st-ending > h3 { color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 8px var(--text-halo-dark); }
+.st-ending > .st-note { color: var(--text-on-indigo-dim); text-shadow: 0 0 2px var(--text-halo-dark); }
+.st-ecols { display: flex; gap: var(--sp-6); justify-content: center; margin-top: var(--sp-5); }
+.st-ecol { width: 420px; padding: var(--sp-5); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.st-ebust { position: relative; width: 200px; height: 240px; overflow: hidden; }
+.st-ebust > img, .st-ebust > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.st-ecol > b { height: 36px; }
+.st-ecol .st-note { margin: 0; }
+.st-eopts { display: flex; gap: var(--sp-3); }
+.st-eopt { width: 150px; font-size: var(--fs-m); }
+.st-eopt.is-on { background: var(--indigo); color: var(--text-on-indigo); }
+.st-eres { margin-top: var(--sp-5); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.st-eres > b { font: var(--fw-title) var(--fs-xl)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); color: var(--text-on-indigo); text-shadow: 0 0 2px var(--text-halo-dark), 0 1px 8px var(--text-halo-dark); }
+.st-eres > span { font: var(--fw-body) var(--fs-m)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 0 2px var(--text-halo-dark); }
+.st-wait { left: 440px; width: 720px; top: 716px; padding: var(--sp-4) var(--sp-5); display: flex; align-items: center; gap: var(--sp-3); }
+.st-wait p { flex: 1; margin: 0; font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); }
+
+/* ---------- 回看（最近 40 句，7 句一页，不滚动） ---------- */
+.st-log { position: absolute; left: 280px; width: 1040px; top: 88px; height: 600px; z-index: 7; padding: var(--sp-5) var(--sp-6); display: flex; flex-direction: column; color: var(--text); pointer-events: auto; }
+.st-log-h { display: flex; align-items: baseline; gap: var(--sp-4); padding-bottom: var(--sp-3); border-bottom: var(--line-w) solid var(--line); }
+.st-log-h b { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); }
+.st-log-h span { font: var(--fw-body) var(--fs-s-ui)/1 var(--font-ui); color: var(--text-dim); }
+.st-log-rows { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-4); }
+.st-log-rows p { margin: 0; display: grid; grid-template-columns: 150px 1fr; gap: var(--sp-4); align-items: start; font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); }
+.st-log-rows p > b { justify-self: start; height: 30px; font-size: var(--fs-s-ui); }
+.st-log-rows p > b.is-narr { color: var(--text-dim); font-weight: var(--fw-body); }
+.st-log-f { display: flex; gap: var(--sp-3); justify-content: flex-end; padding-top: var(--sp-3); border-top: var(--line-w) solid var(--line); }
+
+/* ---------- 独立对话框（showDialog：新手教学等；挂进调用方的 1600×900 容器） ---------- */
+.st-dlg-layer { position: absolute; inset: 0; z-index: var(--z-story); pointer-events: auto; color: var(--text); font-family: var(--font-ui); }
+.st-dlg-layer.is-pass { pointer-events: none; }
+.st-dlg-layer .st-box { pointer-events: auto; cursor: pointer; }
+.st-dlg-hint { position: absolute; right: 24px; bottom: 12px; font: var(--fw-body) var(--fs-xs)/1 var(--font-ui); color: var(--text-dim); pointer-events: none; }
+.st-hl { position: absolute; border-radius: var(--radius-m); box-shadow: var(--focus-ring-dark); pointer-events: none; z-index: 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-ch, .st-text.is-line { animation: none; opacity: 1; }
+  .st-fig, .st-cast { transition: none; }
+}

@@ -1,0 +1,242 @@
+/* 特效配方（特效规范 v1 §2 分级、§4 逐卡映射）：配方 = 母题组合 + 参数，按卡 id 索引；品级从卡表 rarity 现读（品级只有一套：src/core/rarity.js）。
+ *
+ * 写法：'阶段: 母题+母题@档 | 阶段: … | p: 键=值,…'
+ *   阶段：cast 出牌时在出手者身上 · launch 命中帧在武器上（枪口）· travel 武器 → 目标（弹道，命中落点推迟 lead）· hit 每段命中 · final 最后一段命中
+ *         aoe 全体（第一段命中 / 施放时一次）· det 本卡的引爆样式（shatter / flame / cross）· mark 本卡刻印的样式（fly / fall / multiply）
+ *         block 本卡给的格挡（shield / halo / duoShield）· flip 伏星翻开时追加 · status 本卡附上的状态（ignite …）
+ *   母题@n：只在档序号 ≥ n 时放（0 普通 / 1 罕见 / 2 稀有），所以同一张卡可以按任意档演（小样三档对比）。
+ *   母题(k=v)：母题参数（size、n …）。
+ *   p：配方参数（theme 主题色：star 露缇亚冷青星辉 / fire 菲儿橙黄火焰 / astro 诺瓦 / neutral 无色 / duo 双人；guns 2 = 双枪交替）。
+ * 缺配方的卡（新卡）退回 defaultRecipe（按类型 + 角色），不报错；单测核对卡表里每张卡都有配方。
+ */
+import { RARITY } from '../../core/rarity.js';
+
+/** 分档预算（规范 §2.2 数值表）。键 = RARITY 的键（单测核对一一对应）。
+ *  parts 单张牌粒子峰值（× 画质系数）；k 数量系数；dur 出手到最后一粒消失的上限（ms）；lights 本卡自己追加的点光（不含舞台的受击光）；
+ *  lightK / lightR 点光强度 / 半径上限；shake 本卡特效自己能追加的震屏档上限（规则伤害的震屏仍按导演）；
+ *  stop 收尾段顿帧下限档（导演 HIT 表的档号；0 = 不加）；post 屏幕级瞬时效果。 */
+export const TIER = Object.freeze({
+  common: Object.freeze({ key: 'common', ord: 0, parts: 48, k: 1, dur: 400, lights: 0, lightK: 0.9, lightR: 220, shake: 1, stop: 0, post: null }),
+  uncommon: Object.freeze({ key: 'uncommon', ord: 1, parts: 140, k: 1.5, dur: 700, lights: 1, lightK: 1.2, lightR: 280, shake: 2, stop: 0,
+    post: Object.freeze({ bloom: 0.18, bloomMs: 160 }) }),
+  rare: Object.freeze({ key: 'rare', ord: 2, parts: 300, k: 2.2, dur: 1100, lights: 2, lightK: 1.6, lightR: 360, shake: 3, stop: 3,
+    post: Object.freeze({ flash: 0.45, streak: 0.4, zoom: 1.045, zoomMs: 420, slow: 0.35, slowMs: 180, dim: 0.16, ms: 520, impact: 1 }) }),
+});
+export const TIER_KEYS = Object.freeze(Object.keys(TIER));
+for (const k of TIER_KEYS) if (!RARITY[k]) throw new Error('vfx TIER 键不在 RARITY 里：' + k);
+
+/** 角色 → 缺省主题。 */
+export const THEME_OF = Object.freeze({ lutia: 'star', gunner: 'fire', nova: 'astro', colorless: 'neutral', duo: 'duo', token: 'neutral', curse: 'none', status: 'neutral', any: 'auto' });
+
+/* ───────── 配方表 ───────── */
+const SPEC = {
+  /* —— 三人共有的起始牌（按出牌人的角色换主题与弹道） —— */
+  strike: { lutia: 'hit: slash+glint | final: stardust@1', gunner: 'launch: muzzle+casing@1 | travel: tracer | hit: flameHit', nova: 'launch: muzzle | travel: tracer | hit: glint', _: 'hit: slash+glint' },
+  defend: 'cast: cast | block: shield',
+  guardStar: 'cast: trapSet | flip: trapFlip',
+
+  /* —— 露缇亚（冷青星辉：剑弧 / 星屑 / 四角星芒 / 月牙） —— */
+  starMark: 'hit: slash+glint | mark: fall | final: stardust@1+meteor@2',
+  breakStar: 'hit: slash+glint | det: shatter | final: stardust@1',
+  astroGuard: 'cast: dial | block: shield',
+  vowShield: 'cast: trapSet | flip: trapFlip+halo',
+  meteorSlash: 'hit: slash+glint | mark: fly | final: stardust@1',
+  starRing: 'aoe: ringSweep | hit: glint | mark: fly',
+  starBrand: 'hit: slash(size=1.25)+glint | final: brand | mark: fly',
+  boomerang: 'cast: boomerang | hit: glint+stardust@1 | mark: fly',
+  riftPierce: 'hit: pierce+glint | det: shatter',
+  fallingStar: 'hit: meteor+slash(size=1.3)+glint | det: shatter | final: stardust@1',
+  haloGuard: 'cast: cast | block: halo',
+  stepUp: 'cast: dial | block: shield',
+  haloCounter: 'cast: thornRing | block: shield',
+  shieldBash: 'hit: bash+glint',
+  starThorn: 'cast: trapSet | flip: trapFlip+thornRing',
+  inspire: 'cast: cast+mote | block: shield',
+  gatherStar: 'cast: gather | block: shield',
+  guardRing: 'cast: cast | block: halo',
+  starChase: 'hit: pierce+glint | mark: fly',
+  starDance: 'hit: slash+glint+stardust | mark: fly | final: starburst@1',
+  multiply: 'cast: cast | mark: multiply',
+  echoCall: 'cast: orbit',
+  swordMomentum: 'cast: aura+risingBlades',
+  dawnStrike: 'hit: dawn+glint | det: shatter | final: rays@1',
+  oathHalo: 'cast: trapSet | flip: trapFlip+halo',
+  watchOath: 'cast: aura',
+  thornAura: 'cast: aura+thornRing',
+  meteorRain: 'aoe: meteorRain | hit: glint | det: shatter',
+  galaxyArray: 'cast: aura+galaxy@2',
+  morningOath: 'cast: aura+morningStar@2',
+  auroraPierce: 'hit: aurora+glint | det: shatter | final: starburst@2',
+  fullMoon: 'hit: crescent+glint | mark: fly | final: fullMoon@2',
+  // v1.5（卡牌与数值岗 2026-11-21 新增）
+  dustPoke: 'hit: pierce(size=0.7)+glint | final: stardust@1',
+  purgeSlash: 'hit: slash+glint | mark: fly | final: purify@1',
+  chainGuard: 'cast: dial | block: shield',
+  starGrant: 'cast: cast+mote | mark: fly | block: shield',
+  thornSigil: 'cast: aura+thornRing',
+  dawnCombo: 'hit: dawn+glint | det: shatter | final: rays@1',
+  starKeep: 'cast: orbit',
+  oathCrown: 'cast: dial+thornRing+morningStar@2 | block: shield',
+  heavenFall: 'hit: meteor+slash(size=1.35)+glint | det: shatter | final: rays@1+starburst@2',
+  starSky: 'aoe: meteorRain | hit: glint | mark: fly | final: starburst@2',
+
+  /* —— 菲儿（橙黄火焰：枪口焰 / 焰尾弹道 / 转轮火花 / 弹壳 / 玫瑰火）；guns=2 = 双枪交替开火 —— */
+  twinShot: 'launch: muzzle+casing@1 | travel: tracer | hit: flameHit | det: shatter | p: guns=2',
+  flare: 'travel: flareShell | hit: flash | mark: fly',
+  chamber: 'cast: cylinder+casing@1 | block: shield',
+  rapidFire: 'launch: muzzle+cylinder@1 | travel: tracer | hit: flameHit',
+  overwatch: 'cast: trapSet | flip: trapFlip+counterShot',   // 进攻向伏星：翻开 = 朝攻击者回敬一枪（不是护盾）
+  twinBurst: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit | status: ignite | p: guns=2',
+  sparkSpray: 'launch: muzzle | aoe: spray | hit: flameHit | status: ignite',
+  heatWave: 'cast: heatWave | block: shield | status: ignite',
+  burnOut: 'launch: muzzle | travel: tracer | hit: consume+flameHit',
+  tracer: 'launch: muzzle | travel: flameTracer | hit: flameHit | mark: fly | status: ignite',
+  ignite: 'launch: muzzle | travel: flameTracer | hit: flameHit | det: flame | status: ignite',
+  blastShell: 'launch: muzzle | travel: tracer | hit: blast(size=0.7) | det: flame',
+  flameCurtain: 'cast: trapSet | flip: trapFlip+fireWall | status: ignite',   // 翻开 = 火墙烧攻击者
+  volley: 'launch: muzzle+cylinder@1 | travel: tracer | hit: flameHit | p: guns=2',
+  reloadCover: 'cast: cylinder+casing | block: shield',
+  fireLine: 'cast: trapSet | flip: trapFlip+counterShot+cylinder',   // 翻开 = 回敬一枪 + 装填
+  openingShot: 'launch: muzzle | travel: tracer | hit: flameHit+glint',
+  beaconShell: 'travel: flareShell | hit: flash | mark: fly',
+  roseRapid: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit+petals | final: rose@1 | status: ignite | p: guns=2',
+  wildfire: 'cast: cast | aoe: spread | status: ignite',
+  ember: 'cast: aura+embers',
+  starSpark: 'cast: cast | aoe: starSpark | block: shield | status: ignite',
+  flowBarrage: 'aoe: barrage | hit: flameHit | det: flame | status: ignite',
+  fullBarrage: 'launch: muzzle+cylinder@1+casing@1 | travel: flameTracer | hit: flameHit | final: blast(size=0.7)@1',
+  ammoBelt: 'cast: aura+cylinder',
+  coBurn: 'cast: aura+embers',
+  steadyAim: 'cast: scopeSelf | block: shield',
+  roseBloom: 'launch: muzzle | aoe: roseBloom@2 | hit: flameHit+petals | status: ignite',
+  flameRounds: 'cast: gunFlame',
+  starShells: 'cast: aura+orbitShells',
+  heartBlast: 'cast: heart@1 | launch: muzzle | travel: flameTracer | hit: blast | det: flame | final: rose@2 | status: ignite',
+  // v1.5（卡牌与数值岗 2026-11-21 新增）
+  clearChamber: 'cast: cylinder+casing+purify@1 | block: shield',
+  snapShot: 'launch: muzzle | travel: tracer | hit: flameHit | status: ignite',
+  ammoNest: 'cast: aura+cylinder',
+  fuseShell: 'travel: flareShell | hit: flameHit | mark: fly',
+  whirlFlame: 'launch: muzzle+cylinder | aoe: spray | hit: flameHit | status: ignite | p: guns=2',
+  sideFire: 'cast: trapSet | flip: trapFlip+cylinder+duoShield@1',
+  eternalFlame: 'cast: gunFlame+embers | status: ignite',
+  crossFire: 'launch: muzzle+casing@1 | travel: flameTracer | hit: flameHit+glint | final: blast(size=0.6)@2 | p: guns=2',
+  flareEcho: 'launch: muzzle | travel: flareShell | hit: blast(size=0.8) | det: flame | final: rose(size=0.8)@2',
+  sunWind: 'cast: heatWave@1 | aoe: barrage | hit: consume+flameHit | status: ignite',
+
+  /* —— 诺瓦（暂用无色主题；本次闭环不出场） —— */
+  stargaze: 'cast: cast | mark: fall',
+  pinShot: 'launch: muzzle | travel: tracer | hit: scope+glint | det: shatter',
+  starGuide: 'cast: trapSet | flip: trapFlip+scope',
+  starGift: 'cast: cast+mote',
+  dawnOmen: 'cast: trapSet | flip: trapFlip+mote',
+  starTide: 'cast: aura+tide',
+
+  /* —— 通用（无色） —— */
+  starWall: 'cast: cast | block: shield',
+  starBurst: 'aoe: starBurstAll | hit: glint',
+  purify: 'cast: purify',
+  weakSpot: 'cast: scope',
+  coreOverload: 'cast: overload',
+  starPath: 'cast: cast',
+  rewind: 'cast: rewind',
+  emberSpark: 'cast: cast+embers',
+  dustOff: 'cast: purify',
+
+  /* —— 双人卡（青琥珀两股交汇：左股 = 出牌人色，右股 = 搭档色） —— */
+  concert: 'hit: duo+glint',
+  guideHome: 'cast: duo(size=0.7) | mark: fly | block: shield',
+  heartShield: 'cast: duoMotes | block: duoShield',
+  cover: 'cast: trapSet | flip: trapFlip+duoShield',
+  syncDraw: 'cast: duoMotes',
+  guardBlade: 'hit: duo+glint',
+  twinWings: 'cast: duoWings',
+  crossDet: 'hit: duo+glint | det: cross | final: duoBurst@2',
+  twinBarrier: 'cast: trapSet | flip: trapFlip+duoShield+duoBurst@1',
+  cableStrike: 'hit: duo(size=0.8)+glint | block: duoShield',
+  twinCrown: 'cast: duoMotes+duoWings | block: duoShield',
+
+  /* —— 小样的机制演示（不是卡；id 以 _ 开头，卡表里没有）—— */
+  _mark: 'mark: fly', _det: 'det: shatter', _burn: 'status: ignite', _block: 'block: shield', _trap: 'cast: trapSet | flip: trapFlip+halo@1+starburst@2',
+
+  /* —— 衍生 / 诅咒 —— */
+  starCharm: 'flip: trapFlip',
+  curse1: '',
+  dawnBrand: '',
+  chill: '',
+  /* —— 第三幕状态牌（敌人塞进弃牌堆）：冻伤打出 = 一口霜气散掉；回声打出 = 给搭档的盾；炫目不能打出 —— */
+  frostbite: 'cast: cast',
+  echoCard: 'cast: cast | block: shield',
+  dazzle: '',
+};
+
+const PHASES = Object.freeze(['cast', 'launch', 'travel', 'hit', 'final', 'aoe', 'det', 'mark', 'block', 'flip', 'status']);
+export { PHASES };
+
+/** '母题(k=v)@n' → { m, min, a }。 */
+function parseMotif(tok) {
+  const t = tok.trim();
+  const mm = /^([A-Za-z]+)(?:\(([^)]*)\))?(?:@(\d))?$/.exec(t);
+  if (!mm) throw new Error('配方母题写错：' + tok);
+  const a = {};
+  if (mm[2]) for (const kv of mm[2].split(',')) { const [k, v] = kv.split('='); a[k.trim()] = isNaN(+v) ? v.trim() : +v; }
+  return Object.freeze({ m: mm[1], min: mm[3] ? +mm[3] : 0, a: Object.freeze(a) });
+}
+/** 配方字符串 → { phases: {阶段: [母题…]}, p: {…} }。 */
+export function parseRecipe(str) {
+  const out = { p: {} };
+  for (const k of PHASES) out[k] = [];
+  if (!str) return out;
+  for (const seg of String(str).split('|')) {
+    const i = seg.indexOf(':');
+    if (i < 0) continue;
+    const key = seg.slice(0, i).trim(), val = seg.slice(i + 1).trim();
+    if (!val) continue;
+    if (key === 'p') { for (const kv of val.split(',')) { const [k, v] = kv.split('='); out.p[k.trim()] = isNaN(+v) ? v.trim() : +v; } continue; }
+    if (PHASES.indexOf(key) < 0) throw new Error('配方阶段写错：' + key + '（' + str + '）');
+    if (key === 'det' || key === 'mark' || key === 'block') { out[key] = [Object.freeze({ m: val, min: 0, a: Object.freeze({}) })]; continue; }   // 样式名
+    out[key] = val.split('+').map(parseMotif);
+  }
+  return out;
+}
+
+/** 按类型 + 角色的缺省配方（新卡还没写配方时）。 */
+export function defaultSpec(card, theme) {
+  if (!card) return '';
+  if (card.type === 'trap') return 'cast: trapSet | flip: trapFlip';
+  if (card.type === 'power') return 'cast: aura';
+  if (card.type === 'curse') return '';
+  if (card.type === 'attack') {
+    if (card.fx === 'shot' || theme === 'fire') return 'launch: muzzle | travel: tracer | hit: ' + (theme === 'fire' ? 'flameHit' : 'glint');
+    if (card.aoe) return 'aoe: ringSweep | hit: glint';
+    return theme === 'duo' ? 'hit: duo' : 'hit: slash+glint';
+  }
+  return card.block || card.blockAny || card.blockAlly || card.blockBoth ? 'cast: cast | block: shield' : 'cast: cast';
+}
+
+const CACHE = new Map();
+/**
+ * 一张卡在某位角色手里的配方。
+ * @param {object} card   卡表定义（cards.js）
+ * @param {string} charId 出牌人的角色键（lutia / gunner / nova）；起始牌按它换主题
+ * @returns {{ id, phases…, p, theme, tier, rarity, has }} has = 配方表里有专属配方
+ */
+export function recipeFor(card, charId) {
+  if (!card) return null;
+  const key = card.id + '|' + (charId || '');
+  if (CACHE.has(key)) return CACHE.get(key);
+  let spec = SPEC[card.id], has = spec !== undefined;
+  let theme = THEME_OF[card.char] || 'neutral';
+  if (theme === 'auto') theme = THEME_OF[charId] || 'neutral';
+  if (spec && typeof spec === 'object') spec = spec[charId] || spec._;
+  if (spec === undefined) spec = defaultSpec(card, theme);
+  const r = parseRecipe(spec);
+  if (r.p.theme) theme = r.p.theme;
+  const rarity = TIER[card.rarity] ? card.rarity : 'common';
+  const out = Object.freeze(Object.assign(r, { id: card.id, theme, rarity, tier: TIER[rarity], has, spec }));
+  CACHE.set(key, out);
+  return out;
+}
+/** 配方表原文（规范表格生成、单测用）。 */
+export function specOf(id) { return SPEC[id]; }
+export const RECIPE_IDS = Object.freeze(Object.keys(SPEC));

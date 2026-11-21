@@ -1,0 +1,136 @@
+{
+  "_说明": "程序占位（work/act3_boss_art/build_actors.mjs 生成，重跑整份覆盖本目录；说明 doc/twin-spire/dev/第三幕首领_程序演员_v1.md）。阶段一「冰封之躯」：被厚冰和深海生物（藤壶、管虫、冷蓝小水母）包裹的修长巨像，深灰石板色的身躯外一层厚冰壳，冰盔没有脸，肩后一圈尖冰棱；胸口一颗冷蓝的心（不规则晶体）；不露白色几何。 分离肢体档（同 ise）：每个部件挂自己的骨骼、各自漂浮，动作模块 beast，坐标 = ref 像素；阶段二辉光由 stage_adapter setPhase 给。生图到位后按第一幕敌人接入流程（图层分离件 → 演员）替换。",
+  "v": 1,
+  "id": "jian",
+  "name": "守门者·缄",
+  "kind": "enemy",
+  "cls": "B",
+  "ref": "work/act3_boss_art/build_actors.mjs#jian",
+  "refSize": [1536,1536],
+  "scale": 0.69,
+  "faceDrawn": -1,
+  "fit": {"foot":[760,1500],"top":94,"k":0.95},
+  "range": "ranged",
+  "motion": "beast",
+  "bones": [
+    {"name":"root","parent":null,"x":760,"y":1500,"tx":760,"ty":1240},
+    {"name":"body","parent":"root","x":760,"y":930,"tx":760,"ty":300},
+    {"name":"torso","parent":"body","x":760,"y":930,"tx":760,"ty":590},
+    {"name":"lower","parent":"body","x":770,"y":930,"tx":770,"ty":1430},
+    {"name":"spikes","parent":"torso","x":760,"y":620,"tx":760,"ty":380},
+    {"name":"head","parent":"torso","x":750,"y":560,"tx":750,"ty":300},
+    {"name":"heart","parent":"torso","x":744,"y":704,"tx":744,"ty":640},
+    {"name":"armL","parent":"torso","x":610,"y":622,"tx":500,"ty":1078},
+    {"name":"armR","parent":"torso","x":900,"y":620,"tx":950,"ty":1080},
+    {"name":"mote0","parent":"body","x":466,"y":520,"tx":466,"ty":440},
+    {"name":"mote1","parent":"body","x":1066,"y":760,"tx":1066,"ty":680}
+  ],
+  "parts": [
+    {"name":"spikes","x":418,"y":355,"w":715,"h":341,"z":0,"bone":"spikes"},
+    {"name":"armR","x":844,"y":570,"w":173,"h":644,"z":1,"bone":"armR"},
+    {"name":"lower","x":615,"y":893,"w":310,"h":599,"z":2,"bone":"lower"},
+    {"name":"torso","x":529,"y":476,"w":432,"h":499,"z":3,"bone":"torso"},
+    {"name":"head","x":615,"y":75,"w":269,"h":472,"z":4,"bone":"head"},
+    {"name":"heart","x":626,"y":562,"w":244,"h":286,"z":5,"bone":"heart"},
+    {"name":"armL","x":442,"y":572,"w":218,"h":640,"z":6,"bone":"armL"},
+    {"name":"mote0","x":393,"y":447,"w":146,"h":153,"z":7,"bone":"mote0"},
+    {"name":"mote1","x":1004,"y":698,"w":124,"h":131,"z":8,"bone":"mote1"}
+  ],
+  "anchors": {
+    "foot": {"bone":"root","x":760,"y":1500},
+    "chest": {"bone":"heart","x":744,"y":704},
+    "head": {"bone":"root","x":750,"y":55},
+    "hit": {"bone":"heart","x":744,"y":704},
+    "hand": {"bone":"armL","x":500,"y":1100}
+  },
+  "faces": {"part":"torso","blink":null,"items":{}},
+  "shadow": {"w":420,"a":0.35},
+  "actions": {
+    "idle": {
+      "dur": 3.8,
+      "p": {
+        "waves": [
+          {"bone":"body","ch":"fy","amp":10,"period":3.8,"shape":"heave"},
+          {"bone":"lower","ch":"rot","amp":0.02,"period":3.8,"phase":0.8},
+          {"bone":"torso","ch":"sy","amp":0.008,"bias":-0.004,"period":3.8,"shape":"heave"},
+          {"bone":"head","ch":"rot","amp":0.02,"period":4.6,"phase":1},
+          {"bone":"heart","ch":"sx","amp":0.06,"period":1.3,"shape":"bounce"},
+          {"bone":"heart","ch":"sy","amp":0.06,"period":1.3,"shape":"bounce"},
+          {"bone":"armL","ch":"rot","amp":0.025,"period":3.8,"phase":1.4},
+          {"bone":"armR","ch":"rot","amp":-0.02,"period":3.8,"phase":2.4},
+          {"bone":"spikes","ch":"sy","amp":0.01,"period":3.8,"phase":0.4},
+          {"bone":"mote0","ch":"fy","amp":20,"period":2.6},
+          {"bone":"mote0","ch":"fx","amp":10,"period":3.4,"phase":1},
+          {"bone":"mote1","ch":"fy","amp":18,"period":2.9,"phase":2},
+          {"bone":"mote1","ch":"fx","amp":-10,"period":3.7,"phase":0.5}
+        ]
+      }
+    },
+    "attack": {
+      "dur": 1.1,
+      "hit": 0.55,
+      "stop": 0.12,
+      "p": {
+        "keys": {
+          "armL": [
+            [0,0,0,0,1,1],
+            [0.32,-1.1,0,-40,1,1,"io"],
+            [0.55,0.55,80,30,1,1,"in3"],
+            [0.7,0.45,70,24,1,1,"out"],
+            [1.1,0,0,0,1,1,"io"]
+          ],
+          "torso": [[0,0,0,0,1,1],[0.32,-0.08,-20,-10,1,1,"io"],[0.55,0.1,40,10,1,1,"in3"],[1.1,0,0,0,1,1,"io"]],
+          "head": [[0,0,0,0,1,1],[0.32,-0.06,0,0,1,1,"io"],[0.55,0.08,0,0,1,1,"in3"],[1.1,0,0,0,1,1,"io"]],
+          "heart": [[0,0,0,0,1,1],[0.5,0,0,0,1,1],[0.58,0,0,0,1.35,1.35,"out3"],[1,0,0,0,1,1,"io"]]
+        },
+        "out": {"flash":[[0.5,0],[0.55,0.28,"out"],[0.72,0,"in"]]}
+      }
+    },
+    "hit": {
+      "dur": 0.45,
+      "p": {
+        "heavy": 1.5,
+        "blocked": 0.45,
+        "keys": {"torso":[[0,0,0,0,1,1],[0.06,-0.05,-24,0,1,1,"out"],[0.45,0,0,0,1,1,"io"]]},
+        "osc": [
+          {"bone":"spikes","ch":"rot","amp":0.04,"period":0.2,"decay":9},
+          {"bone":"armL","ch":"rot","amp":0.06,"period":0.26,"decay":8},
+          {"bone":"armR","ch":"rot","amp":-0.05,"period":0.26,"decay":8}
+        ],
+        "out": {"flash":[[0,0.7],[0.05,0.7],[0.14,0,"in"]]}
+      }
+    },
+    "cast": {
+      "dur": 0.9,
+      "hit": 0.45,
+      "p": {
+        "keys": {
+          "heart": [[0,0,0,0,1,1],[0.35,0,0,0,0.9,0.9,"io"],[0.45,0,0,0,1.4,1.4,"out3"],[0.9,0,0,0,1,1,"io"]],
+          "spikes": [[0,0,0,0,1,1],[0.45,0,0,-10,1.06,1.1,"out3"],[0.9,0,0,0,1,1,"io"]],
+          "torso": [[0,0,0,0,1,1],[0.35,0,0,8,1,1,"io"],[0.45,0,0,-18,1,1,"out3"],[0.9,0,0,0,1,1,"io"]]
+        },
+        "out": {"flash":[[0.35,0],[0.45,0.4,"out"],[0.7,0,"in"]]}
+      }
+    },
+    "down": {"dur":0.6,"end":"down","p":{"out":{"air":[[0,0],[0.6,60,"io"]],"alpha":[[0,1],[0.6,0.55,"io"]]}}},
+    "revive": {"dur":0.5,"p":{"out":{"air":[[0,60],[0.5,0,"io"]],"alpha":[[0,0.55],[0.5,1,"io"]]}}},
+    "move": {"dur":0.4,"p":{}},
+    "death": {
+      "dur": 1.6,
+      "end": "dead",
+      "p": {
+        "keys": {
+          "body": [[0,0,0,0,1,1],[0.2,0,0,-10,1,1,"out"],[1.6,0.06,0,240,1,1,"in"]],
+          "head": [[0,0,0,0,1,1],[1.6,0.4,-40,60,1,1,"in"]],
+          "armL": [[0,0,0,0,1,1],[1.6,0.5,30,80,1,1,"in"]],
+          "armR": [[0,0,0,0,1,1],[1.6,-0.4,-20,80,1,1,"in"]],
+          "spikes": [[0,0,0,0,1,1],[1.6,0,0,-60,1.1,0.7,"in"]],
+          "heart": [[0,0,0,0,1,1],[0.3,0,0,0,1.4,1.4,"out"],[1.6,0,0,0,0.2,0.2,"in"]],
+          "mote0": [[0,0,0,0,1,1],[1.6,0,-60,-200,1,1,"out"]],
+          "mote1": [[0,0,0,0,1,1],[1.6,0,60,-220,1,1,"out"]]
+        },
+        "out": {"flash":[[0,0.9],[0.12,0.9],[0.4,0,"in"]],"alpha":[[0,1],[0.5599999999999999,1],[1.6,0,"in"]]}
+      }
+    }
+  }
+}

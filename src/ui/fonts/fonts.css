@@ -1,0 +1,12 @@
+/* 随包字体（UI 视觉系统 v2，全部 SIL OFL 1.1，见同目录 THIRD_PARTY.md）。
+ * 族名 TS Sans / TS Serif / TS Num：子集是"修改版"，不冒用原名。字表 = 游戏 src 全部文案（charset.txt）；
+ * 缺字检查 node tools/fonts/check.mjs（npm run build 前自动跑），补字 node tools/fonts/charset.mjs --write && python -P tools/fonts/build.py。
+ * font-display: swap —— 到位前先用回退链（雅黑 / 苹方）显示；src/ui/fonts/load.js 在启动时主动加载，__ready 前等它（最多 3 秒）。
+ * 字重映射：TS Sans 500 文件同时接管 500–700（遗留的 700 会显示成 Medium，不再出现伪粗体）。
+ * 字面度量：思源的 hhea 上下伸是 1.16 / 0.288 em（内容区 1.448 em，比雅黑高约 10%），`line-height: 1` 的定高盒子里文字会"溢出"约 4px、
+ *   上下不居中 → ascent / descent 改成 92% / 16%（汉字字身 0.88 / 0.12 em 正好居中，拉丁降部 ≤ 0.16 em 不被裁）。 */
+@font-face { font-family: "TS Sans"; src: url("./TSSans-400.woff2") format("woff2"); font-weight: 100 400; font-style: normal; font-display: swap; ascent-override: 92%; descent-override: 16%; line-gap-override: 0%; }
+@font-face { font-family: "TS Sans"; src: url("./TSSans-500.woff2") format("woff2"); font-weight: 500 900; font-style: normal; font-display: swap; ascent-override: 92%; descent-override: 16%; line-gap-override: 0%; }
+@font-face { font-family: "TS Serif"; src: url("./TSSerif-600.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; ascent-override: 92%; descent-override: 16%; line-gap-override: 0%; }
+@font-face { font-family: "TS Num"; src: url("./TSNum-500.woff2") format("woff2"); font-weight: 100 500; font-style: normal; font-display: swap; unicode-range: U+0020-007E, U+00B7, U+00D7, U+00F7, U+2013-2014, U+2212; }
+@font-face { font-family: "TS Num"; src: url("./TSNum-600.woff2") format("woff2"); font-weight: 600 900; font-style: normal; font-display: swap; unicode-range: U+0020-007E, U+00B7, U+00D7, U+00F7, U+2013-2014, U+2212; }
