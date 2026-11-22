@@ -65,7 +65,7 @@ function paletteLUT(S) {
 
 // ———————————————————————— 几何 ————————————————————————
 const xfp = (poly, xf) => (xf ? poly.map(([x, y]) => [(x - xf.ox) * xf.s, (y - xf.oy) * xf.s]) : poly);
-function polyMask(w, h, polys, xf, m = new Uint8Array(w * h)) {
+export function polyMask(w, h, polys, xf, m = new Uint8Array(w * h)) {
   for (let poly of polys || []) {
     poly = xfp(poly, xf);
     let x0 = w, y0 = h, x1 = 0, y1 = 0;
@@ -199,6 +199,8 @@ export function hairMask(img, cfg = {}, P = MASK) {
         if (A[0] - g <= B[2] && B[0] - g <= A[2] && A[1] - g <= B[3] && B[1] - g <= A[3]) { stars[a] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]; stars.splice(b, 1); merged = true; }
       }
     }
+    // 手标 dropStar（点）：落在这些点上的自动星框作废——发顶高光 / 纱后低色度的头发也会被认成"银灰块"（坑 RC15），框里闭运算把整块头发留成金色
+    if (cfg.dropStar) for (let s = stars.length - 1; s >= 0; s--) { const b = stars[s]; if (cfg.dropStar.some(([x, y]) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3])) stars.splice(s, 1); }
     if (process.env.HAIR_DEBUG) console.log("stars", stars.map((b) => b.map(Math.round)));
     // 星面上有金色反光（发色同色段），只按颜色保护会把星染掉一半：框内对银灰像素做闭运算（半径 starClose·F）连成星形实心块，块内全保留
     const rC = Math.max(2, Math.round(P.starClose * F));
@@ -207,6 +209,14 @@ export function hairMask(img, cfg = {}, P = MASK) {
       const sil = new Uint8Array(lw * lh);
       for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) if (cls[(Y0 + y) * w + X0 + x] === 8) sil[y * lw + x] = 1;
       const dl = dilate(sil, lw, lh, rC), inv = Uint8Array.from(dl, (v) => 1 - v), notClosed = dilate(inv, lw, lh, rC);   // 闭运算 = 腐蚀(膨胀)；腐蚀 = 非(膨胀(非))
+      let nG = 0, nW = 0;
+      for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
+        if (notClosed[y * lw + x]) continue; const i = (Y0 + y) * w + X0 + x; if (data[i * 4 + 3] < 8) continue;
+        if (cls[i] === 8) { nG++; continue; }
+        const [, A, B] = toLab(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]), C = Math.hypot(A, B), H = hueOf(A, B);
+        if (C >= 8 && H >= 35 && H <= 105) nW++;
+      }
+      if (process.env.HAIR_DEBUG) console.log("starbox", [ax, ay, bx, by].map(Math.round).join(","), "gray", nG, "warm", nW, (nG / (nG + nW || 1)).toFixed(2));
       for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
         const i = (Y0 + y) * w + X0 + x; if (data[i * 4 + 3] < 8) continue;
         const [, A, B] = toLab(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]), C = Math.hypot(A, B), H = hueOf(A, B);
@@ -381,6 +391,7 @@ export function hairMask(img, cfg = {}, P = MASK) {
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = keep[i] ? 0 : Math.min(1, m[i] > 0 ? Math.max(bl[i], m[i] * 0.85) : bl[i] * 0.6) * (1 - ex[i]);
   out.cls = cls; out.brow = brow;
+  if (cfg.wantComps) out.comps = comps.filter((c) => !c.taken).map((c) => ({ area: c.area, L: c.L, C: c.C, H: c.H, metal: c.metal, open: c.open, px: c.px }));   // 诊断：没被收的可通行块（work/hair_silver/r4/cands.mjs 找漏染发束用）
   return out;
 }
 
@@ -467,7 +478,14 @@ const HINTS = {
   // 卡图：和发色同色、又直接贴着头发的金饰（剑格、金光环、金盾），2026-11-21 逐张看"持剑的手"周围确认
   card_breakStar: { exclude: [rect(350, 630, 545, 845)] },
   card_meteorSlash: { exclude: [rect(740, 245, 870, 355)] },
-  card_fallingStar: { exclude: [rect(440, 210, 535, 350)] },
+  // 剑格、刃尖和护手按金属外缘走。矩形上沿曾把剑背弯发从 y=210 处切成银、金两截。
+  card_fallingStar: { exclude: [
+    [[442,212],[456,222],[471,226],[470,240],[475,249],[489,255],[501,245],[506,253],
+      [521,248],[527,240],[531,239],[536,246],[559,238],[559,277],[540,284],[530,286],
+      [521,292],[534,306],[523,311],[514,309],[518,324],[526,324],[527,332],[532,349],
+      [506,341],[492,347],[492,332],[480,315],[476,321],[473,305],[466,282],[450,275],
+      [452,269],[444,266],[440,259],[449,260],[451,263],[442,250],[440,243],[443,237]],
+  ] },
   card_starChase: { exclude: [rect(655, 280, 750, 372), [[700, 360], [722, 382], [692, 432], [620, 462], [562, 467], [557, 428], [620, 413], [680, 383]]] },
   card_haloCounter: { exclude: [rect(700, 60, 1130, 600), rect(745, 565, 840, 670)] },
   card_oathCrown: { exclude: [circ(990, 420, 182), circ(340, 660, 128), rect(335, 765, 405, 845)] },
@@ -478,6 +496,56 @@ const HINTS = {
   face_worried: { exclude: [rect(410, 1040, 600, 1245)] },   // 左肩甲（金）
   face_resolute: { exclude: [[[690, 1090], [800, 1090], [800, 1190], [690, 1190]]] },   // 胸口金星
 };
+// 第四轮（2026-11-22，制作人反馈星落斩剑柄旁一撮黄毛）：逐张跑 work/hair_silver/r4/cands.mjs 找"没被收的可通行块"、人工判是不是头发后补的种子，
+// 以及逐张看躯干放大图查出来的金饰误染。和 HINTS 同名字段是**追加**（不覆盖上面的手标）。漏染多数是两类：
+//   ① 被排除框 / 手臂 / 剑切开、离主发远的整片发束（星落斩剑柄左上那一大片、极光穿刺抬臂下那一片、回响头侧被手挡住的一片）；
+//   ② 透过半透明披纱看到的头发（色度被纱压低、又被纱的描线切碎，桥接 / 发束规则都不收）——几乎每张卡腋下都有一块。
+const HINTS_R4 = {
+  card_fallingStar: { seeds: [[312, 246], [513, 193], [1118, 586], [858, 665], [268, 433], [350, 403], [750, 548]] },   // 剑柄左上飘起的大片发丝 + 一缕 / 右侧发梢 / 剑首下方卷起的一缕 / 臂后纱下 / 腋下垂下的一缕
+  card_fullMoon: { seeds: [[692, 740], [648, 654], [735, 739], [929, 751]] },        // 腋下纱后发 + 右侧发缕
+  card_starMark: { seeds: [[613, 829], [615, 202], [898, 602], [83, 483], [751, 661], [765, 594]] },   // 头顶（剑身横穿切开）+ 纱后 + 卷发梢
+  card_breakStar: { seeds: [[464, 921], [602, 777]] },
+  card_morningOath: { seeds: [[1059, 569], [1066, 470], [607, 646], [875, 650], [928, 370]] },   // 右侧垂发两束 + 纱后
+  card_auroraPierce: { seeds: [[815, 602], [430, 708], [443, 625], [665, 551], [377, 660]], exclude: [rect(925, 380, 1296, 800)], glow: [strokePoly([[740, 790], [800, 745], [870, 694], [935, 647]], 20)] },   // 抬臂下整片垂发（和右边的星光拖尾连成一块：拖尾排除 + 交界处 glow 带）
+  card_starDance: { seeds: [[635, 595], [613, 184]] },
+  card_echoCall: { seeds: [[816, 238], [322, 423]] },   // 头侧被手挡住的一整片
+  card_swordMomentum: { seeds: [[712, 468], [610, 672], [251, 581], [863, 694], [894, 598]] },
+  card_dawnStrike: { seeds: [[1051, 496], [722, 607]] },   // 注意：左上那道白弧是刀光，不是发丝（试过种子 [458,316]，整道弧被染）
+  card_watchOath: { seeds: [[608, 610], [325, 662], [214, 597], [153, 559], [591, 227], [543, 514]] },
+  card_meteorSlash: { seeds: [[521, 523], [931, 330]] },
+  card_starRing: { seeds: [[640, 509], [715, 370], [790, 319], [618, 456], [642, 462]] },
+  card_boomerang: { seeds: [[592, 531], [813, 420], [593, 385]], exclude: [rect(630, 368, 672, 400)] },   // + 胸前金星（之前被染成银）
+  card_riftPierce: { seeds: [[975, 404], [654, 528], [687, 464]] },   // 脸右侧一整片
+  card_stepUp: { seeds: [[1002, 384], [737, 392], [931, 395], [1057, 347], [708, 455], [379, 465]] },   // 星图圆盘后面的头发
+  card_haloCounter: { seeds: [[680, 474], [687, 142]] },
+  card_shieldBash: { seeds: [[605, 571], [214, 669], [611, 215]] },
+  card_inspire: { seeds: [[673, 570], [700, 523], [1199, 588]] },
+  card_gatherStar: { seeds: [[266, 434], [560, 516], [318, 357]] },
+  card_starChase: { seeds: [[333, 630]] },
+  card_dustPoke: { seeds: [[535, 224]] },
+  card_purgeSlash: { seeds: [[548, 548], [751, 561], [112, 500], [520, 507], [665, 425]] },
+  card_chainGuard: { seeds: [[249, 331], [630, 479], [1137, 549]] },
+  card_starGrant: { seeds: [[207, 547], [691, 521], [915, 263]], exclude: [strokePoly([[130, 500], [100, 540], [90, 600], [100, 680], [140, 740], [190, 800], [260, 870], [340, 920], [420, 960]], 18)], glow: [strokePoly([[130, 500], [180, 485], [240, 478], [300, 480]], 14)] },   // 左侧发束和光弧连成一块
+  card_dawnCombo: { seeds: [[367, 707], [920, 432], [204, 510], [587, 343], [1000, 560], [1015, 640]], glow: [strokePoly([[150, 370], [250, 417], [380, 460], [500, 500], [585, 527]], 18), strokePoly([[955, 700], [1000, 750], [1040, 800]], 18), strokePoly([[90, 270], [180, 280], [283, 300], [380, 345], [460, 400]], 16)], exclude: [strokePoly([[585, 527], [700, 567], [900, 667], [955, 700]], 14), circ(1083, 850, 55), strokePoly([[1130, 890], [1290, 1005]], 14)] },   // 金色斜劈光带 + 左上弯光：之前整道被染成银（第四轮发现）。压在头发上的段用 glow（带内只留亮光），压在身上的中段、星芒、尾端整块排除；光带把右侧垂发切开了，右侧补种子
+  card_oathCrown: { seeds: [[596, 586]] },
+  card_heavenFall: { seeds: [[541, 619], [803, 680], [205, 452]] },
+  card_starSky: { seeds: [[666, 626], [472, 643], [117, 617], [364, 715], [89, 650], [66, 548]] },
+  select_full: { seeds: [[626, 621], [381, 747]] },
+  face_happy: { seeds: [[589, 1421]], exclude: [circ(1045, 1308, 46)] },   // 腰前金星（之前被染成银）
+  face_calm: { seeds: [[592, 1434], [772, 1066], [1155, 544]], exclude: [[[340, 990], [420, 1075], [470, 1060], [480, 1200], [330, 1195], [290, 1165], [295, 1060]], circ(1048, 1317, 40)] },   // 胸前辫梢 + 右侧发缕；左肩甲、腰前金星（之前被染成银）
+  face_worried: { seeds: [[775, 1419], [1159, 454], [1348, 552]] },   // 右侧飘出的发缕
+  face_surprised: { seeds: [[977, 1461]], exclude: [rect(700, 1200, 805, 1310), rect(420, 1285, 615, 1515)] },   // 胸口金星、V 形金饰（之前被染成银）
+  face_hurt: { seeds: [[495, 1457], [336, 976]], exclude: [rect(770, 995, 870, 1115)], force: [strokePoly([[1262, 730], [1300, 768], [1330, 810], [1350, 860], [1362, 905]], 22)] },   // 吊坠金托（之前被染成银）；右侧飘出的一缕（和旁边的菱形闪光连成一块，用 force 带只染发色）
+  face_resolute: { exclude: [rect(590, 905, 735, 1068), strokePoly([[735, 912], [760, 940], [785, 968]], 8)] },   // 吊坠金框 + 右侧金链（之前被染成银）
+};
+// 作废的自动星框（框中心点；work/hair_silver/r4/stars.mjs 逐框看过：框里没有星形发饰、产物里留了一块金 / 奶黄的发顶或纱后头发）
+const DROP_STAR_R4 = {
+  select_full: [[691, 170]], face_surprised: [[1225, 685]], card_starDance: [[617, 214]], card_dawnStrike: [[631, 276]], card_watchOath: [[591, 229]],
+  card_meteorSlash: [[445, 141]], card_starBrand: [[747, 112], [634, 239]], card_boomerang: [[523, 55]], card_riftPierce: [[788, 159]], card_fallingStar: [[819, 319]],
+  card_haloCounter: [[643, 245]], card_shieldBash: [[297, 359]], card_inspire: [[721, 205]], card_gatherStar: [[620, 140]], card_starChase: [[317, 211]],
+  card_dustPoke: [[522, 382]], card_purgeSlash: [[614, 172]], card_chainGuard: [[738, 79]], card_dawnCombo: [[659, 302]], card_heavenFall: [[481, 245]], card_starSky: [[441, 249]],
+};
+for (const [k, v] of Object.entries(DROP_STAR_R4)) HINTS_R4[k] = { ...(HINTS_R4[k] || {}), dropStar: v };
 export async function targets(ROOT) {
   const T = {};
   T.sd = { group: "trial", src: ARTDIR + "锚点_v1/lutia_sd_01.png", ...SD, label: "Q 版源图" };
@@ -490,6 +558,7 @@ export async function targets(ROOT) {
   const { FIGURES } = await import(pathToFileURL(path.join(ROOT, "src/battle/cards/art/figures.js")).href);
   for (const [id, f] of Object.entries(FIGURES)) if (/lutia/.test(f.file)) T["card_" + id] = { group: "card", src: ARTDIR + "卡图_v1/" + f.file, eye: f.eye, chin: f.chin, label: "卡图 " + id, card: true };
   for (const [k, hnt] of Object.entries(HINTS)) if (T[k]) Object.assign(T[k], hnt);
+  for (const [k, hnt] of Object.entries(HINTS_R4)) if (T[k]) for (const [f, v] of Object.entries(hnt)) T[k][f] = [...(T[k][f] || []), ...v];
   for (const t of Object.values(T)) if (!t.out && t.group !== "trial") t.out = t.src.replace(/\.png$/i, "_silver.png");
   return T;
 }
@@ -545,15 +614,17 @@ if (isMain) {
 // ———————————————————————— 对比页 ————————————————————————
 // 每类挑 2–3 张：原图 | 遮罩 | 银白 B（落地版），另附头部 1:1 放大；游戏内实拍放 img/battle_*.png 等（work/shots/hair_silver_*.png 拷来）。
 export function pagePick() { return [
+  ["星落斩（游戏内名「坠星重斩」）· 剑柄旁的发束", ["card_fallingStar"]],
+  ["其他卡图", Object.keys(HINTS_R4).filter(k => k.startsWith("card_") && k !== "card_fallingStar")],
   ["Q 版（战场骨骼小人）", ["sd", "actor_head", "actor_hair_back"]],
   ["立绘（选角卡）", ["select_full"]],
-  ["表情图（剧情 / 胸像）", ["face_happy", "face_hurt", "face_worried"]],
-  ["大招切入图", ["ub"]],
-  ["卡图（含 2026-11-21 第三轮精修：头顶发旋 / 辫子 / 剑格）", ["card_fallingStar", "card_breakStar", "card_swordMomentum", "card_starRing", "card_fullMoon", "card_chainGuard"]],
+  ["表情图（剧情 / 胸像）", ["face_happy", "face_hurt", "face_worried", "face_resolute", "face_surprised", "face_calm"]],
+  ["大招与切入共用立绘", ["ub"]],
 ]; }
 function buildPage(dir, T, U) {
   const IMG = path.join(dir, "img"); fs.mkdirSync(IMG, { recursive: true });
-  for (const f of fs.readdirSync(IMG)) if (!/^shot_/.test(f)) fs.rmSync(path.join(IMG, f));
+  const countsFile = U.R("work/hair_silver/r4/edge_counts.json");
+  const counts = fs.existsSync(countsFile) ? JSON.parse(fs.readFileSync(countsFile, "utf8")) : {};
   let rows = "";
   for (const [title, keys] of pagePick()) {
     rows += `<section class="row"><h2>${title}</h2>`;
@@ -564,17 +635,37 @@ function buildPage(dir, T, U) {
       const sv = (n, im) => (U.writePng(path.join(IMG, `${k}_${n}.png`), im), `img/${k}_${n}.png`);
       const pc = (im) => (t.whole || img.w < 400 ? (img.w < 400 ? U.resize(im, im.w * 2, im.h * 2) : im) : U.thumb(im, 760));
       const cell = (src, cap) => `<figure><a href="${src}" target="_blank"><img src="${src}" loading="lazy"></a><figcaption>${cap}</figcaption></figure>`;
-      rows += `<h3>${t.label}　<small>${path.basename(t.src)} → ${t.out ? path.basename(t.out) : "（只作对照）"}</small></h3><div class="grid">${cell(sv("orig", pc(img)), "原图")}${cell(sv("mask", pc(U.vizMask(img, mask))), "遮罩（品红 = 染色权重）")}${cell(sv("B", pc(out)), "银白 B（落地）")}</div>`;
-      if (t.eye && !t.whole) {
-        const F = t.chin - t.eye[1], zx = Math.max(0, Math.round(t.eye[0] - 1.9 * F)), zy = Math.max(0, Math.round(t.eye[1] - 1.6 * F)), zw = Math.min(img.w - zx, Math.round(3.8 * F)), zh = Math.min(img.h - zy, Math.round(3.4 * F));
+      const review = HINTS_R4[k], prevFile = U.R(`work/hair_silver/r4/before/${k}.png`);
+      const before = review && fs.existsSync(prevFile) ? U.readPng(prevFile) : null;
+      const previous = (tag, render) => {
+        if (before) return sv(tag, render(before));
+        if (review && fs.existsSync(path.join(IMG, k + "_" + tag + ".png"))) return `img/${k}_${tag}.png`;
+        return null;
+      };
+      const prev = previous("before", pc), count = counts[k];
+      const points = review ? [...(review.seeds || []), ...(review.dropStar || [])] : [];
+      const locations = points.map(p => "(" + p.join(", ") + ")").join("、");
+      rows += `<h3>${t.label}　<small>${path.basename(t.src)}</small></h3>`;
+      if (k === "card_fallingStar" && fs.existsSync(path.join(IMG, "fallingStar_game_before.webp"))) {
+        fs.copyFileSync(U.R("assets/cards/fallingStar.webp"), path.join(IMG, "fallingStar_game_after.webp"));
+        rows += `<div class="grid two game">${cell("img/fallingStar_game_before.webp", "游戏卡图局部 · 旧包")}${cell("img/fallingStar_game_after.webp", "游戏卡图局部 · 本轮")}</div>`;
+      }
+      if (count) rows += `<p>旧发区边缘的浅金候选像素　${count.before} → ${count.after}</p>`;
+      if (k === "face_resolute") rows += "<p>本张修正胸前吊坠金框和右侧金链的保护范围。</p>";
+      if (locations) rows += `<details><summary>复核位置（原图左上为原点）</summary><p>${locations}</p></details>`;
+      rows += `<div class="grid">${cell(prev || sv("orig", pc(img)), prev ? "修前 · 上一版暖银白" : "原始金发")}${cell(sv("B", pc(out)), "本轮暖银白")}${cell(sv("mask", pc(U.vizMask(img, mask))), "品红为染色范围")}</div>`;
+      if (k === "card_fallingStar" || (!t.card && t.eye && !t.whole)) {
+        const F = t.chin - t.eye[1], focus = k === "card_fallingStar";
+        const zx = focus ? 200 : Math.max(0, Math.round(t.eye[0] - 1.9 * F)), zy = focus ? 85 : Math.max(0, Math.round(t.eye[1] - 1.6 * F)), zw = focus ? 690 : Math.min(img.w - zx, Math.round(3.8 * F)), zh = focus ? 435 : Math.min(img.h - zy, Math.round(3.4 * F));
         const crop = (im) => { const c = { w: zw, h: zh, data: new Uint8Array(zw * zh * 4) }; for (let y = 0; y < zh; y++) c.data.set(im.data.subarray(((zy + y) * im.w + zx) * 4, ((zy + y) * im.w + zx + zw) * 4), y * zw * 4); return zw > 520 ? U.resize(c, 520, Math.round((zh * 520) / zw)) : c; };
-        rows += `<div class="grid zoom">${cell(sv("zo", crop(img)), "头部放大 · 原图")}${cell(sv("zm", crop(U.vizMask(img, mask))), "遮罩")}${cell(sv("zb", crop(out)), "银白 B")}</div>`;
+        const zprev = previous("zoom_before", crop);
+        rows += `<div class="grid zoom">${cell(zprev || sv("zo", crop(img)), zprev ? "局部 · 修前" : "局部 · 原图")}${cell(sv("zb", crop(out)), "同一位置 · 本轮")}${cell(sv("zm", crop(U.vizMask(img, mask))), "局部遮罩")}</div>`;
       }
     }
     rows += `</section>`;
   }
   const shots = fs.readdirSync(IMG).filter((f) => /^shot_/.test(f)).sort();
-  const shotRow = shots.length ? `<section class="row"><h2>游戏内实拍</h2><div class="grid two">${shots.map((f) => `<figure><a href="img/${f}" target="_blank"><img src="img/${f}" loading="lazy"></a><figcaption>${f.replace(/^shot_|\.png$/g, "")}</figcaption></figure>`).join("")}</div></section>` : "";
+  const shotRow = shots.length ? `<section class="row"><h2>上一轮游戏内实拍（11 月 21 日）</h2><div class="grid two">${shots.map((f) => `<figure><a href="img/${f}" target="_blank"><img src="img/${f}" loading="lazy"></a><figcaption>${f.replace(/^shot_|\.png$/g, "")}</figcaption></figure>`).join("")}</div></section>` : "";
   const rep = (() => { try { return JSON.parse(fs.readFileSync(U.R("work/hair_silver/report.json"), "utf8")); } catch { return {}; } })();
   const nP = Object.values(rep).filter((r) => r.pass).length, nA = Object.keys(rep).length;
   const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>露缇亚 · 银白发（B 暖银白）落地对比</title><style>
@@ -587,7 +678,9 @@ figure{margin:0;background:repeating-conic-gradient(#2a3040 0 25%,#323a4d 0 50%)
 body.light figure{background:repeating-conic-gradient(#fff 0 25%,#e4e6ec 0 50%) 0 0/20px 20px}body.navy figure{background:#0e1830}
 figure img{display:block;width:100%;height:auto}figcaption{font-size:12px;padding:3px 8px;background:#0006;color:#fff}
 .sum{padding:10px 24px;max-width:1200px;opacity:.9}
-</style></head><body><header><h1>露缇亚 · 银白发落地对比（B 暖银白 · 珍珠 / 淡紫，制作人 2026-11-21 定）</h1><div class="bar"><span>底色：</span><button onclick="document.body.className=''">深灰格</button><button onclick="document.body.className='light'">浅色格</button><button onclick="document.body.className='navy'">深夜蓝</button><span style="opacity:.7">点图看大图；每类挑 2–3 张，全量 ${nA} 张自动检查 ${nP} 张通过（work/hair_silver/report.json）</span></div></header>
+.game{max-width:1050px}.game a{display:block;aspect-ratio:306/185;overflow:hidden}.game a img{width:192.157%;max-width:none;transform:translate(-14.626%,-7.273%)}
+</style></head><body><header><h1>露缇亚 · 暖银白发第四轮复核</h1><p>2026-11-22 第四轮（制作人反馈星落斩 = 坠星重斩 fallingStar 剑柄旁一撮黄毛）：Claude 逐张查 37 张卡图 / 表情 / 立绘并补遮罩，GPT 在 503 中断期间接手过一段（星落斩剑格轮廓），Claude 复核合并后重烘。每组左「修前 · 上一版」、中「本轮」。除漏染发丝外，本轮还把之前被误染成银的金饰改回金色：惊讶的胸口金星和 V 形金饰、平静的左肩甲和腰前金星、开心的腰前金星、吃痛和坚定的吊坠金托、回旋星刃（boomerang）的胸前金星、破晓连锋（dawnCombo）的金色斜劈光带。点击图片可查看大图。</p><div class="bar"><span>底色</span><button onclick="document.body.className=''">深灰格</button><button onclick="document.body.className='light'">浅色格</button><button onclick="document.body.className='navy'">深夜蓝</button><span>自动检查 ${nP} / ${nA}。选角立绘的发梢暗线和 Q 版受击头像的脸缘触发颜色阈值。</span></div></header>
+<p class="sum">计数固定在上一版遮罩外、距主发半个眼到下巴距离以内，扣除皮肤及手标金饰与刀光区域。浅金候选包含部分环境反光，位置需对照原画判读。选角立绘同时用于星录，开心表情同时用于小头像。</p>
 <div class="sum">工具：twin-spire/tools/hair_recolor.mjs（遮罩 = 颜色隶属度 + 连通块自动种子 + 跨描线桥接 + 补洞 + 脸区 + 排除框；染色 = 保留 L* 的渐变映射）。源图不动，产物另存 *_silver.png；骨骼部件原版备份在 art/锚点_v1/lutia_actor_gold/。</div>
 ${rows}${shotRow}</body></html>`;
   fs.writeFileSync(path.join(dir, "index.html"), html);

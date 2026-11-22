@@ -6,7 +6,7 @@
  *   C 坠毁的星舟：两人各给一件 → 收下
  *   D 地图（地图 A，页面落地 v1）：开局在星图总览、点"开始推进"回推进视图；节点数 = 地图节点 + 2；悬停可达节点出说明签与路线；拖动 / ← → 卷动改变节点位置；点可达节点 → 两枚投票针 → 进第 1 层战斗
  *   E 战斗：#ts-stage 显示、#rn-stage 藏起；用 __ts.dispatch 自动打到胜利（speed 0）；"胜利 · 领取奖励"面板 → 点击
- *   F 奖励：两人各选第一张（1P 先把一张送给 2P 再撤回）→ 继续；牌组各 +1；回到地图后有存档
+ *   F 奖励：有卡牌的玩家各选第一张（双方有奖励时先赠予、撤回）；若掉落星露则各自处理，再回地图核对牌组与存档
  *   G 覆盖层：头像徽章展开的小卡里"牌组"按钮打开牌组查看，Esc 关；设置（右上）→ 本局 → 保存并回主菜单 → 继续旅程回到地图
  *   每屏：文字溢出体检（textOverflow）、__errors 为空；截图到 work/shots/run_flow_*.png */
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hoverSel, hitPoint, textOverflow } from './battle_lib.mjs';
@@ -234,17 +234,37 @@ export default async function (page, c) {
   await overflowCheck(page, '奖励');
   await c.shot('reward');
   const before = await runState(page);
-  await clickSel(page, '[data-act="rgift"][data-arg="p1:0"]');
-  check('1P 送出一张：2P 出现第 4 个选项', await page.evaluate(() => !!document.querySelector('[data-ts="rewardSlot"][data-pid="p2"][data-i="r"]')));
-  await c.shot('reward_gift');
-  await clickSel(page, '[data-act="ungift"][data-arg="p1"]');
-  check('撤回后第 4 个选项消失', await page.evaluate(() => !document.querySelector('[data-ts="rewardSlot"][data-pid="p2"][data-i="r"]')));
-  await clickSel(page, '[data-act="rpick"][data-arg="p1:0"]');
-  await clickSel(page, '[data-act="rpick"][data-arg="p2:0"]');
+  check('普通战先发卡牌奖励', before.step.kind === 'card', before.step.kind);
+  const players = ['p1', 'p2'];
+  const cardRecipients = players.filter((pid) => !before.step.cols[pid].none);
+  if (cardRecipients.length === 2) {
+    await clickSel(page, '[data-act="rgift"][data-arg^="p1:"]:not([data-off])');
+    check('1P 送出一张：2P 出现第 4 个选项', await page.evaluate(() => !!document.querySelector('[data-ts="rewardSlot"][data-pid="p2"][data-i="r"]')));
+    await c.shot('reward_gift');
+    await clickSel(page, '[data-act="ungift"][data-arg="p1"]');
+    check('撤回后第 4 个选项消失', await page.evaluate(() => !document.querySelector('[data-ts="rewardSlot"][data-pid="p2"][data-i="r"]')));
+  }
+  for (const pid of cardRecipients) await clickSel(page, `[data-act="rpick"][data-arg="${pid}:0"]`);
   await clickSel(page, '[data-act="rnext"]');
+  const loot = await runState(page);
+  if (loot.step?.t === 'reward' && loot.step.kind === 'item') {
+    for (const pid of players) {
+      if (loot.step.cols[pid].none) continue;
+      const canTake = loot.P[pid].items.includes(null);
+      const action = canTake ? `[data-act="rpick"][data-arg="${pid}:0"]` : `[data-act="rskip"][data-arg="${pid}"]`;
+      await clickSel(page, action);
+      const col = (await runState(page)).step.cols[pid];
+      check(`${pid} 处理星露奖励`, col.done && col.pick === (canTake ? col.opts[0].id : 'skip'), col.pick);
+    }
+    await clickSel(page, '[data-act="rnext"]');
+  }
   check('继续后回地图', await waitScreen(page, 'map'));
   const after = await runState(page);
-  check('两人牌组各 +1', after.P.p1.deck.length === before.P.p1.deck.length + 1 && after.P.p2.deck.length === before.P.p2.deck.length + 1);
+  for (const pid of players) {
+    const expected = cardRecipients.includes(pid) ? 1 : 0;
+    const delta = after.P[pid].deck.length - before.P[pid].deck.length;
+    check(`${pid} 牌组增加 ${expected} 张`, delta === expected, delta);
+  }
   check('金币入账（14–18）', after.P.p1.gold - 75 >= 14 && after.P.p1.gold - 75 <= 18 + 60, after.P.p1.gold);
   check('回到地图自动存档', await page.evaluate(() => !!localStorage.getItem('ts_run_save_v1')));
 
