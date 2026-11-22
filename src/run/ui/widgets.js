@@ -219,8 +219,34 @@ export function topBar(run, center, o) {
   o = o || {};
   const fl = run ? `第 <b>${run.floor}</b> / ${run.map.cols + 1} 层${run.asc ? ` · 进阶 ${run.asc}` : ''}` : '';   // 进阶（局外成长岗 2026-11-21）
   // 右上一组（局内查看岗 2026-11-21）：[页面自己的按钮] [行囊（带字的次按钮，原来的 B4 图标钮在场景上几乎看不见）] [设置]，同一个 flex 容器贴右 24，互不压
-  return `<div class="sm-top ui-p2 pg-top"><span class="act ui-p3">${esc(actOf(run && run.act).roman)}</span><span class="nm">${esc(actOf(run && run.act).name)}</span><span class="fl">${fl}${center ? ' · ' + esc(center) : ''}</span></div>`
+  // 左上一组（局内 UI 岗 2026-11-21，制作人"已拥有的遗物和物品列在顶部"）：[幕名 · 层数胶囊] [1P 遗物排] [2P 遗物排]，同一个 flex 容器贴左 24
+  return `<div class="pg-top-l"><div class="sm-top ui-p2 pg-top"><span class="act ui-p3">${esc(actOf(run && run.act).roman)}</span><span class="nm">${esc(actOf(run && run.act).name)}</span><span class="fl">${fl}${center ? ' · ' + esc(center) : ''}</span></div>${run && o.bar !== false ? relicBarHTML(run) : ''}</div>`
     + `<div class="pg-top-r">${o.right || ''}${bagBtn('me', 'pg-deck')}<button type="button" class="ui-b4 ui-on-dark sm-set" data-act="settings" title="设置（Esc 关闭）">${isvg('settings', { size: 24 })}</button></div>`;
+}
+/**
+ * 顶栏遗物排（局内 UI 岗 2026-11-21；类似杀戮尖塔的遗物栏，快速一览，完整的在行囊里）：两人各一组 = 胸像（识别色环）+ 分档遗物章（relicMedal）一排。
+ * 遗物 + 临时增益（章右下角写还剩几场）都在里面；超过 o.max（缺省 7）件时只留最近的 max − 1 件，末尾一枚"+N"打开行囊遗物页。不滚动。
+ * 章 = 按钮：悬停 / 点按出浮签（data-tipr，局内页 app.showTip；战斗里由战斗桥接 hud 的浮签），点 = 打开行囊对应页。
+ * o.counters = {p1: {核心遗物 id: {used, cap}}, p2: …}（战斗里由 core.selectors.relicCounters 现算）：用完的章压暗；o.size 章边长（缺省 32）；o.idOf(r) = 核心遗物 id。
+ */
+export function relicBarHTML(run, o) {
+  o = o || {};
+  const max = o.max || 7, size = o.size || 32, cnt = o.counters || null;
+  const grp = (p) => {
+    const P = run.P[p], name = charName(P.ch);
+    const items = P.relics.map((r) => ({ r, key: r.id || r.key || r.name, tab: 'relic' }))
+      .concat((P.temp || []).map((t) => ({ r: Object.assign({ rarity: 'common' }, core.RELICS[t.id] || {}, { id: t.id, name: t.name || (core.RELICS[t.id] || {}).name || t.id }), key: t.id, tab: 'sup', left: t.n })));
+    const shown = items.length > max ? items.slice(items.length - (max - 1)) : items, more = items.length - shown.length;
+    const medal = (x) => {
+      const c = cnt && cnt[p] && o.idOf ? cnt[p][o.idOf(x.r)] : null, spent = !!(c && c.used >= c.cap);
+      const note = x.tab === 'sup' ? `临时增益 · 还剩 ${x.left} 场战斗` : c ? (c.cap === 1 ? (spent ? '本场已触发' : '本场还没触发') : `本场还剩 ${c.cap - c.used} / ${c.cap} 次`) : '';
+      return `<button type="button" class="pv-rb-m${spent ? ' is-spent' : ''}" data-act="deck" data-arg="${p}:${x.tab}" data-tipr="${esc(x.key)}" data-tipn="${esc(note)}" data-for="${p}" data-ts="relicBarItem" aria-label="${esc(x.r.name || '')}">${relicMedal(x.r, { size })}${x.tab === 'sup' ? `<i class="pv-rb-n">${x.left}</i>` : ''}</button>`;
+    };
+    return `<div class="pv-rb ts-${p}" data-ts="relicBar" data-pid="${p}" data-n="${items.length}">${bustHTML(P.ch, name, 28, 'pv-rb-av')}`
+      + (items.length ? shown.map(medal).join('') : '<span class="pv-rb-none">暂无遗物</span>')
+      + (more ? `<button type="button" class="pv-rb-more" data-act="deck" data-arg="${p}:relic" data-ts="relicBarMore" title="${esc(name)}还有 ${more} 件：打开行囊看全部"><span>+${more}</span></button>` : '') + '</div>';
+  };
+  return `<div class="pv-rbar${o.cls ? ' ' + o.cls : ''}" data-ts="relicBars">${o.lead || ''}${grp('p1')}${grp('p2')}</div>`;
 }
 /** "行囊"按钮（牌组 / 遗物 / 物资；两人都能看、可切换）：地图、局内各页、战斗右上同一个样子。arg = 'me'（本机座位）/ 'p1' / 'p2'，可带 ':relic' / ':sup'。 */
 export function bagBtn(arg, cls) {

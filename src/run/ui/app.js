@@ -7,10 +7,11 @@
  * 界面模块：src/menu/*（主菜单、模式、建房 / 加入占位、选角、局外星图）与 src/run/ui/screens/*（局内各步骤）。 */
 import { rngOf } from '../rng.js';
 import * as flow from '../flow.js';
-import { relicDef, battleConfig, kindOf } from '../core_adapter.js';
+import { relicDef, battleConfig, kindOf, coreRelicId, rarityName } from '../core_adapter.js';
+import { actOf } from '../acts.js';
 import { SUPPLIES } from '../data/run_data.js';
 import { FAWN_RELIC } from '../events.js';
-import { esc, cardTipHTML, relicTipHTML, mixHint, KINDS, setCardOwner, setCardDeck, cstPanelHTML, cstTipLine } from './widgets.js';
+import { esc, cardTipHTML, relicTipHTML, mixHint, KINDS, setCardOwner, setCardDeck, cstPanelHTML, cstTipLine, relicBarHTML } from './widgets.js';
 import { applyCstAttr } from '../constellation.js';
 import { relicIcon, relicIconKey, relicMedal } from '../../ui/icons.js';
 import { defsSVG } from '../../battle/cards/card.js';
@@ -182,7 +183,25 @@ export function createRunApp(o) {
   // 战斗右上角"设置"：打开设置浮层的"本局"页签（回到主页 / 重打本局 …），盖在战斗上
   if (A.battle && A.battle.onMenu) A.battle.onMenu(() => { if (!battleOn || !A.run) return; A.ov = { t: 'set', tab: 'run' }; renderOv(); });
   // 战斗右上"行囊"（局内查看岗 2026-11-21，制作人 #3）：同一个行囊浮层盖在战斗上，先看当前操作的角色（pid 由战斗桥给）
-  if (A.battle && A.battle.onBag) A.battle.onBag((pid) => { if (!battleOn || !A.run) return; A.ov = { t: 'deck', pid: pid === 'p2' ? 'p2' : 'p1', tab: 'cards', page: 0, sort: 'get' }; renderOv(); });
+  if (A.battle && A.battle.onBag) A.battle.onBag((pid, tab) => { if (!battleOn || !A.run) return; A.ov = { t: 'deck', pid: pid === 'p2' ? 'p2' : 'p1', tab: tab === 'relic' || tab === 'sup' ? tab : 'cards', page: 0, sort: 'get' }; renderOv(); });
+  // 战斗左上的遗物排（局内 UI 岗 2026-11-21）：幕 · 层小签 + 两人遗物章（章 28、每人至多 5 枚，多了"+N"）；本场计数来自 core.selectors.relicCounters（呈现状态）
+  if (A.battle && A.battle.setBar) A.battle.setBar({
+    html(state) {
+      const run = A.run;
+      if (!run) return '';
+      const counters = state ? { p1: core.selectors.relicCounters(state, 'p1'), p2: core.selectors.relicCounters(state, 'p2') } : null;
+      const I = actOf(run.act);
+      return relicBarHTML(run, { max: 5, size: 28, counters, idOf: coreRelicId, cls: 'is-battle', lead: `<span class="ui-p3 pv-rb-act" data-ts="battleFloor" title="${esc(I.name)} · 第 ${run.floor} 层">${esc(I.roman)}<span>第 ${run.floor} 层</span></span>` });
+    },
+    tip(pid, key, state, note) {
+      const r = findRelic(key, pid) || {};
+      if (!r.name) return null;
+      const src = r.boss ? '首领' : r.start ? '起始' : r.supply ? '着陆物资' : '';
+      const lines = [{ name: [rarityName(r.rarity || 'common'), src, r.res ? '共鸣：两人都生效' : ''].filter(Boolean).join(' · '), text: esc(r.text || '') }];
+      if (note) lines.push(/^临时增益 · /.test(note) ? { name: '临时增益', text: esc(note.replace(/^临时增益 · /, '')) } : { name: '本场', text: esc(note) });
+      return { title: r.name, lines };
+    },
+  });
   /**
    * 回到主页（设置 → 本局；防 SL v1 · 2026-11-21）：每一步都已存档，直接回主菜单，"继续旅程"接着这一步（战斗按指令日志重放回原处）。
    * 局域网：主机 = 双方都回主页、房间保留（主机"继续上一局局域网存档"恢复，搭档自动回来）；客户端 = 自己退出房间回主页，主机按断线处理。
@@ -280,8 +299,8 @@ export function createRunApp(o) {
   }
 
   /* ---------- 浮窗（卡牌 / 遗物） ---------- */
-  function findRelic(key) {
-    if (A.run) for (const p of ['p1', 'p2']) for (const r of A.run.P[p].relics) if ((r.id || r.key || r.name) === key) return r;
+  function findRelic(key, pid) {
+    if (A.run) for (const p of pid && A.run.P[pid] ? [pid, pid === 'p1' ? 'p2' : 'p1'] : ['p1', 'p2']) for (const r of A.run.P[p].relics) if ((r.id || r.key || r.name) === key) return r;
     const d = relicDef(key);
     if (d) return { id: key, name: d.name, text: d.text, rarity: d.rarity, res: !!d.res };   // 带 id：还没拿到的遗物浮签也能找到专属图标（relicIcon 按 id 查，测试开发岗报）
     const s = SUPPLIES.find((x) => x.key === key);
@@ -306,8 +325,8 @@ export function createRunApp(o) {
       const cl = forP ? cstTipLine(A.run, forP, id) : '';
       if (cl) h += `<div class="rn-tip-h cst-rm">星座：${esc(cl)}</div>`;
     } else if (el.dataset.tipr) {
-      const r = findRelic(el.dataset.tipr);
-      if (r) h = relicTipHTML(r);
+      const r = findRelic(el.dataset.tipr, el.dataset.for);
+      if (r) h = relicTipHTML(r) + (el.dataset.tipn ? `<div class="rn-tip-u">${esc(el.dataset.tipn)}</div>` : '');   // 顶栏遗物排：临时增益还剩几场 / 战斗计数
     }
     if (!h) return;
     tip.innerHTML = h;

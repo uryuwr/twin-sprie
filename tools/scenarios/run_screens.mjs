@@ -8,7 +8,7 @@
  * 界面：商店（一屏放下）、营地、门前营地、宝箱、分头行动、事件、精英胜利（星匣 → 奖励）、首领胜利（奖励 → 首领遗物 → 碎片 → 虫洞）、结算（胜 / 负）。
  * 另：1P 火枪少女的局内战斗（演员按角色认人、开枪时截三帧看弹道起点与跳字）、首领战（光环 / 意图牌不贴顶边）、
  *     地图存档 → 整页刷新 → 继续旅程 → 能点节点进战斗 → 战斗里再刷新 → 继续旅程回到同一场（防 SL v1：每一步都存，回到存档时的那一步）。 */
-import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hitPoint, textOverflow } from './battle_lib.mjs';
+import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hitPoint, textOverflow, battleBarAudit } from './battle_lib.mjs';
 
 const VW = Number(process.env.W || 1280), VH = Number(process.env.H || 720);
 const TAG = `${VW}x${VH}`;
@@ -67,6 +67,18 @@ async function pageLook(page, label) {
   check(`${TAG} ${label}：page 场景底，无生图地表 / 整条顶栏 / 旧队伍条 / 占位字`, r.scene === 'page' && !r.oldBg && !r.oldBar && !r.ph, r);
   if (r.evArt) check(`${TAG} ${label}：事件主视觉 = 烘焙插画（没有插画的回落程序徽记）`, r.evArt === 'img' || r.evArt === 'emblem', r.evArt);
   if (r.badges) check(`${TAG} ${label}：两枚胸像头像徽章`, r.badges === 2 && r.busts === 2, r);
+  // 顶栏遗物排（局内 UI 岗 2026-11-21）：有眉题胶囊的局内页，左上一组 = 胶囊 + 两人遗物排；件数 = 遗物 + 临时增益；不压右上一组、页面标题
+  const bar = await page.evaluate(() => {
+    const scr = document.getElementById('rn-scr'), l = scr.querySelector('.pg-top-l');
+    if (!l || !window.__run.app.run) return null;
+    const run = window.__run.app.run, st = document.getElementById('rn-stage').getBoundingClientRect(), k = st.width / 1600;
+    const R = (e) => { if (!e) return null; const q = e.getBoundingClientRect(); return q.width ? { l: (q.left - st.left) / k, t: (q.top - st.top) / k, r: (q.right - st.left) / k, b: (q.bottom - st.top) / k } : null; };
+    const hit = (a, c) => !!(a && c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5);
+    const br = R(l), groups = [...l.querySelectorAll('[data-ts="relicBar"]')].map((g) => +g.dataset.n === run.P[g.dataset.pid].relics.length + (run.P[g.dataset.pid].temp || []).length);
+    const hits = ['.pg-top-r', '.rn-hdr h2', '.rn-rw-title b', '.rn-shelf'].filter((s) => hit(br, R(scr.querySelector(s))));
+    return { groups, hits, b: br && Math.round(br.b), r: br && Math.round(br.r) };
+  });
+  if (bar) check(`${TAG} ${label}：顶栏遗物排（两人各一组、件数对、不压右上按钮 / 标题）`, bar.groups.length === 2 && bar.groups.every(Boolean) && !bar.hits.length && bar.b <= 70, bar);
 }
 async function screen(page, c, label, shot) {
   await page.waitForTimeout(450);   // 入场动画
@@ -303,6 +315,8 @@ export default async function (page, c) {
   c.log('首领战顶部：', JSON.stringify(top));
   const minTop = Math.min(...top.items.map((x) => x.top), top.head == null ? 999 : top.head);
   check(`${TAG} 首领战：意图牌 / 光环 / 头顶锚点都在顶栏下面（≥ 顶栏底 + 4）`, minTop >= top.barB + 4, top);
+  const ba = await battleBarAudit(page);
+  check(`${TAG} 首领战：左上遭遇眉题去掉，遗物排不压搭档面板 / 回合数 / 星位盘面板 / 右上按钮`, ba.ok, ba);
   await c.shot(`${TAG}_boss`);
   await checkErrors(page, `${TAG} 首领战`);
 

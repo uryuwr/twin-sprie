@@ -204,10 +204,22 @@
 .ts-stg-i-ext { display: inline-flex; gap: 1px; }
 .ts-stg-i-ext > svg { width: 14px; height: 14px; }
 
+/* ---------- 敌人名字（头顶，意图牌下面；战斗视觉岗 2026-11-22）：同意图牌的无边暗晕 + 瓷白字暗描边，亮底 / 暗底都读得清；首领阶段亮金；字号由 stage 按体型写 ---------- */
+.ts-stg-ename {
+  position: absolute; box-sizing: border-box; pointer-events: none; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-m); white-space: nowrap; line-height: 1;
+  background: radial-gradient(farthest-side, var(--text-halo-dark) 0%, var(--hp-track) 55%, transparent 100%);
+  color: var(--text-on-indigo); font-family: var(--font-ui); font-weight: var(--hv-em, 500);
+  text-shadow: 0 0 3px var(--text-halo-dark), 0 0 1px var(--text-halo-dark);
+}
+.ts-stg-ename[hidden] { display: none; }
+.ts-stg-ename > b { font-weight: inherit; color: var(--gold-bright); }
+
 /* ---------- 世界层迁 GPU（2026-11-21）：统一渲染器画意图牌 / 星痕层数 / 伏星位 / 刻环时（#ts-stage[data-wui]，stage 按 world.active() 写）---------- */
 /* DOM 版退成不可见代理：opacity 0（还在无障碍树里，几何照常写，测试与教学定位能读），不接指针（命中测试改走渲染器 world.hitTest）。
  * 画质 low / 没有 WebGL / 上下文丢失时 data-wui 去掉，下面的规则全部失效，回到上面的 DOM 版。 */
 #ts-stage[data-wui] .ts-stg-intent,
+#ts-stage[data-wui] .ts-stg-ename,
 #ts-stage[data-wui] .ts-stg-marks,
 #ts-stage[data-wui] .ts-stg-trap { opacity: 0; pointer-events: none; }
 #ts-stage[data-wui] .ts-stg-focus,

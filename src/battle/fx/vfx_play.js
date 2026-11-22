@@ -25,6 +25,8 @@ const isPid = (r) => r === 'p1' || r === 'p2';
 const deepOf = (c) => deepen(c, 0.85);
 const other = (p) => (p === 'p1' ? 'p2' : 'p1');
 /** 敌人大招的屏幕级（比玩家稀有收尾 TIER.rare.post 轻一档；不放冲击帧）。 */
+/** 合体技的屏幕级 / 导演节拍：比稀有收尾（TIER.rare.post：闪光 0.45、推镜 1.045、慢放 0.35× 180 ms、暗场 0.16、顿帧 3 档 120 ms、震屏 2 档）再高一档（特效美术 2026-11-22）。 */
+export const COMBO = Object.freeze({ flash: 0.55, streak: 0.5, zoom: 1.065, zoomMs: 520, slow: 0.25, slowMs: 260, dim: 0.2, ms: 640, impact: 1, stop: 180, shake: 3, fly: 0.16, tell: 0.34 });
 export const FOE_ULT = Object.freeze({ flash: 0.22, dim: 0.12, zoom: 1.03, zoomMs: 360, slow: 0.55, slowMs: 160, ms: 460 });
 
 /** 主题色：core 芯（亮）/ body 主体（深一档，亮底上读得出）/ glow 辉光（中）/ halo 外晕（浅）/ ember 余烬 / ink 暗托（大爆点下面垫一层，亮底上托出亮色）。 */
@@ -296,7 +298,7 @@ export function createVfxPlayer(vfx, host) {
     const tgt = ev.target;
     if (curE && ev.src === curE.eid && ev.kind === 'attack' && !vfx.muteAttacks) return enemyHit(ev, stop);
     if (!cur || ev.src !== cur.pid || ev.kind !== 'attack') {
-      if (ev.cause === 'combo') { comboHit(ev, stop); return 0; }
+      if (ev.cause === 'combo') return comboHit(ev, stop);
       if (ev.cause === 'burn' && (ev.hpLoss | 0) > 0 && !vfx.muteAttacks) {   // 灼烧结算：目标身上一小团火光（不是金白斩击闪）
         const Cb = ctx({ T: TIER.common, theme: 'fire', ref: tgt, rnd: makeRng(hashStr('burn' + tgt + (ev.hp | 0))) });
         MOTIFS.flameHit(Cb, { size: 0.6 });
@@ -344,21 +346,52 @@ export function createVfxPlayer(vfx, host) {
   /** 合体技（damage{cause: 'combo'}，切入演出之后的那一下）：两人的识别色星辉从两人胸口沿相反弧线汇向首领 → 双色冲击星 + 两道一笔环 + 星屑迸散，
    *  按稀有档的最强一档收尾（冲击帧 + 推镜 + 暗场 + 震屏 2 档 + 特效慢放）。不新增母题名（音效母题表按名字对），用 duo / duoBurst 组合。 */
   function comboHit(ev, stop) {
-    if (vfx.muteAttacks) return;
-    const T = TIER.rare, p = T.post;
-    const C = ctx({ T, theme: 'duo', src: 'p1', ref: ev.target, rnd: makeRng(hashStr('combo' + ev.target)), budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights } });
-    MOTIFS.duo(C, { size: 1.7 });
-    later(0.2, () => {
-      MOTIFS.duoBurst(C);
-      MOTIFS.starburst(C);
-      vfx.impactFrame({ x: C.at.x, y: C.at.y, row: R.thread, row2: R.ink, th: 0.76, a: 1 });
-      vfx.screen({ flash: { x: C.at.x, y: C.at.y, r: 460, k: p.flash, c: mixc(vfx.palette.p1, vfx.palette.p2, 0.5), dur: p.ms / 1000 }, dim: { k: p.dim, dur: p.ms / 1000 },
-        zoom: { x: C.at.x, y: C.at.y, k: p.zoom, dur: p.zoomMs / 1000, hold: 0.3 } });
-      vfx.slow(p.slow, p.slowMs / 1000);
-      if (host.shake) host.shake(2);
-      C.light(C.at.x, C.at.y, WHITE, T.lightK, T.lightR, 480);
+    combo = null;
+    if (vfx.muteAttacks) return 0;
+    const T = TIER.rare, by = ev.by && ev.by.length ? ev.by : host.allies();
+    const C = ctx({ T, theme: 'duo', src: by[0] || 'p1', ref: ev.target, rnd: makeRng(hashStr('combo' + ev.target)), budget: { g: vfx.group(), cap: Math.round(T.parts * 1.3 * vfx.q.k), lights: 2 } });
+    vfx.cue({ type: 'combo', phase: 'hit', ev, at: C.at, src: C.src, lead: COMBO.fly });
+    MOTIFS.comboCross(C, { dur: COMBO.fly });
+    later(COMBO.fly, () => {
+      vfx.cue({ type: 'combo', phase: 'land', ev, at: C.at, src: C.src, lead: COMBO.fly });
+      MOTIFS.comboBurst(C);
+      const pal = vfx.palette, x = C.at.x, y = C.at.y;
+      vfx.impactFrame({ x, y, row: R.star, row2: R.ink, th: 0.74, a: COMBO.impact });
+      vfx.screen({ flash: { x, y, r: 520, k: COMBO.flash, c: mixc(pal.p1, pal.p2, 0.5), dur: COMBO.ms / 1000 }, streak: { x, y, k: COMBO.streak, c: mixc(pal.p1, pal.p2, 0.5), dur: COMBO.ms * 0.8 / 1000 },
+        dim: { k: COMBO.dim, dur: COMBO.ms / 1000 }, zoom: { x, y, k: COMBO.zoom, dur: COMBO.zoomMs / 1000, hold: 0.32 } });
+      vfx.slow(COMBO.slow, COMBO.slowMs / 1000);
+      if (host.shake) host.shake(COMBO.shake);
+      C.light(x - 30, y, pal.p1, 1.7, 380, 560);   // 两盏识别色点光：同时照两人和首领
+      C.light(x + 30, y, pal.p2, 1.7, 380, 560);
       if (stop > 0) vfx.freeze(stop);
+      later(0.26, () => MOTIFS.comboAfter(C));
     });
+    return Math.round(COMBO.fly * 1000);
+  }
+  /** 合体技预兆（comboFire，切入播完之后）：两人武器同时起反应 + 脚下识别色刻环 + 两色星辉往首领汇；记下"合体技进行中"（护盾碎裂认它）。 */
+  let combo = null;
+  function comboTell(ev) {
+    combo = { eid: ev.eid, broke: false };
+    if (vfx.muteAttacks) return;
+    const by = ev.by && ev.by.length ? ev.by : host.allies();
+    const C = ctx({ T: TIER.rare, theme: 'duo', src: by[0] || 'p1', ref: ev.eid, rnd: makeRng(hashStr('comboTell' + ev.eid)), budget: { g: vfx.group(), cap: Math.round(TIER.rare.parts * vfx.q.k), lights: 1 } });
+    vfx.cue({ type: 'combo', phase: 'tell', ev, at: C.at, src: C.src, lead: 0 });
+    MOTIFS.comboTell(C);
+    if (vfx.rim) { for (const p of by) vfx.rim(p, 1); }
+  }
+  /** 首领破防（合体技清格挡 / 护盾被打穿 / 以后数值岗的破绽事件）：护盾碎裂 → 破绽标记。kind = 'shield'（合体技、完整版）| 'pierce'（普通攻击打穿格挡，小号）| 'expose'（只亮破绽）。 */
+  function bossBreak(o) {
+    if (!o || !o.eid || vfx.muteAttacks) return;
+    const big = o.kind !== 'pierce';
+    const C = ctx({ T: big ? TIER.rare : TIER.uncommon, theme: 'duo', src: 'p1', ref: o.eid, rnd: makeRng(hashStr('break' + o.eid + (o.kind || ''))), budget: { g: vfx.group(), cap: Math.round(TIER.rare.parts * vfx.q.k), lights: 1 } });
+    vfx.cue({ type: 'break', phase: o.kind || 'shield', ev: o, at: C.at, src: C.src, lead: 0 });
+    if (o.kind !== 'expose') {
+      MOTIFS.shieldBreak(C, { small: !big });
+      C.light(C.at.x, C.at.y, vfx.palette.block, big ? 1.3 : 0.8, 300, 360);
+      if (big && host.shake) host.shake(2);
+    }
+    if (big) MOTIFS.exposeMark(C, { delay: o.kind === 'expose' ? 0 : 0.3 });
+    if (combo && combo.eid === o.eid) combo.broke = true;
   }
 
   /** 引爆（DETONATE）：星痕先收后炸；样式按正在结算的牌（火 / 双色交错），否则碎芒。 */
@@ -460,6 +493,7 @@ export function createVfxPlayer(vfx, host) {
 
   /** 本段（收尾段）顿帧下限（ms）：稀有卡收尾段至少导演 3 档；只在掉血时（全挡住不顿帧）。 */
   function stopFloor(ev) {
+    if (ev && ev.cause === 'combo' && (ev.hpLoss | 0) > 0) return COMBO.stop;   // 合体技：顿帧比导演 3 档（120）再长一档
     if (curE && ev && ev.src === curE.eid && ev.kind === 'attack' && curE.rec.p.ult && (ev.hpLoss | 0) > 0 && host.hitStop) {   // 敌人大招：第一个被打的人、最后一段，导演 3 档
       if ((ev.hit | 0) < (ev.hits | 0) && ev.hits > 1) return 0;
       if (curE.ultTgt == null) curE.ultTgt = ev.target;
@@ -472,7 +506,9 @@ export function createVfxPlayer(vfx, host) {
   }
 
   return {
-    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal,
+    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak,
+    /** 合体技进行中（comboFire 之后、合体伤害之前）的首领 id：护盾碎裂只在这段里按完整版放。 */
+    comboOn(eid) { return !!(combo && (!eid || combo.eid === eid)); },
     /** 测试 / 自检用：敌人母题上下文（vfx_edges / 小样逐招演）。 */
     _ectx: ectx, get currentFoe() { return curE; },
     /** 测试 / 自检用：建母题上下文（tools/vfx_edges.mjs 逐个母题渲染查矩形边）。 */
@@ -481,6 +517,6 @@ export function createVfxPlayer(vfx, host) {
     down: (ev) => simple('down', ev.pid),
     revive: (ev) => simple('revive', ev.pid, ev.by),
     get current() { return cur; },
-    clear() { cur = null; curE = null; },
+    clear() { cur = null; curE = null; combo = null; },
   };
 }

@@ -142,10 +142,15 @@ test('有资产的换成骨骼演员、没有的留灰盒；意图牌 / 星痕�
   const it = findAll(world, (e) => e.getAttribute('data-ts') === 'intent' && e.getAttribute('data-ref') === 'e1')[0];
   const head = skelOf(r, 'e1').restAnchor('head', { x: 0, y: 0 });
   const top = parseFloat(it.style.getPropertyValue('top'));
-  assert.ok(Math.abs(top - (head.y - HUD.intent.gap - HUD.intent.h)) < 0.6, '意图牌底边 = 资产头顶锚点 − gap：' + top + ' / ' + head.y);
+  // 头顶一列（2026-11-22）：名字牌贴头顶锚点（底边 = 头顶 − 2，高 = 字号 17 + 8），意图牌在名字上方（再 − 2）
+  const nm = findAll(world, (e) => e.getAttribute('data-ts') === 'ename' && e.getAttribute('data-ref') === 'e1')[0];
+  const ntop = parseFloat(nm.style.getPropertyValue('top')), nh = parseFloat(nm.style.getPropertyValue('height'));
+  assert.ok(Math.abs(ntop + nh - (head.y - 2)) < 0.6, '名字牌底边 = 资产头顶锚点 − 2：' + (ntop + nh) + ' / ' + head.y);
+  assert.equal(nh, 25);
+  assert.ok(Math.abs(top - (ntop - 2 - HUD.intent.h)) < 0.6, '意图牌在名字上方：' + top + ' / ' + ntop);
   assert.notEqual(Math.round(head.y), 606 - LIFT - ECLS.M.headDy, '与灰盒头顶不同（说明真用了资产锚点）');
   const itj = findAll(world, (e) => e.getAttribute('data-ts') === 'intent' && e.getAttribute('data-ref') === 'e3')[0];
-  assert.equal(parseFloat(itj.style.getPropertyValue('top')), 606 - LIFT - ECLS.S.headDy * 1 - HUD.intent.gap - HUD.intent.h, '灰盒水母仍按 layout');
+  assert.equal(parseFloat(itj.style.getPropertyValue('top')), 606 - LIFT - ECLS.S.headDy * 1 - 2 - (15 + 8) - 2 - HUD.intent.h, '灰盒水母仍按 layout（小型名字 15 号）');
   // 星痕牌：贴胸口锚点
   const mk = findAll(world, (e) => e.getAttribute('data-ts') === 'marks' && e.getAttribute('data-ref') === 'e1')[0];
   const chest = skelOf(r, 'e1').restAnchor('chest', { x: 0, y: 0 });

@@ -46,6 +46,24 @@ export default async function (page, c) {
     if (!dh.ok || dh.dispatched) dragBad.push(`${enc}: ${dh.miss.map((m) => m.key + '←' + m.by).join(' ')}${dh.dispatched ? ' 误出牌 ' + dh.dispatched : ''}`);
     await park(page);
   }
+  // 低画质回退（画质 low：世界层不画，名字 / 意图牌走 DOM 版）：同一套断言再查三场（普通三敌、首领、渊幕 + 光点部件）
+  const lowBad = [];
+  if (!process.env.ENCS) {
+    await page.evaluate(() => window.__tsStage && window.__tsStage.setQuality('low'));
+    for (const enc of ['H2', 'B2c', 'LB3']) {
+      const kind = /^B/.test(enc) ? 'boss' : /^L/.test(enc) ? 'elite' : 'fight';
+      await page.evaluate(([enc, kind]) => window.__run.quickBattle(enc, { kind, seed: 3 }), [enc, kind]);
+      await page.waitForFunction((enc) => window.__ts && window.__ts.state() && window.__ts.state().enc === enc, enc, { timeout: 30000 }).catch(() => {});
+      await page.evaluate(() => window.__ts.speed(0));
+      await idle(page, 30000); await park(page); await page.waitForTimeout(150);
+      const a = await enemyUiAudit(page);
+      c.log(`  低画质 ${enc}（world ${a.world}）：${auditLine(a)}`);
+      if (a.world || a.bad.length || !a.enemies.length) lowBad.push(`${enc}: ${a.world ? '世界层还在画' : ''}${a.bad.map((o) => o.key + '[' + (o.hits.map((h) => h.part + '×' + h.by).join(',') || '名字没出来') + ']').join(' ')}`);
+      if (enc === 'H2') await c.shot(`${SZ}_low_${enc}`);
+    }
+    await page.evaluate(() => window.__tsStage && window.__tsStage.setQuality('auto'));
+  }
+  check(`${SZ} 低画质 DOM 回退：头顶名字 / 意图牌照样在、不被挡、不互压`, lowBad.length === 0, lowBad);
   check(`${SZ} 敌人站位：量了 ${n}/${encs.length} 场遭遇`, n > 0 && n === encs.length, n);
   check(`${SZ} 敌人名字 / 血条 / 状态行 / 意图牌不被手牌、HUD 挡住，也不出画面`, bad.length === 0, bad.slice(0, 20));
   check(`${SZ} 拖牌瞄准：每只敌人的落点都点得到（命中区不被手牌 / HUD / 别的敌人挡），且不误出牌`, dragBad.length === 0, dragBad.slice(0, 20));

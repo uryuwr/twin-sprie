@@ -755,6 +755,32 @@ function comboView(s, pid) {
   return out;
 }
 
+/** 战斗里遗物的触发计数（显示类，只读；局内 UI 岗 2026-11-21：顶栏遗物排的浮签写"本场还剩几次"）。
+ *  返回 {遗物 id: {used, cap}}：cap = 本场上限（一次性的 = 1）。计数字段与 engine 同源：个人记 player.bc，共鸣记 state.rc；没有计数的遗物不出现。 */
+function relicCounters(s, pid) {
+  const p = s && s.players && s.players[pid];
+  if (!p) return {};
+  const bc = p.bc || {}, rc = s.rc || {}, R = s.relics || {}, out = {};
+  for (const id of [...(R[pid] || []), ...(R.shared || [])]) {
+    const r = RELICS[id];
+    if (!r) continue;
+    const put = (used, cap) => { if (cap > 0) out[id] = { used: Math.min(used || 0, cap), cap }; };
+    if (r.freeTraps) put(bc.freeTraps, r.freeTraps);
+    else if (r.echoPlus) put(bc.fork, r.echoPlus.cap);
+    else if (r.flipAllyDraw) put(bc.flute, r.flipAllyDraw.cap);
+    else if (r.trapStay) put(bc.trapStay, r.trapStay);
+    else if (r.detOwnerBlock) put(rc.moon, r.detOwnerBlock.cap);
+    else if (r.firstDetEnergy) put(bc.firstDet ? 1 : 0, 1);
+    else if (r.firstEchoLoad) put(bc.firstEcho ? 1 : 0, 1);
+    else if (r.firstAttack) put(bc.firstAttack ? 1 : 0, 1);
+    else if (r.statusWarm) put(bc.warm ? 1 : 0, 1);
+    else if (r.firstDetDrawBoth) put(rc.beacon ? 1 : 0, 1);
+    else if (r.firstSingleBlock) put(rc.fawn ? 1 : 0, 1);
+    else if (r.downAid) put(rc.thread ? 1 : 0, 1);
+  }
+  return out;
+}
+
 const warned = new Set();
 /** 关键词说明。缺词时返回通用词并 console.warn（每个键只警告一次），绝不把键名给玩家。 */
 function keyword(id) {
@@ -767,6 +793,6 @@ function keyword(id) {
 export const selectors = Object.freeze({
   canPlay, cardTargets, check, preview, cardView, intentOf, statusList, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
   passives, trapView, ammoView, transferView, transferHint, relicView,
-  constellationView, starHint, starPreview, comboView,
+  constellationView, starHint, starPreview, comboView, relicCounters,
 });
 

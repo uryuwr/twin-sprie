@@ -127,21 +127,25 @@ export default async function (page, c) {
   const e2 = S.enemies[1];
   await hoverSel(page, hitSel(e2.id));
   await page.waitForTimeout(150);
-  const nmC = await page.evaluate((id) => {
-    const u = document.querySelector(`.ts-hud-unit[data-ref="${id}"] .ts-hud-ename`);
-    return u ? { shown: getComputedStyle(u).display !== 'none' && u.getBoundingClientRect().width > 0 && Number(getComputedStyle(u).opacity) > 0, txt: u.textContent.trim() } : null;
-  }, e2.id);
-  const dimC = await page.evaluate(() => [...document.querySelectorAll('[data-ts="gaze"][data-dim]')].map((g) => g.getAttribute('data-ref')));
-  check(`C 悬停 ${e2.id} → 名字"${e2.name}"出现`, nmC && nmC.shown && nmC.txt.includes(e2.name), nmC);
-  const nameRect = await rectOf(page, `.ts-hud-unit[data-ref="${e2.id}"] .ts-hud-ename`);
+  // 敌人名字（2026-11-22 起常驻在头顶，世界层 ename / 低画质 DOM [data-ts=ename]；战斗视觉岗）：悬停时照常在、内容对、不压血条
+  const nameOf = (id) => page.evaluate((id) => {
+    const wd = window.__tsStage && window.__tsStage.world;
+    if (wd && wd.active()) { const o = wd.debugList().find((x) => x.type === 'ename' && x.ref === id && x.visible); const st = document.getElementById('ts-stage').getBoundingClientRect(), k = st.width / 1600; return o ? { shown: true, txt: o.text, rect: { x: st.x + o.x * k, y: st.y + o.y * k, w: o.w * k, h: o.h * k } } : null; }
+    const u = document.querySelector(`[data-ts="ename"][data-ref="${id}"]`);
+    if (!u) return null; const r = u.getBoundingClientRect();
+    return { shown: getComputedStyle(u).display !== 'none' && r.width > 0, txt: u.textContent.trim(), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
+  }, id);
+  const nmC = await nameOf(e2.id);
+  check(`C 悬停 ${e2.id} → 头顶名字"${e2.name}"在`, nmC && nmC.shown && nmC.txt.includes(e2.name), nmC);
+  const nameRect = nmC && nmC.rect;
   const hpRect = await worldRect(page, 'hp', e2.id);
-  check('C 悬停时敌人名字完整避开血条', !overlap(nameRect, hpRect), { nameRect, hpRect });
+  check('C 敌人名字完整避开血条', !overlap(nameRect, hpRect), { nameRect, hpRect });
   check(`C 悬停 ${e2.id} → 其它敌人的凝视线压暗`, !dimC.includes(e2.id) && dimC.length === S.enemies.filter((e) => e.alive).length - 1, dimC);
   await c.shot('02_enemy_hover');
   await park(page);
   await page.waitForTimeout(150);
-  const nmC2 = await page.evaluate((id) => { const u = document.querySelector(`.ts-hud-unit[data-ref="${id}"] .ts-hud-ename`); return !!u && getComputedStyle(u).display !== 'none' && u.getBoundingClientRect().width > 0 && Number(getComputedStyle(u).opacity) > 0; }, e2.id);
-  check(`C 移开后 ${e2.id} 名字收起（只在悬停 / 出手时显示）`, !nmC2, nmC2);
+  const nmC2 = await nameOf(e2.id);
+  check(`C 移开后 ${e2.id} 头顶名字照常在（常驻，不只悬停时）`, !!(nmC2 && nmC2.shown), nmC2);
   for (const e of S.enemies) {
     // 和状态同名的被动（晶背甲兽的晶簇 plating）状态行里已有就不重复显示（hud/units.js 约定）
     const stKeys = core.selectors.statusList(S, e.id).map((x) => x.key);

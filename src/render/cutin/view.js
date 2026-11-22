@@ -165,6 +165,13 @@ export function createCutinView(opts) {
         win.addEventListener('keydown', onKey, true);
         keyOff = () => win.removeEventListener('keydown', onKey, true);
       } catch (e) { player = null; if (c.report) c.report('cutin.mount', e); }
+      // 给排在前面的视图（stage 的出招、fx 的出牌特效）先问一声"这条事件会不会切"：同一个决策函数、在 seen 的副本上算（不改状态），
+      // 会切的话它们等切入播完（{ phase: 'end' }）再出招，否则动作被切入盖住（特效美术 2026-11-22，满月斩"没有出招动作"）
+      const sv = c.services || (c.services = {});
+      sv.cutinPeek = (ev, vm) => {
+        if (!player || !ev || !vm || !(vm.speed > 0) || (doc && doc.hidden) || ev.type === 'battleStart') return false;
+        try { return !!decideCutin(ev, { mode: mode(), seen: new Set(seen), cards: ctx.data.CARDS, enemies: ctx.data.ENEMIES }); } catch (e) { return false; }
+      };
     },
     /** 没有常驻画面；只在演出中跟随倍率变化（0 = 立即跳过），不写 DOM。 */
     update(vm) {

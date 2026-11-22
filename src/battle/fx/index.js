@@ -15,6 +15,7 @@
  *   没有全局舞台（?render=legacy、node 单测）时走原来的 DOM / 画布路径。
  */
 import { EV } from '../contracts.js';
+import { EV_EXTRA, ENEMIES } from '../../core/index.js';   // 合体技 comboFire / 首领破防（特效美术 2026-11-22）
 import { W, H } from '../layout.js';
 import { readTokens, isTrapRef } from '../shared.js';
 import { createScheduler, RESOLVED } from './clock.js';
@@ -22,6 +23,7 @@ import { createParticles, PRESET } from './particles.js';
 import { createDomFx, shakeFrames } from './dom.js';
 import { stopOf, DETONATE_TIER } from '../director.js';
 import { createVfxPlayer } from './vfx_play.js';
+import { createCutinGate } from '../cutin_gate.js';   // 出牌那一刻的特效等切入播完（同 stage 的出招，特效美术 2026-11-22）
 import { worldOf, easeOf } from '../world_view.js';
 import { HIT } from '../director.js';
 import { CHARACTERS } from '../../core/data/characters.js';
@@ -363,9 +365,35 @@ export function createFx(opts) {
 
   const HANDLERS = {};
 
+  /* —— 合体技 / 首领破防（特效美术 2026-11-22）——
+   * comboFire：合体技切入播完之后放预兆（两人武器起反应 + 脚下识别色刻环 + 两色星辉汇向首领），节拍 = 等切入 + 预兆 0.34 s，伤害（damage{cause:'combo'}）落在预兆之后；
+   * 首领护盾碎裂：合体技清格挡（blockReset 落在 comboFire 与合体伤害之间）= 完整版（碎裂 + 踉跄 + 破绽标记）；普通攻击把首领格挡打穿（挡掉 ≥ 8、格挡归零）= 小号碎裂；
+   * 数值岗的护盾 / 破绽事件定名后，在 BREAK_EVENTS 里加一行（事件类型 → 破防类型），不用改别处。 */
+  const BREAK_EVENTS = Object.freeze({ /* 例：bossShieldBreak: 'shield', bossExpose: 'expose'（事件字段 eid 或 target = 首领 id） */ });
+  const isBoss = (ref) => { const st = lastVm && lastVm.state; if (st && st.enemies) for (const e of st.enemies) if (e.id === ref) return !!(ENEMIES[e.key] && ENEMIES[e.key].boss); return false; };
+  HANDLERS[EV_EXTRA.COMBO_FIRE] = (ev, vm) => {
+    if (!player) return 0;
+    const sv = ctx && ctx.services, cut = cutGate.attached && !globalThis.__tsCutinWaitOff && sv && sv.cutinPeek && sv.cutinPeek(ev, vm);
+    const g0 = gen, go = () => { if (g0 === gen && player) player.comboTell(ev); };
+    if (!cut) { go(); return 340; }
+    return cutGate.afterThisCutin(2600 * kd).then(() => { go(); return sched.wait(340 * kd); });
+  };
+  HANDLERS[EV.BLOCK_RESET] = (ev) => {
+    if (!player || !ev || !ev.targets) return 0;
+    for (const t of ev.targets) if (player.comboOn(t)) player.bossBreak({ eid: t, kind: 'shield' });
+    return 0;
+  };
+  for (const k in BREAK_EVENTS) HANDLERS[k] = (ev) => { if (player && ev) player.bossBreak({ eid: ev.eid || ev.target, kind: BREAK_EVENTS[k] }); return 0; };
+
   HANDLERS[EV.CARD_PLAY] = (ev, vm) => {
     cur.uid = ev.uid; cur.pid = ev.pid; cur.fx = cardFxKind(cardDef(ev.id)); cur.beamTo = null;
-    if (player) { player.cardStart(ev); return 0; }
+    if (player) {
+      // 这条出牌排了切入（稀有 / 双人卡）：出牌那一刻的特效（施放母题、焰心蓄力、武器起反应）等切入播完再放，和演员出招同一刻；没排切入下一个微任务就放
+      const sv = ctx && ctx.services;
+      if (!cutGate.attached || globalThis.__tsCutinWaitOff || !(sv && sv.cutinPeek && sv.cutinPeek(ev, vm))) player.cardStart(ev);
+      else { const g0 = gen; cutGate.afterThisCutin(2600 * kd).then(() => { if (g0 === gen && player) player.cardStart(ev); }); }
+      return 0;
+    }
     if (cur.fx === 'cast' && ev.slot == null) {
       // 施放（技能 / 能力）：出牌者胸口一圈识别色微光；伏星牌的飞行归 cards
       const a = anchorOf(ev.pid, 'chest', vm);
@@ -402,6 +430,7 @@ export function createFx(opts) {
         // GPU 路径：武器 / 弹道 / 命中 / 收尾全按配方演；跳字等弹道落点（lead）+ 顿帧
         const stop = Math.max(stopOf(ev, mh), player.stopFloor(ev));
         const lead = player.hit(ev, stop * kd);
+        if (ev.kind === 'attack' && (ev.blocked | 0) >= 8 && (ev.block | 0) === 0 && isBoss(ev.target) && !player.comboOn(ev.target)) later(lead, () => player.bossBreak({ eid: ev.target, kind: 'pierce' }));   // 首领格挡被打穿：小号碎裂
         if (ctx && ctx.emit) ctx.emit('fx:hit', { lead: lead / 1000 });   // 音效：弹道落点时刻（秒）按特效实际飞行时长对齐（音效补完岗 2026-11-21）
         if (lead > 0) later(lead, () => land(ev, tx, ty, s, heavy, lv, kind, vm));
         else land(ev, tx, ty, s, heavy, lv, kind, vm);
@@ -641,8 +670,10 @@ export function createFx(opts) {
   function onVis() { if (env.doc.hidden) sched.pause(); else sched.resume(); }
   function onResize() { sizeDirty = true; }
 
+  const cutGate = createCutinGate();
   function mount(c) {
     ctx = c;
+    cutGate.attach(c);
     const doc = env.doc;
     world = c.dom && c.dom.world;
     layer = doc.createElement('div');
@@ -787,6 +818,7 @@ export function createFx(opts) {
     dom.setKd(kd);
     let beat = 0;
     try { beat = h(ev, vm) || 0; } catch (e) { report(e); beat = 0; }
+    if (beat && typeof beat.then === 'function') return beat;   // 等切入这类不定长的节拍（合体技预兆）
     return beat > 0 ? sched.wait(beat * kd) : RESOLVED;
   }
 
@@ -806,6 +838,7 @@ export function createFx(opts) {
   }
 
   function destroy() {
+    cutGate.detach();
     clear();
     sched.dispose();
     const doc = env.doc, w = env.win;

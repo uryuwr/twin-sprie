@@ -35,10 +35,30 @@ import { createGreyActor } from './actor.js';
 import { TRAP_GLYPH } from './shapes.js';
 import { createCast, HERO_ACTORS, ENEMY_ACTORS, getPowerSave, setPowerSave } from './cast.js';
 import { bossPhaseFx } from './boss_fx.js';
+import { createCutinGate } from '../cutin_gate.js';   // 稀有牌 / 双人卡切入：出招动作等切入播完（特效美术 2026-11-22）
 import { PALETTE } from '../../render/palette_data.js';   // 环暮昼夜光的颜色（第二幕技术美术 2026-11-21）
 import { attachHandSheen } from '../../render/hand_sheen.js';
 import { PANEL as CPANEL } from '../constellation/index.js';
 import { incomingLeft, trapNote } from '../hud/logic.js';   // 意图浮窗的"将受合计"和血条旁同一口径
+
+/* 敌人头顶名字（战斗视觉岗 2026-11-22）：字号按 1280×720 下 ≥ 12px 定（设计 px × 0.8）——普通 17、小型 / 部件 15；
+ * 亚种 / 星蚀强化用 core 状态里的名字（就是亚种名）；首领后面接"· 阶段N"（多段首领按段，单体按 e.phase）。 */
+const NAME_FS = 17, NAME_FS_S = 15, NAME_GAP = 2;
+const CN_NUM = ['', '一', '二', '三', '四'];
+/** 由几个敌人接力的首领：第几段（衡：两半 → 合衡；经纬：经 → 纬·维迦 → 经纬之心）。其余首领按 core 的 e.phase。 */
+const BOSS_STEP = Object.freeze({ hengSun: 1, hengMoon: 1, hengUnion: 2, warpLoom: 1, vegaWeft: 2, loomHeart: 3 });
+function enemyLabel(e) {
+  if (!e) return { text: '', sub: '' };
+  const d = ENEMIES[e.key] || {};
+  const k = d.boss ? BOSS_STEP[e.key] || (d.phase2 ? (e.phase | 0) || 1 : 0) : 0;
+  return { text: e.name || d.name || '', sub: k ? ' · 阶段' + CN_NUM[k] : '' };
+}
+/** 排版用的名字牌宽（设计 px）：中文按 1 em、西文 / 符号按 0.6 em，左右各 8；实际字宽世界层量，断言比对。 */
+function nameW(t, fs) {
+  let w = 0;
+  for (const ch of t) w += ch.charCodeAt(0) < 0x2e80 ? 0.6 : 1;
+  return Math.ceil(w * fs) + 16;
+}
 /** 星位盘面板的实际高度上限（PANEL.h 是标称值；三条星座说明 + 合体技一行撑到约 170）。 */
 const CPANEL_H = 176;
 const hexRgb = (h) => { const n = parseInt(String(h).replace('#', ''), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
@@ -152,6 +172,7 @@ export function createStage(opts) {
       on(el, 'click', onClick); on(el, 'contextmenu', onContext);
     }
     if (gs) setupWorld(c);
+    cutGate.attach(c);
     if (typeof c.on === 'function') { const off = c.on('fx:hit', (m) => { if (m && m.lead >= 0) fxLeadMsg = +m.lead; }); if (typeof off === 'function') offFxHit = off; }   // 远程命中对齐落点（onDamage）
     mounted = true;
   }
@@ -436,7 +457,7 @@ export function createStage(opts) {
       if (actor.el) L.l3.appendChild(actor.el);
       const rec = {
         id: e.id, idx, slot: slot.slot, cls: slot.cls, fig: slot.fig, actor, ao, hit: makeHit(e.id, actor),
-        key: e.key, rect: { x: 0, y: 0, w: 0, h: 0 }, it: makeIntent(e.id), gz: makeGaze(e.id), mk: makeMarks(e.id),
+        key: e.key, rect: { x: 0, y: 0, w: 0, h: 0 }, it: makeIntent(e.id), gz: makeGaze(e.id), mk: makeMarks(e.id), nm: makeName(e.id),
         ik: null, gk: null, mkk: null, plan: null, icons: {},
       };
       enemies.push(rec);
@@ -451,6 +472,17 @@ export function createStage(opts) {
     rec.it.el.remove();
     rec.gz.g.remove();
     rec.mk.el.remove();
+    rec.nm.el.remove();
+  }
+
+  /** 敌人名字（DOM 版：画质 low / 没有 WebGL 时看得见；世界层在画时是不可见代理，样式 stage.css .ts-stg-ename）。 */
+  function makeName(id) {
+    const el = hEl(doc, 'div', 'ts-stg-ename', L.intent);
+    el.setAttribute('data-ts', 'ename');
+    el.setAttribute('data-ref', id);
+    const t = hEl(doc, 'span', null, el);
+    const sub = hEl(doc, 'b', null, el);
+    return { el, t, sub, k: null };
   }
 
   function makeIntent(id) {
@@ -532,24 +564,65 @@ export function createStage(opts) {
     const d = linkPath(sc.link);
     w.attr(linkGlow, 'd', d); w.attr(linkCore, 'd', d);
     // 敌人：站位不随本机变，但第一次 / 名单变化时要摆
+    // 头顶一列（战斗视觉岗 2026-11-22，制作人"名字显示在敌人头顶"）：名字贴头顶锚点、意图牌在名字上方（部件敌人的名字只在悬停 / 瞄准时出现，排在意图牌上方）；
+    // 先按头顶锚点叠好，再让前后排之间互不相压（后排那块往上让），最后整块避让顶栏 / 搭档面板 / 星位盘面板（placeIntent）
+    const heads = [];
     for (const rec of enemies) {
       const f = rec.fig;
       rec.actor.place(f);
       placeHit(rec, f, 0);
       const iw = rec.cls === 'B' ? HUD.intent.bossW : HUD.intent.w, ih = HUD.intent.h;
-      const hd = restPt(rec.actor, 'head', f.head), ch = restPt(rec.actor, 'chest', f.chest);
+      const hd = restPt(rec.actor, 'head', f.head);
+      const e = vm.state && vm.state.enemies ? vm.state.enemies[rec.idx] : null;
+      const lb = enemyLabel(e), part = !!(e && e.part), fs = part || rec.cls === 'S' ? NAME_FS_S : NAME_FS;
+      const nw = nameW(lb.text + lb.sub, fs), nh = fs + 8;
+      let it, nm;
+      if (!part) { nm = { x: hd.x - nw / 2, y: hd.y - NAME_GAP - nh, w: nw, h: nh }; it = { x: hd.x - iw / 2, y: nm.y - NAME_GAP - ih, w: iw, h: ih }; }
+      else { it = { x: hd.x - iw / 2, y: hd.y - HUD.intent.gap - ih, w: iw, h: ih }; nm = { x: hd.x - nw / 2, y: it.y - NAME_GAP - nh, w: nw, h: nh }; }
+      rec.nmFs = fs; rec.nmHover = part;
+      heads.push({ rec, it, nm, foot: f.y });
+    }
+    const box = (b) => { const x0 = Math.min(b.it.x, b.nm.x), y0 = Math.min(b.it.y, b.nm.y); return { x: x0, y: y0, w: Math.max(b.it.x + b.it.w, b.nm.x + b.nm.w) - x0, h: Math.max(b.it.y + b.it.h, b.nm.y + b.nm.h) - y0 }; };
+    const shift = (b, dx, dy) => { b.it.x += dx; b.it.y += dy; b.nm.x += dx; b.nm.y += dy; };
+    heads.sort((a, b) => b.foot - a.foot);   // 前排先定，后排的头顶块碰到就往上让
+    for (let i = 1; i < heads.length; i++) {
+      for (let pass = 0; pass < 3; pass++) {
+        const a = box(heads[i]);
+        const o = heads.slice(0, i).map(box).find((q) => a.x < q.x + q.w + 4 && a.x + a.w > q.x - 4 && a.y < q.y + q.h + 4 && a.y + a.h > q.y - 4);
+        if (!o) break;
+        shift(heads[i], 0, o.y - 4 - (a.y + a.h));
+      }
+    }
+    for (const b of heads) {
+      const a = box(b), q = placeIntent(a, sc);
+      shift(b, q.x - a.x, q.y - a.y);
+      const rec = b.rec, f = rec.fig, iw = b.it.w, ih = b.it.h;
+      const ch = restPt(rec.actor, 'chest', f.chest);
       // 意图牌矩形（设计坐标）：凝视线从它的顶边中点出发，别的敌人的线要绕开它；悬停浮窗也贴着它
-      rec.itRect = placeIntent({ x: r1(hd.x - iw / 2), y: r1(hd.y - HUD.intent.gap - ih), w: iw, h: ih }, sc);
+      rec.itRect = { x: r1(b.it.x), y: r1(b.it.y), w: iw, h: ih };
+      rec.nmRect = { x: r1(b.nm.x), y: r1(b.nm.y), w: b.nm.w, h: b.nm.h };
       rec.from = { x: r1(rec.itRect.x + iw / 2), y: rec.itRect.y };
       w.style(rec.it.el, 'left', rec.itRect.x + 'px');
       w.style(rec.it.el, 'top', rec.itRect.y + 'px');
       w.style(rec.it.el, 'width', iw + 'px');
       w.style(rec.it.el, 'height', ih + 'px');
+      w.style(rec.nm.el, 'left', rec.nmRect.x + 'px');
+      w.style(rec.nm.el, 'top', rec.nmRect.y + 'px');
+      w.style(rec.nm.el, 'width', rec.nmRect.w + 'px');
+      w.style(rec.nm.el, 'height', rec.nmRect.h + 'px');
+      w.style(rec.nm.el, 'font-size', rec.nmFs + 'px');
       const dy = rec.cls === 'B' ? MARKS.bossDy : 0;
       w.style(rec.mk.el, 'left', r1(ch.x - MARKS.w / 2) + 'px');
       w.style(rec.mk.el, 'top', r1(ch.y - MARKS.h / 2 + dy) + 'px');
       rec.gk = null;   // 两人前后排对调了，凝视线重画
     }
+  }
+
+  /** 头顶名字显不显示：活着的敌人都显示；部件敌人（灯笼、光点、冰甲、孢囊…）只在指着它、瞄准它、看它的意图牌时显示。 */
+  function nameOn(rec, e, vm, aimTgt) {
+    if (!e || !e.alive || !rec.nmRect) return false;
+    if (!rec.nmHover) return true;
+    return vm.hover === e.id || aimTgt === e.id || intentHover === e.id;
   }
 
   /* 意图牌避让顶上的常驻界面（战斗视觉岗 2026-11-21，制作人反馈 #5）：意图牌贴演员实际的头顶锚点（不按体型写死），
@@ -791,6 +864,10 @@ export function createStage(opts) {
     const icon = ctx.services && ctx.services.icon;
     const ik = intentKey(iv, !!icon);
     if (ik !== rec.ik) { rec.ik = ik; drawIntent(rec, iv, icon); }
+    // 头顶名字（DOM 版；部件只在悬停 / 瞄准 / 看它的意图牌时出现）
+    const lb = enemyLabel(e), nOn = nameOn(rec, e, vm, aimTgt);
+    const nk = nOn ? lb.text + '|' + lb.sub : '';
+    if (nk !== rec.nm.k) { rec.nm.k = nk; w.attr(rec.nm.el, 'hidden', nOn ? null : ''); w.text(rec.nm.t, nOn ? lb.text : ''); w.text(rec.nm.sub, nOn ? lb.sub : ''); }
     // 凝视线（目标、候选、本机站位、谁还活着变了才重画）
     const gk = iv && iv.target
       ? iv.target + '|' + (iv.cands ? iv.cands.join('.') : '') + '|' + vm.local + '|' + (alive('p1') ? 1 : 0) + (alive('p2') ? 1 : 0) + '|' + aliveK
@@ -995,6 +1072,11 @@ export function createStage(opts) {
           extra: (iv.extra || []).slice(0, 2).map((x) => { const k2 = statusIconKey(x); return { icon: k2, col: ICON_COL[x] || '--text-on-indigo', lw: iconLw(k2) }; }),
         });
       } else wv.set(id, 'intent', rec.id, { show: false });
+      const nid = 'nm:' + rec.id; keep.add(nid);
+      if (nameOn(rec, e, vm, aimTgt)) {
+        const lb = enemyLabel(e);
+        wv.set(nid, 'ename', rec.id, { show: true, cx: r1(rec.nmRect.x + rec.nmRect.w / 2), y: rec.nmRect.y, size: rec.nmFs, text: lb.text, sub: lb.sub, boxed: true });
+      } else wv.set(nid, 'ename', rec.id, { show: false });
       const mid = 'mk:' + rec.id; keep.add(mid);
       if (alive) {
         const ch = restPt(rec.actor, 'chest', rec.fig.chest), dy = rec.cls === 'B' ? MARKS.bossDy : 0, m = e.marks || ZERO;
@@ -1135,7 +1217,7 @@ export function createStage(opts) {
   function play(ev, vm) {
     if (!mounted || !ev) return;
     if (ev.type === EV.BATTLE_START) {
-      dmgGen++; fxLeadMsg = null;   // 上一场还没落地的受击作废
+      dmgGen++; fxLeadMsg = null; comboBoss = null;   // 上一场还没落地的受击作废
       cfgChars = readChars(); resetMotion(); prevForm = null; reactInit = false;
       if (cast && cast.setAct) { const c = ctx && (typeof ctx.config === 'function' ? safeConfig() : ctx.config); if (c && c.act) cast.setAct(+c.act); }
       if (gs) { gs.lights.clear(); if (gs.scene === 'battle') gs.setParams({ dim: 0 }); }
@@ -1176,6 +1258,11 @@ export function createStage(opts) {
       // 胜负：舞台暗场（规范 §6.2 ③：t5 · 压向本幕影色），结算面板在暗场上展开；下一场 BATTLE_START 复原
       case EV.VICTORY: case EV.DEFEAT: if (gs && gs.scene === 'battle') gs.setParams({ dim: 0.42 }, { dur: T.t5 * k / 1000 }); return;
       case EV.SOUL_AID: { const a = actorOf(ev.pid); if (a) a.act('cast', { dur: T.m * k }); return; }
+      case EV_EXTRA.COMBO_FIRE: return onComboFire(ev, k);
+      case EV.BLOCK_RESET:
+        // 合体技清掉首领的格挡 = 护盾碎裂：首领踉跄一下（重受击；特效由 fx 的 bossBreak 放）
+        if (comboBoss && ev.targets && ev.targets.indexOf(comboBoss) >= 0) { const a = actorOf(comboBoss); if (a) a.act('hit', { dur: T.m * k, heavy: true }); }
+        return;
       case EV_EXTRA.ENEMY_PHASE: {   // 首领转阶段：原地爆发一下（辉光由 update 按 e.phase 给）；孢冠另喷一团孢子（boss_fx.js）
         const a = actorOf(ev.eid); if (a) a.act('cast', { dur: T.m * k });
         const rec = enemyById.get(ev.eid), e = rec && lastVm && lastVm.state ? lastVm.state.enemies[rec.idx] : null;
@@ -1189,7 +1276,38 @@ export function createStage(opts) {
   /** 等控制器把本事件的 update 写完再动（新出现的元素此时才可见）。 */
   function afterUpdate(fn) { return Promise.resolve().then(fn); }
 
+  /* 切入期间不出招（制作人看宣传片：满月斩"先呆站、后出特效、没有出招动作"，2026-11-22）：切入视图在同一条事件里排在 stage 之后，
+   * 以前出牌那一刻演员就冲过去出招，整个动作被切入盖住，切入一结束伤害就落、人已经站着了。现在这条事件排了切入时，等切入播完再出招 / 施放
+   * （兜底 2.6 s ÷ 倍率；节拍 = 切入 + 到命中帧，仍在控制器 4 s 兜底之内）；没排切入照旧当场出招（多一个微任务）。回退：__tsCutinWaitOff。 */
+  const cutGate = createCutinGate();
   function onCardPlay(ev, k) {
+    const sv = ctx && ctx.services;
+    if (!cutGate.attached || globalThis.__tsCutinWaitOff || !(sv && sv.cutinPeek && sv.cutinPeek(ev, lastVm))) return startCardAction(ev, k);
+    return cutGate.afterThisCutin(2600 * k).then(() => (mounted ? startCardAction(ev, k) : undefined));
+  }
+  /* 合体技（特效美术 2026-11-22，制作人"合体技放了好像没放"）：切入播完之后两人一起出手——近战冲过去挥、远程原地开火，
+   * 节拍在两人的命中帧兑现（合体伤害落在出手帧上）；合体伤害落地后两人回位。合体技进行中记 comboBoss（护盾碎裂时首领踉跄）。 */
+  let comboBoss = null;
+  function onComboFire(ev, k) {
+    comboBoss = ev.eid || null;
+    const sv = ctx && ctx.services;
+    const go = () => {
+      if (!mounted) return undefined;
+      const foe = ev.eid ? enemyById.get(ev.eid) : null;
+      if (!foe) return undefined;
+      const beats = [];
+      for (const pid of (ev.by && ev.by.length ? ev.by : PIDS)) {
+        const a = actorOf(pid), self = figOf(pid);
+        if (!a || !self) continue;
+        if (a.ranged) beats.push(a.act('cast', { fx: 'shot', aim: anchor(ev.eid, 'chest'), dur: T.m * k }));
+        else { const o = lungeOffset(self, foe.fig); beats.push(a.act('lunge', { dx: o.dx, dy: o.dy * 0.6 + (pid === 'p2' ? 30 : -10), aim: anchor(ev.eid, 'chest'), dur: T.s * k })); }
+      }
+      return beats.length ? Promise.all(beats).then(() => undefined) : undefined;
+    };
+    if (!cutGate.attached || globalThis.__tsCutinWaitOff || !(sv && sv.cutinPeek && sv.cutinPeek(ev, lastVm))) return go();
+    return cutGate.afterThisCutin(2600 * k).then(go);
+  }
+  function startCardAction(ev, k) {
     const a = actorOf(ev.pid);
     if (!a) return;
     const fx = cardFx(cardDef(ev.id));   // 演出类型的缺省规则只有 core 一份（攻击 = slash，其余 = cast）
@@ -1240,7 +1358,12 @@ export function createStage(opts) {
     return Promise.resolve().then(() => {
       const lead = fxLeadMsg != null ? Math.max(0, fxLeadMsg * 1000) : (ev.kind === 'attack' && rangedSrc(ev.src) ? SHOT_LEAD_FALLBACK : 0);
       fxLeadMsg = null;
-      const go = () => { if (g !== dmgGen || !mounted) return undefined; return land() ? wait((HIT_BEAT + stop) * k) : undefined; };
+      const go = () => {
+        if (g !== dmgGen || !mounted) return undefined;
+        const r = land() ? wait((HIT_BEAT + stop) * k) : undefined;
+        if (ev.cause === 'combo') { comboBoss = null; wait((HIT_BEAT + stop + 260) * k).then(() => { if (g === dmgGen && mounted) for (const pid of PIDS) backHome(pid, k); }); }   // 合体技：落地之后两人回位
+        return r;
+      };
       return lead > 0 ? wait(lead * k).then(go) : go();
     });
   }
@@ -1523,7 +1646,7 @@ export function createStage(opts) {
       if (sv.hitTest === hitTest) delete sv.hitTest;
     }
     if (unInspect) { unInspect(); unInspect = null; }
-    if (offFxHit) { offFxHit(); offFxHit = null; } dmgGen++;
+    if (offFxHit) { offFxHit(); offFxHit = null; } dmgGen++; cutGate.detach();
     mounted = false; lastVm = null; rosterK = null; layoutK = null; dayK.p1 = dayK.p2 = ''; prevForm = null; hoverRef = null; intentHover = null; lastLocal = null;
   }
 

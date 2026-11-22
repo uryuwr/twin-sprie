@@ -22,7 +22,7 @@ const FL = 24;                                  // 每实例 6 × vec4
 const CAP = Object.freeze({ under: 128, over: 384, read: 1600 });
 const BATCH = Object.freeze({ under: 0, over: 1, read: 2 });
 /** 元素类型的叠放顺序（同批内小的先画）。 */
-const Z = Object.freeze({ ring: 0, trap: 1, intent: 2, marks: 3, hp: 4, chips: 5, num: 9 });
+const Z = Object.freeze({ ring: 0, trap: 1, intent: 2, ename: 2.5, marks: 3, hp: 4, chips: 5, num: 9 });
 const NONE4 = Object.freeze([0, 0, 0, 0]);
 
 /* ───────── 缓动（cubic-bezier 二分求值；显示动画用） ───────── */
@@ -305,6 +305,20 @@ export function createWorldUI(o) {
     return { textW: tw, texts, text: sp.num || '', y };
   }
 
+  /* ───────── 敌人名字（头顶；战斗视觉岗 2026-11-22，制作人"名字显示在敌人头顶"）：意图牌同款无边暗晕（over）+ 瓷白字带暗描边（read）；
+   * 首领阶段 sub 用亮金接在后面。亮底（白瓷台面）靠暗晕 + 暗描边托住，暗底靠瓷白字本身；静止零动画。cx = 中心、y = 顶边。 ───────── */
+  function buildName(el, sp) {
+    if (!sp.show || !sp.text) return null;
+    const al = sp.alpha == null ? 1 : sp.alpha, fs = sp.size || 17, sub = sp.sub || '';
+    const w1 = textW('u5', sp.text, fs), w2 = sub ? textW('u5', sub, fs) : 0, tw = w1 + w2;
+    const w = tw + 16, h = fs + 8, x = sp.cx - w / 2, y = sp.y, cy = y + h / 2;
+    put('over', K.BLOB, x, y, w, h, al, 0.55, 0, C('--text-halo-dark'), C('--hp-track'), 0, 0, 0, 0, NONE4);
+    const tx = sp.cx - tw / 2;
+    textRun('read', sp.text, tx, cy, { f: 'u5', size: fs, style: 'halo', body: C('--text-on-indigo'), halo: C('--text-halo-dark'), alpha: al });
+    if (sub) textRun('read', sub, tx + w1, cy, { f: 'u5', size: fs, style: 'halo', body: C('--gold-bright'), halo: C('--text-halo-dark'), alpha: al });
+    return { x, y, w, h, textW: tw + 16, texts: [{ t: sp.text + sub, size: fs }], text: sp.text + sub };
+  }
+
   /* ───────── 星痕层数牌：靛胶囊（over）+ "✦a ✦b"（read）；跟身体 ───────── */
   function buildMarks(el, sp, off) {
     if (!sp.show) return null;
@@ -482,6 +496,7 @@ export function createWorldUI(o) {
           case 'hp': r = buildHp(el, sp); break;
           case 'chips': r = buildChips(el, sp); break;
           case 'intent': r = buildIntent(el, sp); break;
+          case 'ename': r = buildName(el, sp); break;
           case 'marks': r = buildMarks(el, sp, off); break;
           case 'trap': r = buildTrap(el, sp); break;
           case 'ring': r = buildRing(el, sp, off); break;

@@ -310,3 +310,27 @@
 .pv-purse.is-light { background: var(--surf-2); color: var(--text); }
 .pv-purse.is-light .rn-ico { color: var(--gold-deep); }
 .rn-pk-pg.pv-pager { left: 30px; top: 560px; }
+
+/* ===================== 顶栏遗物排（局内 UI 岗 2026-11-21，制作人"已拥有的遗物和物品列在顶部"）=====================
+ * 左上一组 = [幕 · 层胶囊][1P 遗物排][2P 遗物排]（widgets.topBar / map.js 的 .pg-top-l；战斗里是 battle_bridge 的 .rn-bbar）。
+ * 每人一枚深底胶囊：胸像（识别色环）+ 分档遗物章一排；临时增益的章右下写还剩几场；多了"+N"开行囊。静止零动画；章 = 按钮（命中区竖向外扩到 64）。 */
+.pg-top-l { left: 24px; top: 20px; height: 48px; display: flex; align-items: center; gap: var(--sp-3); z-index: 5; }
+.pg-top-l > .sm-top { position: relative; left: auto; top: auto; flex: none; }
+.pv-rbar { display: flex; align-items: center; gap: var(--sp-2); }
+.pv-rb { height: 40px; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2) 0 6px; border-radius: var(--radius-pill); background: rgba(18, 22, 46, 0.62); box-shadow: inset 0 0 0 1px rgba(243, 238, 227, 0.1); }
+.pv-rb-av { flex: none; margin-right: 2px; box-shadow: 0 0 0 2px var(--pc); }
+.pv-rb-m { position: relative; flex: none; display: grid; place-items: center; padding: 0; border: 0; background: transparent; cursor: pointer; transition: transform var(--mo-t2) var(--ease-enter); }
+.pv-rb-m::after, .pv-rb-more::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.pv-rb-m:hover { transform: translateY(-2px); }
+.pv-rb-m:focus-visible, .pv-rb-more:focus-visible { outline: none; box-shadow: var(--focus-ring-dark); border-radius: 50%; }
+.pv-rb-m.is-spent > .si-medal { opacity: 0.45; }
+.pv-rb-n { position: absolute; right: -5px; bottom: -5px; min-width: 18px; height: 20px; padding: 0 3px; box-sizing: border-box; border-radius: 10px; background: var(--gold-bright); color: var(--indigo); font: var(--fw-num) var(--fs-xs)/20px var(--font-num); font-style: normal; text-align: center; pointer-events: none; }
+.pv-rb-more { position: relative; flex: none; height: 30px; min-width: 40px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: var(--indigo-2); box-shadow: inset 0 1px 0 var(--indigo-3); color: var(--gold-bright); font: var(--fw-num) var(--fs-num-s)/var(--lh-tight) var(--font-num); cursor: pointer; }
+.pv-rb-none { padding: 0 var(--sp-2); font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo-dim); white-space: nowrap; }
+.pv-rb-act { flex: none; gap: var(--sp-2); font-family: var(--font-num); }
+.pv-rb-act > span { font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); color: var(--text-on-indigo-dim); }
+/* 战斗左上：x 24、y 8，高 40（y ≤ 52，搭档面板 / 星位盘面板从 y 58 起）；不越过回合数（x 700） */
+.rn-bbar { position: absolute; left: 24px; top: 8px; height: 44px; z-index: 12; display: flex; align-items: center; pointer-events: auto; }
+.rn-bbar[hidden] { display: none; }
+/* 奖励页标题让开顶栏遗物排（遗物排止于 y 64） */
+#rn-scr .rn-rw-title { top: 76px; }

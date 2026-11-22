@@ -172,6 +172,8 @@
 }
 .ts-hud-floor::before { content: ""; flex: none; width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold-bright); }
 .ts-hud-floor-t { overflow: hidden; text-overflow: ellipsis; }
+/* 左上的遭遇眉题去掉（制作人 2026-11-21：不需要看、和搭档面板挤在一起）：元素与写值保留给测试 / 调试读，界面不画；局内的幕 · 层在左上遗物排的小签里（battle_bridge .rn-bbar），敌人名字由战斗视觉岗挂到敌人头顶 */
+.ts-hud-floor { display: none; }
 .ts-hud-round {
   position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; white-space: nowrap;
   color: var(--text-on-indigo); text-shadow: var(--hv-halo);

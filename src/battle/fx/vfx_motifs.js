@@ -855,6 +855,118 @@ M.roseBloom = (C) => {
   for (const f of foes) { C.at = f; M.rose(C, { size: 0.75 }); }
   C.at = at;
 };
+/* ───────── 合体技 / 首领破防（特效美术 2026-11-22；制作人："合体技放了好像没放"）─────────
+ * 合体技是双人的最高光：预兆（切入之后，两人的武器同时起反应 + 脚下识别色刻环 + 两色星辉往首领汇）→ 冲击（两道识别色刃光从两人武器交叉
+ * 劈进首领 → 双色冲击星 + 三圈环 + 身后速度线 + 碎刃，屏幕级比稀有收尾再高一档，见 vfx_play.js COMBO）→ 余韵（两色飘带在首领身后升起 + 星屑）。
+ * 首领破防：护盾碎裂（身前六角框放大被吃掉 + 碎片四散 + 两道裂纹）→ 踉跄（stage 重受击）→ 破绽标记（易伤色小刻环收紧 + 星芒闪两下，落在命中点，不盖意图牌 / 星位盘）。
+ * 不压脸：出手路径过 avoidHeads（穿过别人头部 ROI 就把控制点往上或往下推，取推得少的那边）。 */
+/** 别人的头（ref 之外的两位玩家的头锚点 + 缩放）。 */
+function headsBut(C, except) {
+  const out = [], o = { x: 0, y: 0 };
+  for (const r of ['p1', 'p2']) { if (r === except) continue; if (C.vfx.anchor(r, 'head', o)) out.push({ x: o.x, y: o.y, s: C.vfx.scaleOf ? C.vfx.scaleOf(r) || 1 : 1 }); }
+  return out;
+}
+/** 二次贝塞尔 (x0,y0)→(cx,cy)→(x1,y1) 穿过 heads 的头部 ROI 时，返回挪过之后的 cy（上下两个方向取挪得少的）。 */
+export function avoidHeads(heads, x0, y0, cx, cy, x1, y1, W) {
+  if (!heads || !heads.length) return cy;
+  const m = (W || 6) * 0.6 + 12;
+  let down = 0, up = 0;
+  for (let i = 1; i < 32; i++) {
+    const t = i / 32, it = 1 - t, x = it * it * x0 + 2 * it * t * cx + t * t * x1, y = it * it * y0 + 2 * it * t * cy + t * t * y1, w = 2 * t * it;
+    for (const h of heads) {
+      if (x < h.x - 40 * h.s - m || x > h.x + 40 * h.s + m) continue;
+      const top = h.y - 45 * h.s - m, bot = h.y + 35 * h.s + m;
+      if (y < top || y > bot) continue;
+      down = Math.max(down, (bot - y) / w); up = Math.max(up, (y - top) / w);
+    }
+  }
+  if (!down && !up) return cy;
+  return down <= up ? cy + Math.min(down * 1.08, 700) : cy - Math.min(up * 1.08, 700);
+}
+/** 某位玩家的武器尖（剑尖 / 枪口，没有就胸口前方）。 */
+function weaponTip(C, pid, out) {
+  const ch = pid === C.pid ? C.char : pid === C.mateId ? C.mateChar : null;
+  if (C.vfx.anchor(pid, ch === 'gunner' ? 'muzzle' : 'tip', out)) return out;
+  if (C.vfx.anchor(pid, 'chest', out)) { out.x += 50; return out; }
+  out.x = C.src.x + 50; out.y = C.src.y; return out;
+}
+const PIDROW = (pid) => (pid === 'p2' ? R.p2 : R.p1);
+/** 合体技预兆：两人的武器同时起反应（搭档晚 0.06 s）+ 脚下识别色刻环 + 两色星辉从武器往首领汇（不过别人的脸）。 */
+M.comboTell = (C) => {
+  const pids = [C.pid || 'p1', C.mateId || 'p2'], o = { x: 0, y: 0 };
+  pids.forEach((pid, i) => {
+    if (i === 0) weaponReact(C, pid, 2); else C.vfx.emit({ delay: 0.06, dur: 0.0001, tick() { weaponReact(C, pid, 2); return false; } });
+    if (C.vfx.anchor(pid, 'foot', o)) decal(C, 'sigil', o.x, o.y, 110, { row: PIDROW(pid), life: 0.7, vrot: 2, outline: 0.8, delay: i * 0.06 });
+    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), heads = headsBut(C, pid), n = C.n(5);
+    for (let k = 0; k < n; k++) {
+      const x0 = t0.x + (C.rnd() - 0.5) * 30, y0 = t0.y + (C.rnd() - 0.5) * 30, mx = (x0 + C.at.x) / 2, my0 = (y0 + C.at.y) / 2 - 60 - 80 * C.rnd();
+      const my = avoidHeads(heads, x0, y0, mx, my0, C.at.x, C.at.y, 6);
+      travel(C, x0, y0, C.at.x, C.at.y, 0.26, { delay: 0.12 + k * 0.03 + i * 0.05, bulge: (y0 + C.at.y) / 2 - my, head: { cell: 'glint', s: 12, row: PIDROW(pid) }, trail: { W: 3, row: PIDROW(pid) } });
+    }
+  });
+  shp(C, 'glint', C.at.x, C.at.y, 10 * C.s, { s1: 40 * C.s, sp: 4, life: 0.32, delay: 0.36, row: R.star, core: 2, outline: 2, es: 0.6, tag: 'shape' });
+};
+/** 合体技出手：两道识别色刃光从两人武器劈进首领（到首领身后 120 px 收尖），在命中点交叉；dur = 飞行秒。 */
+M.comboCross = (C, a) => {
+  const dur = (a && a.dur) || 0.16, pids = [C.pid || 'p1', C.mateId || 'p2'];
+  pids.forEach((pid, i) => {
+    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), dx = C.at.x - t0.x, dy = C.at.y - t0.y, L = Math.hypot(dx, dy) || 1;
+    const x1 = C.at.x + (dx / L) * 120 * C.s, y1 = C.at.y + (dy / L) * 120 * C.s + (i ? -26 : 26) * C.s;   // 两道在命中点交叉成 X
+    const my = (t0.y + y1) / 2, cy = avoidHeads(headsBut(C, pid), t0.x, t0.y, (t0.x + x1) / 2, my, x1, y1, 16);
+    beam(C, t0.x, t0.y, x1, y1, 15, dur + 0.22, { reveal: dur / (dur + 0.22), tailAt: 0.55, headBias: 0.55, row: PIDROW(pid), segs: 22, arc: (my - cy) / 2, delay: i * 0.02 });
+    beam(C, t0.x, t0.y - 5, x1, y1 - 5, 4.5, dur + 0.26, { reveal: dur / (dur + 0.26), tailAt: 0.6, headBias: 0.55, row: R.star, segs: 22, arc: (my - cy) / 2, delay: 0.03 + i * 0.02, tag: 'shape' });
+  });
+};
+/** 合体技冲击：暗托 + 双色冲击星（主 + 转 45° 副）+ 两色星芒放射 + 三圈环（两色 + 冷白）+ 首领身后速度线 + 碎刃 + 脚下裂纹。 */
+M.comboBurst = (C) => {
+  const x = C.at.x, y = C.at.y, f = C.atFoot, ra = PIDROW(C.pid || 'p1'), rb = ra === R.p1 ? R.p2 : R.p1;
+  shp(C, 'blast', x, y, 40 * C.s, { s1: 110 * C.s, sp: 6, life: 0.4, row: R.ink, flags: F.CEL3, outline: 0, a: 0.32, layer: 'low', tag: 'glow' });   // 大爆点先垫暗托（亮底可读）
+  flash(C, x, y, 96, { cell: 'burst8', row: ra, life: 0.26 });
+  flash(C, x, y, 78, { cell: 'burst8', row: rb, life: 0.24, rot: Math.PI / 8, delay: 0.02 });
+  shp(C, 'glint', x, y, 20 * C.s, { s1: 72 * C.s, sp: 5, life: 0.34, row: R.star, core: 2.5, outline: 2.4, es: 0.55, tag: 'core' });
+  shp(C, 'speedFan', x, y, 170 * C.s, { s1: 240 * C.s, sp: 5, life: 0.24, row: ra, heatOff: 0.15, outline: 0, rot: C.rnd() * TAU, a: 0.85, layer: 'under', tag: 'shape' });
+  for (const [row, n] of [[ra, 7], [rb, 7]]) {
+    const N = C.n(n);
+    for (let i = 0; i < N; i++) {
+      const an = C.rnd() * TAU, v = lerp(260, 620, C.rnd()) * C.s;
+      sp(C, { cell: 'glint', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, k: 3, s: 13 * C.s, s1: 5 * C.s, life: lerp(0.32, 0.55, C.rnd()), row, flags: F.CEL3, outline: 1.2, core: 1, e1: 1.05, es: 0.5, tag: 'spark', seed: C.rnd() });
+    }
+  }
+  shock(C, x, y, 30, 170, { life: 0.42, row: ra });
+  shock(C, x, y, 30, 205, { life: 0.48, delay: 0.05, row: rb });
+  shock(C, x, y, 20, 120, { life: 0.3, delay: 0.02, row: R.star, dist: 14 });
+  shards(C, x, y, 7, 0, Math.PI, { s: 13, row: ra, sp0: 300, sp1: 640, gy: 300 });
+  shards(C, x, y, 5, 0, Math.PI, { s: 12, row: rb, sp0: 260, sp1: 560, gy: 300, delay: 0.03 });
+  decal(C, 'crack', f.x, f.y, 170, { life: 1.2, row: ra, delay: 0.02 });
+};
+/** 合体技余韵：两色飘带在首领身后螺旋升起（演员之下）+ 两色星屑慢慢飘。 */
+M.comboAfter = (C) => {
+  const x = C.at.x, y = C.at.y, ra = PIDROW(C.pid || 'p1'), rb = ra === R.p1 ? R.p2 : R.p1;
+  [[ra, 1], [rb, -1]].forEach(([row, sg], i) => {
+    C.vfx.strip({ segs: 30, life: 0.9, delay: 0.04 * i, row, flags: F.CEL3, heatOff: 0.15, es: 0.4, e1: 1.05, fo: 0.8, tag: 'shape', seed: C.rnd(), layer: 'under', fam: 'ARC',
+      path: (t, age, u, out) => { const hd = Math.min(1, u / 0.55), tl = Math.max(0, hd - 0.5); if (hd - tl < 0.01) return false; const k = tl + (hd - tl) * t, an = sg * k * 5.2 + i * Math.PI; out.x = x + Math.cos(an) * 70 * C.s * (1 - 0.3 * k); out.y = y + 50 * C.s - k * 220 * C.s + Math.sin(an) * 18 * C.s; return true; },
+      width: (t) => 5.5 * C.s * Math.pow(Math.sin(Math.PI * t), 0.7) });
+  });
+  motes(C, x, y, 6, { s: 8, row: ra, sp0: 40, sp1: 140, up: 80, gy: -60, life: 0.9, delay: 0.1 });
+  motes(C, x, y, 6, { s: 8, row: rb, sp0: 40, sp1: 140, up: 80, gy: -60, life: 0.9, delay: 0.14 });
+};
+/** 首领护盾碎裂：身前一面格挡色六角框放大并被吃掉 + 碎片四散 + 两道裂纹 + 一圈环；a.small = 普通攻击打穿格挡时的小号。 */
+M.shieldBreak = (C, a) => {
+  const k = a && a.small ? 0.65 : 1, face = C.src.x < C.at.x ? -1 : 1, x = C.at.x + face * 46 * C.s, y = C.at.y;   // 身前 = 朝玩家那一侧
+  shp(C, 'hex', x, y, 50 * C.s * k, { s1: 96 * C.s * k, sy: 1.3, sp: 4, life: 0.34, row: R.block, outline: 2, core: 0, e1: 1.05, es: 0.15, ep: 0.6, tag: 'shape' });
+  shards(C, x, y, Math.round(10 * k), face > 0 ? 0 : Math.PI, 1.3, { s: 14 * k, row: R.block, sp0: 260, sp1: 620, gy: 700, life: 0.6 });
+  for (const sg of [-1, 1]) shp(C, 'crack', x + sg * 10 * C.s, y + sg * 14 * C.s, 30 * C.s * k, { s1: 46 * C.s * k, rot: Math.PI / 2 + sg * 0.5, sp: 5, life: 0.38, row: R.block, outline: 1.2, es: 0.4, tag: 'shape' });
+  flash(C, x, y, 56 * k, { cell: 'burstDir', rot: face > 0 ? 0 : Math.PI, row: R.block, life: 0.16 });
+  shock(C, x, y, 20, 110 * k, { life: 0.32, row: R.block, sy: 1.2 });
+};
+/** 破绽标记：易伤色刻环在命中点收紧 + 星芒闪两下（落在首领命中点，小，不盖意图牌 / 星位盘）。 */
+M.exposeMark = (C, a) => {
+  const x = C.at.x, y = C.at.y, d = (a && a.delay) || 0;
+  shp(C, 'sigil', x, y, 64 * C.s, { s1: 26 * C.s, sp: 3, life: 0.7, delay: d, vrot: 2.4, row: R.vuln, outline: 1.2, core: 0, fo: 0.8, tag: 'shape' });
+  star(C, x, y, 30, { delay: d + 0.22, row: R.vuln, life: 0.26 });
+  star(C, x, y, 36, { delay: d + 0.5, row: R.vuln, life: 0.3 });
+};
+
 /** 敌人出手的样式表（按敌人种类键；第一幕全部 + 首领）：claw 爪痕三道 / crush 撞击 + 碎晶 / spore 孢团 / beam 光束 / zap 电刺 / gate 门环星光。没有登记的走 claw。 */
 const ENEMY_STYLE = {
   stalker: 'claw', behemoth: 'crush', rock: 'crush', hunter: 'beam', hawk: 'claw', skywing: 'claw',
@@ -927,6 +1039,7 @@ export const MOTIF_GROUP = Object.freeze({
   cast: '通用', aura: '通用', tide: '诺瓦', purify: '通用', overload: '通用', rewind: '通用', starBurstAll: '通用',
   markFly: '机制', markFall: '机制', markMultiply: '机制', detonate: '机制', echo: '机制', shield: '机制', trapSet: '机制', trapFlip: '机制',
   duo: '双人', duoShield: '双人', duoBurst: '双人', duoMotes: '双人', duoWings: '双人',
+  comboTell: '合体技', comboCross: '合体技', comboBurst: '合体技', comboAfter: '合体技', shieldBreak: '首领破防', exposeMark: '首领破防',
   counterShot: '菲尔', fireWall: '菲尔',
   enemyHit: '敌人', blockedHit: '机制', death: '机制', down: '机制', revive: '机制', statusPop: '机制',
 });

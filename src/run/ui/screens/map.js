@@ -19,7 +19,7 @@ import * as PL from '../../plan.js';
 import * as flow from '../../flow.js';
 import { guardName, guardHint } from '../../finale.js';
 import { actInfo, actOf as actRow } from '../../acts.js';
-import { esc, charName, mixOf, KINDS, teamCstRow, bagBtn } from '../widgets.js';
+import { esc, charName, mixOf, KINDS, teamCstRow, bagBtn, relicBarHTML } from '../widgets.js';
 import { bustHTML, PORTRAIT } from '../portraits.js';
 import { svg as isvg, inner as iinner } from '../../../ui/icons.js';
 import { getGlobalStage } from '../../../render/stage.js';
@@ -120,7 +120,7 @@ export const mapScreen = {
     const top = `<div class="sm-top ui-p2" data-lit="b"><span class="act ui-p3">${I.r}</span><span class="nm">${esc(I.n)}</span><span class="fl">第 <b>${run.floor}</b> / ${run.map.cols + 1} 层${run.asc ? ` · 进阶 ${run.asc}` : ''}</span>${dk ? `<span class="dk" title="更远的节点只看得见位置；宝箱、营地、首领始终可见">暗域 · 只看得见前方 ${dk} 层</span>` : ''}</div>`;
     return `<div class="sm-map${U.planMode ? ' is-plan' : ''}" data-ts="runMap">
 <svg class="sm-svg" viewBox="0 0 1600 900" aria-label="星图">${DEFS}<g class="sm-cols"></g><g class="sm-edges"></g><g class="sm-rec"></g><g class="sm-plans"></g><g class="sm-hov"><path class="sr case"/><path class="sr hov"/></g><g class="sm-nodes" id="rn-nodes"></g><g class="sm-here" data-ts="mapHere"></g><g class="sm-pins"></g></svg>
-${top}<button type="button" class="ui-b2 ui-on-dark sm-ovbtn" data-act="mapOv">${isvg('overview', { size: 24 })}<span>星图总览</span><kbd>M</kbd></button>${bagBtn('me', 'sm-bag')}
+<div class="sm-topl pg-top-l">${top}${relicBarHTML(run)}</div><button type="button" class="ui-b2 ui-on-dark sm-ovbtn" data-act="mapOv">${isvg('overview', { size: 24 })}<span>星图总览</span><kbd>M</kbd></button>${bagBtn('me', 'sm-bag')}
 <button type="button" class="ui-b4 ui-on-dark sm-set" data-act="settings" title="设置（Esc 关闭）">${isvg('settings', { size: 24 })}</button>
 <div class="sm-chips" role="toolbar" aria-label="路线推荐"></div><div class="sm-panel ui-p1"></div>
 <div class="sm-tip" id="sm-tip"></div><div class="sm-badges"></div></div>`;

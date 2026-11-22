@@ -7,7 +7,7 @@
  * 页面：模式、选角（空 / 满 + 展开起始信息）、建房（未开 / 等待）、加入、归途星图、开局物资、地图（推进 / 总览 / 节点浮签 / 头像小卡）、
  *       牌组、行囊（两人 × 牌组 / 遗物 / 物资，逐页；遗物塞满到两页）、战斗里的行囊、设置（显示 / 声音 / 剧情 / 操作 / 本局）、确认框、商店、营地、宝箱、分头行动、事件、选牌器、星匣、奖励、碎片、虫洞、结算（胜 / 负 / 通关）、
  *       存档提示（保存并回主菜单 → 主菜单提示）。星录只截图、不断言（星录岗在改）。 */
-import { check, warn, summary, watchConsole, checkErrors, hitPoint } from './battle_lib.mjs';
+import { check, warn, summary, watchConsole, checkErrors, hitPoint, battleBarAudit } from './battle_lib.mjs';
 import { installProbe, cpuIdle, bgAudit, iconAudit, textAudit, layoutAudit } from './page_lib.mjs';
 
 const VW = Number(process.env.W || 1280), VH = Number(process.env.H || 720);
@@ -137,6 +137,28 @@ export default async function (page, c) {
     check(`${TAG} 行囊：Esc 关闭`, await ev(() => !window.__run.app.ov));
   }
 
+  /** 顶栏遗物排（局内 UI 岗 2026-11-21）：两人两组、件数 = 遗物 + 临时增益；不压右上一组、页面标题、地图按钮；在舞台内；悬停第一枚出浮签（名字）。 */
+  async function barCheck(label) {
+    const r = await ev(() => {
+      const st = document.getElementById('rn-stage'), sr = st.getBoundingClientRect(), k = sr.width / 1600;
+      const R = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); if (!b.width) return null; return { l: (b.left - sr.left) / k, t: (b.top - sr.top) / k, r: (b.right - sr.left) / k, b: (b.bottom - sr.top) / k }; };
+      const hit = (a, c) => !!(a && c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5);
+      const run = window.__run.app.run, bar = document.querySelector('#rn-scr [data-ts="relicBars"]'), br = R(bar);
+      const groups = [...document.querySelectorAll('#rn-scr [data-ts="relicBar"]')].map((g) => ({ pid: g.dataset.pid, n: +g.dataset.n, want: run.P[g.dataset.pid].relics.length + (run.P[g.dataset.pid].temp || []).length }));
+      const others = ['.pg-top-r', '.sm-ovbtn', '.sm-bag', '.sm-set', '.rn-hdr h2', '.rn-rw-title b', '.rn-shelf', '.sm-chips'].map((s) => [s, R(document.querySelector('#rn-scr ' + s))]).filter(([, x]) => x);
+      const hits = others.filter(([, x]) => hit(br, x)).map(([s]) => s);
+      return { br, groups, hits, inStage: !!br && br.l >= 0 && br.t >= 0 && br.r <= 1600 && br.b <= 70 };
+    });
+    check(`${TAG} ${label}：顶栏遗物排（两人各一组、件数对、不压右上按钮 / 标题、在顶栏带内）`, r.groups.length === 2 && r.groups.every((g) => g.n === g.want) && !r.hits.length && r.inStage, r);
+    const mp = await hitPoint(page, '#rn-scr [data-ts="relicBarItem"]');
+    if (mp) { await page.mouse.move(mp.x, mp.y, { steps: 3 }); await page.waitForTimeout(250); }
+    const tip = await ev(() => { const t = document.getElementById('rn-tip'); return { on: t.classList.contains('is-on'), text: t.textContent }; });
+    check(`${TAG} ${label}：悬停遗物章 → 浮签（名字 · 品级 · 效果）`, !!mp && tip.on && /普通|罕见|稀有/.test(tip.text), tip);
+    if (tip.on) { const tt = await textAudit(page, '#rn-tip'); check(`${TAG} ${label}：遗物浮签文字不溢出`, !tt.missing && tt.nSpill === 0 && tt.nClip === 0 && tt.nSmall === 0, tt); }
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(150);
+  }
+
   /* ---------- 局外 ---------- */
   await ev(() => window.__run.app.go('mode'));
   await audit('mode', '模式选择');
@@ -180,6 +202,22 @@ export default async function (page, c) {
   await audit('map_overview', '地图 · 星图总览');
   if (await page.evaluate(() => !!document.querySelector('.sm-map.is-plan'))) { const p = await hitPoint(page, '[data-ts="mapGo"]'); if (p) await page.mouse.click(p.x, p.y); await page.waitForTimeout(900); }
   await audit('map_advance', '地图 · 推进视图');
+  await barCheck('地图');
+  // 遗物多到放不下：1P 塞到 12 件 + 1 个临时增益 → 只留最近 6 枚 + "+7"；点"+N" = 行囊遗物页（不滚动）
+  {
+    await ev(async () => { const core = await import('/src/core/index.js'); const A = window.__run.app, R = window.__run, P = A.run.P.p1; for (const k of Object.keys(core.RELICS).filter((k) => !P.relics.some((r) => r.id === k)).slice(0, 11)) P.relics.push(R.flow.relicItem(k)); P.temp = [{ id: 'shieldCore', n: 2, name: '守夜的警觉' }]; A.render(); });
+    await page.waitForTimeout(800);
+    const m = await ev(() => { const g = document.querySelector('#rn-scr [data-ts="relicBar"][data-pid="p1"]'); return { n: +g.dataset.n, shown: g.querySelectorAll('[data-ts="relicBarItem"]').length, more: (g.querySelector('[data-ts="relicBarMore"]') || {}).textContent || '', badge: (g.querySelector('.pv-rb-n') || {}).textContent || '' }; });
+    check(`${TAG} 遗物排太多时折叠："+N" + 最近 6 枚（临时增益章写还剩几场）`, m.n === 13 && m.shown === 6 && m.more.trim() === '+7' && m.badge === '2', m);
+    await audit('map_bar_full', '地图 · 遗物排塞满');
+    await barCheck('地图（塞满）');
+    const mp = await hitPoint(page, '#rn-scr [data-ts="relicBarMore"]');
+    if (mp) await page.mouse.click(mp.x, mp.y);
+    await page.waitForTimeout(300);
+    const o = await ev(() => { const o = window.__run.app.ov; return o && { t: o.t, pid: o.pid, tab: o.tab }; });
+    check(`${TAG} 点"+N" → 行囊（1P 遗物页）`, !!o && o.t === 'deck' && o.pid === 'p1' && o.tab === 'relic', o);
+    await ev(() => { const A = window.__run.app; A.ov = null; A.renderOv(); });
+  }
   {
     const p = await hitPoint(page, '#rn-nodes .sn.is-reach .hit');
     if (p) { await page.mouse.move(p.x, p.y, { steps: 4 }); await page.waitForTimeout(500); }
@@ -230,6 +268,7 @@ export default async function (page, c) {
   // 商店（局内查看岗 2026-11-21，制作人 #4 / #7）：1P 货架第 1 张在牌组里已有 2 张（一张升级版）→ 卡底"已有 ×2"；两人金币常驻；"离开商队"不再压 2P 的"刷新"
   const own0 = await ev(() => { const A = window.__run.app, run = A.run, id = run.step.shelf.p1[0].id; run.P.p1.deck.push({ u: run.uid++, id, up: false }, { u: run.uid++, id, up: true }); A.render(); return { id, n: run.P.p1.deck.filter((c) => c.id === id).length }; });
   await audit('shop', '商店');
+  await barCheck('商店');
   {
     const r = await ev((id) => {
       const q = (s) => [...document.querySelectorAll(s)];
@@ -251,6 +290,7 @@ export default async function (page, c) {
   j = await jump({ type: 'C' });
   check(`${TAG} 进营地`, j.screen === 'camp', j);
   await audit('camp', '营地');
+  await barCheck('营地');
   // 营地选锻星 → 结算 → 选牌器
   await ev(() => { const A = window.__run.app; A.cmd({ t: 'camp', pid: 'p1', who: 'p1', k: 'smith' }); A.cmd({ t: 'camp', pid: 'p2', who: 'p2', k: 'rest' }); A.cmd({ t: 'campGo', pid: 'p1' }); });
   if ((await ev(() => window.__run.screen())) === 'pick') {
@@ -288,6 +328,7 @@ export default async function (page, c) {
     if (evSeen.has(id)) continue;
     evSeen.add(id);
     await audit('event_' + id, '事件 ' + id);
+    await barCheck('事件 ' + id);
   }
   // 精英胜利：星匣 → 奖励
   await ev(() => {
@@ -303,6 +344,7 @@ export default async function (page, c) {
   // 奖励（制作人 #7）：1P 第 1 张选项在牌组里已有 1 张 → "已有 ×1"；没有的不标
   const own1 = await ev(() => { const A = window.__run.app, run = A.run, st = run.step; if (!st || st.t !== 'reward' || st.kind !== 'card') return null; const id = st.cols.p1.opts[0].id; run.P.p1.deck = run.P.p1.deck.filter((c) => c.id !== id).concat([{ u: run.uid++, id, up: false }]); A.render(); return { id, others: st.cols.p1.opts.slice(1).map((x) => x.id).filter((x) => !run.P.p1.deck.some((c) => c.id === x)) }; });
   await audit('reward', '奖励');
+  await barCheck('奖励');
   if (own1) {
     const r = await ev((o) => ({ hit: document.querySelectorAll(`#rn-scr [data-ts="rewardCol"][data-pid="p1"] .rn-cw[data-tipc^="${o.id}"] [data-ts="ownCount"][data-n="1"]`).length, none: o.others.map((x) => document.querySelectorAll(`#rn-scr [data-ts="rewardCol"][data-pid="p1"] .rn-cw[data-tipc^="${x}"] [data-ts="ownCount"]`).length) }), own1);
     check(`${TAG} 奖励：已有的卡标"已有 ×1"，没有的不标`, r.hit === 1 && r.none.every((n) => n === 0), r);
@@ -377,6 +419,8 @@ export default async function (page, c) {
     const bp = await hitPoint(page, '[data-ts="runBattleBag"]');
     const geo = await ev(() => { const a = document.querySelector('[data-ts="runBattleBag"]'), m = document.querySelector('[data-ts="runBattleMenu"]'); if (!a || !m) return null; const r1 = a.getBoundingClientRect(), r2 = m.getBoundingClientRect(); return { apart: r1.right <= r2.left, top: r1.top }; });
     check(`${TAG} 战斗：右上"行囊"在"设置"左边、点得到`, !!bp && geo && geo.apart, { bp, geo });
+    const ba = await battleBarAudit(page);
+    check(`${TAG} 战斗：左上遭遇眉题去掉 → 幕 · 层小签 + 两人遗物排，不压搭档面板 / 回合数 / 星位盘 / 右上按钮`, ba.ok, ba);
     if (bp) await page.mouse.click(bp.x, bp.y);
     await page.waitForTimeout(500);
     const o = await ev(() => { const A = window.__run.app; const ovl = document.getElementById('rn-ovl'); return { ov: A.ov && A.ov.t, pid: A.ov && A.ov.pid, vis: getComputedStyle(ovl).visibility, local: window.__ts.vm().local }; });

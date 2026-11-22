@@ -224,12 +224,8 @@ export function createUnits(env) {
       W.show(u.incT, !!tn);
       if (tn) W.text(u.incT, tn);
     }
-    // 敌人名字：指着它（vm.hover）或它正在出手时显示
-    if (u.nm) {
-      const on = vm.hover === u.ref || s.acting === u.ref;
-      W.show(u.nm, on);
-      if (on) W.text(u.nmT, d.name || '');
-    }
+    // 敌人名字：改由 stage 常驻画在头顶（世界层 / DOM 两路，制作人 2026-11-22，战斗视觉岗）；这块血条上方的悬停小牌不再出现，免得同一个名字出两处
+    if (u.nm) W.show(u.nm, false);
     if (u.am) updAmmo(u, s, down);
     if (down) { W.show(u.blk, false); W.show(u.bpv, false); if (wv) worldOff(wv, u); return; }
 

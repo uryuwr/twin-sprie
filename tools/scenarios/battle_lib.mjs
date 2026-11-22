@@ -474,3 +474,24 @@ export async function fontAudit(page) {
     return { k, items: out };
   });
 }
+
+/** 局内战斗左上的遗物排体检（局内 UI 岗 2026-11-21）：遭遇眉题已去掉；遗物排可见、两人两组、幕 · 层小签；
+ *  不压搭档面板 / 回合数 / 星位盘面板 / 右上行囊与设置，在舞台内；字号 ≥ 15、文字不出自己的框。返回 {ok, …明细}。 */
+export async function battleBarAudit(page) {
+  return page.evaluate(() => {
+    const st = document.getElementById('ts-stage'), sr = st.getBoundingClientRect(), k = sr.width / 1600;
+    const vis = (e) => { for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') return false; } return true; };
+    const R = (e) => { if (!e || !vis(e)) return null; const b = e.getBoundingClientRect(); return { l: (b.left - sr.left) / k, t: (b.top - sr.top) / k, r: (b.right - sr.left) / k, b: (b.bottom - sr.top) / k }; };
+    const hit = (a, c) => !!(a && c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5);
+    const bar = document.querySelector('[data-ts="runBattleBar"]'), br = R(bar);
+    const groups = bar ? [...bar.querySelectorAll('[data-ts="relicBar"]')].map((g) => ({ pid: g.dataset.pid, n: +g.dataset.n, shown: g.querySelectorAll('[data-ts="relicBarItem"]').length, more: (g.querySelector('[data-ts="relicBarMore"]') || {}).textContent || '' })) : [];
+    const floorLabel = document.querySelector('.ts-hud-floor'), fl = document.querySelector('[data-ts="battleFloor"]');
+    const others = { partner: R(document.querySelector('[data-ts="partner"]')), round: R(document.querySelector('.ts-hud-round')), constPanel: R(document.querySelector('[data-ts="constPanel"]')), bag: R(document.querySelector('[data-ts="runBattleBag"]')), menu: R(document.querySelector('[data-ts="runBattleMenu"]')) };
+    const hits = Object.keys(others).filter((x) => hit(br, others[x]));
+    const small = bar ? [...bar.querySelectorAll('*')].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15).map((e) => e.textContent) : [];
+    const spill = bar ? [...bar.querySelectorAll('span, b, i, button')].filter((e) => vis(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.className + ':' + e.textContent) : [];
+    const inStage = !!br && br.l >= 0 && br.t >= 0 && br.r <= 1600 && br.b <= 64;
+    return { ok: !!br && (!floorLabel || !vis(floorLabel)) && groups.length === 2 && !!fl && /第 \d+ 层/.test(fl.textContent) && !hits.length && !small.length && !spill.length && inStage,
+      bar: br, groups, floorHidden: !floorLabel || !vis(floorLabel), floorTag: fl && fl.textContent, hits, small, spill, inStage };
+  });
+}

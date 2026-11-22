@@ -179,7 +179,7 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
   const pl = createVfxPlayer(v, h);
   let sawImpact = false, sawZoom = false;
   pl.hit({ src: null, target: 'e1', kind: 'direct', cause: 'combo', hit: 1, hits: 1, amount: 40, hpLoss: 40, blocked: 0 }, 120);
-  for (let i = 0; i < 120; i++) { v.step(1 / 60); const pk = v.pack(); if (pk.nImpact) sawImpact = true; if (v.screenFx.zk > 1.01) sawZoom = true; }
+  for (let i = 0; i < 180; i++) { v.step(1 / 60); const pk = v.pack(); if (pk.nImpact) sawImpact = true; if (v.screenFx.zk > 1.01) sawZoom = true; }   // 合体技比稀有收尾长一档（顿帧 180 + 慢放 0.25× + 余韵飘带），3 秒内播完
   ok(sawImpact && sawZoom, '⑥ 合体技：冲击帧 + 推镜', { sawImpact, sawZoom });
   ok(!v.busy(), '⑥ 合体技播完不 busy', v.counts);
   const b0 = v.spawned().FLASH + v.spawned().FLAME;

@@ -33,6 +33,58 @@ export default async function (page, c) {
     return { cpu: +(((t1 - t0) / (ms / 1000)) * 100).toFixed(2), rafPerS: +((r1 - r0) / (ms / 1000)).toFixed(1) };
   }
   const report = { when: new Date().toISOString(), viewport: page.viewportSize(), shots: [], bench: {} };
+  /* ⑩ 稀有牌切入 × 出招动作（制作人看宣传片：满月斩"先呆站、后出特效、没有出招动作"，2026-11-22）：
+   *   真实游戏 speed 1（和 3 倍速、?cutin=off 对照）打出满月斩，逐帧记：切入开始 / 结束（__cutin.busy）、露缇亚的动作切换（演员 action）、
+   *   特效 card / hit / land cue、演员速度分段（导演时钟：顿帧 0.02 / 慢放 0.35）。opts.waitOff = 回退开关（__tsCutinWaitOff：切入期间就开始出招 = 改前）。 */
+  async function rareProbe(o) {
+    await page.evaluate((o) => { window.__tsCutinWaitOff = !!o.waitOff; return import('/src/render/cutin/settings.js').then((m) => m.setCutinMode(o.mode)); }, o);
+    await page.evaluate(() => window.__ts.restart({ run: false, enc: 'H1', seed: 2, decks: { p1: ['fullMoon', 'strike', 'strike', 'strike', 'strike'], p2: ['twinShot', 'twinShot', 'twinShot', 'twinShot', 'twinShot'] } }));
+    await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors'); }, null, { timeout: 20000 }).catch(() => {});
+    await idle(page, 30000);
+    await page.evaluate((sp) => window.__ts.speed(sp), o.speed);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__ts.switchTo('p1'));
+    await page.waitForTimeout(200);
+    const S = await state(page), card = S.players.p1.hand.find((h) => h.id === 'fullMoon'), foe = S.enemies.find((e) => e.alive);
+    if (!card || !foe) return { missing: true };
+    const T = await page.evaluate(([u, t]) => new Promise((res) => {
+      const R = window.__tsActorRenderer, v = window.__tsStage.vfx, t0 = performance.now(), L = [];
+      const ms = () => Math.round(performance.now() - t0);
+      const actor = () => R.actors.find((a) => a.ref === 'p1');
+      let cb = false, act = null, sp = 1;
+      const off = v.onCue((c) => { if (c && (c.type === 'card' || c.type === 'hit' || c.type === 'land')) L.push([ms(), 'cue:' + c.type + (c.ev && c.ev.hits > 1 ? ':' + c.ev.hit : '')]); });
+      const tick = setInterval(() => {
+        const b = !!(window.__cutin && window.__cutin.busy()); if (b !== cb) { cb = b; L.push([ms(), b ? 'cutin:start' : 'cutin:end']); }
+        const a = actor(), an = a ? a.action : null; if (an !== act) { act = an; L.push([ms(), 'act:' + an]); }
+        const s2 = Math.round(R.speedNow * 100) / 100; if (s2 !== sp) { sp = s2; L.push([ms(), 'speed:' + s2]); }
+      }, 4);
+      window.__ts.dispatch({ type: 'playCard', pid: 'p1', uid: u, target: t });
+      L.push([0, 'playCard']);
+      setTimeout(() => { clearInterval(tick); off(); res(L); }, 6000);
+    }), [card.uid, foe.id]);
+    await idle(page, 20000);
+    await page.evaluate(() => window.__ts.speed(1));
+    const first = (k) => { const x = T.find((e) => e[1] === k || e[1].indexOf(k) === 0); return x ? x[0] : null; };
+    const r = { o, cutStart: first('cutin:start'), cutEnd: first('cutin:end'), attack: first('act:attack'), firstHit: first('cue:hit'), firstLand: first('cue:land'), actions: T.filter((e) => e[1].indexOf('act:') === 0).map((e) => e[0] + ' ' + e[1]), speeds: T.filter((e) => e[1].indexOf('speed:') === 0).map((e) => e[0] + ' ' + e[1]) };
+    r.timeline = T;
+    c.log('[rare] ' + JSON.stringify({ o: r.o, cutStart: r.cutStart, cutEnd: r.cutEnd, attack: r.attack, firstHit: r.firstHit, actions: r.actions, speeds: r.speeds }));
+    return r;
+  }
+  async function rareSection() {
+    report.rare = {};
+    const runs = [['before', { speed: 1, mode: 'all', waitOff: true }], ['after', { speed: 1, mode: 'all', waitOff: false }], ['after3x', { speed: 3, mode: 'all', waitOff: false }], ['cutinOff', { speed: 1, mode: 'off', waitOff: false }]];
+    for (const [k, o] of runs) report.rare[k] = await rareProbe(o);
+    await page.evaluate(() => { window.__tsCutinWaitOff = false; return import('/src/render/cutin/settings.js').then((m) => m.setCutinMode('all')); });
+    const A = report.rare.after, A3 = report.rare.after3x, OFF = report.rare.cutinOff, B = report.rare.before;
+    const ok1 = (r, sp) => r && !r.missing && r.attack != null && r.firstHit != null && (r.cutEnd == null || r.attack >= r.cutEnd - 40) && r.firstHit - r.attack >= 100 / sp && r.firstHit - r.attack <= 1100 / sp;
+    check(`${TAG} 稀有牌切入（满月斩，1×）：切入结束后才出招（演员进入 attack），出招到第一段落点 0.1–1.1 s`, ok1(A, 1) && A.cutStart != null, { cutStart: A.cutStart, cutEnd: A.cutEnd, attack: A.attack, firstHit: A.firstHit });
+    check(`${TAG} 稀有牌切入（满月斩，3×）：同上（时间 ÷ 3）`, ok1(A3, 3), { cutStart: A3.cutStart, cutEnd: A3.cutEnd, attack: A3.attack, firstHit: A3.firstHit });
+    check(`${TAG} 关掉切入（满月斩）：出牌即出招，出招到第一段落点 0.1–1.1 s`, OFF && OFF.attack != null && OFF.attack < 300 && OFF.firstHit - OFF.attack >= 100 && OFF.firstHit - OFF.attack <= 1100, { attack: OFF.attack, firstHit: OFF.firstHit });
+    check(`${TAG} 稀有牌切入：演员速度不会卡在顿帧（落点后都回到这一轮的演出倍率）`, [A, A3, OFF].every((r) => r && r.speeds.length && Math.abs(parseFloat(r.speeds[r.speeds.length - 1].split('speed:')[1]) - r.o.speed) < 0.01), [A, A3, OFF].map((r) => r && r.speeds));
+    c.log(`[rare] 改前：出招 ${B.attack} ms、切入 ${B.cutStart}–${B.cutEnd} ms、第一段落点 ${B.firstHit} ms（出招${B.attack != null && B.cutEnd != null && B.attack < B.cutEnd ? '在切入期间、被盖住' : ''}）；改后：切入 ${A.cutStart}–${A.cutEnd} ms、出招 ${A.attack} ms、第一段落点 ${A.firstHit} ms`);
+    await checkErrors(page, `${TAG} 稀有牌切入`);
+  }
+
 
   await open(page, 'enc=H1&seed=2&speed=1' + (process.env.Q ? '&quality=' + process.env.Q : ''));
   const ready = await page.waitForFunction(() => window.__tsStage && window.__tsStage.stats().ready && window.__tsStage.vfx, null, { timeout: 20000 }).then(() => true, () => false);
@@ -51,6 +103,7 @@ export default async function (page, c) {
   report.gpu = await page.evaluate(() => { const gl = window.__tsStage.gl, e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; });
   c.log('[stage]', JSON.stringify({ layers: st0.layers, quality: st0.quality, gpu: report.gpu }));
   check(`${TAG} 特效世界层挂上（vfx-under / vfx-over）`, st0.layers.indexOf('vfx-under') >= 0 && st0.layers.indexOf('vfx-over') >= 0, st0.layers);
+  if (process.env.ONLY === 'rare') { await rareSection(); fs.writeFileSync(path.join(OUT, 'rare_cutin_' + (page.viewportSize().width) + '.json'), JSON.stringify(report.rare, null, 1)); return; }   // 只跑 ⑩（复现 / 调试用）
 
   /** 出一张牌，按条件在特效峰值定格（cond 在页面里跑：返回 true 就停舞台），截图，再恢复。 */
   async function playAndHold(pid, cardId, cond, shot, clip) {
@@ -327,6 +380,7 @@ export default async function (page, c) {
     await checkErrors(page, `${TAG} 远程命中对齐`);
   }
 
+  await rareSection();
   await checkErrors(page, `${TAG} 结束`);
   fs.writeFileSync(path.join(OUT, `game_perf_${process.env.IGPU ? 'igpu' : 'dgpu'}${process.env.Q ? '_' + process.env.Q : ''}.json`), JSON.stringify(report, null, 1));
 }

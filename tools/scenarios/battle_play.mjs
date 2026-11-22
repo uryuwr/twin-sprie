@@ -14,7 +14,7 @@
  */
 import {
   check, warn, summary, watchConsole, checkErrors, open, idle, state, vmOf, events, evCount, send, rectOf, visible,
-  hitPoint, hoverSel, clickSel, d2c, park, cardSel, hitSel, trapSel, uidOf, sampStart, sampStop, waitCond, worldItems, worldPoint,
+  hitPoint, hoverSel, clickSel, d2c, park, cardSel, hitSel, trapSel, uidOf, sampStart, sampStop, waitCond, worldItems, worldPoint, battleBarAudit,
 } from './battle_lib.mjs';
 
 const CARD_NAME = { starMark: '星落斩', pinShot: '定位射击', guardStar: '护星' };
@@ -380,6 +380,32 @@ export default async function (page, c) {
   const again = await page.evaluate(() => ({ cfg: window.__ts.config(), search: location.search }));
   check('"再来一场" → 同遭遇 H2、seed 4', again.cfg.enc === 'H2' && again.cfg.seed === 4 && again.search.includes('seed=4'), again);
   if (lose.turn) c.log(`失败用了 ${lose.turn} 回合（只结束回合、不出牌）`);
+
+  /* ---------------- G 左上：遭遇眉题去掉；局内战斗的顶栏遗物排（局内 UI 岗 2026-11-21）---------------- */
+  {
+    const fl0 = await page.evaluate(() => { const e = document.querySelector('.ts-hud-floor'); return !e || getComputedStyle(e).display === 'none'; });
+    check('左上的遭遇眉题已去掉（调试战斗也不画）', fl0);
+    await open(page, '');
+    await page.evaluate(() => window.__run.quickBattle('E1', { seed: 3 }));
+    await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().enc === 'E1', null, { timeout: 30000 });
+    await idle(page);
+    await page.waitForTimeout(600);
+    const a = await battleBarAudit(page);
+    check('局内战斗左上：幕 · 层小签 + 两人遗物排；不压搭档面板 / 回合数 / 星位盘 / 右上按钮；字号 ≥ 15、不溢出', a.ok, a);
+    // 悬停菲尔的遗物章（起始的曳光转轮：每场第一张攻击牌）→ hud 浮签：名字 · 品级 · 效果全文 · 本场计数
+    const hp = await hitPoint(page, '[data-ts="runBattleBar"] [data-ts="relicBarItem"][data-for="p2"]');
+    if (hp) { await page.mouse.move(hp.x, hp.y, { steps: 3 }); await page.waitForTimeout(250); }
+    const tip = await page.evaluate(() => { const t = document.querySelector('.ts-hud-tip'); return { on: !!t && getComputedStyle(t).display !== 'none', text: t ? t.textContent : '' }; });
+    check('悬停遗物章 → 浮签：名字 · 品级 · 效果全文 · 本场计数', !!hp && tip.on && /普通|罕见|稀有/.test(tip.text) && /本场/.test(tip.text), tip);
+    await c.shot('18_relic_bar');
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(150);
+    if (hp) { await page.mouse.click(hp.x, hp.y); await page.waitForTimeout(300); }
+    const ov = await page.evaluate(() => { const o = window.__run.app.ov; return o && { t: o.t, pid: o.pid, tab: o.tab }; });
+    check('点遗物章 → 行囊（那个人的遗物页）', !!ov && ov.t === 'deck' && ov.pid === 'p2' && ov.tab === 'relic', ov);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+  }
 
   await checkErrors(page, 'battle_play');
   check('全程没有节拍超时告警', con.beat.length === 0, con.beat.slice(0, 3));

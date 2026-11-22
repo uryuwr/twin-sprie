@@ -65,10 +65,46 @@ export function createBattleBridge(ctrl) {
   bag.addEventListener('mousedown', (e) => e.preventDefault());
   bag.addEventListener('click', (e) => { e.stopPropagation(); if (!cur || !onBag) return; let pid = 'p1'; try { const vm = ctrl.vm(); pid = (vm && vm.local) || 'p1'; } catch (er) { pid = 'p1'; } onBag(pid); });
 
+  /* 顶栏遗物排（局内 UI 岗 2026-11-21）：左上 = 幕 · 层小签 + 两人的遗物章（原来这里是"第一幕 · 遭遇名"标签和"普通战"签，制作人：不需要、还压搭档面板）。
+   * 内容由局内外壳给（setBar({html(state), tip(pid, key, state)})）：进战斗写一次，之后每次空闲（onIdle）按呈现状态重算、字符串没变不写；
+   * 悬停章 = hud 的关键词浮签（名字 · 品级 · 效果全文 · 本场计数）；点章 / "+N" = 打开行囊对应页。没有常驻动画。 */
+  const bar = doc.createElement('div');
+  bar.className = 'rn-bbar';
+  bar.setAttribute('data-ts', 'runBattleBar');
+  bar.hidden = true;
+  let barFn = null, barHTML = '', barTipOn = false;
+  function renderBar() {
+    if (!cur || !barFn || !barFn.html) return;
+    let h = '';
+    try { h = barFn.html(ctrl.vm().state); } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[bridge] bar: ' + ((e && e.message) || e)); }
+    if (h !== barHTML) { barHTML = h; bar.innerHTML = h; }
+  }
+  const tipSvc = () => (ctrl.ctx && ctrl.ctx.services && ctrl.ctx.services.tip) || null;
+  bar.addEventListener('pointerover', (e) => {
+    const el = e.target.closest('[data-tipr]'), t = tipSvc();
+    if (!el || !t || !barFn || !barFn.tip || el.contains(e.relatedTarget)) return;
+    const info = barFn.tip(el.dataset.for, el.dataset.tipr, ctrl.vm().state, el.dataset.tipn || '');
+    if (!info) return;
+    const r = el.getBoundingClientRect(), a = ctrl.ctx.services.toDesign(r.left, r.top), z = ctrl.ctx.services.toDesign(r.right, r.bottom);
+    t.show({ x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y }, null, info);
+    barTipOn = true;
+  });
+  bar.addEventListener('pointerout', (e) => { const el = e.target.closest('[data-tipr]'); if (!el || el.contains(e.relatedTarget) || !barTipOn) return; barTipOn = false; const t = tipSvc(); if (t) t.hide(); });
+  bar.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  bar.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act="deck"]');
+    e.stopPropagation();
+    if (!el || !cur || !onBag) return;
+    if (barTipOn) { barTipOn = false; const t = tipSvc(); if (t) t.hide(); }
+    const [pid, tab] = String(el.dataset.arg || 'p1').split(':');
+    onBag(pid, tab);
+  });
+
   // 每接受一条战斗指令：交给局内（单人存档 / 局域网主机存档追加指令日志，防 SL v1）
   if (ctrl.onCommand) ctrl.onCommand((cmd) => { if (cur && cur.onCmd) { try { cur.onCmd(cmd); } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[bridge] onCmd: ' + ((e && e.message) || e)); } } });
 
   ctrl.onIdle(() => {
+    renderBar();
     if (!cur || cur.result) return;
     const s = ctrl.vm().state;
     if (!s || (s.phase !== 'won' && s.phase !== 'lost')) return;
@@ -114,19 +150,23 @@ export function createBattleBridge(ctrl) {
       if (!info.parentNode) dom.ui.appendChild(info);
       if (!menu.parentNode) dom.ui.appendChild(menu);
       if (!bag.parentNode) dom.ui.appendChild(bag);
+      if (!bar.parentNode) dom.ui.appendChild(bar);
       cur = { cfg, step, onEnd, result: null, onResult: o.onResult || null, onCmd: o.onCmd || null };
       panel.hidden = true;
       const kind = { fight: '普通战', elite: '精英', boss: '首领', anomaly: '异变战', guard: '守关首领' }[step.kind] || '战斗';   // anomaly：星蚀之夜 / 蚀光裂隙（亚种分布岗 2026-11-21）
       info.textContent = kind + (step.tag ? ' · ' + step.tag : '');
-      info.hidden = false;
+      info.hidden = true;   // 遭遇 / 战斗类型标签去掉（制作人 2026-11-21：不需要看、压搭档面板）；幕 · 层并进左上遗物排的小签
       menu.hidden = false;
       bag.hidden = false;
+      bar.hidden = false;
+      barHTML = '';
       dom.stage.classList.add('ts-runmode');
       warpIn(cfg, from);
       dom.stage.style.visibility = '';
       ctrl.setActive(true);
       if (o.log && o.log.length && ctrl.resume) ctrl.resume(cfg, o.log);
       else ctrl.start(cfg);
+      renderBar();
     },
     hide() {
       clearTimeout(panelT);
@@ -134,6 +174,8 @@ export function createBattleBridge(ctrl) {
       info.hidden = true;
       menu.hidden = true;
       bag.hidden = true;
+      bar.hidden = true;
+      if (barTipOn) { barTipOn = false; const t = tipSvc(); if (t) t.hide(); }
       ctrl.setActive(false);
       dom.stage.style.visibility = 'hidden';
     },
@@ -146,6 +188,8 @@ export function createBattleBridge(ctrl) {
     onMenu(fn) { onMenu = fn; },
     /** 战斗里点"行囊"时回调 fn(当前操作的角色 pid)。 */
     onBag(fn) { onBag = fn; },
+    /** 顶栏遗物排的内容：{html(state) → HTML 串, tip(pid, 遗物键, state, 计数小字) → {title, lines}}（局内外壳给，app.js）。 */
+    setBar(fn) { barFn = fn; renderBar(); },
     /** 局内浮层盖在战斗上时：false = 战斗不收键盘 / 右键（Esc 交给浮层）。 */
     setInput(on) { if (cur) ctrl.setActive(!!on); },
     /** 启动时：战斗舞台先藏起来（局内从主菜单开始）。 */

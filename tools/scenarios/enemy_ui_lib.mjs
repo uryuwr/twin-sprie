@@ -1,6 +1,7 @@
 /* 敌人头顶 / 脚下信息不被遮挡（战斗视觉岗 2026-11-21，制作人反馈 #5"怪物整体上移，名字被手牌 / HUD 挡"）。
  * enemyUiAudit(page) → { k, enemies: [{ ref, key, parts: { name, hp, chips, intent }, hits: [{ part, by, area }] }], blockers, bad }
- *   部件矩形（设计坐标）：名字牌 = DOM .ts-hud-ename（悬停时出现；这里临时发 hover 量一次）、血条 / 状态行 / 意图牌 = 世界层 debugList（没有世界层时退回 DOM 代理）。
+ *   部件矩形（设计坐标）：头顶名字 / 血条 / 状态行 / 意图牌 = 世界层 debugList（ename / hp / chip / intent；没有世界层时退回 DOM 代理 [data-ts=ename] 等）；部件敌人的名字悬停才出现，量前发一次 hover。
+ *   另查：名字以敌人名开头、字号 × 舞台缩放 ≥ 12px、名字不压自己的意图牌、不同敌人的名字 / 意图牌两两不相交。
  *   挡板 = 界面层上常驻的东西：静止手牌、结束回合 / 搭档准备行、搭档面板、星位盘面板 / 合体按钮、顶栏回合 / 遭遇名、热座页签、能量 / 牌堆 / 亮牌、局内信息条 / 设置。
  *   任何部件和任何挡板相交（> 1 设计 px²）或出了画面 = 被挡。调用前先把鼠标移开（park），手牌回到静止位置。 */
 const BLOCKERS = [
@@ -37,13 +38,18 @@ export async function enemyUiAudit(page) {
         parts.intent = q(`[data-ts="intent"][data-ref="${e.id}"]`);
         parts.chips = union([...document.querySelectorAll(`.ts-hud-unit[data-ref="${e.id}"] .ts-hud-chip`)].filter(vis).map((el) => toD(el.getBoundingClientRect())));
       }
-      // 名字牌：发一次 hover 让它出来，量完收起
-      window.__ts.emit('hover', { ref: e.id });
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const label = document.querySelector(`.ts-hud-unit[data-ref="${e.id}"] .ts-hud-ename`);
-      const nm = vis(label) && label.textContent.trim() === e.name ? label : null;
-      parts.name = nm ? toD(nm.getBoundingClientRect()) : null;
-      window.__ts.emit('hover', { ref: null });
+      // 头顶名字（2026-11-22 起常驻在头顶；部件敌人只在指着它时出现 → 部件先发一次 hover 再量）：世界层 debugList 的 ename，没有世界层读 DOM [data-ts=ename]
+      if (e.part) { window.__ts.emit('hover', { ref: e.id }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+      let nmText = '', nmSize = 0;
+      if (wOn) {
+        const L2 = wd.debugList().find((o) => o.type === 'ename' && o.ref === e.id && o.visible);
+        if (L2) { parts.name = { x: L2.x, y: L2.y, w: L2.w, h: L2.h }; nmText = L2.text; nmSize = L2.texts && L2.texts[0] ? L2.texts[0].size : 0; }
+      } else {
+        const el = document.querySelector(`[data-ts="ename"][data-ref="${e.id}"]`);
+        if (vis(el)) { parts.name = toD(el.getBoundingClientRect()); nmText = el.textContent.trim(); nmSize = parseFloat(getComputedStyle(el).fontSize) / k; }
+      }
+      if (e.part) window.__ts.emit('hover', { ref: null });
+      const nm = !!parts.name && nmText.indexOf(e.name) === 0;
       const hits = [];
       if (!parts.hp) hits.push({ part: 'hp', by: '未显示', area: 0 });
       if (e.intent && !parts.intent) hits.push({ part: 'intent', by: '未显示', area: 0 });
@@ -55,7 +61,21 @@ export async function enemyUiAudit(page) {
           if (ix > 0 && iy > 0 && ix * iy > 1) hits.push({ part, by: b.name, area: Math.round(ix * iy) });
         }
       }
-      out.push({ ref: e.id, key: e.key, parts, hits, nameShown: !!nm });
+      // 名字可读：1280×720 下字号 ≥ 12px（设计字号 × 舞台缩放）；名字和自己的意图牌不相交
+      if (nm && nmSize * k < 11.95) hits.push({ part: 'name', by: '字号 ' + (Math.round(nmSize * k * 10) / 10) + 'px', area: 0 });
+      const ovl = (r, q) => !!(r && q) && Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x) > 0.5 && Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y) > 0.5;
+      if (ovl(parts.name, parts.intent)) hits.push({ part: 'name', by: '自己的意图牌', area: 0 });
+      out.push({ ref: e.id, key: e.key, part: !!e.part, parts, hits, nameShown: nm, nameText: nmText });
+    }
+    // 头顶一列互不相压：不同敌人的名字 / 意图牌两两不相交（部件的名字只在悬停时出现，不参与）
+    const ovl2 = (r, q) => !!(r && q) && Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x) > 0.5 && Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y) > 0.5;
+    for (let i = 0; i < out.length; i++) for (let j = 0; j < out.length; j++) {
+      if (i === j) continue;
+      const A = out[i], Bq = out[j];
+      for (const pa of ['name', 'intent']) for (const pb of ['name', 'intent']) {
+        if ((pa === 'name' && A.part) || (pb === 'name' && Bq.part) || (i > j && pa === pb)) continue;
+        if (ovl2(A.parts[pa], Bq.parts[pb])) A.hits.push({ part: pa, by: Bq.key + '的' + (pb === 'name' ? '名字' : '意图牌'), area: 0 });
+      }
     }
     await new Promise((r) => requestAnimationFrame(r));
     return { k, world: wOn, enemies: out, blockers: blockers.map((b) => b.name), bad: out.filter((o) => o.hits.length || !o.nameShown) };
