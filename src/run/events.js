@@ -309,6 +309,10 @@ function applyOps(run, R, ops, ctx, out, fx) {
         out.relics.push(o.key);
         break;
       }
+      case 'item': {   // v1.8 星露：{op: 'item', key?: 星露 id（缺省随机一瓶，各掷各的）, to}；瓶位满进待处理（界面弹替换 / 放弃，itemTake）
+        for (const p of ps) { const id = o.key && core.ITEMS[o.key] ? o.key : flow.rollItem(run); flow.gainItem(run, p, id, fx); out.items.push(id); out.res.push(`${flow.nameOf(run, p)}得到星露「${core.ITEMS[id].name}」`); }
+        break;
+      }
       case 'relicRand': {
         const excl = ownedRelicIds(run, 'p1').concat(ownedRelicIds(run, 'p2'));
         const id = rollRelics(run, R, 1, o.w, o.res ? 1 : 0, excl)[0];
@@ -372,10 +376,10 @@ function applyOps(run, R, ops, ctx, out, fx) {
  *   joint / claim：{k, who?}（带 who 的选项必须给 who；"给谁"选项的对象由选项 dyn 决定）
  *   secret：{p1: k, p2: k}，或单人双控 {single: true, k}（视为默契：same 取两人同选 k；comp 取 best 组合）
  *   each：{p1: k, p2: k}
- * 返回 {res: [结果行], after: [要插入的步骤], relics: [固定遗物 key], combo: 组合键或 null}。fx（可选）= 界面的获得提示。
+ * 返回 {res: [结果行], after: [要插入的步骤], relics: [固定遗物 key], items: [星露 id], combo: 组合键或 null}。fx（可选）= 界面的获得提示。
  */
 export function resolveEvent(run, R, ev, choice, fx) {
-  const out = { res: [], after: [], relics: [], combo: null };
+  const out = { res: [], after: [], relics: [], items: [], combo: null };   // items：本次得到的星露 id（v1.8；结果框画图标）
   const title = ev.name;
   if (ev.st === 'joint' || ev.st === 'claim') {
     const o = ev.opts.find((x) => x.k === choice.k);

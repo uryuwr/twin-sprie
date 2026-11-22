@@ -3,6 +3,12 @@
 // 读结算前后的差（敌人掉血 / 击杀 / 打断、两人"格挡后预计受伤"的变化、星痕、灼烧、转轮、抽牌、能量、力量、反击），新牌不用另写估值。
 // 用法见 run.mjs 头部（--loop）。规则全部来自 src/core；本文件只放机器人、地图近似、拿牌与营地的决策。
 import { createBattle, apply, clone, selectors, battleConfig, rollCardReward, relicPoolIds, CARDS, RELICS, CHARACTERS, RULES as CORE_RULES, ENCOUNTERS as CORE_ENC, ENEMIES as CORE_EN, rollSubs } from "../../src/core/index.js";
+import * as CORE_ALL from "../../src/core/index.js";
+import { breakAtOf } from "../../src/core/engine.js";
+/* v1.8 星露：core 有 ITEMS 就开（旧代码树里自动关）；NO_ITEMS=1 关掉做对照。机器人用法 = 同出牌一样预演估值，超过门槛才用（普通战省着、精英 / 首领放开）。 */
+const ITEMS = CORE_ALL.ITEMS || null, ITEM_DROP = CORE_ALL.ITEM_DROP || null, ITEM_SLOTS = CORE_ALL.ITEM_SLOTS || 2;
+const ITEMS_ON = !!ITEMS && !(typeof process !== "undefined" && process.env.NO_ITEMS === "1");
+const ITEM_T = { normal: 14, elite: 7, boss: 4 };   // 用星露的估值门槛（按战斗档）
 import { tryCombo } from "./engine.mjs";
 import { ACTS, ACT_SUPPLIES } from "../../src/run/acts.js";
 import { ECON, SUPPLIES } from "../../src/run/data/run_data.js";
@@ -32,7 +38,7 @@ function trapCover(S, p) {
 }
 const need = (S, u) => (u.down ? 0 : Math.max(0, incoming(S, u) - u.block - trapCover(S, u)));
 const atkOn = (S, u) => { let n = 0; for (const e of aliveEnemies(S)) { const m = moveOf(e); if (m && (m.dmg || m.dmgFn) && targetsOf(S, e, m, false).includes(u)) n++; } return n; };
-const hpLeftAll = (S) => aliveEnemies(S).reduce((s, e) => { const d = enemyDef(e); return s + e.hp + (d.phase2 && e.phase === 1 ? Math.round(d.phase2.hp * S.rules.hpMult) : 0); }, 0);
+const hpLeftAll = (S) => aliveEnemies(S).reduce((s, e) => { const d = enemyDef(e); return s + e.hp + (d.phase2 && e.phase === 1 ? Math.round(d.phase2.hp * S.rules.hpMult * ((S.rules.actHp && S.rules.actHp[S.act || 1]) || 1)) : 0); }, 0);
 
 /** 搭档手里能打出的引爆牌的每层加成（刻印估值用）。 */
 function partnerDetPer(S, q) {
@@ -58,9 +64,11 @@ function score(S, X, cmd, prof, paid) {
     v += lost;
     if (!e1.alive) v += enemyDef(e0).botKill != null ? enemyDef(e0).botKill : e0.part ? 3 : 4 + (e0.key === "rock" ? 6 : 0);   // botKill：敌人表里给机器人的击杀价值（孢囊 = 每回合 3 血 + ✦ −4）
     if (e0.block > e1.block) v += 0.3 * (e0.block - e1.block);
-    const m0 = moveOf(e0);
-    if (m0 && m0.breakAt && e1.intentId !== e0.intentId) v += bw * intentTotal(S, e0);
-    if (m0 && m0.breakAt && e1.alive && e1.intentId === e0.intentId) v += 0.4 * bw * intentTotal(S, e0) * Math.min(1, (e1.chargeDmg - e0.chargeDmg) / m0.breakAt);
+    const m0 = moveOf(e0), bk0 = m0 ? breakAtOf(S, e0, m0) : 0;   // v1.8 统一打断：伤害阈值 → 失衡
+    if (bk0 && e1.dazed && !e0.dazed) v += bw * intentTotal(S, e0);
+    else if (m0 && m0.breakAt && e1.intentId !== e0.intentId) v += bw * intentTotal(S, e0);
+    if (bk0 && e1.alive && !e1.dazed) v += 0.4 * bw * intentTotal(S, e0) * Math.min(1, ((e1.chargeDmg || 0) - (e0.chargeDmg || 0)) / bk0);
+    if ((e0.ward || 0) > (e1.ward || 0) && e1.alive) v += 0.6 * ((e0.ward || 0) - (e1.ward || 0));   // 削星障
     if (e1.shieldBroken && !e0.shieldBroken) v += bw * intentTotal(S, e0) / 2;
     if (!e1.alive) continue;
     const dm = (e1.marks[p0.id] || 0) - (e0.marks[p0.id] || 0);
@@ -74,7 +82,8 @@ function score(S, X, cmd, prof, paid) {
     if (u0.down) continue;
     v += bw * (need(S, u0) - need(X, u1));
     if (u1.block > u0.block) v += 0.05 * (u1.block - u0.block);
-    const drawn = u1.hand.length - u0.hand.length + (u0 === p0 && cmd.type !== "endTurn" ? 1 : 0);
+    const drawn = u1.hand.length - u0.hand.length + (u0 === p0 && cmd.type !== "endTurn" && cmd.type !== "useItem" ? 1 : 0);
+    if (u1.hp > u0.hp) v += (u1.hp - u0.hp) * (u0.hp < u0.maxHp * 0.5 ? 1.0 : 0.3);   // v1.8 星露回复
     if (drawn > 0) v += 2.5 * drawn;
     const de = u1.energy - u0.energy + (u0 === p0 ? paid : 0);
     if (de > 0) v += 4 * de;
@@ -121,6 +130,25 @@ function pickDiscardUid(S, p) {
   return best;
 }
 
+/** v1.8 这名玩家现在最值得用的一瓶星露（null = 不用）：每瓶每个合法目标预演一次，估值 ≥ 门槛（按战斗档）才用。 */
+function bestItem(S, prof, p) {
+  if (!ITEMS_ON || !p.items || p.down) return null;
+  let best = null;
+  const T = ITEM_T[S.tier] != null ? ITEM_T[S.tier] : ITEM_T.normal;
+  p.items.forEach((id, slot) => {
+    if (!id) return;
+    for (const t of selectors.itemTargets(S, p.id, slot)) {
+      if (!t.ok) continue;
+      const cmd = { type: "useItem", pid: p.id, slot, target: t.ref };
+      const X = clone(S);
+      if (!apply(X, cmd).ok) continue;
+      const v = score(S, X, cmd, prof, 0);
+      if (v >= T && (!best || v > best.v)) best = { cmd, v };
+    }
+  });
+  return best;
+}
+
 /** 一名玩家这一步的最佳行动（null = 不出了）。同 id、同升级、同目标的牌只预演一次。 */
 function bestAction(S, prof, p) {
   let best = null;
@@ -153,9 +181,33 @@ function bestAction(S, prof, p) {
 /** 诊断钩子（v1.4）：每条成功指令的事件流交给 fn(events, S)；不改随机流、不改结果（work/core_v14/tune.mjs 统计"配合时刻"用）。 */
 let EV_HOOK = null, HOOK_S = null;
 export function setEventHook(fn) { EV_HOOK = fn; }
-const must = (r, what) => { if (!r.ok) throw new Error(`模拟指令被拒：${what} → ${r.reason}`); if (EV_HOOK) EV_HOOK(r.events, HOOK_S); return r; };
+const must = (r, what) => { if (!r.ok) throw new Error(`模拟指令被拒：${what} → ${r.reason}`); if (EV_HOOK && !PREVIEWING) EV_HOOK(r.events, HOOK_S); return r; };
+/* v1.8 合体技择时（COMBO_BOT=smart，缺省）：合体技解锁、还能攒的回合开始，把"现在放"和"攒一回合、下回合放"各预演两轮（同一个机器人打完两个己方回合 + 敌方回合），
+ * 比首领掉血 − 1.2 × 两人掉血 − 40 × 倒下，取好的那个。预演在状态副本上进行（战斗随机流在状态里，一起复制，不动真流），不触发诊断钩子。
+ * COMBO_BOT=eager：一解锁就放（v1.7 及以前的机器人）。 */
+const COMBO_BOT = (typeof process !== "undefined" && process.env.COMBO_BOT) || "smart";
+let PREVIEWING = false;
+function comboScore(S0, S) {
+  const b0 = S0.enemies.reduce((a, e) => a + Math.max(0, e.hp), 0), b1 = S.enemies.reduce((a, e) => a + Math.max(0, e.hp), 0);
+  const h0 = S0.players.p1.hp + S0.players.p2.hp, h1 = Math.max(0, S.players.p1.hp) + Math.max(0, S.players.p2.hp);
+  const dn = (S.players.p1.down ? 1 : 0) + (S.players.p2.down ? 1 : 0) - (S0.players.p1.down ? 1 : 0) - (S0.players.p2.down ? 1 : 0);
+  return (b0 - b1) + (S.phase === "won" ? 1000 : 0) - (S.phase === "lost" ? 1000 : 0) - 1.2 * (h0 - h1) - 40 * dn;
+}
+function comboDecide(S, prof) {
+  const st = S.const;
+  if (!st || !st.unlocked || st.used) return false;
+  const w = S.rules.ward;
+  if (!w || !st.tally || (st.hold || 0) >= w.hold) return true;   // 再不放就散了
+  const v = selectors.comboView(S, "p1"), boss = S.enemies.find((e) => e.id === st.eid);
+  if (v && boss && v.dmg != null && v.dmg >= boss.hp) return true;   // 能斩杀
+  const run = (first, second) => { const X = structuredClone(S); const was = PREVIEWING; PREVIEWING = true;
+    try { botTurn(X, prof, { combo: first }); if (X.phase === "player") botTurn(X, prof, { combo: second }); } finally { PREVIEWING = was; }
+    return comboScore(S, X); };
+  return run("now", "never") >= run("never", "now");
+}
 
-function botTurn(S, prof) {
+function botTurn(S, prof, ctl) {
+  const cm = ctl ? ctl.combo : (COMBO_BOT === "smart" ? (comboDecide(S, prof) ? "now" : "never") : "now");   // now / never（smart 每回合开始定一次）
   const ps = [S.players.p1, S.players.p2];
   const down = ps.find((p) => p.down), up = ps.find((p) => !p.down);
   if (down && up) {
@@ -165,10 +217,12 @@ function botTurn(S, prof) {
   let any = true, guard = 0;
   while (any && !mainsDead(S) && S.phase === "player" && guard++ < 60) {
     any = false;
-    if (!APPROX && !NO_COMBO && tryCombo(S, must)) any = true;   // 合体技：解锁且两人都付得起就放（每场 1 次）
+    if (!APPROX && !NO_COMBO && cm === "now" && tryCombo(S, must)) any = true;   // 合体技：解锁且两人都付得起就放（每场 1 次）；smart 在回合开始已经决定放不放
     for (const p of alivePlayers(S)) {
       if (mainsDead(S) || S.phase !== "player") break;
       while (p.pickDiscard > 0) must(apply(S, { type: "discard", pid: p.id, uid: pickDiscardUid(S, p) }), "选弃牌");
+      const it = bestItem(S, prof, p);   // v1.8 星露
+      if (it) { must(apply(S, it.cmd), JSON.stringify(it.cmd)); any = true; continue; }
       const b = bestAction(S, prof, p);
       if (b) { must(apply(S, b.cmd), JSON.stringify(b.cmd)); any = true; }
     }
@@ -180,7 +234,7 @@ function botTurn(S, prof) {
       e.suppressed = 1; e.stars = (e.stars || 0) + 1; S.stats.constellations++;
       if (e.stars >= 2 && !e.comboUsed) { e.comboUsed = true; S.stats.combo = 1; hurtEnemy(S, e, Math.floor(e.maxHp * LOOP_RULES.comboPct)); }
     }
-  } else if (!NO_COMBO) tryCombo(S, must);
+  } else if (!NO_COMBO && cm === "now") tryCombo(S, must);
   touch(S);
   if (S.phase !== "player") return;
   for (const p of ps) { while (p.pickDiscard > 0) must(apply(S, { type: "discard", pid: p.id, uid: pickDiscardUid(S, p) }), "选弃牌"); }
@@ -193,7 +247,10 @@ function botTurn(S, prof) {
  */
 let APPROX = false;
 const NO_COMBO = typeof process !== "undefined" && process.env.NO_COMBO === "1";   // 诊断：机器人从不按合体技
-const NO_CST = typeof process !== "undefined" && process.env.NO_CST === "1";   // 诊断：开战不带星座加护（v1.7）
+const NO_CST = typeof process !== "undefined" && process.env.NO_CST === "1";
+// v1.8 起"不配合"组 = 各玩各的（rules.indie：两人照常刻印 / 引爆，但谁都不引爆搭档的星痕，只能独奏；对敌人的负面照常互相受益）。
+// SIM_NOCOOP_OLD=1 换回 v1.7 及以前的"完全不配合"（rules.noCoop：两人不刻印、不引爆）做对照。
+const SIM_INDIE = !(typeof process !== "undefined" && process.env.SIM_NOCOOP_OLD === "1");
 /** --approx：用旧的星座近似（core 不开星座盘），给"模拟前后对比"用。 */
 export function setApprox(on) { APPROX = !!on; }
 export function fightLoop(encId, opts) {
@@ -203,7 +260,8 @@ export function fightLoop(encId, opts) {
     cfg.relics[group] = cfg.relics[group].filter(id => !RELICS[id]?.once);
   }
   cfg.rng = opts.rng;
-  cfg.rules = { noCoop: !!opts.prof.noCoop, maxTurns: 40, ...(APPROX ? { noConst: true } : {}), ...(opts.rules || {}) };
+  cfg.rules = { ...(opts.prof.noCoop && SIM_INDIE ? { indie: true } : { noCoop: !!opts.prof.noCoop }), maxTurns: 40, ...(APPROX ? { noConst: true } : {}), ...(opts.rules || {}) };
+  if (ITEMS_ON && opts.items) cfg.items = { p1: opts.items.p1.slice(), p2: opts.items.p2.slice() };   // v1.8 星露
   const { state: S } = createBattle(cfg);
   HOOK_S = S;
   if (EV_HOOK) EV_HOOK([{ type: "fightStart", enc: encId }], S);
@@ -215,6 +273,7 @@ export function fightLoop(encId, opts) {
     constellations: st.constellations, combo: st.combo || 0,
     dmgBy: { A: st.dmgBy.p1 + st.burnDmg.p1, B: st.dmgBy.p2 + st.burnDmg.p2 }, loss: { A: st.loss.p1, B: st.loss.p2 },
     hpEnd: { A: Math.max(p1.hp, 0), B: Math.max(p2.hp, 0) }, downEnd: { A: p1.down, B: p2.down },
+    items: p1.items ? { p1: p1.items.slice(), p2: p2.items.slice() } : null,
   };
 }
 
@@ -429,6 +488,11 @@ export function runActLoop(opts) {
   let hp = S0 ? { ...S0.hp } : { p1: coreMax, p2: coreMax };
   const gold = S0 ? { ...S0.gold } : { p1: ECON.startGold, p2: ECON.startGold };
   const removes = S0 ? { ...(S0.removes || { p1: 0, p2: 0 }) } : { p1: 0, p2: 0 };
+  const items = S0 && S0.items ? cp(S0.items) : { p1: new Array(ITEM_SLOTS).fill(null), p2: new Array(ITEM_SLOTS).fill(null) };   // v1.8 星露瓶位
+  let itemP = S0 && S0.itemP != null ? S0.itemP : ITEM_DROP ? ITEM_DROP.base : 0;
+  const rollItemId = () => { const W = ITEM_DROP.rarityW, tot = W.reduce((a, w) => a + w[1], 0); let x = rngNext(rng) * tot, rar = W[0][0]; for (const [k, w] of W) { if (x < w) { rar = k; break; } x -= w; }
+    const ids = Object.keys(ITEMS).filter((id) => ITEMS[id].rarity === rar); return ids[Math.floor(rngNext(rng) * ids.length)]; };
+  const putItem = (pid, id) => { if (process.env.NO_ITEM_GAIN === "1") return; const at = items[pid].indexOf(null); if (at >= 0) items[pid][at] = id; };   // 满了就不要（机器人不做替换）
   let battleNo = S0 ? S0.battleNo : 0, eliteCleared = !!S0, pity = S0 ? { ...S0.pity } : { p1: 0, p2: 0 }, last = null;
   let nNormal = 0;   // 本幕第几场普通战（亚种进池按它算，局内同口径：fightsDone − actStart.fights）
   // 亚种分布（亚种分布岗 2026-11-21，src/core/data/sub_dist.js）：本局见过的亚种（同族两个亚种时没见过的优先）、本幕打过的遭遇（acts.js noRepeat：不重复抽）、
@@ -491,6 +555,10 @@ export function runActLoop(opts) {
           gold[pid] -= removePrice;
           removes[pid]++;
         }
+        if (ITEMS_ON && items[pid].includes(null)) {   // v1.8 星露货架：有空瓶位、钱够就买一瓶（先买星露再买牌）
+          const id = rollItemId(), price = ITEM_DROP.price[ITEMS[id].rarity];
+          if (gold[pid] >= price + 50) { putItem(pid, id); gold[pid] -= price; }
+        }
         const r = rollCardReward({ char: chars[pid], deck: decks[pid], battleNo: battleNo + 1, eliteCleared, rarePity: 0, act }, rng, rwOpts);
         const affordable = r.cards.filter(o => ECON.cardPrice[CARDS[o.id].rarity] <= gold[pid]);
         if (affordable.length) {
@@ -539,7 +607,8 @@ export function runActLoop(opts) {
     if (subs) { out.subs = (out.subs || 0) + 1; for (const k of Object.values(subs)) { subSeen.push(k); if (CORE_EN[k].strong) out.strong = (out.strong || 0) + 1; } }
     const passed = { p1: Math.min(hp.p1, maxHp.p1), p2: Math.min(hp.p2, maxHp.p2) };
     const ar = asc ? ascBattleRules(asc, kind === "anomaly" ? "normal" : kind, act, battleNo, opts.ascOnly) : null;   // 进阶：敌人生命 / 伏星位 / 唤醒 / 合体技 / 横扫·凝视改写
-    const f = fightLoop(enc, { rng: rng, prof, chars, decks, hp: passed, maxHp, relics, firstBattle: battleNo === 1, rules: ar ? Object.assign({}, rules, ar) : rules, subs, echo });
+    const f = fightLoop(enc, { rng: rng, prof, chars, decks, hp: passed, maxHp, relics, firstBattle: battleNo === 1, rules: ar ? Object.assign({}, rules, ar) : rules, subs, echo, items });
+    if (f.items) { items.p1 = f.items.p1; items.p2 = f.items.p2; }
     out.fights++; out.redirects += f.redirects;
     out.log.push({ kind, enc, sub: subs ? Object.values(subs)[0] : null, subs, hpIn: [passed.p1, passed.p2], rounds: f.rounds, loss: [f.loss.A, f.loss.B], win: f.result === "win", dmg: [f.dmgBy.A, f.dmgBy.B], cons: f.constellations, combo: f.combo });
     if (f.result !== "win") { out.deathAt = enc; out.deathKind = kind; return out; }
@@ -553,9 +622,19 @@ export function runActLoop(opts) {
       if (useRelics) { relicBox(rng, chars, relics, A.relicW.guard.slice(), firstPick, lockRel, act, grantRelic); firstPick = firstPick === "p1" ? "p2" : "p1"; }
     }
     if (kind === "elite") { eliteCleared = true; if (useRelics) { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act, grantRelic); firstPick = firstPick === "p1" ? "p2" : "p1"; } }
+    if (ITEMS_ON && kind !== "boss" && kind !== "guard") {   // v1.8 星露掉落（flow.rollItemDrop 同口径）：精英 / 星蚀之夜必掉，其余按 itemP，没掉 +10%、掉了 −10%
+      const big = kind === "elite" || (kind === "anomaly" && step === "V");
+      let hit = big;
+      if (!big) { hit = rngNext(rng) < itemP; itemP = Math.round(Math.max(0, Math.min(1, itemP + (hit ? -ITEM_DROP.step : ITEM_DROP.step))) * 100) / 100; }
+      if (hit) for (const pid of ["p1", "p2"]) putItem(pid, rollItemId());
+      for (const pid of ["p1", "p2"]) {   // 战后血少：喝回光星露（战斗外能喝的只有它）
+        const i = items[pid].indexOf("lightDew");
+        if (i >= 0 && hp[pid] <= maxHp[pid] * 0.35) { hp[pid] = Math.min(maxHp[pid], hp[pid] + ITEMS.lightDew.fx.heal); items[pid][i] = null; }
+      }
+    }
     if (kind === "boss") {
       out.clear = true;
-      out.end = { v: 1, act, chars: { ...chars }, decks: cp(decks), relics: cp(relics), hp: { ...hp }, maxHp: { ...maxHp }, gold: { ...gold }, pity: { ...pity }, removes: { ...removes }, battleNo };
+      out.end = { v: 1, act, chars: { ...chars }, decks: cp(decks), relics: cp(relics), hp: { ...hp }, maxHp: { ...maxHp }, gold: { ...gold }, pity: { ...pity }, removes: { ...removes }, battleNo, items: cp(items), itemP };
       return out;
     }
     // 异变遭遇的奖励（flow.battleWon 同口径）：星蚀之夜 = 精英金币 + 星匣（精英品级）+ 稀有卡三选一；蚀光裂隙 = 普通金币 + 稀有卡三选一

@@ -1,0 +1,25 @@
+/* 星露 · 战斗视图（src/battle/items/index.js）：类名 ts-item- 前缀；不写字面色值（令牌 + 识别色）；待机零动画（只在打开 / 释放时一次性 WAAPI）。 */
+.ts-item { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; z-index: calc(var(--z-over) + 5); pointer-events: none; }
+.ts-item-catch { position: absolute; inset: 0; pointer-events: auto; background: var(--scrim); opacity: .35; }
+.ts-item-chips { position: absolute; inset: 0; pointer-events: none; }
+.ts-item-chip { position: absolute; transform: translate(-50%, -100%); min-height: 44px; padding: 6px var(--sp-4); border: 0; border-radius: var(--radius-m); pointer-events: auto; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: var(--focus-ring-dark), var(--elev-2); font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); transition: transform var(--mo-t2) var(--ease-enter); }
+.ts-item-chip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, var(--hit-min)); transform: translateY(-50%); }
+.ts-item-chip:hover { transform: translate(-50%, calc(-100% - 2px)); }
+.ts-item-chip.is-ally { box-shadow: 0 0 0 2px var(--indigo), 0 0 0 4px var(--pc), var(--elev-2); }
+.ts-item-chip-a { font: var(--fw-em) var(--fs-xs)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--gold-bright); }
+.ts-item-chip.is-off { background: var(--indigo-2); color: var(--text-on-indigo-dim); box-shadow: var(--elev-1); cursor: default; }
+.ts-item-chip.is-off:hover { transform: translate(-50%, -100%); }
+.ts-item-chip-r { font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--text-on-indigo-dim); }
+.ts-item-bar { position: absolute; left: 50%; top: 588px; transform: translateX(-50%); height: 48px; display: flex; align-items: center; gap: var(--sp-4); padding: 0 6px 0 var(--sp-5);
+  border-radius: var(--radius-pill); background: var(--indigo); box-shadow: 0 0 0 1px var(--edge), var(--elev-2); pointer-events: auto; white-space: nowrap; }
+.ts-item-bar-t { font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo); }
+.ts-item-x { position: relative; height: 36px; padding: 0 var(--sp-4); border: 0; border-radius: var(--radius-pill); cursor: pointer; background: var(--surf-on-dark); color: var(--text-on-indigo); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); }
+.ts-item-x::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.ts-item-say { position: absolute; z-index: calc(var(--z-over) + 6); max-width: 360px; padding: 6px var(--sp-3); border-radius: var(--radius-s); pointer-events: none;
+  background: var(--indigo); color: var(--text-on-indigo); box-shadow: var(--elev-2); font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); }
+.ts-item-fly { position: absolute; z-index: calc(var(--z-over) + 4); width: 40px; height: 40px; pointer-events: none; color: var(--text-on-indigo); }
+.ts-item-note { position: absolute; z-index: calc(var(--z-over) + 4); transform: translate(-50%, 0); padding: 6px var(--sp-4); border-radius: var(--radius-pill); pointer-events: none; white-space: nowrap;
+  background: var(--indigo); color: var(--text-on-indigo); box-shadow: 0 0 0 2px var(--pc), var(--elev-2); font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); }
+.ts-item-note.is-me { color: var(--gold-bright); }

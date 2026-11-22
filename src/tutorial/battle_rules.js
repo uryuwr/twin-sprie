@@ -24,9 +24,11 @@ export function factsOf(ev, S) {
       if (ev.delta > 0 && ev.cause !== 'echo' && ev.cause !== 'consume' && ev.cause !== 'decay') return [{ id: 'b.mark', at: { kind: 'marks', ref: ev.target }, who: ev.color }];
       if (ev.cause === 'echo' && ev.delta > 0 && !ev.lethal) return [{ id: 'b.echo', at: { kind: 'marks', ref: ev.target }, who: ev.color }];
       return [];
-    case EV.DETONATE: return [{ id: 'b.det', at: { kind: 'actor', ref: ev.target }, who: ev.by }];
+    case EV.DETONATE: return ev.self ? [{ id: 'b.selfDet', at: { kind: 'actor', ref: ev.target }, who: ev.by }] : [{ id: 'b.det', at: { kind: 'actor', ref: ev.target }, who: ev.by }];   // v1.8 独奏引爆单独一条
     case EV.DAMAGE: return ev.cause === 'spill' ? [{ id: 'b.spill', at: { kind: 'actor', ref: ev.target } }] : [];   // v1.7 满溢：第一次溢出成伤害
-    case EV.STATUS: return ev.key === 'burn' && ev.value > RULES.burnCap ? [{ id: 'b.capUp', at: { kind: 'actor', ref: ev.target } }] : [];   // v1.7 破限：灼烧第一次超过 6 层
+    case EV.STATUS:
+      if (ev.key === 'ward' && ev.value > 0 && ev.delta > 0) return [{ id: 'b.ward', at: { kind: 'actor', ref: ev.target } }];   // v1.8 星障展开
+      return ev.key === 'burn' && ev.value > RULES.burnCap ? [{ id: 'b.capUp', at: { kind: 'actor', ref: ev.target } }] : [];   // v1.7 破限：灼烧第一次超过 6 层
     case EV.TRAP_SET: return [{ id: 'b.trap', at: { kind: 'trap', ref: `${ev.owner}#t${ev.slot}` }, who: ev.by }];
     case EV.INTENT: {
       const it = ev.intent;
@@ -34,6 +36,7 @@ export function factsOf(ev, S) {
       const e = S && S.enemies ? S.enemies.find((x) => x.id === ev.eid) : null;
       if (e && !e.alive) return [];
       const at = { kind: 'intent', ref: ev.eid };
+      if (it.charged) return [{ id: 'b.charge', at }];   // 蓄力技先讲怎么打断（战斗视觉岗 2026-11-22）
       if (it.target === 'both') return [{ id: 'b.sweep', at }];
       if (it.target === '?') return [{ id: 'b.unknown', at }];
       if (it.target === 'p1' || it.target === 'p2') return [{ id: 'b.gaze', at, who: it.target }];
@@ -43,6 +46,7 @@ export function factsOf(ev, S) {
     case EV_EXTRA.CONST_FORM: {
       const out = [{ id: 'b.link', at: { kind: 'constPanel' } }];
       if (ev.unlocked) out.push({ id: 'b.combo', at: { kind: 'comboBtn' } });
+      if (ev.unlocked && ev.tally) out.push({ id: 'b.comboKind', at: { kind: 'constPanel' } });   // v1.8：解锁后讲招式与攒住（排在 b.combo 后面）
       return out;
     }
     default: return [];
@@ -61,6 +65,7 @@ export function stateFacts(S, vm) {
     return out;
   }
   if (mate && mate.down) out.push({ id: 'b.revive', at: { kind: 'revive' }, who: vm.partner });
+  if (Array.isArray(me.items) && me.items.some(Boolean)) out.push({ id: 'b.item', at: { kind: 'actor', ref: vm.local }, who: vm.local });   // v1.8 星露：手里有星露时讲一次怎么用 / 投给搭档
   const trap = (me.hand || []).find(isTrapCard);
   if (trap) out.push({ id: 'b.trap', at: { kind: 'card', ref: trap.uid }, who: vm.local });
   if (lan) {

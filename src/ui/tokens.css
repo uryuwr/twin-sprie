@@ -286,6 +286,26 @@
   --ch-gunner-1: #fff4d6;         /* 焰芯 */
   --ch-gunner-2: #ffb347;         /* 橙黄 */
   --ch-gunner-3: #e2552c;         /* 余烬红 */
+  /* 程序卡面 · 角色元素色板（技术美术 2026-11-22，dev/程序卡图_角色元素管线_v1.md）：每个角色的身上元素（发色 / 服装）三档 = 亮 / 中 / 暗，
+   * 卡面生成器把它们现算成和特效同口径的渐变条（描边色 = 暗档压深）。只出现在卡窗靛底里；新角色照这个格式加三行即可。 */
+  --ch-lutia-hair-1: #f7f2f5;     /* 露缇亚 · 暖银白发（B 珍珠 / 淡紫）：高光 */
+  --ch-lutia-hair-2: #dccbdb;     /* 珍珠粉中间调 */
+  --ch-lutia-hair-3: #9a8db6;     /* 淡紫暗部 */
+  --ch-lutia-cloth-1: #f1f4fb;    /* 露缇亚 · 蓝白礼装：白 */
+  --ch-lutia-cloth-2: #8db0ea;    /* 天蓝 */
+  --ch-lutia-cloth-3: #3a4f9c;    /* 深蓝 */
+  --ch-gunner-hair-1: #ffd6e4;    /* 菲尔 · 粉红双马尾：高光 */
+  --ch-gunner-hair-2: #f48bb2;    /* 粉红 */
+  --ch-gunner-hair-3: #b6466f;    /* 玫红暗部 */
+  --ch-gunner-cloth-1: #f6747c;   /* 菲尔 · 绯红外套：亮 */
+  --ch-gunner-cloth-2: #c6283d;   /* 绯红 */
+  --ch-gunner-cloth-3: #6c1426;   /* 暗绯 */
+  --ch-nova-hair-1: #eef1f6;      /* 诺瓦 · 银灰发（冷蓝挑染在 cloth 档里）：高光 */
+  --ch-nova-hair-2: #b8bfcd;      /* 银灰 */
+  --ch-nova-hair-3: #6c7388;      /* 暗部 */
+  --ch-nova-cloth-1: #c9d3ea;     /* 诺瓦 · 深夜蓝演出服：银星刺绣 */
+  --ch-nova-cloth-2: #4a5a8e;     /* 夜蓝 */
+  --ch-nova-cloth-3: #1d2448;     /* 深夜蓝 */
   /* UI 视觉系统 v2（2026-11-21）：--radius-s/m/l 改成 6 / 12 / 18 后，卡面自己的圆角固定在原值（卡面合成 v1.1 已定，不随界面圆角走） */
   --card-r: 9px;                  /* 卡身外角（hand / detail） */
   --card-r-in: 6px;               /* 卡身裁切、选中光边、伏星悬停卡面 */

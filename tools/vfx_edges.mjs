@@ -94,7 +94,7 @@ const page = String.raw`
       } catch (e) { out.fails.push({ motif: tag, err: String(e && e.message || e) }); }
     });
   });
-  runFor('(常驻附着)', function () { vfx.setUnit('e1', { burn: 6, p1: 4, p2: 3, vuln: 1, weak: 1, block: 8, ward: 100, dazed: 1 }); vfx.setUnit('p1', { block: 6, weak: 1, vuln: 1 }); });
+  runFor('(常驻附着)', function () { vfx.setUnit('e1', { burn: 6, p1: 4, p2: 3, vuln: 1, weak: 1, block: 8, ward: 100, dazed: 1 }); vfx.chargeTell('e2', { n: 1, final: true, target: 'both' }); vfx.setUnit('p1', { block: 6, weak: 1, vuln: 1 }); });
 
   /* —— GL：同一套着色器 —— */
   var cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { premultipliedAlpha: true, alpha: true });

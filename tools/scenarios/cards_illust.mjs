@@ -8,6 +8,9 @@ const GROUPS = [
   ['lutia', ['astroGuard', 'vowShield', 'haloGuard', 'starThorn', 'guardRing', 'multiply', 'oathHalo', 'thornAura', 'meteorRain', 'galaxyArray', 'starKeep', 'thornSigil'], 'lutia'],
   ['gunner_any', ['heatWave', 'flameCurtain', 'fireLine', 'wildfire', 'starSpark', 'starShells', 'starWall', 'purify', 'weakSpot', 'coreOverload', 'rewind', 'emberSpark'], 'gunner'],
   ['curse_nova', ['curse1', 'dawnBrand', 'chill', 'frostbite', 'dazzle', 'echoCard', 'stargaze', 'pinShot', 'starGuide', 'starGift', 'dawnOmen', 'starTide'], 'nova'],
+  // 2026-11-22：原人物卡默认改由生成器出程序卡面（gen.js：卡表效果 + 卡名母题 + 角色元素）
+  ['gen_lutia', ['fullMoon', 'starMark', 'breakStar', 'morningOath', 'auroraPierce', 'starRing', 'meteorSlash', 'dawnStrike', 'stepUp', 'shieldBash', 'chainGuard', 'heavenFall'], 'lutia'],
+  ['gen_gunner', ['heartBlast', 'twinShot', 'flare', 'chamber', 'rapidFire', 'flameRounds', 'roseBloom', 'ammoBelt', 'volley', 'overwatch', 'tracer', 'sunWind'], 'gunner'],
   ['duo', ['concert', 'guideHome', 'heartShield', 'cover', 'syncDraw', 'guardBlade', 'twinWings', 'crossDet', 'twinBarrier', 'cableStrike', 'twinCrown', 'strike'], 'lutia'],
 ];
 

@@ -106,7 +106,7 @@ function el(doc, tag, cls) {
  * 建一张卡的 DOM。view = selectors.cardView 的结果（或 def 兜底）。返回 {root, parts}；parts 里是之后可能要改值的节点（不靠 querySelector 找）。
  * @param {Document} doc
  * @param {Object} view   {id, name, type, rarity, duo, cost, text, kw, art}
- * @param {{size?: string, pid?: string, char?: string, dim?: boolean}} opts   char = 归属角色（起始牌"打击"按它选剑痕 / 弹道）；
+ * @param {{size?: string, pid?: string, char?: string, dim?: boolean, skin?: string}} opts   char = 归属角色（起始牌"打击"按它选剑痕 / 弹道）；
  *   pid = 归属玩家（识别色；双人卡的左股 = 这名玩家）
  * @param {{RARITY?: Object, CARD_TYPES?: Object, CARDS?: Object}} data
  */
@@ -121,7 +121,7 @@ export function buildCard(doc, view, opts, data) {
   const tier = rarityTier(data.RARITY, rk);
   const trap = type === 'trap';
   const def = (data.CARDS && data.CARDS[view.id]) || view;
-  const art = artOf(view, opts.char);
+  const art = artOf(view, opts.char, opts.skin);   // opts.skin：'fig' 强制星绘卡面 / 'prog' 强制程序卡面 / 缺省按局外偏好（星绘卡面 2026-11-22）
   const root = el(doc, 'div', 'ts-card ts-r-' + rk + ' ts-t-' + type + (opts.pid ? ' ts-' + opts.pid : ''));
   root.setAttribute('data-ts', 'cardView');
   root.setAttribute('data-id', String(view.id));

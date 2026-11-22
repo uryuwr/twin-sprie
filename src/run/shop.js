@@ -98,11 +98,20 @@ export function genShop(run, R) {
     return { id, price: Math.round(ECON.relicPrice[r.rarity] * (r.res ? ECON.sharedMult : 1) * jitter(R) * priceMult(run)), sold: false, to: null, shopOnly: first.includes(id) };
   });
   seeCards(['p1', 'p2'].flatMap((p) => shelf[p].map((w) => w.id)).concat(cc.map((w) => w.id)));   // 星录：货架 / 柜台出现过即录入
-  return { shelf, cc, cr, refreshed: { p1: false, p2: false } };
+  // v1.8 星露：每人货架 ITEM_DROP.shelf 瓶（随机只走 'item' 分流，不影响卡 / 遗物的货）；价格按品级 × 浮动（浮动也走 'item'）× 信任折扣
+  const items = {};
+  for (const p of ['p1', 'p2']) items[p] = Array.from({ length: core.ITEM_DROP.shelf }, () => {
+    const r = R.wpick('item', core.ITEM_DROP.rarityW), ids = core.ITEM_IDS.filter((id) => core.ITEMS[id].rarity === r);
+    const id = R.pick('item', ids.length ? ids : core.ITEM_IDS);
+    return { id, price: Math.max(1, Math.round(core.ITEM_DROP.price[core.ITEMS[id].rarity] * (0.9 + 0.2 * R.rnd('item')) * priceMult(run))), sold: false, to: null, item: true };
+  });
+  return { shelf, cc, cr, items, refreshed: { p1: false, p2: false } };
 }
 
 /* ---------- 操作（st = shop 步骤：{shelf, cc, cr, rm, gave, refreshed, left, want}） ---------- */
-const itemOf = (st, where, i) => (where === 'cc' ? st.cc[i] : where === 'cr' ? st.cr[i] : st.shelf[where.slice(2)] ? st.shelf[where.slice(2)][i] : null);
+const itemOf = (st, where, i) => (where === 'cc' ? st.cc[i] : where === 'cr' ? st.cr[i] : isItemWhere(where) ? ((st.items || {})[where.slice(2)] || [])[i] || null : st.shelf[where.slice(2)] ? st.shelf[where.slice(2)][i] : null);
+/** v1.8 星露货架：where = 'itp1' | 'itp2'（st.items[pid]）。 */
+export const isItemWhere = (where) => typeof where === 'string' && where.startsWith('it');
 const lack = (run, who, n, name) => `${name(who)}的金币不够：还差 ${n - run.P[who].gold}`;
 const giftLeft = (st, payer) => (st.gave ? st.gave[payer] || 0 : 0) < ECON.buyForPerShop;
 
@@ -150,12 +159,12 @@ export function buyWhy(run, st, where, i, payer, to, name) {
   const w = itemOf(st, where, i);
   if (!w) return '没有这件商品';
   if (w.sold) return '已售出';
-  const isRelic = where === 'cr';
+  const isRelic = where === 'cr', isItem = isItemWhere(where);
   if (isRelic && relicDef(w.id) && relicDef(w.id).res) return '共鸣遗物要两人合购';
-  if (!isRelic) { const f = forWhy(w.id, run.P[to].ch); if (f) return f; }   // 卡的 notFor：柜台上的援护菲尔买不了（也不能买给她）
+  if (!isRelic && !isItem) { const f = forWhy(w.id, run.P[to].ch); if (f) return f; }   // 卡的 notFor：柜台上的援护菲尔买不了（也不能买给她）
   if (payer !== to) {
     if (!giftLeft(st, payer)) return `每家店每人只能替搭档付 ${ECON.buyForPerShop} 件（${name(payer)}已经付过了）`;
-    if (!isRelic) { const t = transferWhy(w.id, 'buy'); if (t) return t; }
+    if (!isRelic && !isItem) { const t = transferWhy(w.id, 'buy'); if (t) return t; }
   }
   const pay = payPrice(run, w, payer);
   if (run.P[payer].gold < pay) return lack(run, payer, pay, name);
@@ -172,7 +181,7 @@ export function buy(run, st, where, i, payer, to, name) {
   if (payer !== to) { st.gave[payer] = (st.gave[payer] || 0) + 1; run.st.buyFor[payer]++; }
   if (COUNTER(where) && st.want) { const k = wantKey(where, i); for (const p of ['p1', 'p2']) if (st.want[p]) st.want[p] = st.want[p].filter((x) => x !== k); }
   if (clash) { run.prio = other(payer); run.prioOn = true; st.clash = (st.clash || 0) + 1; }
-  return { ok: true, w, isRelic: where === 'cr', clash };
+  return { ok: true, w, isRelic: where === 'cr', isItem: isItemWhere(where), clash };
 }
 /** 合购共鸣遗物：两人各付一半（向上取整）；对方已离店不行。 */
 export function coBuyWhy(run, st, i, name) {

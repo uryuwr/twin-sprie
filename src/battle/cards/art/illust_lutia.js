@@ -26,7 +26,7 @@ function chart(x, pts, links, row, a) {
 function sweep(x, cx, cy, r, rot, row, a, th) { cel(x, shape(cx, cy, r, rot, (p) => crescent(p, th == null ? 0.06 : th)), row, { d: 0.5, h: 0.4, a, lw: 0.5 }); }
 
 /** 星光细剑（剑尖朝 +x）：比 fx2 的 sword 宽一档的剑身（卡面尺寸下要读得出是剑）+ 弯护手 + 剑柄 + 圆柄头。 */
-function starSword(p) {
+export function starSword(p) {
   blade(p, 0, -0.22, 0.98, 0.12, 0.22);
   p.moveTo(-0.2, -0.3); p.quadraticCurveTo(-0.1, -0.06, -0.24, 0); p.quadraticCurveTo(-0.1, 0.06, -0.2, 0.3); p.quadraticCurveTo(-0.36, 0, -0.2, -0.3); p.closePath();
   blade(p, Math.PI, 0.2, 0.56, 0.05, 0.15);

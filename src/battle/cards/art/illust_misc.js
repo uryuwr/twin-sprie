@@ -8,23 +8,23 @@ import { flameAt } from './illust_gunner.js';
 const TH = ROW.thread, GD = ROW.gold, B = ROW.block, M = ROW.moon, SM = ROW.smoke, SMW = ROW.smokeWarm, V = ROW.vuln, INK = ROW.ink, WK = ROW.weak, RO = ROW.rose, F = ROW.fire, EM = ROW.ember, S = ROW.star;
 
 /** 立起来的尖拱碑板（壁垒）：宽 w、高 h，底边 y = 0，尖顶"先弧再尖"。 */
-function tablet(p, w, h) {
+export function tablet(p, w, h) {
   p.moveTo(-w, 0); p.lineTo(-w, -h * 0.55);
   p.bezierCurveTo(-w, -h * 0.82, -w * 0.4, -h * 0.94, 0, -h);
   p.bezierCurveTo(w * 0.4, -h * 0.94, w, -h * 0.82, w, -h * 0.55);
   p.lineTo(w, 0); p.quadraticCurveTo(0, h * 0.04, -w, 0); p.closePath();
 }
 /** 宝石（能量）：四角星 + 饱满的菱形腹（先弧再尖）。 */
-function gem(p) { blade(p, -Math.PI / 2, 0, 0.9, 0.42, 0.35); blade(p, Math.PI / 2, 0, 0.9, 0.42, 0.35); blade(p, 0, 0, 0.62, 0.3, 0.3); blade(p, Math.PI, 0, 0.62, 0.3, 0.3); }
+export function gem(p) { blade(p, -Math.PI / 2, 0, 0.9, 0.42, 0.35); blade(p, Math.PI / 2, 0, 0.9, 0.42, 0.35); blade(p, 0, 0, 0.62, 0.3, 0.3); blade(p, Math.PI, 0, 0.62, 0.3, 0.3); }
 /** 一道平滑的锯齿裂纹（不出直线折角）：pts 为折点，沿线用锥形笔画逐段收细。 */
-function crackLine(p, pts, w) {
+export function crackLine(p, pts, w) {
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1], k = 1 - i / (pts.length - 1);
     taperStroke(p, a[0], a[1], (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.12, (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.12, b[0], b[1], w * k + 0.2, w * (k - 1 / (pts.length - 1)) + 0.2);
   }
 }
 /** 黄铜星盘（诺瓦）：外环 + 刻度 + 内环 + 指针。 */
-function astrolabe(x, cx, cy, r, rot) {
+export function astrolabe(x, cx, cy, r, rot) {
   cel(x, shape(cx, cy, r, 0, (p) => ringBand(p, 1, 0.12, 0)), GD, { d: 1 });
   flat(x, shape(cx, cy, r, 0, (p) => ticks(p, 0.72, 36, 1, 0.08, 3)), GD, 0.85, 0.9, { layer: 'main' });
   cel(x, shape(cx, cy, r, rot || 0, (p) => { ringBand(p, 0.5, 0.05, 3, 1, 0.3); blade(p, 0, 0, 0.95, 0.07, 0.3); blade(p, Math.PI, 0, 0.5, 0.06, 0.3); }), GD, { d: 0.5, h: 0.4 });

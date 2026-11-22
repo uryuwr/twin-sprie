@@ -76,9 +76,10 @@ async function pageLook(page, label) {
     const hit = (a, c) => !!(a && c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5);
     const br = R(l), groups = [...l.querySelectorAll('[data-ts="relicBar"]')].map((g) => +g.dataset.n === run.P[g.dataset.pid].relics.length + (run.P[g.dataset.pid].temp || []).length);
     const hits = ['.pg-top-r', '.rn-hdr h2', '.rn-rw-title b', '.rn-shelf'].filter((s) => hit(br, R(scr.querySelector(s))));
-    return { groups, hits, b: br && Math.round(br.b), r: br && Math.round(br.r) };
+    const slots = [...l.querySelectorAll('[data-ts="itemSlots"]')].map((g) => g.querySelectorAll('[data-ts="itemSlot"]').length);   // 星露瓶位（v1.8）：两人各 2 格
+    return { groups, hits, slots, b: br && Math.round(br.b), r: br && Math.round(br.r) };
   });
-  if (bar) check(`${TAG} ${label}：顶栏遗物排（两人各一组、件数对、不压右上按钮 / 标题）`, bar.groups.length === 2 && bar.groups.every(Boolean) && !bar.hits.length && bar.b <= 70, bar);
+  if (bar) check(`${TAG} ${label}：顶栏遗物排 + 星露瓶位（两人各一组、件数对、各 2 个瓶位、不压右上按钮 / 标题）`, bar.groups.length === 2 && bar.groups.every(Boolean) && bar.slots.join() === '2,2' && !bar.hits.length && bar.b <= 70, bar);
 }
 async function screen(page, c, label, shot) {
   await page.waitForTimeout(450);   // 入场动画

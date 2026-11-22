@@ -433,6 +433,53 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     for (let i = 0; i < 60; i++) v.step(1 / 60);
     ok(!v.busy(), '⑦ 引爆两套播完不忙');
   }
+  // 高光档（2026-11-22）：罕见攻击带 p: hl 的收尾段顿帧 2 档 + 一次 'hl' 拍；普通攻击不加；稀有仍 3 档；稀有能力的誓约 / 展开 0.6–1 s 内播完
+  {
+    const hh = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), foes: () => ['e1'], scale: () => 1 }), ph = createVfxPlayer(v, hh), hls = [];
+    const off = v.onCue((c) => { if (c.type === 'hl') hls.push(c); });
+    const last = (src) => ({ src, target: 'e1', kind: 'attack', hit: 1, hits: 1, amount: 9, hpLoss: 9, blocked: 0 });
+    const floorOf = (id, pid) => { v.clear(); ph.cardStart({ pid, uid: 'h' + id, id, target: 'e1' }); const f = ph.stopFloor(last(pid)); ph.hit(last(pid), f); for (let i = 0; i < 40; i++) v.step(1 / 60); ph.cardEnd('h' + id); return f; };
+    const fUnc = floorOf('dawnStrike', 'p1'), fCom = floorOf('starChase', 'p1'), fRare = floorOf('fullMoon', 'p1'), fGun = floorOf('fullBarrage', 'p2');
+    ok(fUnc === 80 && fGun === 80 && fCom === 0 && fRare === 120, '⑦ 罕见高光牌收尾顿帧 2 档（普通 0、稀有 3 档）', { fUnc, fGun, fCom, fRare });
+    ok(hls.length === 2, '⑦ 罕见高光牌各放一次高光拍（hl cue）', hls.length);
+    off();
+    for (const id of ['galaxyArray', 'morningOath', 'starSea', 'starKeep', 'flameRounds', 'starShells', 'furnaceHeart', 'eternalFlame', 'gunForest']) {
+      const pid = CARDS[id].char === 'gunner' ? 'p2' : 'p1';
+      v.clear(); ph.cardStart({ pid, uid: 'r' + id, id, target: null });
+      let t = 0; while (v.busy() && t < 2) { v.step(1 / 60); t += 1 / 60; }
+      ph.cardEnd('r' + id);
+      ok(t >= 0.5 && t <= 1.25, '⑦ 稀有能力 ' + id + ' 的誓约 / 展开 0.6–1 s 播完、不常驻', +t.toFixed(2));
+    }
+    // 迎击：对撞点在菲尔枪口与敌人之间、放出元素、播完不忙
+    v.clear();
+    const P = ph.intercept({ pid: 'p2', eid: 'e1', dmg: 5 }), m = { x: 0, y: 0 }, e = { x: 0, y: 0 };
+    v.anchor('p2', 'muzzle', m) || v.anchor('p2', 'chest', m); v.anchor('e1', 'chest', e);
+    ok(P && P.x > Math.min(m.x, e.x) && P.x < Math.max(m.x, e.x), '⑦ 迎击对撞点在枪口与敌人之间', { P, m, e });
+    let live = 0; for (let i = 0; i < 12; i++) { v.step(1 / 60); live = Math.max(live, v.counts.live); }
+    for (let i = 0; i < 60; i++) v.step(1 / 60);
+    ok(live >= 6 && !v.busy(), '⑦ 迎击放出对撞元素、播完不忙', live);
+  }
+  // 蓄力（chargeTell，状态驱动）：n > 2 不画；n = 2 胸口聚拢 5 + 核 1；出手轮 8 + 核 1 + 被打的人脚下两圈预警环；null 收掉；常驻不让 busy；打断演出播完不忙
+  {
+    v.clear(); v.clearUnits();
+    const cnt = () => { for (let i = 0; i < 50; i++) v.step(1 / 60); const q = v.pack(); return { n: q.nUnder + q.nLow + q.nHigh, under: q.nUnder, busy: v.busy() }; };
+    const c0 = cnt();
+    v.chargeTell('e1', { n: 3, move: 'm', target: null }); const c3 = cnt();
+    v.chargeTell('e1', { n: 2, move: 'm', target: null }); const c2 = cnt();
+    v.chargeTell('e1', { n: 1, move: 'm', target: 'p1', final: true }); const c1 = cnt();
+    v.chargeTell('e1', { n: 1, move: 'm', target: 'both', final: true }); const cb = cnt();
+    ok(c3.n === c0.n && c2.n - c0.n === 6 && c1.n - c0.n === 11 && c1.under - c0.under === 2 && cb.n - c0.n === 13, '⑦ 蓄力常驻附着：n=2 聚拢 6、出手轮 9 + 每个被打的人 2 圈预警环', { c0, c3, c2, c1, cb });
+    ok(!c2.busy && !c1.busy && !cb.busy, '⑦ 蓄力常驻附着不让 busy() 变 true（静止时零动画帧）');
+    v.chargeTell('e1', null); const cn = cnt();
+    ok(cn.n === c0.n && !!v.chargeOf('e1') && v.chargeOf('e1').final, '⑦ 蓄力收掉后不再画，1.5 秒内还能查到刚才的蓄力（打断演出用）', cn);
+    const hc = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), foes: () => ['e1'], scale: () => 1 }), pc = createVfxPlayer(v, hc);
+    const s0 = Object.values(v.spawned()).reduce((a, b) => a + b, 0);
+    pc.chargeBreak({ eid: 'e1' });
+    for (let i = 0; i < 60; i++) v.step(1 / 60);
+    const s1 = Object.values(v.spawned()).reduce((a, b) => a + b, 0);
+    ok(s1 - s0 >= 12 && !v.busy(), '⑦ 蓄力被打断：蓄力光打散（≥ 12 个元素）、播完不忙', s1 - s0);
+    v.clearUnits();
+  }
   // 导演时钟
   const w = createVfx({ prepare: false });
   const seen = []; const off = w.onWarp((x) => seen.push(Object.assign({}, x)));

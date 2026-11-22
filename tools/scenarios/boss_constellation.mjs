@@ -107,9 +107,9 @@ export default async function (page, c) {
   const boss2 = S2.enemies.find((e) => e.id === S2.const.eid);
   const evs = await events(page);
   const fire = evs.find((e) => e.type === 'comboFire');
-  const want = Math.floor(boss0.maxHp * core.RULES.comboPct[1]);
+  const want = Math.floor(boss0.maxHp * core.RULES.comboPct[1] * (fire && fire.kind ? core.RULES.comboKinds[fire.kind].mul : 1));   // v1.8：× 按连星配色定的招式倍率
   check('comboFire：两人、名字「双星启门」', fire && fire.by.length === 2 && fire.name === '双星启门', fire);
-  check(`合体技伤害 = 阶段二最大生命 22%（${want}）`, !boss2.alive || boss0.hp - boss2.hp === want, { before: boss0.hp, after: boss2.hp });
+  check(`合体技伤害 = 阶段二最大生命 22% × 招式倍率（${want}）`, !boss2.alive || boss0.hp - boss2.hp === want, { before: boss0.hp, after: boss2.hp });
   info = await boardInfo(page);
   check('发动后按钮显示已发动', info.mode === 'used', info);
   await c.shot('06_after_combo');

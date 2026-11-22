@@ -274,10 +274,10 @@ export function createUnits(env) {
     const items = [];
     if (list) for (let i = 0; i < list.length; i++) {
       const it = list[i], key = it.key;
-      const col = key === 'burn' ? '--danger' : it.kind === 'buff' ? '--buff' : it.kind === 'debuff' ? '--debuff' : '--text-on-indigo';
+      const col = key === 'burn' ? '--danger' : key === 'ward' ? '--block' : it.kind === 'buff' ? '--buff' : it.kind === 'debuff' ? '--debuff' : '--text-on-indigo';
       const ik = statusIconKey(key);
       const lp = (key === 'lock' || key === 'day') && (it.value === 'p1' || it.value === 'p2') ? it.value : null;
-      items.push({ key, icon: ik, lw: iconLw(ik), iconCol: ICON_COL[key] || col, col, value: statusValue(it), big: key === 'burn', dot: lp ? (lp === 'p1' ? '--c-p1' : '--c-p2') : null });
+      items.push({ key, icon: ik, lw: iconLw(ik), iconCol: ICON_COL[key] || col, col, value: statusValue(it), big: key === 'burn' || key === 'ward', dot: lp ? (lp === 'p1' ? '--c-p1' : '--c-p2') : null });
     }
     for (const pc of u.pchips) if (!(u.chips.has(pc.key) && u.chips.get(pc.key).on)) items.push({ key: pc.key, passive: pc.name });
     wv.set('st:' + u.ref, 'chips', u.ref, { show: true, x: r1(x), y: r1(fig.y + UNIT.stDy), h: UNIT.stH, items });

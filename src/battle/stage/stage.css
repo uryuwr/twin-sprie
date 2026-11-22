@@ -203,6 +203,16 @@
 .ts-stg-i-tgt.both > i { display: block; }   /* 横扫：1P + 2P 两颗识别色圆点 */
 .ts-stg-i-ext { display: inline-flex; gap: 1px; }
 .ts-stg-i-ext > svg { width: 14px; height: 14px; }
+/* 蓄力（战斗视觉岗 2026-11-22）：data-charge = 还有几轮敌方回合出手（1 = 这一轮）。左端倒计时圆章；描边这一轮警示红、下一轮亮金；牌下 4px 条 = 打断进度 / 蓄力进度（scaleX，只在值变时写）。静态，无循环 */
+.ts-stg-i-cd, .ts-stg-i-bar { display: none; }
+.ts-stg-intent[data-charge] .ts-stg-i-chg { display: none !important; }   /* 圆章代替 ✦ */
+.ts-stg-intent[data-charge] { box-shadow: 0 0 0 2px var(--gold-bright); padding-left: 26px; }
+.ts-stg-intent[data-charge="1"] { box-shadow: 0 0 0 2px var(--danger); }
+.ts-stg-intent[data-charge] .ts-stg-i-cd { display: grid; place-items: center; position: absolute; left: 3px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%;
+  background: var(--indigo); box-shadow: 0 0 0 1.5px var(--gold-bright); color: var(--text-on-indigo); font: var(--fw-num, 600) 13px / 1 var(--font-num); }
+.ts-stg-intent[data-charge="1"] .ts-stg-i-cd { background: var(--danger); box-shadow: 0 0 0 1.5px var(--danger); }
+.ts-stg-intent[data-charge] .ts-stg-i-bar { display: block; position: absolute; left: 6px; right: 6px; top: calc(100% + 2px); height: 4px; border-radius: 2px; background: var(--hp-track); overflow: hidden; }
+.ts-stg-i-bar > i { position: absolute; inset: 0; border-radius: 2px; background: var(--c-p1); transform-origin: 0 50%; transform: scaleX(0); }
 
 /* ---------- 敌人名字（头顶，意图牌下面；战斗视觉岗 2026-11-22）：同意图牌的无边暗晕 + 瓷白字暗描边，亮底 / 暗底都读得清；首领阶段亮金；字号由 stage 按体型写 ---------- */
 .ts-stg-ename {

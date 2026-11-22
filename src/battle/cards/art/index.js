@@ -1,13 +1,14 @@
 /* cards 模块 · 卡图分层（纯函数，返回 HTML 串；node 可测）。卡面合成 v1.1 定稿（doc/twin-spire/ui/卡面合成_v1/）。
  * 卡图种类（按优先级）：
- *   fig    人物出招卡：有离线烘好的透明人物图（figures_baked.js）→ 程序背景 + 人物；人物分两层：卡窗层（裁进卡窗）和出框层（卡窗上沿以上），统一出框
+ *   fig    星绘卡面（局外收藏，2026-11-22 起不再是默认）：解锁并选用后才显示离线烘好的人物图（figures_baked.js）→ 程序背景 + 人物（卡窗层 + 出框层）
  *   duo    双人卡：程序背景 + 双人效果底图（duo.js，卡面不放人物）
- *   glyph  基础 / 无色 / 衍生牌：程序背景 + 招式图形（glyphs.js），两者在启动时烘成一张
- *   emblem 其余（还没出图的角色牌）：程序背景 + 现状代码纹章（emblem.js）
+ *   glyph  默认：程序背景 + 程序卡面（手绘程序插画 illust*.js，其余由 gen.js 按卡表效果 + 角色元素生成），启动时按需烘焙
+ *   emblem 兜底（只在生成器也认不出时出现，单测会报）：程序背景 + 代码纹章（emblem.js）
  * 图片都不写在 DOM 里：图层只带 data-k，背景图由 bake.js 插入的 <style id="ts-card-art"> 给（准备好之前显示靛色兜底）。 */
 import { FIGURES } from './figures.js';
 import { BAKED } from './figures_baked.js';
 import { glyphFor } from './glyphs.js';
+import { skinOn } from './skins.js';
 import { baseHTML, strands, DUO_ART_BY_TYPE } from './duo.js';
 import { bgKey, glyphKey } from './keys.js';
 import { CHARACTERS } from '../../../core/data/characters.js';
@@ -21,10 +22,13 @@ export function charOfState(st, pid) {
 
 const f1 = (n) => Math.round(n * 10) / 10;
 
-/** 这张卡用哪种卡图。char = 归属角色（起始牌"打击"按它选剑痕 / 弹道）。 */
-export function artOf(view, char) {
+/** 这张卡用哪种卡图。char = 归属角色（三人共有的起始牌按它出对应角色的程序卡面）。
+ *  默认一律程序卡面；人物卡图降为局外收藏「星绘卡面」：force === 'fig'（星录收藏页 / 掉落演出）强制显示，force === 'prog' 强制程序卡面，
+ *  不传时按局外偏好 skinOn(id)（art/skins.js）。 */
+export function artOf(view, char, force) {
   const id = view && view.id;
-  if (id && BAKED[id] && FIGURES[id]) return { kind: 'fig' };
+  const fig = !!(id && BAKED[id] && FIGURES[id]);
+  if (fig && force !== 'prog' && (force === 'fig' || skinOn(id))) return { kind: 'fig' };
   if (view && view.duo) return { kind: 'duo' };
   const g = glyphFor(id, char);
   if (g) return { kind: 'glyph', glyph: g };

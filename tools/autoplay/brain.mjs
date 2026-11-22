@@ -257,6 +257,8 @@ function rewardStep(o, q, st, mine, barred) {
     if (c.done) continue;
     // 跳过：每局第 4 次奖励的 2P（覆盖"跳过"），或牌组已经很厚
     if (st.kind === 'card' && ((k === 4 && p === 'p2') || run.P[p].deck.length >= 24) && q.get('rskip', p)) return click('rskip', p, `${p} 跳过`);
+    // v1.8 星露：瓶位满了就跳过（不进"替换哪一瓶"浮层；收下时的替换由单测覆盖）
+    if (st.kind === 'item' && Array.isArray(run.P[p].items) && run.P[p].items.every(Boolean) && q.get('rskip', p)) return click('rskip', p, `${p} 瓶位满了 · 跳过星露`);
     const opts = c.opts.map((x, i) => ({ x, i })).filter(({ x, i }) => !x.gave && q.get('rpick', `${p}:${i}`));
     if (!opts.length) { if (q.get('rskip', p)) return click('rskip', p, `${p} 没得选 · 跳过`); continue; }
     const best = st.kind === 'card' ? opts.slice().sort((a, b) => cardScore(b.x.id, run.P[p].ch) - cardScore(a.x.id, run.P[p].ch))[0]

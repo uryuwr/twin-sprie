@@ -81,17 +81,25 @@ export function createBattleBridge(ctrl) {
   }
   const tipSvc = () => (ctrl.ctx && ctrl.ctx.services && ctrl.ctx.services.tip) || null;
   bar.addEventListener('pointerover', (e) => {
-    const el = e.target.closest('[data-tipr]'), t = tipSvc();
+    const el = e.target.closest('[data-tipr],[data-tipi]'), t = tipSvc();
     if (!el || !t || !barFn || !barFn.tip || el.contains(e.relatedTarget)) return;
-    const info = barFn.tip(el.dataset.for, el.dataset.tipr, ctrl.vm().state, el.dataset.tipn || '');
+    const info = el.dataset.tipi ? barFn.tip(el.dataset.for, el.dataset.tipi, ctrl.vm().state, '', 'item') : barFn.tip(el.dataset.for, el.dataset.tipr, ctrl.vm().state, el.dataset.tipn || '');
     if (!info) return;
     const r = el.getBoundingClientRect(), a = ctrl.ctx.services.toDesign(r.left, r.top), z = ctrl.ctx.services.toDesign(r.right, r.bottom);
     t.show({ x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y }, null, info);
     barTipOn = true;
   });
-  bar.addEventListener('pointerout', (e) => { const el = e.target.closest('[data-tipr]'); if (!el || el.contains(e.relatedTarget) || !barTipOn) return; barTipOn = false; const t = tipSvc(); if (t) t.hide(); });
+  bar.addEventListener('pointerout', (e) => { const el = e.target.closest('[data-tipr],[data-tipi]'); if (!el || el.contains(e.relatedTarget) || !barTipOn) return; barTipOn = false; const t = tipSvc(); if (t) t.hide(); });
   bar.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   bar.addEventListener('click', (e) => {
+    // 星露瓶位（v1.8）：点一瓶 = 交给战斗里的星露视图选目标（src/battle/items；UI 消息 itemPick）；空瓶位 / 搭档的瓶（局域网）由视图说原因
+    const it = e.target.closest('[data-act="itemSlot"]');
+    if (it) {
+      e.stopPropagation();
+      if (barTipOn) { barTipOn = false; const t = tipSvc(); if (t) t.hide(); }
+      if (cur) ctrl.emit('itemPick', { pid: it.dataset.pid, slot: +it.dataset.slot, id: it.dataset.id || null, rect: (() => { const r = it.getBoundingClientRect(), a = ctrl.ctx.services.toDesign(r.left, r.top), z = ctrl.ctx.services.toDesign(r.right, r.bottom); return { x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y }; })() });
+      return;
+    }
     const el = e.target.closest('[data-act="deck"]');
     e.stopPropagation();
     if (!el || !cur || !onBag) return;
@@ -112,6 +120,7 @@ export function createBattleBridge(ctrl) {
     const hp = {}, down = {};
     for (const pid of ['p1', 'p2']) { const p = s.players[pid]; hp[pid] = p ? Math.max(0, p.hp) : 0; down[pid] = !!(p && (p.down || p.hp <= 0)); }
     cur.result = { won, hp, down, passed: Object.assign({}, cur.cfg.hp || {}), turns: s.turn };
+    if (s.players.p1 && Array.isArray(s.players.p1.items)) cur.result.items = { p1: s.players.p1.items.slice(), p2: (s.players.p2.items || []).slice() };   // v1.8 星露：战斗里用掉的随战果写回 run
     // 防 SL v1：胜负一出来就交给局内结算并存档（面板还没点也算数；刷新不能重打已经分出胜负的一场）
     if (cur.onResult) { try { cur.onResult(cur.result); } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[bridge] onResult: ' + ((e && e.message) || e)); } }
     clearTimeout(panelT);
@@ -190,6 +199,8 @@ export function createBattleBridge(ctrl) {
     onBag(fn) { onBag = fn; },
     /** 顶栏遗物排的内容：{html(state) → HTML 串, tip(pid, 遗物键, state, 计数小字) → {title, lines}}（局内外壳给，app.js）。 */
     setBar(fn) { barFn = fn; renderBar(); },
+    /** 局内数据在战斗外改了（读档 / 测试塞星露）：按当前呈现状态重画一次遗物排（串没变不写）。 */
+    refreshBar() { renderBar(); },
     /** 局内浮层盖在战斗上时：false = 战斗不收键盘 / 右键（Esc 交给浮层）。 */
     setInput(on) { if (cur) ctrl.setActive(!!on); },
     /** 启动时：战斗舞台先藏起来（局内从主菜单开始）。 */

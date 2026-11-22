@@ -11,7 +11,7 @@ self.onmessage = async (e) => {
   const m = e.data || {};
   if (m.t === 'init') {
     BGS = m.bgs; PX = m.px || 3;
-    setGlyphColors(m.gcol); setIllustRows(m.rows);
+    setGlyphColors(m.gcol); setIllustRows(m.rows, m.names);
     self.postMessage({ t: 'ready' });
     return;
   }

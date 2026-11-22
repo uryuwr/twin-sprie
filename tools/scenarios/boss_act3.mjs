@@ -7,7 +7,7 @@
  *           千须 —— 玩家头像状态行的「拖拽」小标 = 规则拖拽层数；霜冠 —— 雪牙是骨骼演员、玩家「霜痕」小标 = 规则层数。 */
 import * as core from '../../src/core/index.js';
 import { planBoss } from '../integ/boss_plan.mjs';
-import { enemyUiAudit, auditLine, dragHitAudit } from './enemy_ui_lib.mjs';
+import { enemyUiAudit, auditLine, dragHitAudit, chargeAudit } from './enemy_ui_lib.mjs';
 import { check, summary, watchConsole, checkErrors, idle, state, events, hitPoint, park, waitCond, clickSel, hoverSel, cardSel, hitSel } from './battle_lib.mjs';
 
 async function replay(page, cmds) {
@@ -131,7 +131,7 @@ export default async function (page, c) {
     }
     await c.shot(`${T}_04_board`);
     // 战斗视觉岗 2026-11-21（制作人反馈 #5）：阶段二开盘后（星位盘面板在右上）敌人名字 / 血条 / 状态行 / 意图牌不被手牌、HUD、面板挡住；拖牌时每只敌人的落点点得到
-    { const ua = await enemyUiAudit(page); check(`${T}：阶段二开盘后敌人信息不被挡`, ua.bad.length === 0, auditLine(ua)); const dh = await dragHitAudit(page); check(`${T}：阶段二拖牌落点点得到、不误出牌`, dh.ok && !dh.dispatched, dh); await park(page); }
+    { const ua = await enemyUiAudit(page); check(`${T}：阶段二开盘后敌人信息不被挡`, ua.bad.length === 0, auditLine(ua)); const dh = await dragHitAudit(page); check(`${T}：阶段二拖牌落点点得到、不误出牌`, dh.ok && !dh.dispatched, dh); const ca = await chargeAudit(page); check(`${T}：蓄力技意图牌 / 浮窗一致（倒计时、打断条件、星锁）`, ca.bad.length === 0, ca.list.length ? ca : '（这一刻没有蓄力窗口）'); await park(page); }
     // 环暮：敌方回合后标签顺时针转一格（规划里第一次敌方回合之后看）
     await page.evaluate(() => window.__ts.speed(0));
     const restUnlock = P.cmds.slice(P.at.open, P.at.fire - 2);   // 合体指令（两条）之前
@@ -157,9 +157,9 @@ export default async function (page, c) {
     const S2 = await state(page);
     const evs = await events(page);
     const fire = evs.filter((e) => e.type === 'comboFire').pop();
-    check(`${T}：comboFire「${B.combo}」= 阶段二最大生命 × RULES.comboPct[3]`, fire && fire.name === B.combo && fire.dmg === Math.floor(boss0.maxHp * core.RULES.comboPct[3]), { fire, maxHp: boss0.maxHp });
+    check(`${T}：comboFire「${B.combo}」= 阶段二最大生命 × RULES.comboPct[3] × 招式倍率（v1.8）`, fire && fire.name === B.combo && fire.dmg === Math.floor(boss0.maxHp * core.RULES.comboPct[3] * (fire && fire.kind ? core.RULES.comboKinds[fire.kind].mul : 1)), { fire, maxHp: boss0.maxHp });
     const boss2 = S2.enemies.find((e) => e.id === boss0.id);
-    check(`${T}：首领掉合体技伤害（或被打倒）`, !boss2.alive || boss0.hp - boss2.hp === Math.floor(boss0.maxHp * core.RULES.comboPct[3]), { before: boss0.hp, after: boss2.hp });
+    check(`${T}：首领掉合体技伤害（或被打倒）`, !boss2.alive || boss0.hp - boss2.hp === Math.floor(boss0.maxHp * core.RULES.comboPct[3] * (fire && fire.kind ? core.RULES.comboKinds[fire.kind].mul : 1)), { before: boss0.hp, after: boss2.hp });
     if (T === 'B3b') check('千须：断须后两人拖拽清零', ['p1', 'p2'].every((pid) => !S2.players[pid].drag), S2.players);
     // ⑤ 校验和 / 回放
     const log = await page.evaluate(() => window.__ts.log());

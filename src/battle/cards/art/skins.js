@@ -16,11 +16,13 @@ export const hasSkin = (id) => SKIN_SET.has(id);
 
 let OWN = new Set(), USE = {}, AUTO = true, REV = 0;
 /** 设偏好（见文件头）。返回新的版本号。 */
+let SIG = '';
 export function setSkinPrefs(p) {
   p = p || {};
-  OWN = new Set([...(p.own || [])].filter((id) => SKIN_SET.has(id)));
-  USE = Object.assign({}, p.use || {});
-  AUTO = p.auto !== false;
+  const own = [...(p.own || [])].filter((id) => SKIN_SET.has(id)).sort(), use = Object.assign({}, p.use || {}), auto = p.auto !== false;
+  const sig = JSON.stringify([own, Object.keys(use).sort().map((k) => [k, !!use[k]]), auto]);
+  if (sig === SIG && REV) return REV;   // 没变就不动版本号（loadMeta 每次都会同步一次，缓存不该因此失效）
+  SIG = sig; OWN = new Set(own); USE = use; AUTO = auto;
   return ++REV;
 }
 /** 偏好版本号：卡面 outerHTML 缓存按它失效。 */

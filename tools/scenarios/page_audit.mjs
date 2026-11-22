@@ -159,6 +159,49 @@ export default async function (page, c) {
     await page.waitForTimeout(150);
   }
 
+  /** 星露（v1.8，局内 UI 岗 2026-11-22）：规则还没落地时用 items.setItemDefs 塞一张假表看版式（core.ITEMS 一到就自动改读真表）。 */
+  const MOCK_ITEMS = {
+    lightDew: { id: 'lightDew', name: '回光星露', rarity: 'common', target: 'self', fx: { heal: 12 }, outOfBattle: true, text: '回复 12 生命', allyText: '回复 18 生命' },
+    stoneDew: { id: 'stoneDew', name: '磐星露', rarity: 'common', target: 'self', fx: { block: 12 }, text: '获得 12 格挡', allyText: '获得 18 格挡' },
+    markDew: { id: 'markDew', name: '刻星露', rarity: 'common', target: 'enemy', fx: { mark: 3 }, text: '目标刻你颜色的星痕 3 层' },
+    coreShard: { id: 'coreShard', name: '星核碎片', rarity: 'rare', target: 'board', fx: { light: 1 }, text: '首领星位盘：点亮一颗空星位（你的颜色）' },
+  };
+  const mockItems = () => ev(async (M) => { const it = await import('/src/ui/items.js'); if (!it.itemsLive()) it.setItemDefs(M); return it.itemsLive(); }, MOCK_ITEMS);
+  async function itemAudit() {
+    const live = await mockItems();
+    await ev(() => { const A = window.__run.app; A.ov = null; A.run.P.p1.items = ['lightDew', 'stoneDew']; A.run.P.p2.items = ['markDew', null]; A.render(); });
+    await page.waitForTimeout(500);
+    const s = await ev(() => [...document.querySelectorAll('#rn-scr [data-ts="itemSlots"]')].map((g) => ({ pid: g.dataset.pid, slots: g.querySelectorAll('[data-ts="itemSlot"]').length, full: g.querySelectorAll('[data-ts="itemSlot"][data-id]').length, empty: g.querySelectorAll('[data-ts="itemSlot"].is-empty').length })));
+    check(`${TAG} 星露瓶位：两人各 2 格，有星露的显示瓶子、空的是虚框`, s.length === 2 && s.every((g) => g.slots === 2) && s[0].full === 2 && s[1].full === 1 && s[1].empty === 1, { s, live });
+    await audit('items_bar', '地图 · 星露瓶位');
+    await barCheck('地图（有星露）');
+    const hp = await hitPoint(page, '#rn-scr [data-ts="itemSlot"][data-pid="p1"][data-slot="0"]');
+    if (hp) { await page.mouse.move(hp.x, hp.y, { steps: 3 }); await page.waitForTimeout(250); }
+    const tip = await ev(() => { const t = document.getElementById('rn-tip'); return { on: t.classList.contains('is-on'), text: t.textContent }; });
+    check(`${TAG} 悬停星露：名字 · 品级 · 目标 · 效果全文 · 投给搭档 +50% 的数值`, tip.on && /回光星露/.test(tip.text) && /投给搭档/.test(tip.text) && /18/.test(tip.text), tip);
+    if (tip.on) { const tt = await textAudit(page, '#rn-tip'); check(`${TAG} 星露浮签文字不溢出`, !tt.missing && tt.nSpill === 0 && tt.nClip === 0 && tt.nSmall === 0, tt); }
+    if (hp) { await page.mouse.click(hp.x, hp.y); await page.waitForTimeout(300); }
+    const op = await ev(() => { const o = window.__run.app.ov; return o && { t: o.t, pid: o.pid, slot: o.slot }; });
+    check(`${TAG} 局内点星露 → 小浮层（看效果 / 战斗外喝 / 丢弃）`, !!op && op.t === 'item' && op.pid === 'p1' && op.slot === 0, op);
+    await audit('items_panel', '星露小浮层', { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 400 });
+    const btns = await ev(() => [...document.querySelectorAll('#rn-ovl [data-ts="itemPanel"] [data-act]')].map((e) => e.dataset.act + ':' + (e.dataset.arg || '')));
+    check(`${TAG} 星露小浮层：回光（战斗外能喝）= 自己用 / 投给搭档 / 丢弃`, btns.some((x) => x.startsWith('itemUseOut:p1:0:p1')) && btns.some((x) => x.startsWith('itemUseOut:p1:0:p2')) && btns.some((x) => x.startsWith('itemDrop:')), btns);
+    const dp = await hitPoint(page, '#rn-ovl [data-act="itemDrop"]');
+    if (dp) { await page.mouse.click(dp.x, dp.y); await page.waitForTimeout(250); }
+    const cf = await ev(() => { const o = window.__run.app.ov; return o && { t: o.t, yes: o.yes, text: o.text }; });
+    check(`${TAG} 丢弃星露要二次确认`, !!cf && cf.t === 'cf' && cf.yes === 'itemDropYes' && /丢弃/.test(cf.text), cf);
+    await ev(() => { const A = window.__run.app; A.ov = { t: 'itemTake', pid: 'p1', id: 'coreShard' }; A.renderOv(); });
+    await audit('items_take', '星露 · 瓶位满了（替换哪一瓶 / 放弃）', { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 400 });
+    const tk = await ev(() => ({ rep: document.querySelectorAll('#rn-ovl [data-ts="itemReplace"]').length, no: !!document.querySelector('#rn-ovl [data-act="itemTakeNo"]') }));
+    check(`${TAG} 瓶位满了：两格"换掉第 N 瓶" + "放弃新的这瓶"`, tk.rep === 2 && tk.no, tk);
+    await ev(() => { const A = window.__run.app; A.ov = { t: 'deck', pid: 'p1', tab: 'sup', page: 0, sort: 'get' }; A.renderOv(); });
+    await page.waitForTimeout(300);
+    const bag = await ev(() => [...document.querySelectorAll('#rn-ovl [data-ts="bagRow"][data-item]')].map((e) => e.dataset.item));
+    check(`${TAG} 行囊 · 物资页列出星露（每瓶一行）`, bag.join() === 'lightDew,stoneDew', bag);
+    await audit('items_bag', '行囊 · 物资页（星露）', { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 300 });
+    await ev(() => { const A = window.__run.app; A.ov = null; A.renderOv(); });
+  }
+
   /* ---------- 局外 ---------- */
   await ev(() => window.__run.app.go('mode'));
   await audit('mode', '模式选择');
@@ -259,6 +302,7 @@ export default async function (page, c) {
   await ev(() => { const A = window.__run.app; A.ov = { t: 'deck', pid: 'p1', tab: 'cards', page: 0, sort: 'get' }; A.renderOv(); });
   await audit('deck', '牌组查看', { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 600 });
   await bagAudit();
+  await itemAudit();
   await ev(() => { const A = window.__run.app; A.ov = { t: 'cf', text: '放弃本局？这一局按已到达的层数结算成星图点，不能撤销。', yes: 'abandonYes', yesLabel: '放弃本局' }; A.renderOv(); });
   await audit('confirm', '确认框', { root: '#rn-ovl', layoutRoot: '#rn-ovl', wait: 600 });
   await ev(() => { const A = window.__run.app; A.ov = null; A.renderOv(); });
@@ -267,7 +311,11 @@ export default async function (page, c) {
   check(`${TAG} 进商店`, j.screen === 'shop', j);
   // 商店（局内查看岗 2026-11-21，制作人 #4 / #7）：1P 货架第 1 张在牌组里已有 2 张（一张升级版）→ 卡底"已有 ×2"；两人金币常驻；"离开商队"不再压 2P 的"刷新"
   const own0 = await ev(() => { const A = window.__run.app, run = A.run, id = run.step.shelf.p1[0].id; run.P.p1.deck.push({ u: run.uid++, id, up: false }, { u: run.uid++, id, up: true }); A.render(); return { id, n: run.P.p1.deck.filter((c) => c.id === id).length }; });
+  // 星露上货架（v1.8；形状按方案页 st.items[pid]）：柜台里两人各两瓶 + 价签
+  await mockItems();
+  await ev(() => { const A = window.__run.app; A.run.step.items = { p1: [{ id: 'lightDew', price: 40 }, { id: 'markDew', price: 35 }], p2: [{ id: 'stoneDew', price: 40 }, { id: 'coreShard', price: 120, sold: true }] }; A.render(); });
   await audit('shop', '商店');
+  check(`${TAG} 商店：柜台里的星露（两人各两瓶，售出的变淡）`, await ev(() => document.querySelectorAll('#rn-scr [data-ts="shopItems"] [data-ts="shopItem"]').length === 4 && document.querySelectorAll('#rn-scr [data-ts="shopItems"] .pv-shop-it.is-sold').length === 1));
   await barCheck('商店');
   {
     const r = await ev((id) => {
@@ -349,6 +397,13 @@ export default async function (page, c) {
     const r = await ev((o) => ({ hit: document.querySelectorAll(`#rn-scr [data-ts="rewardCol"][data-pid="p1"] .rn-cw[data-tipc^="${o.id}"] [data-ts="ownCount"][data-n="1"]`).length, none: o.others.map((x) => document.querySelectorAll(`#rn-scr [data-ts="rewardCol"][data-pid="p1"] .rn-cw[data-tipc^="${x}"] [data-ts="ownCount"]`).length) }), own1);
     check(`${TAG} 奖励：已有的卡标"已有 ×1"，没有的不标`, r.hit === 1 && r.none.every((n) => n === 0), r);
   } else warn(`${TAG} 奖励不是选卡页，跳过"已有 ×N"`);
+  // 星露奖励（v1.8；形状按方案页：kind 'item'、opts = [{id}]）：卡片显示，满了的替换在 itemTake 浮层
+  {
+    await mockItems();
+    await ev(() => { const A = window.__run.app, st = A.run.step; if (!st || st.t !== 'reward') return; st.kind = 'item'; st.title = '战利品 · 星露'; for (const p of ['p1', 'p2']) { st.cols[p].opts = [{ id: 'lightDew' }, { id: 'stoneDew' }, { id: 'coreShard' }]; st.cols[p].pick = null; st.cols[p].done = false; st.cols[p].recv = null; } A.render(); });
+    await audit('reward_items', '奖励 · 星露');
+    check(`${TAG} 奖励 · 星露：显示成卡片（每栏 3 瓶）`, await ev(() => document.querySelectorAll('#rn-scr [data-ts="rewardCol"][data-pid="p1"] [data-ts="itemCard"]').length === 3));
+  }
   // 首领胜利：奖励 → 首领遗物 → 碎片 → 虫洞
   await ev(() => {
     const R = window.__run, A = R.app, flow = R.flow;
@@ -421,6 +476,32 @@ export default async function (page, c) {
     check(`${TAG} 战斗：右上"行囊"在"设置"左边、点得到`, !!bp && geo && geo.apart, { bp, geo });
     const ba = await battleBarAudit(page);
     check(`${TAG} 战斗：左上遭遇眉题去掉 → 幕 · 层小签 + 两人遗物排，不压搭档面板 / 回合数 / 星位盘 / 右上按钮`, ba.ok, ba);
+    // 星露瓶位（战斗）：两人各 2 格（战斗状态没有 items 时读局内存档）；点一瓶 = 交给星露视图（规则没落地时贴"还没接入"，落地后进选目标）
+    {
+      await mockItems();
+      await ev(() => { const A = window.__run.app; A.run.P.p1.items = ['stoneDew', null]; A.run.P.p2.items = ['markDew', 'lightDew']; A.battle.refreshBar(); });
+      await page.waitForTimeout(300);
+      const sl = await ev(() => [...document.querySelectorAll('[data-ts="runBattleBar"] [data-ts="itemSlots"]')].map((g) => g.querySelectorAll('[data-ts="itemSlot"]').length + '/' + g.querySelectorAll('[data-ts="itemSlot"][data-id]').length));
+      check(`${TAG} 战斗：星露瓶位两人各 2 格（有星露的显示瓶子）`, sl.join() === '2/1,2/2', sl);
+      const ba2 = await battleBarAudit(page);
+      check(`${TAG} 战斗：加了瓶位后遗物排仍不压回合数 / 搭档面板 / 右上按钮`, ba2.ok, ba2);
+      const ip = await hitPoint(page, '[data-ts="runBattleBar"] [data-ts="itemSlot"][data-pid="p1"][data-slot="0"]');
+      if (ip) { await page.mouse.click(ip.x, ip.y); await page.waitForTimeout(300); }
+      const r = await ev(() => { const p = document.querySelector('[data-ts="itemPicker"]'), s = document.querySelector('[data-ts="itemSay"]'); return { picker: !!p && getComputedStyle(p).display !== 'none', chips: [...document.querySelectorAll('[data-ts="itemTarget"]')].map((e) => e.dataset.ref + (e.hasAttribute('data-off') ? '!' : '') + (e.classList.contains('is-ally') ? '+' : '')), say: s && getComputedStyle(s).display !== 'none' ? s.textContent : '' }; });
+      check(`${TAG} 战斗：点星露 → 选目标（自己 / 搭档标 +50%）或说明原因`, !!ip && ((r.picker && r.chips.includes('p1') && r.chips.includes('p2+')) || /还没接入/.test(r.say)), r);
+      await c.shot(`${TAG}_battle_item`);
+      if (r.picker) {
+        await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+        check(`${TAG} 战斗：选星露目标时 Esc 取消`, await ev(() => getComputedStyle(document.querySelector('[data-ts="itemPicker"]')).display === 'none'));
+        // 再开一次，投给搭档：发 useItem（规则落地前被拒 → 瓶位下面贴原因；落地后这一瓶用掉、搭档头顶出"投来 · +50%"）
+        if (ip) { await page.mouse.click(ip.x, ip.y); await page.waitForTimeout(300); }
+        const cp = await hitPoint(page, '[data-ts="itemTarget"][data-ref="p2"]');
+        if (cp) { await page.mouse.click(cp.x, cp.y); await page.waitForTimeout(700); }
+        const after = await ev(() => { const s = document.querySelector('[data-ts="itemSay"]'), n = document.querySelector('[data-ts="itemNote"]'), p = document.querySelector('[data-ts="itemPicker"]'), st = window.__ts.state();
+          return { closed: getComputedStyle(p).display === 'none', say: s && getComputedStyle(s).display !== 'none' ? s.textContent : '', note: n ? n.textContent : '', used: !!(st.players.p1.items && !st.players.p1.items[0]) }; });
+        check(`${TAG} 战斗：点搭档的签 → 发出星露指令（规则落地前贴原因，落地后用掉）`, !!cp && after.closed && (after.used || !!after.say), after);
+      }
+    }
     if (bp) await page.mouse.click(bp.x, bp.y);
     await page.waitForTimeout(500);
     const o = await ev(() => { const A = window.__run.app; const ovl = document.getElementById('rn-ovl'); return { ov: A.ov && A.ov.t, pid: A.ov && A.ov.pid, vis: getComputedStyle(ovl).visibility, local: window.__ts.vm().local }; });

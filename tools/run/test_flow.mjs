@@ -60,7 +60,7 @@ function playRun(seed, chars, pickPolicy) {
         if (st.kind === 'card') check('奖励卡都在卡表', c.opts.every((x) => cardDef(x.id)), c.opts);
         if (!c.none) { c.pick = c.opts[0].id; c.done = true; }
       }
-      for (const p of flow.PIDS) { const c = st.cols[p]; if (c.none || !c.pick) continue; if (st.kind === 'card') flow.addCard(run, p, c.pick); else flow.addRelic(run, p, flow.relicItem(c.pick), fx); }
+      for (const p of flow.PIDS) { const c = st.cols[p]; if (c.none || !c.pick) continue; if (st.kind === 'card') flow.addCard(run, p, c.pick); else if (st.kind === 'item') flow.gainItem(run, p, c.pick, fx); else flow.addRelic(run, p, flow.relicItem(c.pick), fx); }   // v1.8 星露奖励
       flow.nextStep(run); continue;
     }
     if (st.t === 'shop') {
@@ -201,6 +201,109 @@ check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia'
     if (i === 11) check('事件遗物三选一：两人的选项互不重复（12 局）', true);
   }
 }
+// —— v1.8 星露（局内）：瓶位 / 掉落保底 / 拿取与替换 / 丢弃 / 战斗外用 / 商店 / 战果写回 / 事件 / 存档迁移 ——
+{
+  const { applyRunCmd } = await import('../../src/run/commands.js');
+  const SH = await import('../../src/run/shop.js');
+  const fresh = (seed) => { const r = flow.newRun(seed, { p1: 'lutia', p2: 'gunner' }, 'single'); r.step = null; r.steps = []; return r; };
+  const cmd = (run, c) => applyRunCmd(run, c, fx);
+  let run = fresh(901);
+  check('星露：开局两人各 2 个空瓶位', ['p1', 'p2'].every((p) => JSON.stringify(run.P[p].items) === '[null,null]'), run.P.p1.items);
+  // 掉落保底：普通战 40% 起，没掉 +10%、掉了 −10%；精英必掉
+  {
+    const r = fresh(902), seq = [];
+    for (let i = 0; i < 30; i++) { const p0 = r.itemP == null ? core.ITEM_DROP.base : r.itemP; const d = flow.rollItemDrop(r, false); seq.push(!!d); check('星露掉率：没掉 +10%、掉了 −10%', Math.abs(r.itemP - Math.max(0, Math.min(1, p0 + (d ? -0.1 : 0.1)))) < 1e-9, [p0, r.itemP, !!d]); }
+    check('星露掉落：30 场里有掉有不掉', seq.some(Boolean) && seq.some((x) => !x), seq);
+    const p1 = r.itemP, g = flow.rollItemDrop(r, true);
+    check('星露掉落：精英必掉、不动保底', g && core.ITEMS[g.p1] && core.ITEMS[g.p2] && r.itemP === p1, g);
+    const a = fresh(903), b = fresh(903);
+    check('星露掉落：同种子结果确定', JSON.stringify([flow.rollItemDrop(a, false), flow.rollItemDrop(a, false)]) === JSON.stringify([flow.rollItemDrop(b, false), flow.rollItemDrop(b, false)]));
+  }
+  // 奖励步骤 kind 'item'：itemTake 放进空位 / 满了必须选替换或放弃 / 替换 / 放弃
+  {
+    run = fresh(904);
+    run.step = flow.mkReward('星露', 'item', 0, { p1: ['lightDew'], p2: ['markDew'] });
+    check('itemTake：放进第一个空位', cmd(run, { t: 'itemTake', pid: 'p1', id: 'lightDew' }).ok && run.P.p1.items[0] === 'lightDew' && run.step.cols.p1.locked && run.step.cols.p1.done, run.P.p1.items);
+    check('itemTake：这一栏锁定后不能再拿', !cmd(run, { t: 'itemTake', pid: 'p1', id: 'lightDew' }).ok);
+    run.P.p2.items = ['burnDew', 'bindDew'];
+    check('itemTake：瓶位满了不给替换 → 拒绝', !cmd(run, { t: 'itemTake', pid: 'p2', id: 'markDew' }).ok);
+    check('itemTake：替换第 2 瓶', cmd(run, { t: 'itemTake', pid: 'p2', id: 'markDew', replace: 1 }).ok && JSON.stringify(run.P.p2.items) === '["burnDew","markDew"]', run.P.p2.items);
+    check('奖励：两栏都拿完能继续', cmd(run, { t: 'rnext', pid: 'p1' }).ok);
+    run = fresh(905);
+    run.step = flow.mkReward('星露', 'item', 0, { p1: ['swiftDew'], p2: ['stoneDew'] });
+    check('itemTake：replace -1 = 放弃（有指令、栏位推进）', cmd(run, { t: 'itemTake', pid: 'p1', id: 'swiftDew', replace: -1 }).ok && run.P.p1.items.every((x) => x === null) && run.step.cols.p1.pick === 'skip' && run.step.cols.p1.done);
+    check('itemTake：不在选项里的拿不了', !cmd(run, { t: 'itemTake', pid: 'p1', id: 'coreShard' }).ok);
+    check('itemTake：瓶位下标不对 → 拒绝', !cmd(run, { t: 'itemTake', pid: 'p2', id: 'stoneDew', replace: 5 }).ok);
+    // rpick + rnext 也能提交（满了进待处理）
+    run.P.p2.items = ['burnDew', 'bindDew'];
+    cmd(run, { t: 'rpick', pid: 'p2', who: 'p2', ref: 0 });
+    cmd(run, { t: 'rnext', pid: 'p1' });
+    check('奖励 rnext：瓶位满 → 进待处理 itemOffer', JSON.stringify(run.P.p2.itemOffer) === '["stoneDew"]', run.P.p2.itemOffer);
+    check('待处理 itemTake：替换第 1 瓶并移出待处理', cmd(run, { t: 'itemTake', pid: 'p2', id: 'stoneDew', replace: 0 }).ok && run.P.p2.items[0] === 'stoneDew' && run.P.p2.itemOffer.length === 0, run.P.p2);
+  }
+  // 丢弃 / 战斗外用（只有回光星露；投给搭档 +50%）/ 战斗中不能
+  {
+    run = fresh(906);
+    run.P.p1.items = ['lightDew', 'markDew'];
+    run.P.p2.hp = 20;
+    check('itemUseOut：刻星露战斗外不能用', !cmd(run, { t: 'itemUseOut', pid: 'p1', slot: 1, target: 'p1' }).ok);
+    check('itemUseOut：回光投给搭档 +18', cmd(run, { t: 'itemUseOut', pid: 'p1', slot: 0, target: 'p2' }).ok && run.P.p2.hp === 38 && run.P.p1.items[0] === null, run.P.p2.hp);
+    check('itemDrop：丢掉第 2 瓶', cmd(run, { t: 'itemDrop', pid: 'p1', slot: 1 }).ok && run.P.p1.items[1] === null);
+    check('itemDrop：空瓶位 → 拒绝', !cmd(run, { t: 'itemDrop', pid: 'p1', slot: 1 }).ok);
+    run.P.p1.items = ['lightDew', null]; run.step = { t: 'battle', enc: 'E1', kind: 'fight' };
+    check('战斗中：itemUseOut / itemDrop 都拒绝', !cmd(run, { t: 'itemUseOut', pid: 'p1', slot: 0, target: 'p1' }).ok && !cmd(run, { t: 'itemDrop', pid: 'p1', slot: 0 }).ok);
+  }
+  // 战斗：开战配置带瓶位；战果写回（用掉的清空）；普通战胜利有概率多一步星露奖励、精英必有
+  {
+    run = fresh(907);
+    run.P.p1.items = ['stoneDew', null];
+    const st = { t: 'battle', enc: 'E1', kind: 'fight' }; run.step = st;
+    const cfg = battleConfig(run, 'E1', 1);
+    check('开战配置：items = 两人瓶位', JSON.stringify(cfg.items) === JSON.stringify({ p1: ['stoneDew', null], p2: [null, null] }), cfg.items);
+    const B = core.createBattle(cfg).state;
+    check('战斗状态：players[pid].items', JSON.stringify(B.players.p1.items) === '["stoneDew",null]');
+    run.itemP = 1;   // 必掉
+    flow.battleWon(run, { won: true, hp: cfg.hp, down: { p1: false, p2: false }, passed: cfg.hp, items: { p1: [null, null], p2: [null, null] } }, fx);
+    check('战果写回：用掉的星露清空', run.P.p1.items.every((x) => x === null), run.P.p1.items);
+    const kinds = [run.step].concat(run.steps).filter(Boolean).map((x) => x.t + ':' + (x.kind || ''));
+    check('胜利：多一步星露奖励（kind item，两人各一瓶）', kinds.includes('reward:item') && [run.step].concat(run.steps).some((x) => x && x.kind === 'item' && x.cols.p1.opts.length === 1 && x.cols.p2.opts.length === 1), kinds);
+    const r2 = fresh(908); r2.itemP = 0; r2.step = { t: 'battle', enc: 'H1', kind: 'elite' };
+    const c2 = battleConfig(r2, 'H1', 1);
+    flow.battleWon(r2, { won: true, hp: c2.hp, down: { p1: false, p2: false }, passed: c2.hp }, fx);
+    check('精英：掉率 0 也必掉', [r2.step].concat(r2.steps).some((x) => x && x.kind === 'item'));
+    check('旧战果（没有 items）：瓶位不变', JSON.stringify(r2.P.p1.items) === '[null,null]');
+  }
+  // 商店：每人货架 2 瓶（价格按品级）；买 'itp1'（满了可带 replace；不带进待处理）
+  {
+    run = fresh(909);
+    run.P.p1.gold = 999;
+    const st = flow.mkShop(run, rngOf(run)); run.step = st;
+    check('商店：每人 2 瓶星露', ['p1', 'p2'].every((p) => st.items[p].length === 2 && st.items[p].every((w) => core.ITEMS[w.id] && w.price > 0 && !w.sold)), st.items);
+    const w0 = st.items.p1[0];
+    check('商店：买星露进瓶位', cmd(run, { t: 'buy', pid: 'p1', to: 'p1', where: 'itp1', i: 0 }).ok && run.P.p1.items[0] === w0.id && w0.sold && run.P.p1.gold === 999 - w0.paid, run.P.p1);
+    run.P.p1.items = ['burnDew', 'bindDew'];
+    check('商店：瓶位满带 replace 替换', cmd(run, { t: 'buy', pid: 'p1', to: 'p1', where: 'itp1', i: 1, replace: 0 }).ok && run.P.p1.items[0] === st.items.p1[1].id, run.P.p1.items);
+    const a = flow.mkShop(fresh(910), rngOf(fresh(910))), b = flow.mkShop(fresh(910), rngOf(fresh(910)));
+    check('商店：货架确定', JSON.stringify(a.items) === JSON.stringify(b.items));
+  }
+  // 事件 op item：随机一瓶 / 指定一瓶；结果 items
+  {
+    run = fresh(911);
+    const out = resolveEvent(run, rngOf(run), { id: 'tItem', name: '测试', st: 'joint', opts: [{ k: 'A', fx: [{ op: 'item', to: 'both' }] }] }, { k: 'A' }, fx);
+    check('事件：两人各得一瓶星露（out.items）', out.items.length === 2 && run.P.p1.items[0] && run.P.p2.items[0], out.items);
+  }
+  // 存档：JSON 往返、旧档（没有 items）迁移补空瓶位
+  {
+    run = fresh(912);
+    run.P.p1.items = ['lightDew', null];
+    const back = flow.migrateRun(JSON.parse(JSON.stringify(run)));
+    check('存档往返：瓶位保留', JSON.stringify(back.P.p1.items) === '["lightDew",null]');
+    const old = JSON.parse(JSON.stringify(run)); delete old.P.p1.items; delete old.P.p2.items;
+    const m = flow.migrateRun(old);
+    check('旧档迁移：补 2 个空瓶位', JSON.stringify(m.P.p1.items) === '[null,null]' && JSON.stringify(m.P.p2.items) === '[null,null]');
+  }
+}
+
 console.log('步骤覆盖：', JSON.stringify(seen));
 console.log(`${fails ? 'FAIL' : 'PASS'} test_flow：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

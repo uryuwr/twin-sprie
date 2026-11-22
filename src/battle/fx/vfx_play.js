@@ -274,10 +274,28 @@ export function createVfxPlayer(vfx, host) {
       if (!isCast) C.light(at.x, at.y, th.glow, T.lightK * 0.85, T.lightR * 0.85, 320);
       if (T.post && T.post.bloom) vfx.screen({ bloom: { k: T.post.bloom * (isCast ? 0.5 : 1), dur: (T.post.bloomMs || 160) / 1000 } });
     }
+    const hlAt = cur.rec.p.hl != null ? Math.max(0, +cur.rec.p.hl || 0) : 0;   // 配方 p: hl=秒：高光 / 收尾拍等主星落地之类的高潮
+    if (T.ord === 1 && T.hl && cur.rec.p.hl != null && !isCast && !cur.hlDone) {
+      // 罕见攻击的高光拍（2026-11-22）：比稀有收尾低一档——闪光 + 推镜 1.025 + 轻暗场 + 震 2 档（顿帧 2 档在 stopFloor），无慢放、无冲击帧
+      cur.hlDone = true;
+      const h = T.hl, d = h.ms / 1000, x = at.x, y = at.y;
+      vfx.cue({ type: 'hl', ev: null, at: { x, y }, src: C.src, lead: hlAt, tier: T.key, theme: cur.rec.theme, recipe: cur.rec });
+      later(hlAt, () => {
+        vfx.screen({ flash: { x, y, r: 340, k: h.flash, c: th.body, dur: d }, dim: { k: h.dim, dur: d }, zoom: { x, y, k: h.zoom, dur: h.zoomMs / 1000, hold: 0.18 } });
+        if (host.shake) host.shake(Math.min(T.shake, h.shake));
+        C.light(x, y, th.core, T.lightK, T.lightR, 380);
+      });
+    }
     if (T.ord >= 2 && !cur.rareDone) {
       cur.rareDone = true;
       const p = T.post, d = p.ms / 1000;
       if (isCast) { vfx.screen({ dim: { k: p.dim * 0.7, dur: d } }); return; }
+      if (hlAt > 0) { const at2 = { x: at.x, y: at.y }; later(hlAt, () => rarePost(C, at2, T, th, p, d)); return; }
+      rarePost(C, at, T, th, p, d);
+    }
+  }
+  function rarePost(C, at, T, th, p, d) {
+    {
       vfx.screen({
         flash: { x: at.x, y: at.y, r: 420, k: p.flash, c: th.body, dur: d },
         streak: { x: at.x, y: at.y, k: p.streak, c: mixc(th.core, th.glow, 0.4), dur: d * 0.8 },
@@ -379,6 +397,7 @@ export function createVfxPlayer(vfx, host) {
   function comboTell(ev) {
     combo = { eid: ev.eid, broke: false };
     lastKind = ev.kind || 'duo';
+    if (ev.kind) v18 = true;   // v1.8：comboFire 带 kind = 有星障 / 破防（清格挡在合体伤害、guardBreak 之前，不能等第一次 guardBreak 才认）
     if (vfx.muteAttacks) return;
     const by = ev.by && ev.by.length ? ev.by : host.allies();
     const C = ctx({ T: TIER.rare, theme: 'duo', src: by[0] || 'p1', ref: ev.eid, rnd: makeRng(hashStr('comboTell' + ev.eid)), budget: { g: vfx.group(), cap: Math.round(TIER.rare.parts * vfx.q.k), lights: 1 } });
@@ -388,6 +407,26 @@ export function createVfxPlayer(vfx, host) {
     else MOTIFS.comboTell(C);
     if (vfx.rim) { for (const p of by) vfx.rim(p, 1); }
   }
+  /** 蓄力被打断（intentBroken {eid} / 星锁 guardBreak {daze}）：蓄力光被打散 + 震 2 档；出手轮被打断大一号。 */
+  function chargeBreak(ev) {
+    if (!ev || !ev.eid || vfx.muteAttacks) return;
+    const info = vfx.chargeOf ? vfx.chargeOf(ev.eid) : null;
+    const C = bossCtx(ev.eid, 'chgBreak', TIER.uncommon);
+    vfx.cue({ type: 'break', phase: 'charge', ev, at: C.at, src: C.src, lead: 0 });
+    MOTIFS.chargeBreak(C, { final: !info || !!info.final });
+    C.light(C.at.x, C.at.y, vfx.palette.foeWarn || vfx.palette.hit, 1.1, 260, 320);
+    if (host.shake) host.shake(2);
+  }
+  /** v1.8 迎击 intercept { pid, eid, dmg }：菲尔的焰弹与敌人来袭的攻击在半路对撞。返回对撞点（fx 把"迎击 −N"跳在这里）。 */
+  function intercept(ev) {
+    if (!ev || !ev.pid || !ev.eid || vfx.muteAttacks) return null;
+    const C = ctx({ T: TIER.uncommon, theme: 'fire', src: ev.pid, ref: ev.eid, rnd: makeRng(hashStr('icpt' + ev.eid + ev.pid)), budget: { g: vfx.group(), cap: Math.round(TIER.uncommon.parts * vfx.q.k), lights: 1 } });
+    vfx.cue({ type: 'intercept', ev, at: C.at, src: C.src, mz: C.mz, lead: 0.1 });
+    const P = MOTIFS.interceptClash(C);
+    later(0.1, () => C.light(P.x, P.y, vfx.palette.fire2 || C.th.glow, 0.9, 220, 260));
+    return P;
+  }
+
   /* —— v1.8 首领星障 / 破防 / 失衡（事件名：主数值岗 2026-11-22）—— */
   function bossCtx(eid, salt, T) { return ctx({ T: T || TIER.rare, theme: 'duo', src: 'p1', ref: eid, rnd: makeRng(hashStr(salt + eid)), budget: { g: vfx.group(), cap: Math.round(TIER.rare.parts * vfx.q.k), lights: 1 } }); }
   /** guardBreak { eid, kind: duo | lock | burst, vuln, weak, daze }：合体技击碎星障 = 破防那一下。 */
@@ -397,6 +436,7 @@ export function createVfxPlayer(vfx, host) {
     const C = bossCtx(ev.eid, 'guard');
     vfx.cue({ type: 'break', phase: 'guard', ev, at: C.at, src: C.src, lead: 0, kind: ev.kind });
     MOTIFS.guardBreak(C, { kind: ev.kind, vuln: !!ev.vuln, weak: !!ev.weak, daze: !!ev.daze });
+    if (ev.daze && vfx.chargeOf && vfx.chargeOf(ev.eid)) MOTIFS.chargeBreak(C, { final: true });   // 星锁打断了正在蓄的招：蓄力光一起被打散
     C.light(C.at.x, C.at.y, vfx.palette.foeVoid || vfx.palette.block, 1.4, 320, 400);
     if (host.shake) host.shake(2);
     if (combo && combo.eid === ev.eid) combo.broke = true;
@@ -548,12 +588,13 @@ export function createVfxPlayer(vfx, host) {
     }
     if (!cur || !ev || ev.src !== cur.pid || ev.kind !== 'attack' || !((ev.hpLoss | 0) > 0)) return 0;
     const last = (ev.hit | 0) >= (ev.hits | 0) || !(ev.hits > 1);
-    if (!last || !cur.T.stop || !host.hitStop) return 0;
-    return host.hitStop(cur.T.stop) | 0;
+    const st = cur.T.stop || (cur.T.hl && cur.rec.p.hl != null ? cur.T.hl.stop : 0);   // 罕见攻击的高光拍：收尾段顿帧 2 档
+    if (!last || !st || !host.hitStop) return 0;
+    return host.hitStop(st) | 0;
   }
 
   return {
-    cardStart, cardEnd, hit, detonate, detHit, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
+    cardStart, cardEnd, hit, detonate, detHit, intercept, chargeBreak, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
     /** 收到过 v1.8 的 guardBreak（之后合体技清格挡不再另放一遍护盾碎裂）。 */
     get v18() { return v18; },
     /** 合体技进行中（comboFire 之后、合体伤害之前）的首领 id：护盾碎裂只在这段里按完整版放。 */

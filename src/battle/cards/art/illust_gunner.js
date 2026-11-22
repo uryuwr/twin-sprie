@@ -24,13 +24,13 @@ export function cylinderAt(x, cx, cy, r, hot, rot) {
   cel(x, shape(cx, cy, r * 0.17, 0, (p) => p.arc(0, 0, 1, 0, TAU)), GD, { d: 0.3, h: 0.3, lw: 0.3 });
 }
 /** 焰弹（朝 ang），后面拖一截锥形火尾。 */
-function shell(x, hx, hy, ang, s, tail, a) {
+export function shell(x, hx, hy, ang, s, tail, a) {
   const tx = hx - Math.cos(ang) * tail, ty = hy - Math.sin(ang) * tail;
   if (tail > 0) cel(x, shape(0, 0, 1, 0, (p) => taperStroke(p, hx - Math.cos(ang) * s * 0.3, hy - Math.sin(ang) * s * 0.3, (hx + tx) / 2, (hy + ty) / 2, tx, ty, s * 0.32)), F, { d: 0.5, h: 0.4, a: a == null ? 0.9 : a, lw: 0.4 });
   cel(x, shape(hx, hy, s, ang, named('bullet')), F, { t: [0.6, 0.8, 0.95], d: 0.4, h: 0.3, a, core: shape(hx + Math.cos(ang) * s * 0.2, hy + Math.sin(ang) * s * 0.2, s * 0.45, ang, named('bullet')) });
 }
 /** 摇曳的环带（热浪）：r、宽 w、压扁 sy、波数 n、幅度 amp。 */
-function waveRing(p, r, w, sy, n, amp, ph) {
+export function waveRing(p, r, w, sy, n, amp, ph) {
   const N = 72, O = [], I = [];
   for (let i = 0; i < N; i++) { const a = i / N * TAU, rr = r * (1 + amp * Math.sin(a * n + ph)); O.push([Math.cos(a) * (rr + w), Math.sin(a) * (rr + w) * sy]); I.push([Math.cos(a) * (rr - w), Math.sin(a) * (rr - w) * sy]); }
   smoothClosed(p, O); smoothClosed(p, I.reverse());

@@ -58,6 +58,9 @@ export const CONST_EV = Object.freeze({
   COMBO_FIRE: 'comboFire', // { eid, id, name, by: [pid], dmg }          合体技发动（随后是清格挡 / 清力量 / damage{cause: 'combo'}）
   BLOCK: 'constBlock',      // { blocked: [下标], cause: 'spore'|'det'|'form'|'combo' }   占位变化（孢冠的孢子）：之后的 blocked 全量
   SEEN: 'constSeen',        // { seen: [下标] }                            暗星盘（缄）：显形的星位全量（= 开局可见 ∪ 亮星 ∪ 亮星的相邻星位，亮星变化后重算）
+  WARD: 'ward',             // { eid, value, cause: 'open'|'form'|'hold' }   星障展开 / 被连星削弱 / 攒着时重聚（value = 现在的减伤百分比；状态走 status 事件，这条给演出）
+  GUARD_BREAK: 'guardBreak', // { eid, kind, vuln, weak, daze }          合体技击碎星障（随后是 status：ward 0、vuln / weak / dazed）；破防瞬间的演出挂这里
+  HOLD: 'comboHold',         // { hold, left, unlocked, formed, fade }   攒着的合体技：敌方回合开始计一回合；fade = 星光散去（重新上锁，formed 退到差 1 个）
   GATE: 'constGate',        // { closed: [下标] | null, only: 图形 id | null, cyc? }   关闭的星位（gate，潮位盘：己方回合开始）/ 下一个己方回合唯一能成立的图形（cycle，经纬盘：敌方回合清盘时）全量
 });
 
@@ -233,7 +236,23 @@ export function openBoard(X, K, ENEMIES, e) {
   if (K.relicNum && PIDS.some((pid) => K.relicNum(S, S.players[pid], 'starDust'))) S.const.dust = { p1: 0, p2: 0 };   // 维迦的星屑：每人每场一次
   if (cfg.gate) S.const.closed = gateClosed(cfg, e);
   prelight(S, K, cfg, S.const);
+  const w = wardOf(S, cfg);   // v1.8：配色记账（本场连星里两种颜色各点了几颗）与攒住计数
+  if (w) { S.const.tally = { p1: 0, p2: 0 }; S.const.hold = 0; }
   K.emit(X, CONST_EV.OPEN, { board: JSON.parse(JSON.stringify(S.const)) });
+  if (w && e.alive) { K.setStatus(X, e, 'ward', w.pct, null); K.emit(X, CONST_EV.WARD, { eid: e.id, value: w.pct, cause: 'open' }); }   // 星障：开盘即展开
+}
+
+/** v1.8 星障 / 攒住参数（RULES.ward）：只给配了合体技的盘；pct = 0 视为关闭整套（旧口径）。 */
+export function wardOf(S, cfg) {
+  const w = S.rules && S.rules.ward;
+  return w && w.pct > 0 && cfg && cfg.combo ? w : null;
+}
+/** v1.8 现在按下会放出哪一种合体技：本场连星的配色（tally）相差 ≥ lean → 偏多的那一方的招式（comboLean），否则 'duo'。没有记账（旧口径）→ null。 */
+export function comboKindOf(S, st) {
+  if (!st || !st.tally) return null;
+  const w = S.rules.ward, d = st.tally.p1 - st.tally.p2, L = S.rules.comboLean || {};
+  const k = d >= w.lean ? L.p1 : d <= -w.lean ? L.p2 : 'duo';
+  return S.rules.comboKinds && S.rules.comboKinds[k] ? k : 'duo';
 }
 
 /** 开盘时的预亮（终幕遗物；都不耗随机数、不判连星）：经纬罗盘（共鸣 centerLit）中心星位点亮为两人中生命较低者的颜色（同生命取 1P）；
@@ -329,6 +348,8 @@ function form(X, K, cfg, st, owner, sh, idx) {
   const S = X.S;
   const twin = st.turn.length >= (cfg.perTurn || 1);
   const by = [...colorsOf(st, idx)].sort();
+  if (st.tally) for (const j of idx) { const L = st.lit[j]; if (L && st.tally[L.by] != null) st.tally[L.by]++; }   // v1.8 配色记账（清星前数）
+  if (st.tally && st.unlocked && !st.used) st.hold = 0;   // 攒着时再连一个：保留回合重新计
   st.turn.push(sh.id);
   st.formed++;
   S.stats.constellations++;
@@ -341,9 +362,14 @@ function form(X, K, cfg, st, owner, sh, idx) {
   const unlock = !st.unlocked && st.formed >= comboAtOf(S, cfg);
   if (unlock) st.unlocked = true;
   K.emit(X, CONST_EV.FORM, perm
-    ? { shape: sh.id, name: sh.name, by, formed: st.formed, unlocked: st.unlocked, cleared: [], twin, perm: st.perm.slice(), segs: st.segs.slice() }
-    : { shape: sh.id, name: sh.name, by, formed: st.formed, unlocked: st.unlocked, cleared: idx.slice(), twin });
+    ? { shape: sh.id, name: sh.name, by, formed: st.formed, unlocked: st.unlocked, cleared: [], twin, perm: st.perm.slice(), segs: st.segs.slice(), ...(st.tally ? { tally: { p1: st.tally.p1, p2: st.tally.p2 }, hold: st.hold } : {}) }
+    : { shape: sh.id, name: sh.name, by, formed: st.formed, unlocked: st.unlocked, cleared: idx.slice(), twin, ...(st.tally ? { tally: { p1: st.tally.p1, p2: st.tally.p2 }, hold: st.hold } : {}) });
   syncSeen(X, K, cfg, st);   // 暗星盘：连成的星清掉，附近重新变暗
+  const w = wardOf(S, cfg);   // v1.8：每个连星削弱星障一档（不低于 min）
+  if (w && owner.alive && owner.ward > 0) {
+    const v = Math.max(w.min, owner.ward - w.step);
+    if (v !== owner.ward) { K.setStatus(X, owner, 'ward', v, null); K.emit(X, CONST_EV.WARD, { eid: owner.id, value: v, cause: 'form' }); }
+  }
   const fx = sh.fx || {};
   if (fx.suppress && owner.alive) {
     const v = Math.min((owner.suppressed || 0) + fx.suppress, cfg.suppressCap || 1);
@@ -354,7 +380,7 @@ function form(X, K, cfg, st, owner, sh, idx) {
   if (fx.healBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) X.H.heal(q, fx.healBoth); }            // 归途星图·翠澜
   if (fx.energyBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) X.H.gainEnergy(q, fx.energyBoth); }  // 归途星图·织星（自己的能量，不计输送）
   if (fx.clearBlock && owner.alive) X.H.clearBlock(owner);                                                                // 归途星图·暮阶
-  if (fx.dmg && owner.alive) K.hurtEnemy(X, owner, fx.dmg);
+  if (fx.dmg && owner.alive) K.hurtEnemy(X, owner, fx.dmg, 'const');   // v1.8：连星自带的伤害不受星障影响
   if (fx.land && owner.alive && owner.high) K.setStatus(X, owner, 'high', 0, null);
   if (fx.clearBlocked && st.blocked && st.blocked.length) { st.blocked = []; K.emit(X, CONST_EV.BLOCK, { blocked: [], cause: 'form' }); }
   const def = ENEMIES_REF.d && ENEMIES_REF.d[owner.key];
@@ -389,6 +415,18 @@ export function onEnemyTurn(X, K, ENEMIES) {
   // 指定图形（梭长「经纬盘」cycle）：清盘的同时轮到下一个图形（盘主活着才转），发 constGate 全量
   if (cfg && cfg.cycle && owner && owner.alive) { st.cyc = (st.cyc || 0) + 1; st.only = cfg.cycle[st.cyc % cfg.cycle.length]; K.emit(X, CONST_EV.GATE, gatePayload(st)); }
   if (cfg) syncSeen(X, K, cfg, st);   // 暗星盘：熄灭的星附近重新变暗
+  // v1.8 攒着的合体技：每个敌方回合开始计一回合；超过 hold → 星光散去（重新上锁、formed 退到差 1 个连星）；没散的这回合首领重聚星障 +regrow%
+  const w = cfg && st.tally ? wardOf(S, cfg) : null;
+  if (w && owner && owner.alive && st.unlocked && !st.used) {
+    st.hold++;
+    const fade = st.hold > w.hold;
+    if (fade) { st.unlocked = false; st.formed = Math.max(0, comboAtOf(S, cfg) - 1); st.hold = 0; }
+    K.emit(X, CONST_EV.HOLD, { hold: st.hold, left: fade ? 0 : w.hold - st.hold, unlocked: st.unlocked, formed: st.formed, fade });
+    if (!fade && w.regrow && (owner.ward || 0) < w.pct) {
+      const v = Math.min(w.pct, (owner.ward || 0) + w.regrow);
+      K.setStatus(X, owner, 'ward', v, null); K.emit(X, CONST_EV.WARD, { eid: owner.id, value: v, cause: 'hold' });
+    }
+  }
   // 占位（孢子）：按顺序盖住没被盖的星位
   const sp = cfg && cfg.spores;
   if (sp && st.blocked && owner && owner.alive) {
@@ -458,17 +496,32 @@ export function doCombo(X, K, ENEMIES, p, on, EVN) {
   if (!both) return;
   const owner = S.enemies.find((x) => x.id === st.eid);
   const c = cfg.combo;
-  const dmg = c.dmg != null ? c.dmg : Math.floor(owner.maxHp * comboPctNow(S, cfg, st));
+  const kind = comboKindOf(S, st), KD = kind ? S.rules.comboKinds[kind] : null;   // v1.8：按本场连星配色换招
+  const dmg = comboDmgOf(S, cfg, st, owner, KD);
   st.used = true;
   st.ready = { p1: false, p2: false };
   S.stats.combo = (S.stats.combo || 0) + 1;
-  K.emit(X, CONST_EV.COMBO_FIRE, { eid: owner.id, id: c.id, name: c.name, by: PIDS.filter((pid) => !S.players[pid].down), dmg });
+  K.emit(X, CONST_EV.COMBO_FIRE, { eid: owner.id, id: c.id, name: c.name, by: PIDS.filter((pid) => !S.players[pid].down), dmg, ...(kind ? { kind, kindName: KD.name } : {}) });
   if (c.clearBlock && owner.block) { owner.block = 0; K.emit(X, EVN.BLOCK_RESET, { targets: [owner.id] }); }
   if (c.clearStr && owner.str) K.setStatus(X, owner, 'str', 0, null);
   if (c.clearBlocked && st.blocked && st.blocked.length) { st.blocked = []; K.emit(X, CONST_EV.BLOCK, { blocked: [], cause: 'combo' }); }
   const def = ENEMIES[owner.key];
   if (def.onCombo) def.onCombo(owner, X.H);
   K.hurtEnemy(X, owner, dmg, 'combo');
+  if (KD && owner.alive) {   // v1.8 破防：击碎星障 + 这一种合体技的效果
+    if (owner.ward) K.setStatus(X, owner, 'ward', 0, null);
+    K.emit(X, CONST_EV.GUARD_BREAK, { eid: owner.id, kind, vuln: KD.vuln || 0, weak: KD.weak || 0, daze: KD.daze || 0 });
+    if (KD.vuln) K.setStatus(X, owner, 'vuln', (owner.vuln || 0) + KD.vuln, null);
+    if (KD.weak) K.setStatus(X, owner, 'weak', (owner.weak || 0) + KD.weak, null);
+    if (KD.daze) K.setStatus(X, owner, 'dazed', 1, null);
+  }
+}
+
+/** 合体技伤害：固定 dmg，或当前阶段最大生命 × 比例；v1.8 再 × 这一种招式的倍率（向下取整）。 */
+export function comboDmgOf(S, cfg, st, owner, KD) {
+  const c = cfg.combo, mul = KD && KD.mul != null ? KD.mul : 1;
+  if (c.dmg != null) return Math.floor(c.dmg * mul);
+  return owner ? Math.floor(owner.maxHp * comboPctNow(S, cfg, st) * mul) : null;
 }
 
 /** 第几个连星解锁合体技：首领星位盘写了 comboAt 就用它，否则按幕取 RULES.comboAt（缺省 2）。 */
@@ -507,6 +560,7 @@ export function boardView(ENEMIES, S) {
     shapes: cfg.shapes.map((sh) => ({ id: sh.id, name: sh.name, slots: shapeIdx(cfg, sh), text: sh.text || '', formedThisTurn: st.turn.includes(sh.id),
       ...(cfg.cycle ? { only: st.only === sh.id } : {}), ...(cfg.permanent ? { done: !!(st.segs && st.segs.includes(sh.id)) } : {}) })),
     formed: st.formed, comboAt: comboAtOf(S, cfg), unlocked: st.unlocked, used: st.used,
+    ...(st.tally ? { tally: { p1: st.tally.p1, p2: st.tally.p2 }, hold: st.hold, holdMax: S.rules.ward.hold } : {}),
     ready: { p1: st.ready.p1, p2: st.ready.p2 },
     combo: cfg.combo ? comboInfo(S, cfg, st) : null,
     perTurn: cfg.perTurn || 1, turnFormed: st.turn.length,
@@ -523,11 +577,13 @@ function comboInfo(S, cfg, st) {
   const pc = (v) => Math.round(v * 100) + '%';
   const o = { id: c.id, name: c.name, cost: c.cost || 0, pct: pctNow,
     text: (c.text || '').replace('{pct}', pc(c.pct != null ? c.pct : pctNow)).replace('{pctFull}', c.pctFull != null ? pc(c.pctFull) : '') };
-  o.dmgNow = c.dmg != null ? c.dmg : owner ? Math.floor(owner.maxHp * pctNow) : null;   // 现在按下能打多少（显示用：合体技按钮下写具体伤害，局内查看岗 2026-11-21）
+  const kind = comboKindOf(S, st), KD = kind ? S.rules.comboKinds[kind] : null;
+  o.dmgNow = comboDmgOf(S, cfg, st, owner, KD);
+  if (kind) o.kind = kind;   // 现在按下能打多少（显示用：合体技按钮下写具体伤害，局内查看岗 2026-11-21）
   if (c.pctFull != null) {
     o.pctFull = c.pctFull;
     o.full = !!(st.segs && st.segs.length >= cfg.shapes.length);
-    if (owner && c.dmg == null) { o.dmgNow = Math.floor(owner.maxHp * pctNow); o.dmgFull = Math.floor(owner.maxHp * c.pctFull); }
+    if (owner && c.dmg == null) { o.dmgFull = Math.floor(owner.maxHp * c.pctFull * (KD && KD.mul != null ? KD.mul : 1)); }
   }
   return o;
 }

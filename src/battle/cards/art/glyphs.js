@@ -5,12 +5,12 @@
  * GLYPH：卡 id → 图形键；起始牌"打击"按归属角色分（露缇亚 = 剑痕、火枪少女 = 弹道；诺瓦暂用剑痕）。没有图形的卡回落到现状纹章（emblem.js）。 */
 
 import { ILLUST, ILLUST_PAINT } from './illust.js';
+import { genTables, withOrnament } from './gen.js';
 
-export const GLYPH = Object.freeze({ strike: Object.freeze({ lutia: 'slash', gunner: 'shot', nova: 'slash', _: 'slash' }), defend: 'shield', guardStar: 'ward', starBurst: 'burst', starPath: 'path', starCharm: 'charm',
-  // v1.5 卡池扩充（卡牌与数值主笔 2026-11-21）：去掉人物卡效仍可读的归程序画——伏星 / 能力 / 无色普通（sideFire 预判射击 v2 改走程序插画 illust_gunner.js：原星丝结界穹顶读起来像护盾）
-  dustOff: 'path', starKeep: 'keep', thornSigil: 'thorn', ammoNest: 'nest', eternalFlame: 'ember',
-  // 卡面程序插画 v1（技术美术 2026-11-21）：原先走纹章兜底的角色牌 / 通用 / 诅咒 / 状态 / 诺瓦牌，按卡 id 画 A 风格程序插画（illust*.js）
-  ...ILLUST });
+/* 默认卡面全部程序化（技术美术 2026-11-22）：手绘程序插画（ILLUST，键 = 卡 id）优先，其余每张卡（含原人物卡、基础牌、以后新卡）由 gen.js 按卡表效果 + 角色元素生成；
+ * 双人卡走 duo.js。下面 PAINT 里的旧招式图形（剑痕 / 弹道 / 盾面…）已不再被 GLYPH 引用，保留给预览对照。 */
+const GEN = genTables((id, c) => !!ILLUST[id] || !!c.duo);
+export const GLYPH = Object.freeze({ ...GEN.glyph, ...ILLUST });
 export const GLYPH_NAME = Object.freeze({ slash: '剑痕', shot: '弹道', shield: '盾面', ward: '星丝结界', burst: '星爆', path: '星径', charm: '护符',
   keep: '不息星河', thorn: '星棘盾纹', nest: '转轮弹巢', ember: '永燃星核' });
 /** 卡 id + 归属角色 → 图形键（没有就 null）。 */
@@ -275,4 +275,5 @@ export const PAINT = {
     dots(x, R, 24, (r) => [cx + (r - 0.5) * 90, cy - 20 - R() * 40], C.g2, 0.3, 1.3, 0.3, 0.85);
   },
 };
-Object.assign(PAINT, ILLUST_PAINT);   // 程序插画画法（签名 (ctx, rng, tier)）
+Object.assign(PAINT, GEN.paint);   // 生成器画法（签名 (ctx, rng, tier)）
+for (const [k, fn] of Object.entries(ILLUST_PAINT)) PAINT[k] = withOrnament(k, fn);   // 手绘程序插画 + 角色边角装饰

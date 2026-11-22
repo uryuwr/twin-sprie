@@ -14,7 +14,7 @@
  *   firstDetEnergy 每场你第一次引爆时，获得 N 能量（自己的，不算输送）
  *   startLoad     每场战斗开始时装填 N
  *   firstEchoLoad 每场搭档第一次引爆你的星痕时，装填 N
- *   burnPlusIfPartnerMark {n, cap}  你施加灼烧时，若目标身上有搭档的星痕，灼烧 +n（每回合最多 cap 次）
+ *   burnPlusIfPartnerMark {n, cap}  你施加灼烧时，若目标有负面（v1.8 统一负面：任意颜色星痕 / 灼烧 / 易伤 / 虚弱；字段名沿用旧名），灼烧 +n（每回合最多 cap 次）
  *   linkFirstBurn 每回合在搭档结算过攻击牌之后，你打出的第一张攻击牌对其目标额外灼烧 N
  *   —— 个人（星匣 / 商店）——
  *   endNoBlockAlly   你的回合结束时，若你没有格挡，搭档获得 N 格挡（浮岩护符）
@@ -170,7 +170,9 @@ export const RELICS = Object.freeze({
   //    只会稀释星匣池，删掉；破限 / 满溢改由「星座加护」（成型时开战自动带上，见下）承担。留下爆燃火种（第二幕起、有菲尔时）与引线星盘（对轴检索）。表尾追加（前面的池子顺序不变）。
   blastSeed:    R({ fromAct: 2, id: 'blastSeed',    name: '爆燃火种', rarity: 'uncommon', onlyWith: 'gunner', burnSpill: 2 }),     // 你的灼烧溢出每层 2 伤害
   // v1.7 对轴（刻印 / 引爆错位）：刻完自动给搭档检索引爆牌
-  markTutor:    R({ id: 'markTutor',    name: '引线星盘', rarity: 'uncommon', markTutor: 1 }),   // 每回合你第一次刻印后，搭档手里没有引爆牌 → 他从抽牌堆检索 1 张
+  markTutor:    R({ id: 'markTutor',    name: '引线星盘', rarity: 'uncommon', markTutor: 1 }),
+  // v1.8 精简牌组的收益（补强途径）：牌组不超过 max 张时，每场第一回合 +n 能量
+  lightPack:    R({ id: 'lightPack',    name: '轻装星囊', rarity: 'uncommon', thinEnergy: { max: 20, n: 1 } }),   // 每回合你第一次刻印后，搭档手里没有引爆牌 → 他从抽牌堆检索 1 张
   // —— v1.7 星座加护（卡牌与数值岗 2026-11-22）：流派星座点亮 4 颗（成型）/ 6 颗（圆满）时，开战自动带上的加护（source 'cst'：不进任何池、不是战利品，
   //    由 run_api.battleConfig 按牌组现算塞进 BattleConfig.relics；界面在星座盘里写「成型加护」）。字段全部复用遗物字段，引爆每层 detPer、引爆每层再灼烧 detBurnPer 是新加的
   cstL1a: R({ id: 'cstL1a', name: '星座加护·流星连斩', rarity: 'uncommon', source: 'cst', char: 'lutia', markCapPlus: 3, markSpill: 4 }),
@@ -203,6 +205,6 @@ export const RELIC_ICONS = Object.freeze({
   frostStove: 'draw', darkCompass: 'resonance', iceCharm: 'plating', isotherm: 'block', vegaDust: 'mark', lanLamp: 'block', frostPick: 'coin',   // 第三幕
   jianHeart: 'energy', frozenMoment: 'trap', frostAtlas: 'resonance', twinPicture: 'block', starDrawing: 'block',
   twinThread: 'soul', weaverShuttle: 'trap', warpCompass: 'resonance', oldGear: 'hand', pathBeacon: 'block', vegaShard: 'mark', hawkWord: 'link',   // 终幕
-  blastSeed: 'burn', markTutor: 'draw',   // v1.7 满溢 / 对轴
+  blastSeed: 'burn', markTutor: 'draw', lightPack: 'energy',   // v1.7 满溢 / 对轴
   cstL1a: 'mark', cstL1b: 'mark', cstL2a: 'plating', cstL2b: 'plating', cstL3a: 'det', cstL3b: 'det', cstG1a: 'burn', cstG1b: 'burn', cstG2a: 'ammo', cstG2b: 'load', cstG3a: 'burn', cstG3b: 'det',
 });

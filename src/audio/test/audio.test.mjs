@@ -262,6 +262,12 @@ eq(createRouter({ cards: CARDS, music: () => true }).event({ type: EV.VICTORY },
     eq(r8.event({ type: 'dazed', eid: 'e1', move: 'beam' }, S).map((x) => x[0]), ['cs.daze'], '失衡');
     eq(r8.event({ type: 'comboHold', hold: 1, left: 2, fade: false }, S).map((x) => x[0]), ['cs.charge'], '攒着的合体技计一回合');
     eq(r8.event({ type: 'comboHold', hold: 0, left: 0, fade: true }, S).map((x) => x[0]), ['cs.fade'], '星光散去'); }
+  // v1.8 规则顺序：comboFire（带 kind）→ 清格挡 → 合体伤害 → guardBreak；带 kind 的 comboFire 之后清格挡就不出旧碎裂声；迎击 = 开枪 + 对撞
+  { const r9 = createRouter({ cards: CARDS, now: () => 1e6 });
+    r9.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1', kind: 'burst', kindName: '焚星' }, S);
+    eq(r9.event({ type: EV.BLOCK_RESET, targets: ['e1'] }, S).map((x) => x[0]), [], 'v1.8 合体技清格挡不出旧碎裂声（等 guardBreak）');
+    eq(r9.event({ type: 'intercept', pid: 'p2', eid: 'e1', dmg: 5 }, S).map((x) => x[0]), ['bt.intercept'], '迎击');
+    eq(r9.event({ type: EV.INTENT_BROKEN, eid: 'e1', from: 'a', to: 'b' }, S).map((x) => x[0]), ['bt.blockBreak', 'bt.hitHeavy'], '蓄力被打断：碎裂 + 踉跄'); }
   r.cutin({ phase: 'queued', kind: 'combo' });
   eq(r.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1' }, S).map((x) => x[0]), [], '合体技切入接管');
   eq(r.event({ type: EV_EXTRA.CONST_OPEN, board: { unlocked: false } }, S).map((x) => x[0]), ['cs.open'], '星位盘展开');

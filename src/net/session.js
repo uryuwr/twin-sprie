@@ -45,7 +45,9 @@ export function battleResult(S, cfg) {
   if (!S || (S.phase !== 'won' && S.phase !== 'lost')) return null;
   const hp = {}, down = {};
   for (const pid of ['p1', 'p2']) { const p = S.players[pid]; hp[pid] = p ? Math.max(0, p.hp) : 0; down[pid] = !!(p && (p.down || p.hp <= 0)); }
-  return { won: S.phase === 'won', hp, down, passed: Object.assign({}, (cfg && cfg.hp) || {}), turns: S.turn };
+  const out = { won: S.phase === 'won', hp, down, passed: Object.assign({}, (cfg && cfg.hp) || {}), turns: S.turn };
+  if (S.players.p1 && Array.isArray(S.players.p1.items)) out.items = { p1: S.players.p1.items.slice(), p2: (S.players.p2.items || []).slice() };   // v1.8 星露：用掉的写回 run
+  return out;
 }
 
 /* ======================================================================

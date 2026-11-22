@@ -17,7 +17,9 @@ import { incomingRule, intentView } from "../src/core/engine.js";
 import { touch, rngNext } from "../src/core/simapi.js";
 import { LAMP_CAP, ENEMIES as EN0 } from "../src/core/data/enemies.js";
 const LA = EN0.qiandeng.lampAt;   // 熄灯阈值（数据）
-import { slotAt } from "../src/core/constellation.js";
+import { slotAt, comboKindOf } from "../src/core/constellation.js";
+const kmul = (S) => { const k = comboKindOf(S, S.const); return k ? RULES.comboKinds[k].mul : 1; };   // v1.8：合体技伤害 × 按连星配色定的招式倍率
+
 
 let pass = 0, fail = 0;
 const ok = (cond, name, info) => { if (cond) pass++; else { fail++; console.log("FAIL " + name + (info !== undefined ? "  " + (typeof info === "string" ? info : JSON.stringify(info)) : "")); } };
@@ -214,7 +216,7 @@ section("环暮：阶段二「晨昏环」轮转 / 晨昏线 / 合体技");
   ok(r.events.some((x) => x.type === "constForm" && x.shape === "duskLine"), "晨昏线成立", r.events.filter((x) => x.type.startsWith("const")));
   ok(e.dayOff === 1, "晨昏线 → 本回合昼鳞失效（dayOff）", e.dayOff);
   const [w] = giveHand(S, D, ["t6"]);
-  ok(dmgOn(play(S, D, w, e.id).events, e.id) === 6, "失效时昼面的人打满 6");
+  ok(dmgOn(play(S, D, w, e.id).events, e.id) === Math.floor(6 * (100 - (e.ward || 0)) / 100), "失效时昼面的人打满 6（v1.8：只剩星障的折扣）");
   endBoth(S);
   ok(!e.dayOff, "敌方回合末恢复昼鳞", e.dayOff);
 }
@@ -235,7 +237,7 @@ section("环暮：阶段二「晨昏环」轮转 / 晨昏线 / 合体技");
   apply(S, { type: "combo", pid: "p1", on: true });
   const r = apply(S, { type: "combo", pid: "p2", on: true });
   const fire = r.events.find((x) => x.type === "comboFire");
-  const want = Math.floor(e.maxHp * RULES.comboPct[2]);
+  const want = Math.floor(e.maxHp * RULES.comboPct[2] * kmul(S));
   ok(fire && fire.dmg === want && fire.name === "晨昏归位", `发动：晨昏归位 = 阶段二最大生命 22%（${want}）`, fire);
   ok(hp0 - e.hp === want && e.block === 0 && e.str === 0, "清格挡与力量后直接伤害", [hp0 - e.hp, e.block, e.str]);
   ok(apply(S, { type: "combo", pid: "p1", on: true }).reason === "used", "每场 1 次：再按拒绝 used");
@@ -319,7 +321,7 @@ section("千灯：灯落 / 灯阵盘 / 万家灯火");
   const hp0 = e.hp;
   apply(S, { type: "combo", pid: "p1", on: true });
   const rc = apply(S, { type: "combo", pid: "p2", on: true });
-  const want = Math.floor(e.maxHp * RULES.comboPct[2]);
+  const want = Math.floor(e.maxHp * RULES.comboPct[2] * kmul(S));
   ok(rc.events.some((x) => x.type === "comboFire" && x.dmg === want) && e.lamps === 0 && hp0 - e.hp === want, `万家灯火：熄全部灯 + 阶段二最大生命 22%（${want}）`, [e.lamps, hp0 - e.hp]);
   // 灯 0 时状态行不显示灯数（没有灯）
   ok(!selectors.statusList(S, e.id).some((x) => x.key === "lamps"), "灯 0：状态行不显示");

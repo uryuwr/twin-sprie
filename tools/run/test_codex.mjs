@@ -79,7 +79,7 @@ check('调试开关 ?codex=all 在 node 里为假', CX.codexAllFlag() === false)
 
 /* ---------- 2. 页签卡表 / 筛选 / 进度 ---------- */
 const tabs = CX.codexTabs();
-check('六个页签：露缇亚 / 菲尔 / 诺瓦 / 通用 / 双人 / 敌人', tabs.map((t) => t.name).join('/') === '露缇亚/菲尔/诺瓦/通用/双人/敌人', tabs.map((t) => t.name));
+check('八个页签：露缇亚 / 菲尔 / 诺瓦 / 通用 / 双人 / 星露 / 敌人 / 卡面收藏', tabs.map((t) => t.name).join('/') === '露缇亚/菲尔/诺瓦/通用/双人/星露/敌人/卡面收藏', tabs.map((t) => t.name));
 check('诺瓦锁定（core poolReady = false），其余开放', tabs.find((t) => t.k === 'nova').locked && tabs.filter((t) => t.locked).length === 1);
 const cnt = (k) => CX.tabCards(k).length;
 const expect = (k, f) => Object.keys(core.CARDS).filter((id) => !core.CARDS[id].token && f(core.CARDS[id])).length;
@@ -109,7 +109,7 @@ const pr = CX.progressOf(L, U);
 check('进度：总数 = 页签张数、已录 = 起始 + 1', pr.total === L.length && pr.got === L.filter((id) => core.CARDS[id].starter).length + 1, pr);
 check('进度按品级拆分，合计一致', Object.values(pr.by).reduce((s, b) => s + b.total, 0) === pr.total && Object.values(pr.by).reduce((s, b) => s + b.got, 0) === pr.got);
 const sum = CX.codexSummary(U);
-const openTotal = tabs.filter((t) => !t.locked && t.kind !== 'enemy').reduce((s, t) => s + cnt(t.k), 0);
+const openTotal = tabs.filter((t) => !t.locked && t.kind !== 'enemy' && t.kind !== 'skins' && t.kind !== 'items').reduce((s, t) => s + cnt(t.k), 0);
 check('合计只算开放的卡牌页签（诺瓦、敌人不计）', sum.total === openTotal, sum);
 check('来源一行：每张卡都有，奖励比例从 core 现算', L.every((id) => CX.sourceText(id).length > 3) && CX.sourceText('concert').includes(String(core.REWARD.sources.duo)));
 
@@ -180,7 +180,7 @@ function audit(name, html, S2, { lockedIds = [], unlockedIds = [] } = {}) {
   for (const id of unlockedIds) check(`已录入的卡显示卡名（${name}:${id}）`, html.includes(core.CARDS[id].name));
 }
 for (const t of tabs) {
-  if (t.kind === 'enemy') continue;   // 敌人页单独测（§5）
+  if (t.kind === 'enemy' || t.kind === 'skins' || t.kind === 'items') continue;   // 敌人页单独测（§5）、卡面收藏单独测（§6）、星露页单独测（§7）
   const A = mkApp(); A.menu.cx = UI.cxState(t.k);
   const html = S.render(A);
   const ids = CX.tabCards(t.k), cells = (html.match(/data-ts="codexCard"/g) || []).length;
@@ -412,6 +412,107 @@ for (const t of tabs) {
   const css = fs.readFileSync(new URL('src/run/ui/codex.css', ROOT), 'utf8');
   const ecss = css.slice(css.indexOf('—— 敌人页'));
   check('敌人页样式：没有 infinite / animation、过渡只动 transform', ecss.length > 100 && !/infinite|animation\s*:/.test(ecss) && [...ecss.matchAll(/transition\s*:\s*([^;]+);/g)].every((m) => /^transform\b/.test(m[1].trim())), ecss.length);
+}
+
+/* ---------- 6. 卡面收藏（星绘卡面，2026-11-22） ---------- */
+{
+  const SK = await import('../../src/run/skins.js');
+  const SA = await import('../../src/battle/cards/art/skins.js');
+  const flowM = await import('../../src/run/flow.js');
+  const saveSk = (sk) => { const m = flowM.loadMeta(); m.skins = SK.migrateSkins(sk); flowM.saveMeta(m); };
+  check('页签：卡面收藏在最后、不进卡牌合计', tabs.length === CX.codexTabs().length && CX.codexTabs().slice(-1)[0].k === 'skins');
+  saveSk({});
+  let A = mkApp(); A.menu.cx = UI.cxState('skins');
+  let html = S.render(A);
+  audit('skins-空', html, S);
+  check('卡面收藏：空收藏 0 / 62、全部剪影、一页 14 张', html.includes('data-ts="skinProgress" data-got="0" data-total="62"') && (html.match(/data-ts="skinCell"/g) || []).length === 14 && !html.includes('data-own="1"'), (html.match(/data-ts="skinCell"/g) || []).length);
+  check('卡面收藏：右上合计换成收藏进度', /data-ts="codexSum" data-got="0" data-total="62"/.test(html));
+  check('卡面收藏：说明里的概率从规则现算', html.includes(Math.round(SK.SKIN_RULES.chance.boss * 100) + '%') && html.includes(String(SK.SKIN_RULES.pity)));
+  check('卡面收藏：未获得的强制按星绘卡面画（剪影类）', html.includes('sk-cardc is-sil'));
+  // 拥有两张：排在最前、显示"使用中"，点一下切成程序卡面
+  saveSk({ own: ['fullMoon', 'heartBlast'] });
+  A = mkApp(); A.menu.cx = UI.cxState('skins'); html = S.render(A);
+  audit('skins-两张', html, S);
+  const first2 = [...html.matchAll(/data-ts="skinCell" data-id="([^"]+)" data-own="(\d)"/g)].slice(0, 2).map((m) => m[1] + ':' + m[2]);
+  check('卡面收藏：已获得的排最前', first2.every((x) => x.endsWith(':1')), first2);
+  check('卡面收藏：拥有 + 一键默认 → 使用中', html.includes('data-id="fullMoon" data-own="1" data-on="1"'));
+  S.act.cxSkin(A, 'fullMoon');
+  check('切换：写局外进度、偏好同步到卡面', flowM.loadMeta().skins.use.fullMoon === false && !SA.skinOn('fullMoon') && SA.skinOn('heartBlast') && A.renders > 0);
+  S.act.cxSkin(A, 'starMark');
+  check('切换：没获得的只提示、不写', A.toasts.length === 1 && flowM.loadMeta().skins.use.starMark === undefined);
+  S.act.cxSkinAuto(A);
+  check('一键默认关：全部回程序卡面', flowM.loadMeta().skins.auto === false && !SA.skinOn('heartBlast'));
+  S.act.cxSkinAuto(A);
+  check('一键默认开：全部换上（清掉逐张选择）', flowM.loadMeta().skins.auto === true && SA.skinOn('fullMoon') && SA.skinOn('heartBlast'));
+  // 筛选与翻页
+  S.act.cxSkSet(A, 'so:own'); html = S.render(A);
+  check('筛选"已获得"：只剩 2 张', (html.match(/data-ts="skinCell"/g) || []).length === 2);
+  S.act.cxSkSet(A, 'so:all'); S.act.cxSkSet(A, 'sk:gunner'); html = S.render(A);
+  check('筛选角色：只有菲尔的卡面', [...html.matchAll(/data-ts="skinCell" data-id="([^"]+)"/g)].every((m) => core.CARDS[m[1]].char === 'gunner'));
+  S.act.cxSkSet(A, 'sk:all'); S.act.cxPage(A, 99); html = S.render(A);
+  check('翻页夹住：62 张 → 5 页', html.includes('data-pages="5"') && A.menu.cx.page === 4, A.menu.cx.page);
+  // 卡牌详情：已拥有的有开关
+  const O2 = mkApp(); O2.ov = { t: 'cxCard', id: 'heartBlast' };
+  const det = renderOverlay ? renderOverlay(O2) : '';
+  check('卡牌详情：已拥有星绘卡面 → 有"星绘 / 程序"开关', typeof det === 'string' && det.includes('data-act="skinUse"'), String(det).slice(0, 120));
+  overlayAct(O2, 'skinUse', 'heartBlast');
+  check('卡牌详情开关：切成程序卡面', flowM.loadMeta().skins.use.heartBlast === false);
+  saveSk({});
+}
+
+/* ---------- 7. 星露页（v1.8 一次性道具，2026-11-22）---------- */
+{
+  const CI = await import('../../src/menu/codex_items.js');
+  const fs = await import('node:fs');
+  const ROOT = new URL('../../', import.meta.url);
+  // 7.1 记录：只在真正放进瓶位时记（flow.gainItem 空位、commands.putItem 替换）；去重 + 次数；不碰 run、不耗随机数
+  reset();
+  CX.seeCards(['concert']);
+  let fr = CX.seeItems(['lightDew', 'lightDew', 'nope']);
+  check('星露记录：去重、跳过未知、次数按瓶累计', JSON.stringify(fr) === JSON.stringify(['lightDew']) && CX.itemCounts().lightDew === 2 && CX.seenItems().has('lightDew'), CX.itemCounts());
+  check('星露记录：卡牌记录不丢', CX.unlockedSet().has('concert'));
+  const w0 = mem.n; CX.seeItems(['nope']); CX.seeItems([]);
+  check('星露记录：没有可记的 id 时不写存档', mem.n === w0);
+  reset();
+  const run2 = flow.newRun(99, { p1: 'lutia', p2: 'gunner' }, 'single');
+  const snap = JSON.stringify(run2);   // 局内随机流在 run.rs 里，整份比对就覆盖了"不耗随机数"
+  flow.gainItem(run2, 'p1', 'stoneDew', null);
+  check('gainItem 放进空瓶位 → 录入', CX.seenItems().has('stoneDew') && CX.itemCounts().stoneDew === 1);
+  const runAfter = JSON.parse(JSON.stringify(run2)); runAfter.P.p1.items = JSON.parse(snap).P.p1.items;
+  check('录入不改局内状态（除了瓶位本身）、不耗随机数', JSON.stringify(runAfter) === snap);
+  flow.gainItem(run2, 'p1', 'swiftDew', null); flow.gainItem(run2, 'p1', 'blazeDew', null);
+  check('瓶位满了进待处理 → 先不录入', !CX.seenItems().has('blazeDew') && (run2.P.p1.itemOffer || []).includes('blazeDew'));
+  const CMD = await import('../../src/run/commands.js');
+  const fxStub = { toast() {}, gain() {}, render() {} };
+  let took = null; try { took = CMD.applyRunCmd(run2, { t: 'itemTake', pid: 'p1', id: 'blazeDew', replace: 0 }, fxStub, {}); } catch (e) { took = { err: e.message }; }
+  check('替换一瓶（itemTake）→ 录入', CX.seenItems().has('blazeDew'), took);
+
+  // 7.2 界面：一页 11 种（不翻页）；未获得只露品级 + 剪影；获得的写效果与投给搭档 +50% 的数值
+  reset();
+  const A = mkApp(); A.menu.cx = UI.cxState('items');
+  let html = S.render(A);
+  audit('items-空', html, S);
+  check('星露页：11 种一页、全部未获得', (html.match(/data-ts="codexItem"/g) || []).length === core.ITEM_IDS.length && !/data-ts="codexItem"[^>]*data-on="1"/.test(html) && !/data-ts="codexPager"/.test(html));
+  check('星露页：未获得不露名字和效果', core.ITEM_IDS.every((id) => !html.includes(core.ITEMS[id].name)) && html.includes(CI.IT_LOCK));
+  check('星露页：右上合计换成星露进度', /data-kind="items" data-got="0" data-total="11"/.test(html));
+  check('星露页：说明条的数字从 core 现算', html.includes(`每人 ${core.ITEM_SLOTS} 个瓶位`) && html.includes(`×${core.ITEM_ALLY_MUL}`) && html.includes(`${Math.round(core.ITEM_DROP.base * 100)}%`) && html.includes(`${core.ITEM_DROP.price.rare} 金币`));
+  CX.seeItems(['lightDew', 'markDew', 'lightDew']);
+  html = S.render(A);
+  audit('items-两种', html, S);
+  const lv = core.selectors.itemView('lightDew');
+  check('星露页：获得的写名字、效果全文、投给搭档 +50% 的数值、获得次数', html.includes(lv.name) && html.includes(lv.text) && html.includes('投给搭档 +50%') && html.includes(lv.allyText.replace(/^投给搭档：/, '')) && /data-ts="codexItemN" data-n="2"/.test(html));
+  check('星露页：打敌人的星露不写投给搭档', (html.match(/cx-ially/g) || []).length === 1);
+  check('星露页：图标用局内星露图标（瓶身）', (html.match(/si-bottle/g) || []).length >= core.ITEM_IDS.length);
+  CX.seeItems(core.ITEM_IDS.slice());
+  html = S.render(A);
+  audit('items-全部', html, S);
+  check('星露页：全部获得 → 11 种都露效果', core.ITEM_IDS.every((id) => html.includes(core.selectors.itemView(id).text)));
+  check('星露页：顺序按品级（普通 → 罕见 → 稀有）', (() => { const ids = [...html.matchAll(/data-ts="codexItem" data-id="([^"]+)"/g)].map((m) => m[1]), r = ids.map((id) => core.RARITY_ORDER.indexOf(core.ITEMS[id].rarity)); return r.every((x, i) => i === 0 || r[i - 1] <= x); })());
+  S.act.cxPage(A, 1); S.render(A);
+  check('星露页：翻页操作无副作用', A.menu.cx.tab === 'items');
+  check('卡牌合计不含星露', CX.codexSummary(CX.unlockedSet()).total === openTotal);
+  const src = fs.readFileSync(new URL('src/menu/codex_items.js', ROOT), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  check('星露页无 rAF / 计时器', !/requestAnimationFrame|setInterval|setTimeout/.test(src));
 }
 
 console.log(`${fails ? 'FAIL' : 'PASS'} test_codex：${passes} 项通过，${fails} 项失败`);

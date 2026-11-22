@@ -16,7 +16,7 @@ const NS = 'http://www.w3.org/2000/svg';
 /** 面板位置（设计坐标；A 布局搭档面板永远在左上，右上空着）。 */
 export const PANEL = Object.freeze({ x: 1296, y: 58, w: 280, h: 128 });
 /** 盘的半径（设计 px）：以首领胸口为中心。 */
-const RING_R = 175;
+export const RING_R = 175;   // 星露「星核碎片」选星位时同一算法定位（src/battle/items）
 /** 文案：机制名唯一一处（主策划 2026-11-21 定名：星位盘 / 连星 / 合体技）。 */
 export const TERM = Object.freeze({ board: '星位盘', form: '连星', combo: '合体技' });
 /** 星位盘三步图示（悬停盘名时的浮签第一行；靛嵌片里画识别色，瓷面上不放语义色）：① 出牌点亮 → ② 两色连满一组 = 连星 → ③ 两人都按 = 合体技。
@@ -42,7 +42,8 @@ function hexRgb(s, d) {
 
 export function createConstView(opts) {
   let ctx = null, doc = null, gs = null, layer = null, mounted = false;
-  let world = null, svg = null, gEdges = null, gStars = null, labels = [], panel = null, pTitle = null, pProg = null, pList = null, pBtn = null, pSub = null;
+  let world = null, svg = null, gEdges = null, gStars = null, labels = [], panel = null, pTitle = null, pProg = null, pList = null, pBtn = null, pSub = null, pKind = null;
+  let kTally = null, kNow = null, kAlt = null; const kName = {}, kPips = {};
   const stats = { writes: 0 };
   const cache = new Map();
   const put = (el, k, v, fn) => { const key = k; const m = cache.get(el) || {}; if (m[key] === v) return; m[key] = v; cache.set(el, m); stats.writes++; fn(v); };
@@ -76,6 +77,13 @@ export function createConstView(opts) {
     pTitle = el('span', 'ts-const-title', head);
     pProg = el('span', 'ts-const-prog', head);
     pList = el('div', 'ts-const-list', panel);
+    pKind = el('div', 'ts-const-kind', panel);   // v1.8：配色条 + 现在会放的招式 + 换招提示
+    pKind.setAttribute('data-ts', 'comboKind');
+    // 配色条（局内 UI 岗 2026-11-22 按 v2 重排）：两人各一段 = 名字（识别色）+ 识别色星点（不用字符当图标）；下面一行"现在会放 · 招式名"，再一行换招提示
+    kTally = el('div', 'ts-const-tally', pKind);
+    for (const q of ['p1', 'p2']) { const w = el('span', 'ts-const-tw ts-' + q, kTally); kName[q] = el('b', '', w); kPips[q] = el('span', 'ts-const-pips', w); kPips[q].setAttribute('data-ts', 'comboTally'); kPips[q].setAttribute('data-pid', q); }
+    kNow = el('div', 'ts-const-now', pKind);
+    kAlt = el('div', 'ts-const-alt', pKind);
     pBtn = el('button', 'ts-const-btn', panel);
     pBtn.type = 'button';
     pBtn.setAttribute('data-ts', 'comboBtn');
@@ -247,6 +255,22 @@ export function createConstView(opts) {
       if (cv.note && cv.unlocked && !cv.used) sub = `${cv.note}\n${sub}`;
       else if (cv.dmgFull != null && !cv.unlocked) sub = `第 ${cv.need} 段解锁 · 伤害 ${cv.dmg}\n四段全亮 · 伤害 ${cv.dmgFull}`;
     }
+    // v1.8：配色条（两人各点了几颗）、现在会放出的招式和效果、"再由谁多点 1 颗就换招"、攒着时剩余回合
+    if (cv && cv.kind) {
+      const nm = (pid) => (vm.state.players[pid] && vm.state.players[pid].name) || pid;
+      for (const q of ['p1', 'p2']) {
+        const n = (cv.tally && cv.tally[q]) || 0;
+        setText(kName[q], nm(q));
+        put(kPips[q], 'n', n, () => { kPips[q].innerHTML = '<i></i>'.repeat(Math.min(n, 6)) + (n > 6 ? `<em>+${n - 6}</em>` : '') + (n ? '' : '<em>0</em>'); });   // 星点 = 识别色小圆（CSS），超过 6 颗写 +N
+      }
+      setText(kNow, `现在会放 · ${cv.kindName}`);
+      const alt = !cv.used && cv.alt && cv.alt.length ? '换招：' + cv.alt.map((a) => `${nm(a.pid)}再点 1 颗 → ${a.name}`).join(' · ') : '';
+      setText(kAlt, alt);
+      setStyle(kAlt, 'display', alt ? '' : 'none');
+      setAttr(pKind, 'data-kind', cv.kind);
+      setStyle(pKind, 'display', cv.used ? 'none' : '');
+      if (cv.unlocked && !cv.used && cv.holdLeft != null) sub += `\n可保留 ${cv.holdLeft} 回合 · 星障每回合 +${ctx.rules.RULES && ctx.rules.RULES.ward ? ctx.rules.RULES.ward.regrow : 10}%`;
+    } else setStyle(pKind, 'display', 'none');
     setAttr(pBtn, 'data-mode', mode);
     setText(pBtn, label);
     setText(pSub, sub);

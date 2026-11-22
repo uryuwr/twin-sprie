@@ -60,7 +60,7 @@ function autoStep(L, run, log) {
   }
   if (st.t === 'reward') {
     for (const p of PIDS) { const c = st.cols[p]; if (!c.none) { c.pick = c.opts[0].id; c.done = true; } }
-    for (const p of PIDS) { const c = st.cols[p]; if (c.none || !c.pick) continue; if (st.kind === 'card') flow.addCard(run, p, c.pick, flow.rewardUp(st, p, c.pick)); else flow.addRelic(run, p, flow.relicItem(c.pick), fx); }
+    for (const p of PIDS) { const c = st.cols[p]; if (c.none || !c.pick) continue; if (st.kind === 'card') flow.addCard(run, p, c.pick, flow.rewardUp(st, p, c.pick)); else if (st.kind === 'item') flow.gainItem(run, p, c.pick, fx); else flow.addRelic(run, p, flow.relicItem(c.pick), fx); }   // v1.8 星露奖励
     flow.nextStep(run); return true;
   }
   if (st.t === 'event') {

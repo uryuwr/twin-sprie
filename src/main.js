@@ -9,6 +9,7 @@ import './run/ui/run.css';
 import './run/ui/starmap.css';
 import './run/ui/pages.css';     // 选角与局内页（page 场景底、胸像、选角卡、头像徽章）
 import './run/ui/codex.css';     // 星录（角色信息与卡牌图鉴）
+import './run/ui/skins.css';     // 星绘卡面（局外收藏）：奖励页获得演出、星录卡面收藏、行囊开关（2026-11-22）
 import './run/ui/meta.css';      // 归途星图四页签、选角页进阶选择、星盘配色（局外成长岗 2026-11-21）
 import './run/ui/pages_v2.css';  // 页面重画 v2：模式 / 联机 / 宝箱 / 碎片 / 虫洞 / 结算 / 分头行动 / 选牌器 / 事件选项 / 设置·画质（UI 美术 2026-11-21）
 import * as core from './core/index.js';
@@ -24,6 +25,7 @@ import { createCards } from './battle/cards/index.js';
 import { createFx } from './battle/fx/index.js';
 import { createCutinView } from './render/cutin/index.js';   // 切入演出（双人卡 / 稀有卡 / 合体技 / 首领登场）
 import { createConstView } from './battle/constellation/index.js';   // 首领星位盘 + 合体技按钮（星座与合体技岗 2026-11-21）
+import { createItemView } from './battle/items/index.js';   // 星露（v1.8，局内 UI 岗 2026-11-22）：战斗里选目标 / 投给搭档的提示
 import { cutinUrl } from './render/cutin/assets.js';
 import { createBattleBridge } from './run/battle_bridge.js';
 import { createRunApp } from './run/ui/app.js';
@@ -101,13 +103,22 @@ function fatal(e) {
 /* 卡图（卡面接入 v1）：程序卡背景 / 招式图形在启动时用一个临时 WebGL 上下文一次性渲染、释放；人物卡图是离线烘好的 webp。
  * 异步准备，好了才置 __ready（卡面在准备好之前显示靛色兜底，不阻塞界面）；最多等 4 秒。耗时见 window.__cardArt。 */
 // 程序卡图首批（__ready 之前烘）：起始牌 + 当前存档里两人牌组用到的卡；其余在空闲时分片烘、用到时同步补（技术美术 2026-11-21）
+flow.loadMeta();   // 星绘卡面：启动时按局外进度同步卡面偏好（art/skins.js setSkinPrefs，在任何卡面建出来之前）
 function artFirstIds() {
-  const s = new Set(Object.keys(core.CARDS).filter((id) => core.CARDS[id].starter));
-  try { const sv = flow.loadSave(); if (sv && sv.P) for (const p of Object.values(sv.P)) for (const c of (p && p.deck) || []) if (c && c.id) s.add(c.id); } catch (e) { /* 存档坏了就只烘起始牌 */ }
-  return [...s];
+  // 2026-11-22：三人共有的起始牌按出牌人各有一张程序卡面——首批只烘存档里两人（没有存档时露缇亚 + 菲尔）的起始牌组与牌组，其余进 Worker
+  let chars = ['lutia', 'gunner'];
+  const s = new Set();
+  try {
+    const sv = flow.loadSave();
+    if (sv && sv.chars) chars = [...new Set(Object.values(sv.chars).filter((k) => core.CHARACTERS[k]))];
+    if (sv && sv.P) for (const p of Object.values(sv.P)) for (const c of (p && p.deck) || []) if (c && c.id) s.add(c.id);
+  } catch (e) { /* 存档坏了就只烘起始牌 */ }
+  for (const k of chars) for (const id of (core.CHARACTERS[k] && core.CHARACTERS[k].deck) || []) s.add(id);
+  return { ids: [...s], chars };
 }
+const ARTF = artFirstIds();
 const cardArt = Promise.all([import('./battle/cards/art/bake.js'), import('./battle/cards/art/assets.js')])
-  .then(([b, a]) => b.prepareCardArt({ doc: document, RARITY: core.RARITY, CARDS: core.CARDS, figureUrl: a.figureUrl, priority: artFirstIds() }))
+  .then(([b, a]) => b.prepareCardArt({ doc: document, RARITY: core.RARITY, CARDS: core.CARDS, figureUrl: a.figureUrl, priority: ARTF.ids, firstChars: ARTF.chars }))
   .catch((e) => { window.__errors.push('卡图准备失败: ' + ((e && e.message) || e)); });
 // UI 视觉系统 v2：随包字体也在 __ready 之前到位（最多 3 秒，耗时见 window.__fonts），测试截图不拍到回退字体
 const fontsReady = loadFonts(document);
@@ -141,7 +152,7 @@ try {
     core,
     channel: mux,
     root: document.getElementById('app'),
-    views: [createStage(), createHud(), createCards(), createFx(), createConstView(), cutinView, tutorView, audioView],   // 契约 §6 / §8：stage → hud → cards → fx → cutin（切入演出，doc/twin-spire/art/切入演出方案_v1.md）→ tutor（新手提示）→ audio（只出声，不写 DOM）
+    views: [createStage(), createHud(), createCards(), createFx(), createConstView(), createItemView(), cutinView, tutorView, audioView],   // 契约 §6 / §8：stage → hud → cards → fx → cutin（切入演出，doc/twin-spire/art/切入演出方案_v1.md）→ tutor（新手提示）→ audio（只出声，不写 DOM）
     mode: 'hotseat',
     speed: P.speed,
   });

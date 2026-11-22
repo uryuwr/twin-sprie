@@ -9,6 +9,11 @@ import { checkFit, checkFitSoft, isSoftKey } from '../art/fit.js';
 import { winPoly, popPoly, popClip, SEAM, inPoly, keepOut, inZone, POP_TOP, frameLower, frameUp, frameTop, WIN } from '../art/frame.js';
 import { artOf, figBox, winArtHTML, popArtHTML, charOfState, setArtHooks, artFlush } from '../art/index.js';
 import { GLYPH, glyphsOf, PAINT } from '../art/glyphs.js';
+import { skinOn, setSkinPrefs, skinRev, SKIN_IDS } from '../art/skins.js';
+import { GEN_STYLES, setGenStyle, verbsOf, sceneOf } from '../art/gen.js';
+import { ELEMENTS } from '../art/elements.js';
+import { WEAPON, STRIKE_FX, EMBLEM, HAIR, GARMENT, MARK, PARTICLE, ORNAMENT } from '../art/gen_parts.js';
+const WEAPON_OK = (e) => WEAPON[e.weapon] && STRIKE_FX[e.strikeFx] && EMBLEM[e.emblem] && HAIR[e.hair] && GARMENT[e.garment] && MARK[e.mark] && PARTICLE[e.particle] && ORNAMENT[e.ornament];
 import { ILLUST, lastBoxes } from '../art/illust.js';
 
 let pass = 0, fail = 0;
@@ -26,8 +31,9 @@ for (const [id, a] of Object.entries(FIGURES)) {
   ok((a.keys || []).some((k) => k.n === '脸') && ((a.keys || []).length >= 3 || (a.note && (a.keys || []).length >= 2)), `${id} 至少标了脸 + 两处关键部位（标记过的图至少脸 + 一处）`);
   const r = figBox(id);
   ok(r && [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 100, `${id} 图层矩形有限`, r);
-  const art = artOf({ id, type: c.type, duo: c.duo }, c.char);
-  ok(art.kind === 'fig', `${id} 用人物卡图`);
+  const art = artOf({ id, type: c.type, duo: c.duo }, c.char, 'fig');
+  ok(art.kind === 'fig', `${id} 强制星绘卡面时用人物卡图`);
+  ok(artOf({ id, type: c.type, duo: c.duo }, c.char).kind === 'glyph', `${id} 默认用程序卡面（人物卡图降为局外收藏）`);
   ok(popArtHTML({ id }, art).includes(`data-k="${id}"`) && winArtHTML({ id, type: c.type }, art, 2, '').includes('ts-card-figl'), `${id} 卡窗层 + 出框层都有人物`);
 }
 ok(isSoftKey('剑光') && isSoftKey('枪口火') && !isSoftKey('剑尖') && !isSoftKey('枪口') && !isSoftKey('持剑的手') && !isSoftKey('脸'), '软关键部位只含招式效果，不含人和武器');
@@ -62,7 +68,48 @@ for (const id of Object.keys(GLYPH)) {
   ok(!!core.CARDS[id], `图形键 ${id} 对得上卡表`);
   for (const g of glyphsOf(id)) ok(typeof PAINT[g] === 'function', `图形 ${g} 有画法`);
 }
-ok(artOf({ id: 'strike' }, 'lutia').glyph === 'slash' && artOf({ id: 'strike' }, 'gunner').glyph === 'shot' && artOf({ id: 'strike' }, null).glyph === 'slash', '打击按归属角色选剑痕 / 弹道');
+ok(artOf({ id: 'strike' }, 'lutia').glyph === 'gen:strike@lutia' && artOf({ id: 'strike' }, 'gunner').glyph === 'gen:strike@gunner' && artOf({ id: 'strike' }, null).glyph === 'gen:strike@lutia', '三人共有的打击按出牌人出对应角色的程序卡面');
+// 星绘卡面偏好（art/skins.js）：拥有 + 默认使用 → 人物图；逐张关掉 / force 'prog' → 程序卡面；没设偏好时一律程序
+{
+  ok(!skinOn('fullMoon'), '没设偏好时不用星绘卡面');
+  setSkinPrefs({ own: ['fullMoon', 'notACard'], use: { heartBlast: true }, auto: true });
+  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia').kind === 'fig' && artOf({ id: 'heartBlast', type: 'attack' }, 'gunner').kind === 'glyph', '拥有才能用：已拥有的默认用星绘，没拥有的不受逐张选择影响');
+  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia', 'prog').kind === 'glyph', "force 'prog' 强制程序卡面");
+  const r0 = skinRev(); setSkinPrefs({ own: ['fullMoon'], use: { fullMoon: false }, auto: true });
+  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia').kind === 'glyph' && skinRev() > r0, '逐张关掉后回到程序卡面，版本号前进（缓存失效）');
+  setSkinPrefs({ own: [], use: {}, auto: true });
+  ok(SKIN_IDS.length === Object.keys(BAKED).filter((id) => FIGURES[id]).length && SKIN_IDS.every((id) => core.CARDS[id]), '星绘卡面 = 全部烘焙人物图，都对得上卡表', SKIN_IDS.length);
+}
+// 生成器：每张非手绘、非双人的卡都有生成画法；在桩上下文里跑一遍（三层、主体重心、禁区），三个风格都能画
+{
+  const NOOP = new Set(['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'globalCompositeOperation', 'lineJoin', 'lineCap', 'filter']);
+  const stub = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : typeof k === 'string' && /^[a-z]/.test(k) && !NOOP.has(k) ? () => {} : t[k]), set: (t, k, v) => ((t[k] = v), true) });
+  let seed = 11; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const genIds = Object.keys(core.CARDS).filter((id) => !ILLUST[id] && !core.CARDS[id].duo);
+  ok(genIds.every((id) => glyphsOf(id).every((g) => g.startsWith('gen:'))), `非手绘、非双人的 ${genIds.length} 张卡都由生成器出图`);
+  const scenes = new Set();
+  for (const style of Object.keys(GEN_STYLES)) {
+    setGenStyle(style);
+    for (const id of genIds) {
+      const c = core.CARDS[id];
+      for (const g of glyphsOf(id)) {
+        let u = null, err = null;
+        try { u = PAINT[g](stub, R, core.RARITY[c.rarity].order); } catch (e) { err = String((e && e.message) || e); }
+        const bx = lastBoxes();
+        if (style !== 'element') { ok(!err, `生成 ${g}（${style}）不抛错`, err); continue; }
+        scenes.add(sceneOf(c, verbsOf(c)));
+        ok(!err && u && u.bg > 0 && u.main >= 2 && u.fg > 0, `生成 ${g} 有背景光效 / 主体 / 前景三层`, err || u);
+        let sx = 0, sy = 0, sw = 0; const bad = [];
+        const zs = keepOut(c.type, false).filter((z) => z.n !== '说明区');
+        for (const b of bx) { const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = Math.max(1, (b[2] - b[0]) * (b[3] - b[1])); sx += cx * w; sy += cy * w; sw += w; for (const z of zs) if (inZone(z, cx, cy)) bad.push(z.n); }
+        ok(sx / sw > 44 && sx / sw < 128 && sy / sw > 34 && sy / sw < 92 && bad.length === 0, `生成 ${g} 主体在卡窗安全区、不压禁区`, [Math.round(sx / sw), Math.round(sy / sw), bad]);
+      }
+    }
+  }
+  setGenStyle('element');
+  ok(scenes.size >= 6, '生成器覆盖多种场景', [...scenes]);
+  ok(Object.values(ELEMENTS).every((e) => WEAPON_OK(e)), '角色元素表的部件都在词表里');
+}
 ok(artOf({ id: 'crossDet', duo: true }).kind === 'duo', '双人卡用双人底图');
 // 纹章兜底只留给"卡表里新加、还没配图"的卡：用一个不存在的 id 测兜底路径（全卡池都已有新卡图，见第 5 节）
 const noArt = '__noArtCard';
@@ -74,7 +121,7 @@ ok(winArtHTML({ id: noArt, type: 'skill' }, { kind: 'emblem' }, 0, '<svg></svg>'
   const got = [], fl = [];
   setArtHooks({ demand: (k) => got.push(k), flush: () => fl.push(1) });
   winArtHTML({ id: 'astroGuard', type: 'skill' }, artOf({ id: 'astroGuard', type: 'skill' }), 0, '');
-  winArtHTML({ id: 'fullMoon', type: 'attack' }, artOf({ id: 'fullMoon', type: 'attack' }), 0, '');
+  winArtHTML({ id: 'fullMoon', type: 'attack' }, artOf({ id: 'fullMoon', type: 'attack' }, null, 'fig'), 0, '');
   artFlush();
   ok(got.length === 1 && got[0] === 'astroGuard:skill.0' && fl.length === 1, '程序卡图建卡时报 demand、人物卡不报；artFlush 调到 flush', { got, fl });
   setArtHooks(null); artFlush();

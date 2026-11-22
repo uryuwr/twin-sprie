@@ -97,9 +97,22 @@ export function ticks(c, r, n, sy, len, k) {
 }
 
 /* ───────── 颜色：fx2 渐变条 ───────── */
-let ROWS = null;
-/** rows = fx2/palette.js rowsFromPalette(…) 的结果（16 行，每行 [[t, [r,g,b]], …]）。 */
-export function setIllustRows(rows) { ROWS = rows; }
+let ROWS = null, NAMED = {};
+/** rows = fx2/palette.js rowsFromPalette(…) 的结果（16 行，每行 [[t, [r,g,b]], …]），后面可以接角色元素色板现算的扩展行；
+ *  names = { 扩展行名: 行号 }（主线程和 Worker 用同一份，行号一致）。 */
+export function setIllustRows(rows, names) { ROWS = rows; NAMED = Object.assign({}, names || {}); }
+/** 按名字取行号：先找扩展行（角色元素色板），再找 fx2 的固定行；都没有返回 fb（缺省 thread）。 */
+export function RW(name, fb) {
+  if (name != null && NAMED[name] != null) return NAMED[name];
+  if (name != null && ROW[name] != null) return ROW[name];
+  return fb == null ? ROW.thread : fb;
+}
+/** 三档颜色（亮 / 中 / 暗，[r,g,b] 0..1）→ 和 fx2 同口径的渐变条：0 = 描边（暗档压深、往深空靛拉），.337 / .57 / .80 = 暗 / 中 / 亮，1 = 芯（亮档提白）。 */
+export function rampFromColors(light, mid, dark, ink) {
+  const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const I = ink || [0.114, 0.133, 0.271];
+  return [[0, mix(mix(dark, [0, 0, 0], 0.5), I, 0.35)], [0.2, mix(dark, I, 0.35)], [0.337, dark], [0.57, mid], [0.8, light], [1, mix(light, [1, 1, 1], 0.55)]];
+}
 const FN_A = 'rgba' + '(';   // 拆开写：颜色值来自令牌，这里只拼串（不被"无字面色值"单测误报）
 export function samp(row, t) {
   const st = ROWS && ROWS[row];

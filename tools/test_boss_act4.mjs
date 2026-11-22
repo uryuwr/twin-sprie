@@ -21,6 +21,9 @@ import { createBattle, apply, applyEvent, serialize, load, checksum, selectors, 
 import { incomingRule, intentView } from "../src/core/engine.js";
 import { touch, rngNext, hurtEnemy } from "../src/core/simapi.js";
 import { ACT4, EXAMS, HELP } from "../src/core/data/enemies_act4.js";
+import { comboKindOf } from "../src/core/constellation.js";
+const kmul = (S) => { const k = comboKindOf(S, S.const); return k ? RULES.comboKinds[k].mul : 1; };   // v1.8：合体技伤害 × 按连星配色定的招式倍率
+
 
 let pass = 0, fail = 0;
 const ok = (cond, name, info) => { if (cond) pass++; else { fail++; console.log("FAIL " + name + (info !== undefined ? "  " + (typeof info === "string" ? info : JSON.stringify(info)) : "")); } };
@@ -163,7 +166,7 @@ section("织机守卫：回响盘三连星 / 回响终章");
   apply(S, { type: "combo", pid: "p1", on: true });
   const rc = apply(S, { type: "combo", pid: "p2", on: true });
   const fire = rc.events.find((x) => x.type === "comboFire");
-  ok(fire && fire.name === "回响终章" && fire.dmg === Math.floor(e.maxHp * 0.22) && hp0 - e.hp === fire.dmg, "回响终章 = 阶段二最大生命 22%", fire);
+  ok(fire && fire.name === "回响终章" && fire.dmg === Math.floor(e.maxHp * 0.22 * kmul(S)) && hp0 - e.hp === fire.dmg, "回响终章 = 阶段二最大生命 22%", fire);
 }
 
 /* ======================================================================
@@ -530,27 +533,27 @@ section("织·经纬之心：归途星图（永久 / 段效果 / 一次成立多
   ok(J(sh.const.perm) === J(S.const.perm) && J(sh.const.segs) === J(S.const.segs) && sh.const.formed === S.const.formed && sh.const.unlocked === S.const.unlocked, "applyEvent 回放：perm / segs / formed 与真状态一致（亮星有单测直接写的，不比）", [sh.const, S.const]);
   // 合体技 25%
   const cv = selectors.comboView(S, "p1");
-  ok(cv.full && cv.dmg === Math.floor(e.maxHp * 0.25) && /四段全亮/.test(cv.note), "comboView：四段全亮 → 25%", cv);
+  ok(cv.full && cv.dmg === Math.floor(e.maxHp * 0.25 * kmul(S)) && /四段全亮/.test(cv.note), "comboView：四段全亮 → 25%", cv);
   const hp0 = e.hp;
   apply(S, { type: "combo", pid: "p1", on: true });
   const fire = apply(S, { type: "combo", pid: "p2", on: true }).events.find((x) => x.type === "comboFire");
-  ok(fire && fire.name === "归途星径" && fire.dmg === Math.floor(e.maxHp * ENEMIES.loomHeart.constellation.combo.pctFull) && hp0 - e.hp === fire.dmg, "归途星径（四段）= 阶段三最大生命 25%", fire);
+  ok(fire && fire.name === "归途星径" && fire.dmg === Math.floor(e.maxHp * ENEMIES.loomHeart.constellation.combo.pctFull * kmul(S)) && hp0 - e.hp === fire.dmg, "归途星径（四段）= 阶段三最大生命 25%", fire);
 }
 {
   // 第 3 段：20%，按钮文案"现在放 N、等第 4 段放 M"
   const S = mkList([["loomHeart", 0]], 3).state, e = boss(S, "loomHeart");
   tough(S); energy(S);
   const cv0 = selectors.comboView(S, "p1");
-  ok(!cv0.unlocked && cv0.need === 3 && cv0.dmg === Math.floor(e.maxHp * 0.2) && cv0.dmgFull === Math.floor(e.maxHp * 0.25), "未解锁：第 3 段解锁，两档伤害都给出", cv0);
+  ok(!cv0.unlocked && cv0.need === 3 && cv0.dmg === Math.floor(e.maxHp * 0.2 * kmul(S)) && cv0.dmgFull === Math.floor(e.maxHp * 0.25 * kmul(S)), "未解锁：第 3 段解锁，两档伤害都给出", cv0);
   S.const.segs = ["mujie", "cuilan", "yuanbing"]; S.const.formed = 3; S.const.unlocked = true;
   const cv = selectors.comboView(S, "p1");
-  ok(cv.unlocked && !cv.full && cv.note === `现在放 ${Math.floor(e.maxHp * 0.2)}，等第 4 段放 ${Math.floor(e.maxHp * 0.25)}`, "第 3 段：comboView 文案说清两档", cv.note);
+  ok(cv.unlocked && !cv.full && cv.note === `现在放 ${Math.floor(e.maxHp * 0.2 * kmul(S))}，等第 4 段放 ${Math.floor(e.maxHp * 0.25 * kmul(S))}`, "第 3 段：comboView 文案说清两档", cv.note);
   const v = selectors.constellationView(S);
   ok(v.permanent && v.segs === 3 && v.segMax === 4 && v.combo.dmgNow === cv.dmg && v.combo.dmgFull === cv.dmgFull && v.shapes.filter((x) => x.done).length === 3, "视图：段数 / 已找回的段 / 两档伤害", v.combo);
   const hp0 = e.hp;
   apply(S, { type: "combo", pid: "p1", on: true });
   const fire = apply(S, { type: "combo", pid: "p2", on: true }).events.find((x) => x.type === "comboFire");
-  ok(fire && fire.dmg === Math.floor(e.maxHp * 0.2) && hp0 - e.hp === fire.dmg, "第 3 段就放：20%", fire);
+  ok(fire && fire.dmg === Math.floor(e.maxHp * 0.2 * kmul(S)) && hp0 - e.hp === fire.dmg, "第 3 段就放：20%", fire);
   ok(apply(S, { type: "combo", pid: "p1", on: true }).reason === "used", "每场 1 次");
 }
 

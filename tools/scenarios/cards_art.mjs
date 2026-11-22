@@ -33,6 +33,12 @@ async function stillCheck(page, label) {
 }
 
 export default async function (page, c) {
+  // 2026-11-22 起默认卡面是程序卡面，人物卡图降为局外收藏「星绘卡面」：本场景要看出框 / 视差 / 人物图鉴，用 ?skins=all 把全部星绘卡面视为已拥有并默认使用
+  if (!/[?&]skins=all/.test(page.url())) {
+    const u = new URL(page.url()); u.searchParams.set('skins', 'all');
+    await page.goto(u.href);
+    await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 120000 });
+  }
   const con = watchConsole(page);
   const art = await page.evaluate(() => window.__cardArt || null);
   check(`${TAG} 卡图准备完成`, !!art && art.bg >= 12 && art.glyph >= 6 && art.fig >= 12, art);
@@ -140,7 +146,7 @@ export default async function (page, c) {
     box.id = 'ca-gallery';
     box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--space-1);display:flex;flex-wrap:wrap;align-content:flex-start;gap:30px 6px;padding:44px 10px 0;box-sizing:border-box';
     const k = Math.min(0.75, (innerWidth - 20 - 11 * 6) / 12 / 168);
-    box.innerHTML = ids.map((id) => W.cardHTML(id, false, { s: k })).join('');
+    box.innerHTML = ids.map((id) => W.cardHTML(id, false, { s: k, skin: 'fig' })).join('');
     document.body.appendChild(box);
     return ids.length;
   });
@@ -151,22 +157,22 @@ export default async function (page, c) {
   await c.shot('gallery');
   await page.evaluate(() => document.getElementById('ca-gallery').remove());
   await checkErrors(page, `${TAG} 全量图鉴`);
-  /* —— 6. 程序 / 双人卡全量图鉴（卡面程序插画 v1，技术美术 2026-11-21）：除人物卡以外的全部卡（基础图形 + 程序插画 + 双人底图），一张都不许走纹章兜底 —— */
+  /* —— 6. 默认卡面全量图鉴（技术美术 2026-11-21 起，2026-11-22 改为全卡池）：全部卡的默认卡面（程序卡面 + 双人底图），一张都不许走纹章兜底 —— */
   const np = await page.evaluate(async () => {
     const W = await import('/src/run/ui/widgets.js'), B = await import('/src/battle/cards/art/figures_baked.js'), core = await import('/src/core/index.js');
-    const ids = Object.keys(core.CARDS).filter((id) => !B.BAKED[id]);
+    const ids = Object.keys(core.CARDS);   // 全卡池的默认卡面（程序卡面 + 双人底图；强制 skin: 'prog'，不受星绘偏好影响）
     const box = document.createElement('div');
     box.id = 'ca-gallery';
     box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--space-1);display:flex;flex-wrap:wrap;align-content:flex-start;gap:22px 6px;padding:30px 10px 0;box-sizing:border-box';
-    let k = 0.75; for (; k > 0.4; k -= 0.01) { const cols = Math.floor((innerWidth - 20 + 6) / (168 * k + 6)), rows = Math.floor((innerHeight - 30 + 22) / (236 * k + 22)); if (cols * rows >= ids.length) break; }
-    box.innerHTML = ids.map((id) => W.cardHTML(id, false, { s: k, ch: core.CARDS[id].char === 'gunner' ? 'gunner' : null })).join('');
+    let k = 0.75; for (; k > 0.3; k -= 0.01) { const cols = Math.floor((innerWidth - 20 + 6) / (168 * k + 6)), rows = Math.floor((innerHeight - 30 + 22) / (236 * k + 22)); if (cols * rows >= ids.length) break; }
+    box.innerHTML = ids.map((id) => W.cardHTML(id, false, { s: k, skin: 'prog', ch: core.CARDS[id].char === 'gunner' ? 'gunner' : null })).join('');
     document.body.appendChild(box);
     return ids.length;
   });
   await page.mouse.move(2, VH - 2);
   await page.waitForTimeout(800);
   const gp = await artCheck(page, `程序 / 双人卡全量图鉴 ${np} 张`, '#ca-gallery');
-  check(`${TAG} 程序 / 双人卡全量图鉴：没有纹章兜底`, !gp.kinds.emblem && (gp.kinds.glyph || 0) + (gp.kinds.duo || 0) === np, gp.kinds);
+  check(`${TAG} 默认卡面全量图鉴：没有纹章兜底、没有人物图`, !gp.kinds.emblem && (gp.kinds.glyph || 0) + (gp.kinds.duo || 0) === np, gp.kinds);
   await c.shot('gallery_prog');
   await page.evaluate(() => document.getElementById('ca-gallery').remove());
   await checkErrors(page, `${TAG} 程序 / 双人卡全量图鉴`);

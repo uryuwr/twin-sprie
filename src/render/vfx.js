@@ -263,7 +263,84 @@ export function createVfx(o) {
     u.burn = burn; u.p1 = p1; u.p2 = p2; u.vuln = vuln; u.weak = weak; u.block = block; u.ward = ward; u.dazed = dazed;
     return true;
   }
-  function clearUnits() { units.clear(); }
+  function clearUnits() { units.clear(); charges.clear(); lastCharge.clear(); }
+
+  /* —— 敌人蓄力（战斗视觉岗留的钩子 gs.vfx.chargeTell，特效美术 2026-11-22）：状态驱动、值不变不调；常驻部分在 packStatus 里随状态时间画（静止 / 省电时不走、
+   *    不让 busy() 变 true），只有状态切换那一下放一次性元素。info = { n, move, target, dmg, final }：n = 几轮后出手（1 = 这一轮 = final）。
+   *    n ≤ 2：身上的光开始往胸口聚拢（洋红绯 --fx-foe-warn）；final：聚拢加快加大 + 被打的人脚下一圈预警环；null：收掉（打断的爽感演出由 fx 的 intentBroken / guardBreak 放）。 —— */
+  const charges = new Map(), lastCharge = new Map();
+  function chargeTargets(info) {
+    if (Array.isArray(info.cands) && info.cands.length) return info.cands.filter((r) => r === 'p1' || r === 'p2');
+    const t = info.target;
+    return t === 'both' ? ['p1', 'p2'] : t === 'p1' || t === 'p2' ? [t] : [];
+  }
+  function chargeTell(eid, info) {
+    if (!eid) return;
+    const prev = charges.get(eid) || null;
+    if (!info || !(info.n >= 1)) {
+      if (prev) { charges.delete(eid); lastCharge.set(eid, { info: prev, t: T.t }); }
+      return;
+    }
+    const st = { n: info.n | 0, final: !!info.final || (info.n | 0) === 1, tgts: chargeTargets(info), seed: hashStr('chg' + eid) % 997 };
+    if (prev && prev.n === st.n && prev.final === st.final && prev.tgts.join() === st.tgts.join()) return;
+    charges.set(eid, st);
+    if (!anchorFn) return;
+    const c = { x: 0, y: 0 };
+    if (!anchorFn(eid, 'chest', c)) return;
+    const k = scaleFn ? scaleFn(eid) || 1 : 1;
+    if (st.n <= 2 && (!prev || prev.n > 2)) {   // 开始聚拢：一圈星芒往胸口收
+      for (let i = 0; i < 6; i++) {
+        const an = (i / 6) * Math.PI * 2, d = 110 * k, x0 = c.x + Math.cos(an) * d, y0 = c.y + Math.sin(an) * d * 0.7;
+        spawn({ cell: 'glint', x: x0, y: y0, vx: (c.x - x0) / 0.32, vy: (c.y - y0) / 0.32, life: 0.32, delay: i * 0.02, s: 9 * k, s1: 4 * k, row: R.foeWarn, flags: F.CEL3, outline: 1.2, core: 1, fi: 0.1, fo: 0.8, tag: 'spark', seed: (i * 0.17) % 1 });
+      }
+    }
+    if (st.final && !(prev && prev.final)) {   // 进入出手轮：胸口一下爆闪 + 每个被打的人脚下预警环往里收（落定成常驻环）
+      spawn({ cell: 'burst8', x: c.x, y: c.y, s: 18 * k, s1: 44 * k, sp: 7, life: 0.2, row: R.foeWarn, flags: F.CEL3, outline: 2, core: 2, e1: 1.05, es: 0.45, hold: 1 / 24, tag: 'core', seed: 0.3 });
+      const f = { x: 0, y: 0 };
+      for (const r of st.tgts) {
+        if (!anchorFn(r, 'foot', f)) continue;
+        const kr = scaleFn ? scaleFn(r) || 1 : 1;
+        spawn({ cell: 'brushRing', x: f.x, y: f.y, s: 150 * kr / 0.72, s1: 70 * kr / 0.72, sp: 3, sy: 0.3, life: 0.3, row: R.foeWarn, flags: F.CEL3, outline: 1.6, core: 0, e1: 1.05, es: 0.3, layer: 'under', tag: 'shock', seed: 0.5 });
+      }
+    }
+  }
+  /** 当前（或 1.5 秒内刚收掉的）蓄力信息：打断演出据此决定要不要放"蓄力光被打散"。 */
+  function chargeOf(eid) {
+    const c = charges.get(eid);
+    if (c) return c;
+    const l = lastCharge.get(eid);
+    return l && T.t - l.t < 1.5 ? l.info : null;
+  }
+  function packCharge(layer, t, qs) {
+    for (const [eid, st] of charges) {
+      if (st.n > 2 || !anchorFn(eid, 'chest', AP)) continue;
+      const s = scaleFn ? scaleFn(eid) || 1 : 1, fin = st.final;
+      if (layer === 1) {
+        // 聚拢：一圈小星芒沿螺旋往胸口收（周而复始），出手轮更快、更多、更大；胸口一颗慢慢脉动的核
+        const n = fin ? 8 : 5, sp = fin ? 1.1 : 0.6, R0 = (fin ? 92 : 78) * s;
+        for (let j = 0; j < n; j++) {
+          const ph = (t * sp + j / n + st.seed * 0.01) % 1, an = j * 2.4 + ph * 2.2 + st.seed;
+          J.cell = CELL_OF.glint; J.x = AP.x + Math.cos(an) * R0 * (1 - ph); J.y = AP.y + Math.sin(an) * R0 * (1 - ph) * 0.7; J.sx = J.sy = (fin ? 10 : 7) * s * (0.6 + 0.4 * (1 - ph)); J.rot = 0;
+          J.row = J.row2 = R.foeWarn; J.flags = F.CEL3; J.a = Math.sin(Math.PI * ph) * qs; J.outline = 1.2; J.core = 1; J.add = 0.1; J.t = t; J.seed = (j * 0.13) % 1;
+          pushJ();
+        }
+        J.cell = CELL_OF.glint; J.x = AP.x; J.y = AP.y; J.sx = J.sy = (fin ? 17 : 11) * s * (1 + 0.12 * Math.sin(t * (fin ? 7 : 4))); J.rot = t * 0.6;
+        J.row = J.row2 = R.foeWarn; J.flags = F.CEL3; J.a = (fin ? 0.95 : 0.7) * qs; J.outline = 1.6; J.core = 1.4; J.add = 0.12; J.t = t; J.seed = 0.21;
+        pushJ();
+      } else if (fin) {
+        // 预警环：被打的人脚下一圈压扁的洋红绯环（慢转 + 轻脉动）+ 内圈细环反转
+        for (const r of st.tgts) {
+          if (!anchorFn(r, 'foot', AP2)) continue;
+          const kr = scaleFn ? scaleFn(r) || 1 : 1;
+          J.cell = CELL_OF.brushRing; J.x = AP2.x; J.y = AP2.y; J.sx = 74 * kr * (1 + 0.05 * Math.sin(t * 4)); J.sy = 22 * kr * (1 + 0.05 * Math.sin(t * 4)); J.rot = t * 0.5;
+          J.row = J.row2 = R.foeWarn; J.flags = F.CEL3; J.a = 0.85 * qs; J.outline = 1.4; J.core = 0; J.add = 0.1; J.t = t; J.seed = 0.37;
+          pushJ();
+          J.sx = 50 * kr; J.sy = 15 * kr; J.rot = -t * 0.8; J.a = 0.55 * qs; J.seed = 0.61;
+          pushJ();
+        }
+      }
+    }
+  }
   function ignite(ref) { const u = units.get(ref); if (u) u.ignite = 1; }
   /** 施放者剪影描边光（技能 / 能力 / 增益生效那一下，制作人 2026-11-21："不要一大团雾状光把人包住"）：演员着色器里沿剪影外缘一线暖白细光，0.6 秒淡出。 */
   let rimLive = 0;
@@ -405,8 +482,9 @@ export function createVfx(o) {
   const AP = { x: 0, y: 0 }, AP2 = { x: 0, y: 0 };
   /** 常驻附着的世界层部分（A 风格）：星痕 = 环绕的识别色星芒；虚弱 = 头顶落下的灰蓝尘团；灼烧 = 往上飘的余烬屑；格挡 = 身前一面六角框；易伤 = 脚下一道紫色裂环。 */
   function packStatus(layer) {
-    if (!anchorFn || !units.size || !(tagMask & TAG.core)) return;
+    if (!anchorFn || !(units.size || charges.size) || !(tagMask & TAG.core)) return;
     const t = T.statusT, qs = Q.status;
+    if (charges.size) packCharge(layer, t, qs);
     for (const [ref, u] of units) {
       if (!anchorFn(ref, 'chest', AP)) continue;
       const s = scaleFn ? scaleFn(ref) || 1 : 1;
@@ -588,7 +666,8 @@ export function createVfx(o) {
     /** 导演时钟：onWarp(fn) 订阅顿帧 / 慢放变化（fn({ freeze 秒, slow 秒, k })，返回退订）；warp() 当前剩余；wallOf(导演秒) → 墙钟秒。 */
     onWarp(fn) { warpFns.push(fn); return () => { const i = warpFns.indexOf(fn); if (i >= 0) warpFns.splice(i, 1); }; },
     warp: warpState, wallOf,
-    busy, hasStatus() { return units.size > 0; },
+    busy, hasStatus() { return units.size > 0 || charges.size > 0; },
+    chargeTell, chargeOf,
     anchor(ref, part, out) { return anchorFn ? anchorFn(ref, part, out) : false; },
     scaleOf(ref) { return scaleFn ? scaleFn(ref) || 1 : 1; },
     onCue(fn) { cues.push(fn); return () => { const i = cues.indexOf(fn); if (i >= 0) cues.splice(i, 1); }; },

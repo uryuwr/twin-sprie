@@ -40,6 +40,9 @@ import { PALETTE } from '../../render/palette_data.js';   // 环暮昼夜光的�
 import { attachHandSheen } from '../../render/hand_sheen.js';
 import { PANEL as CPANEL } from '../constellation/index.js';
 import { incomingLeft, trapNote } from '../hud/logic.js';   // 意图浮窗的"将受合计"和血条旁同一口径
+import { chargeOf, condProgress } from '../charge_view.js';   // 蓄力技：倒计时 / 伤害目标 / 打断条件与进度（战斗视觉岗 2026-11-22）
+/** 意图牌下面留给蓄力条的高度（设计 px；不蓄力时空着，头顶一列的排版不随回合跳）。 */
+const CHG_H = 8;
 
 /* 敌人头顶名字（战斗视觉岗 2026-11-22）：字号按 1280×720 下 ≥ 12px 定（设计 px × 0.8）——普通 17、小型 / 部件 15；
  * 亚种 / 星蚀强化用 core 状态里的名字（就是亚种名）；首领后面接"· 阶段N"（多段首领按段，单体按 e.phase）。 */
@@ -109,6 +112,7 @@ export function createStage(opts) {
   let cast = null;                  // 骨骼演员（cast.js）；没有时整场用 baseFactory
   let gs = null, sheen = null;      // 统一渲染：全局舞台（cast.unified 时）与手牌高光
   let lines = null;                 // 意图连线世界层（统一渲染时；UI 动效统一 §11：方向 C、不常驻）
+  let chargeDirty = false;          // 这次 update 里有敌人的蓄力状态变了（连线常驻要重判）
   let pinRef = null, linesK = '';   // 点按意图牌钉住的敌人；上一次给世界层的几何键
   const lineShown = new Set();
   // 世界层迁 GPU（2026-11-21）：wv = 全局舞台的世界层 UI；wOn = 正在画（DOM 版退成不可见代理，#ts-stage[data-wui]）；ptr = 按渲染器命中测试路由指针
@@ -503,7 +507,10 @@ export function createStage(opts) {
     bindInspect(el, () => onIntentEnter(id), () => onIntentLeave(id));
     // 点按意图牌 = 钉住这只敌人的连线；再点同一张或点空白处收起（规范 §11.2）
     el.addEventListener('click', () => { pinRef = pinRef === id ? null : id; refreshLines(); });
-    return { el, icon, chg, num, tgt, d1, d2, tq, ext };
+    // 蓄力：左端倒计时圆章 + 牌下进度条（data-charge 有值时显示，stage.css）
+    const cd = hEl(doc, 'span', 'ts-stg-i-cd', el);
+    const bar = hEl(doc, 'span', 'ts-stg-i-bar', el), barF = hEl(doc, 'i', null, bar);
+    return { el, icon, chg, num, tgt, d1, d2, tq, ext, cd, barF };
   }
 
   function makeGaze(id) {
@@ -577,8 +584,8 @@ export function createStage(opts) {
       const lb = enemyLabel(e), part = !!(e && e.part), fs = part || rec.cls === 'S' ? NAME_FS_S : NAME_FS;
       const nw = nameW(lb.text + lb.sub, fs), nh = fs + 8;
       let it, nm;
-      if (!part) { nm = { x: hd.x - nw / 2, y: hd.y - NAME_GAP - nh, w: nw, h: nh }; it = { x: hd.x - iw / 2, y: nm.y - NAME_GAP - ih, w: iw, h: ih }; }
-      else { it = { x: hd.x - iw / 2, y: hd.y - HUD.intent.gap - ih, w: iw, h: ih }; nm = { x: hd.x - nw / 2, y: it.y - NAME_GAP - nh, w: nw, h: nh }; }
+      if (!part) { nm = { x: hd.x - nw / 2, y: hd.y - NAME_GAP - nh, w: nw, h: nh }; it = { x: hd.x - iw / 2, y: nm.y - NAME_GAP - CHG_H - ih, w: iw, h: ih }; }
+      else { it = { x: hd.x - iw / 2, y: hd.y - HUD.intent.gap - CHG_H - ih, w: iw, h: ih }; nm = { x: hd.x - nw / 2, y: it.y - NAME_GAP - nh, w: nw, h: nh }; }
       rec.nmFs = fs; rec.nmHover = part;
       heads.push({ rec, it, nm, foot: f.y });
     }
@@ -708,7 +715,9 @@ export function createStage(opts) {
     for (const rec of enemies) { const e = list[rec.idx]; ak += e && e.alive ? '1' : '0'; }
     aliveK = ak;
     dimRef = st.phase === 'player' ? hoverEnemy(vm.hover) : null;
+    chargeDirty = false;
     for (const rec of enemies) updateEnemy(rec, list[rec.idx], vm, alive, strong, aimTgt, legal);
+    if (chargeDirty) refreshLines();   // 蓄力到了 / 过了出手轮：目标连线常驻与否跟着变
     dayFace(vm, st);
     syncLines(st);
     for (const pid of PIDS) w.attr(sweepEls[pid], 'display', sweepNeed[pid] ? null : 'none');
@@ -865,6 +874,19 @@ export function createStage(opts) {
     const icon = ctx.services && ctx.services.icon;
     const ik = intentKey(iv, !!icon);
     if (ik !== rec.ik) { rec.ik = ik; drawIntent(rec, iv, icon); }
+    // 蓄力技（倒计时 / 打断进度；DOM 版画在意图牌上，世界层见 syncWorld）。特效钩子：gs.vfx.chargeTell(eid, info|null)（特效岗实现聚光 / 地面预警圈，值变了才调）
+    const ch = chargeOf(st, e, ctx.rules);
+    rec.ch = ch;
+    const bk = ch && ch.n === 1 ? ch.conds.find((c) => c.kind === 'break') : null;
+    const chk = ch ? ch.n + '|' + ch.target + '|' + (bk ? bk.cur + '/' + bk.need : '-') : '';
+    if (chk !== rec.chk) {
+      rec.chk = chk; chargeDirty = true;
+      const I = rec.it;
+      w.attr(I.el, 'data-charge', ch ? String(ch.n) : null);
+      w.text(I.cd, ch ? String(ch.n) : '');
+      w.style(I.barF, 'transform', 'scaleX(' + (ch ? (bk ? Math.min(1, bk.cur / bk.need) : (3 - ch.n) / 2) : 0) + ')');
+      if (gs && gs.vfx && typeof gs.vfx.chargeTell === 'function') { try { gs.vfx.chargeTell(e.id, ch ? { n: ch.n, move: ch.move, target: ch.target, dmg: ch.dmg, final: ch.n === 1 } : null); } catch (err) { reportErr(err); } }
+    }
     // 头顶名字（DOM 版；部件只在悬停 / 瞄准 / 看它的意图牌时出现）
     const lb = enemyLabel(e), nOn = nameOn(rec, e, vm, aimTgt);
     const nk = nOn ? lb.text + '|' + lb.sub : '';
@@ -1070,6 +1092,7 @@ export function createStage(opts) {
           show: true, hit: true, boxed: true, x: rec.itRect.x, y: rec.itRect.y, w: rec.itRect.w, h: rec.itRect.h,
           icon: ik, iconLw: iconLw(ik), iconCol: ICON_COL[iv.kind || 'none'] || '--text-on-indigo',
           num: intentNumber(iv), target: iv.target || '', charged: !!iv.charged, lit: lineShown.has(rec.id),
+          ...chgSpec(rec.ch),
           extra: (iv.extra || []).slice(0, 2).map((x) => { const k2 = statusIconKey(x); return { icon: k2, col: ICON_COL[x] || '--text-on-indigo', lw: iconLw(k2) }; }),
         });
       } else wv.set(id, 'intent', rec.id, { show: false });
@@ -1267,14 +1290,21 @@ export function createStage(opts) {
       case EV.VICTORY: case EV.DEFEAT: if (gs && gs.scene === 'battle') gs.setParams({ dim: 0.42 }, { dur: T.t5 * k / 1000 }); return;
       case EV.SOUL_AID: { const a = actorOf(ev.pid); if (a) a.act('cast', { dur: T.m * k }); return; }
       case EV_EXTRA.COMBO_FIRE: return onComboFire(ev, k);
+      case 'intercept': {   // v1.8 迎击：菲尔朝出手的敌人开一枪（对撞特效由 fx 放）
+        const a = ev.pid ? actorOf(ev.pid) : null;
+        if (a) a.act('cast', { fx: 'shot', aim: anchor(ev.eid, 'chest'), dur: T.s * k });
+        return;
+      }
       case 'guardBreak': case 'dazed': {   // v1.8：合体技击碎星障 / 星锁打断 → 首领踉跄（重受击；特效由 fx 放）
         const a = ev.eid ? actorOf(ev.eid) : null;
         if (a) a.act('hit', { dur: T.m * k, heavy: true });
+        if (ev.type === 'guardBreak' && ev.daze) crackIntent(ev.eid, k);   // 星锁：这一招作废 → 意图牌碎裂
         return;
       }
+      case EV.INTENT_BROKEN: { crackIntent(ev.eid, k); const a = actorOf(ev.eid); if (a) a.act('hit', { dur: T.m * k, heavy: true }); return; }   // 蓄力被打断（哨兵光炮 → 过载）：意图牌碎裂 + 敌人踉跄（特效美术 2026-11-22）
       case EV.BLOCK_RESET:
         // 合体技清掉首领的格挡 = 护盾碎裂：首领踉跄一下（重受击；特效由 fx 的 bossBreak 放）
-        if (comboBoss && ev.targets && ev.targets.indexOf(comboBoss) >= 0) { const a = actorOf(comboBoss); if (a) a.act('hit', { dur: T.m * k, heavy: true }); }
+        if (comboBoss && !comboV18 && ev.targets && ev.targets.indexOf(comboBoss) >= 0) { const a = actorOf(comboBoss); if (a) a.act('hit', { dur: T.m * k, heavy: true }); }   // v1.8 由 guardBreak 踉跄
         return;
       case EV_EXTRA.ENEMY_PHASE: {   // 首领转阶段：原地爆发一下（辉光由 update 按 e.phase 给）；孢冠另喷一团孢子（boss_fx.js）
         const a = actorOf(ev.eid); if (a) a.act('cast', { dur: T.m * k });
@@ -1300,9 +1330,10 @@ export function createStage(opts) {
   }
   /* 合体技（特效美术 2026-11-22，制作人"合体技放了好像没放"）：切入播完之后两人一起出手——近战冲过去挥、远程原地开火，
    * 节拍在两人的命中帧兑现（合体伤害落在出手帧上）；合体伤害落地后两人回位。合体技进行中记 comboBoss（护盾碎裂时首领踉跄）。 */
+  let comboV18 = false;   // v1.8 合体技（comboFire 带 kind）：清格挡不再踉跄，等 guardBreak
   let comboBoss = null;
   function onComboFire(ev, k) {
-    comboBoss = ev.eid || null;
+    comboBoss = ev.eid || null; comboV18 = !!ev.kind;
     const sv = ctx && ctx.services;
     const go = () => {
       if (!mounted) return undefined;
@@ -1477,6 +1508,19 @@ export function createStage(opts) {
     else if (t === 'both') keys.push('sweep');
     if (iv.charged) keys.push('charged');
     if (iv.extra) for (const x of iv.extra) if (keys.indexOf(x) < 0) keys.push(x);
+    // 蓄力技（战斗视觉岗 2026-11-22）：什么时候放、打多少打谁、什么时候能打断、怎么打断 + 现在的进度
+    const ch = rec.ch || chargeOf(st, e, ctx.rules);
+    const cl = [];   // 蓄力几行排在最前（玩家最先要读的就是它），关键词说明挪到后面
+    if (ch) {
+      const nm = (p) => (st.players[p] && st.players[p].name) || p;
+      const who = ch.target === 'p1' || ch.target === 'p2' ? nm(ch.target) : ch.target === 'both' ? '两人（横扫）' : ch.target === '?' ? '出手时才定' : '—';
+      cl.push({ name: '蓄力', text: ch.n === 1 ? `「${ch.label}」这一轮敌方回合出手` : `「${ch.label}」还要蓄力 ${ch.n - 1} 回合，第 ${ch.n} 轮敌方回合出手` });
+      if (ch.dmg) cl.push({ name: '伤害', text: (ch.est ? '约 ' : '') + ch.dmg + (ch.hits > 1 ? ' ×' + ch.hits : '') + ' → ' + who });
+      const brk = ch.conds.filter((c) => c.kind !== 'halve'), hv = ch.conds.filter((c) => c.kind === 'halve');
+      if (!brk.length) cl.push({ name: '打断', text: '这一招不能打断' + (hv.length ? '，但可以减半（见下）' : '') });
+      for (const c of brk) cl.push({ name: '打断', text: c.text + (c.when ? '（窗口：' + c.when + '）' : '') + ' · ' + (condProgress(c) || '') });
+      for (const c of hv) { const p = condProgress(c); cl.push({ name: '减半', text: c.text + (p ? ' · ' + p : '') }); }
+    }
     // 将受合计（口径同血条旁的"将受 N"：全部敌人这一轮的伤害 − 现有格挡 − 伏星必定给的格挡；伏星可能给的另标，hud/logic incomingLeft / trapNote）
     // 只列这一招可能打到的人（点名 = 那一人，横扫 = 两人，凝视 = 候选里的人）；规则 bug 岗的 selectors.trapGuard
     const who = t === 'p1' || t === 'p2' ? [t] : t === 'both' ? PIDS : t === '?' ? PIDS.filter((p) => !iv.cands || iv.cands.indexOf(p) >= 0) : [];
@@ -1489,7 +1533,11 @@ export function createStage(opts) {
       inc.push((pl.name || '') + ' ' + left + (note ? '（' + note + '）' : ''));
     }
     if (inc.length) lines.push({ name: '将受合计', text: inc.join('；') });
-    tip.show(rec.itRect, keys, { title: (e.name || '') + ' · ' + (iv.label || ''), lines });
+    if (ch) {
+      const kwf = ctx.rules && ctx.rules.keyword;
+      const kl = keys.filter((k) => k !== 'charged').map((k) => { const w2 = typeof kwf === 'function' ? kwf(k) : null; return { name: (w2 && w2.name) || '说明', text: (w2 && w2.text) || '' }; });
+      tip.show(rec.itRect, [], { title: (e.name || '') + ' · ' + (iv.label || ''), lines: cl.concat(lines, kl) });
+    } else tip.show(rec.itRect, keys, { title: (e.name || '') + ' · ' + (iv.label || ''), lines });
   }
   function onIntentLeave(id) {
     if (intentHover !== id) return;
@@ -1506,7 +1554,23 @@ export function createStage(opts) {
     if (!st) return false;
     if (st.acting === ref) return true;
     if (pinRef === ref || intentHover === ref) return true;
+    // 蓄力技到了出手轮：目标连线常驻（点名到具体的人 / 横扫两人都标出），不用悬停（制作人 2026-11-22）
+    const rc = enemyById.get(ref);
+    if (rc && rc.ch && rc.ch.n === 1 && rc.ch.target) return true;
     return !!(lastVm && lastVm.hover === ref);
+  }
+  /** 打断成功：意图牌碎裂（世界层 crack 动画 / DOM 一次性左右震），"打断！"浮签由 fx 放。 */
+  function crackIntent(eid, k) {
+    const rec = enemyById.get(eid);
+    if (!rec || !(k > 0)) return;
+    wplay('it:' + eid, 'crack', T.m * k);
+    if (!wOn && rec.it.el.animate) anim(rec.it.el, [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)', offset: 0.2 }, { transform: 'translateX(5px)', offset: 0.45 }, { transform: 'translateX(-3px)', offset: 0.7 }, { transform: 'translateX(0)' }], { duration: T.m * k, easing: 'linear' }, live);
+  }
+  /** 世界层意图牌的蓄力字段：chgN 几轮后放（0 = 不蓄力）、chgFill 打断进度 0..1（没有打断条件 = −1 → 画两格蓄力进度）、chgOk 已达成。 */
+  function chgSpec(ch) {
+    if (!ch) return { chgN: 0, chgFill: -1, chgOk: false };
+    const b = ch.n === 1 ? ch.conds.find((c) => c.kind === 'break') : null;   // 提前一轮画两格蓄力进度，出手轮才画打断进度
+    return { chgN: ch.n, chgFill: b ? Math.round(Math.min(1, b.cur / b.need) * 1000) / 1000 : -1, chgOk: !!(b && b.ok) };
   }
   function refreshLines() {
     const st = lastVm && lastVm.state;

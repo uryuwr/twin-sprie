@@ -49,6 +49,8 @@ export const CMD = Object.freeze({
                              //   待弃期间其它花费行动与准备一律拒绝 pickDiscard。事件：discardHand{pid, uids:[uid]} → status{pickDiscard}
   COMBO: 'combo',            // { type, pid, on: boolean }                合体技（星座 / 合体技岗 2026-11-21，只在首领星座盘解锁后）：on = 按下（付合体技代价能量）/ 取消（退回）；
                              //   两人都按下（星魂视为已按下）的那条指令当场发动。事件见 src/core/constellation.js CONST_EV（comboReady / comboFire）
+  USE_ITEM: 'useItem',      // { type, pid, slot: 瓶位下标, target: Ref|null }   用星露（v1.8，src/core/data/items.js）：不耗能量、不算出牌，只在己方回合；
+                             //   target 按星露类型：ally = 'p1'|'p2'（选搭档 = 投给搭档 +50%）、enemy = 敌人 id、board / both = null。事件 itemUse{pid, slot, id, target, ally} → 效果事件
 });
 
 /**
@@ -87,6 +89,8 @@ export const REJECT = Object.freeze({
   PICK: 'pickDiscard',       // 还有牌要弃（先发 discard 选牌）；校验位置：出牌 / 盖伏星 / 唤醒在 ready 之后，准备在 phase 之后（v1.3）
   UNPLAYABLE: 'unplayable',  // 这张牌不能打出（诅咒；v1.4）；校验位置：notInHand 之后、wrongKind 之前
   TRAP_LOCKED: 'trapLocked',  // 这回合你不能盖伏星（缄之心：每场第 1 回合；第三幕首领遗物）；校验位置：盖伏星的 trapFull 之前
+  EMPTY: 'empty',            // 这个瓶位是空的（v1.8 星露）；用星露校验：badCmd → phase → down → ready → pickDiscard → empty → badTarget
+  BAD_TARGET: 'badTarget',    // 这瓶星露不能用在这个目标上（类型不对 / 已倒下 / 没有星位盘）
   COMBO_LOCKED: 'comboLocked', // 合体技还没解锁（不是首领星座战 / 星座数不够）；合体指令校验：badCmd → phase → comboLocked → used → down → ready → pickDiscard → badCmd（重复）→ energy
 });
 
@@ -95,7 +99,7 @@ export const REJECT_TEXT = Object.freeze({
   badCmd: '操作无效', phase: '现在不能行动', ready: '已准备（按 E 取消）', down: '星魂状态不能这样做',
   notInHand: '这张牌不在手里', energy: '能量不足', target: '目标无效', wrongKind: '伏星牌要盖到角色身前',
   trapFull: '伏星位已满', used: '已经用过了', noSoul: '搭档不在星魂状态', notSoul: '只有星魂能用星魂之助',
-  pickDiscard: '先点一张手牌弃掉', unplayable: '这张牌不能打出', comboLocked: '合体技还没解锁', trapLocked: '第 1 回合不能盖伏星（缄之心）',
+  pickDiscard: '先点一张手牌弃掉', unplayable: '这张牌不能打出', comboLocked: '合体技还没解锁', empty: '这个瓶位是空的', badTarget: '这瓶星露不能用在这里', trapLocked: '第 1 回合不能盖伏星（缄之心）',
 });
 
 /* ======================================================================

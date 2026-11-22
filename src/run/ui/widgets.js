@@ -4,8 +4,10 @@
 import { actOf } from '../acts.js';
 import { buildCard } from '../../battle/cards/card.js';
 import { artFlush } from '../../battle/cards/art/index.js';
+import { skinRev } from '../../battle/cards/art/skins.js';   // 星绘卡面偏好版本（卡面缓存键）
 import { relicIcon, relicMedal, relicFrame, tierStars, rarityTier, svg as isvg } from '../../ui/icons.js';
 import { bustHTML } from './portraits.js';
+import { slotsOf, itemSlotHTML, ITEM_SLOTS } from '../../ui/items.js';   // 星露瓶位（v1.8）
 import * as core from '../../core/index.js';
 import {
   esc, cardView, cardDef, cardKeywords, upText, kindOf, typeName, rarityName, OWNER_NAME, cardName, charName as coreCharName, coreRelicId,
@@ -61,15 +63,17 @@ const cardCache = new Map();
 /** 卡给谁（o.for = 'p1' / 'p2'）→ 那名玩家的角色键：局内外壳在建界面时设一次（起始牌"打击"按角色选剑痕 / 弹道，卡面接入 v1）。 */
 let ownerChar = null;
 export function setCardOwner(fn) { ownerChar = typeof fn === 'function' ? fn : null; }
-function cardNodeHTML(id, up, ch) {
-  const key = id + (up ? '+' : '') + (ch ? '@' + ch : '');
+let cacheRev = -1;
+function cardNodeHTML(id, up, ch, skin) {
+  if (cacheRev !== skinRev()) { cardCache.clear(); cacheRev = skinRev(); }   // 星绘卡面偏好一变（skinRev）缓存整体失效
+  const key = id + (up ? '+' : '') + (ch ? '@' + ch : '') + (skin ? '#' + skin : '');
   const hit = cardCache.get(key);
   if (hit) return hit;
   const view = cardView(id, up);
   if (!view) return '';
   const data = up && core.CARDS_UP[id] ? Object.assign({}, DATA, { CARDS: core.CARDS_UP }) : DATA;
   let html = '';
-  try { html = buildCard(document, view, { size: 'hand', char: ch || null }, data).root.outerHTML; } catch (e) { html = `<div class="ts-card">${esc(view.name)}</div>`; }
+  try { html = buildCard(document, view, { size: 'hand', char: ch || null, skin: skin || undefined }, data).root.outerHTML; } catch (e) { html = `<div class="ts-card">${esc(view.name)}</div>`; }
   cardCache.set(key, html);
   return html;
 }
@@ -86,7 +90,7 @@ export function cardHTML(id, up, o) {
   // "已有 ×N"（局内查看岗 2026-11-21，制作人 #7）：选新卡的界面（和星座徽章同一批：o.cst；也可 o.own 单独开）在卡底骑缝标出"拿卡的人"牌组里已有几张同名卡（升级版算同一张），没有就不标
   const n = (o.own != null ? o.own : o.cst) && o.for ? ownCount(id, o.for) : 0;
   const own = n ? `<span class="pv-own" data-ts="ownCount" data-n="${n}" title="${esc(cardName(id))}：牌组里已有 ${n} 张">已有 <b>×${n}</b></span>` : '';
-  return `<div class="rn-cw ts-card-pv ${o.cls || ''}${n ? ' has-own' : ''}" style="width:${w}px;height:${h}px" data-tipc="${esc(id)}${up ? '+' : ''}"${o.for ? ` data-for="${o.for}"` : ''}><div class="rn-cw-in" style="transform:scale(${s})">${cardNodeHTML(id, up, o.ch || (o.for && ownerChar ? ownerChar(o.for) : null))}</div>${chips}${own}</div>`;
+  return `<div class="rn-cw ts-card-pv ${o.cls || ''}${n ? ' has-own' : ''}" style="width:${w}px;height:${h}px" data-tipc="${esc(id)}${up ? '+' : ''}"${o.for ? ` data-for="${o.for}"` : ''}><div class="rn-cw-in" style="transform:scale(${s})">${cardNodeHTML(id, up, o.ch || (o.for && ownerChar ? ownerChar(o.for) : null), o.skin)}</div>${chips}${own}</div>`;
 }
 /** 某人牌组里同名卡（含升级版）的张数；没有局时 0。 */
 export function ownCount(id, pid) {
@@ -242,7 +246,9 @@ export function relicBarHTML(run, o) {
       const note = x.tab === 'sup' ? `临时增益 · 还剩 ${x.left} 场战斗` : c ? (c.cap === 1 ? (spent ? '本场已触发' : '本场还没触发') : `本场还剩 ${c.cap - c.used} / ${c.cap} 次`) : '';
       return `<button type="button" class="pv-rb-m${spent ? ' is-spent' : ''}" data-act="deck" data-arg="${p}:${x.tab}" data-tipr="${esc(x.key)}" data-tipn="${esc(note)}" data-for="${p}" data-ts="relicBarItem" aria-label="${esc(x.r.name || '')}">${relicMedal(x.r, { size })}${x.tab === 'sup' ? `<i class="pv-rb-n">${x.left}</i>` : ''}</button>`;
     };
-    return `<div class="pv-rb ts-${p}" data-ts="relicBar" data-pid="${p}" data-n="${items.length}">${bustHTML(P.ch, name, 28, 'pv-rb-av')}`
+    // 星露瓶位（v1.8，2026-11-22）：胸像右边两格，遗物在后（遗物多了折叠，瓶位永远看得见）；战斗里读战斗状态的 items（o.items），局内读 run.P[pid].items
+    const its = slotsOf(o.items && o.items[p] ? o.items[p] : P.items, ITEM_SLOTS).map((id, i) => itemSlotHTML(id, { pid: p, slot: i, size })).join('');
+    return `<div class="pv-rb ts-${p}" data-ts="relicBar" data-pid="${p}" data-n="${items.length}">${bustHTML(P.ch, name, 28, 'pv-rb-av')}<span class="pv-rb-its" data-ts="itemSlots" data-pid="${p}">${its}</span><i class="pv-rb-sep"></i>`
       + (items.length ? shown.map(medal).join('') : '<span class="pv-rb-none">暂无遗物</span>')
       + (more ? `<button type="button" class="pv-rb-more" data-act="deck" data-arg="${p}:relic" data-ts="relicBarMore" title="${esc(name)}还有 ${more} 件：打开行囊看全部"><span>+${more}</span></button>` : '') + '</div>';
   };

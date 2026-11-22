@@ -17,6 +17,9 @@ import { createBattle, apply, applyEvent, serialize, load, checksum, selectors, 
 import { incomingRule, intentView } from "../src/core/engine.js";
 import { touch, rngNext, hurtEnemy } from "../src/core/simapi.js";
 import { ACT3 } from "../src/core/data/enemies.js";
+import { comboKindOf } from "../src/core/constellation.js";
+const kmul = (S) => { const k = comboKindOf(S, S.const); return k ? RULES.comboKinds[k].mul : 1; };   // v1.8：合体技伤害 × 按连星配色定的招式倍率
+
 
 let pass = 0, fail = 0;
 const ok = (cond, name, info) => { if (cond) pass++; else { fail++; console.log("FAIL " + name + (info !== undefined ? "  " + (typeof info === "string" ? info : JSON.stringify(info)) : "")); } };
@@ -183,7 +186,7 @@ section("缄：转阶段 / 暗星盘 / 连星 / 破冰");
   apply(S4, { type: "combo", pid: "p1", on: true });
   const rc = apply(S4, { type: "combo", pid: "p2", on: true });
   const fire = rc.events.find((x) => x.type === "comboFire");
-  ok(fire && fire.name === "破冰" && fire.dmg === Math.floor(e4.maxHp * pct3) && e4.str === 0 && hp4 - e4.hp === fire.dmg, `破冰 = 阶段二最大生命 ${pct3 * 100}%、清力量`, fire);
+  ok(fire && fire.name === "破冰" && fire.dmg === Math.floor(e4.maxHp * pct3 * kmul(S4)) && e4.str === 0 && hp4 - e4.hp === fire.dmg, `破冰 = 阶段二最大生命 ${pct3 * 100}%、清力量`, fire);
 }
 
 /* ======================================================================
@@ -264,7 +267,7 @@ section("千须：潮汐盘（各点两颗）/ 漩涡 / 断须");
   apply(S3, { type: "combo", pid: "p1", on: true });
   const rc = apply(S3, { type: "combo", pid: "p2", on: true });
   const fire = rc.events.find((x) => x.type === "comboFire");
-  ok(fire && fire.name === "断须" && S3.players.p1.drag === 0 && hp3 - e3.hp === Math.floor(e3.maxHp * pct3), "断须：拖拽清零 + 按幕比例伤害", fire);
+  ok(fire && fire.name === "断须" && S3.players.p1.drag === 0 && hp3 - e3.hp === Math.floor(e3.maxHp * pct3 * kmul(S3)), "断须：拖拽清零 + 按幕比例伤害", fire);
 }
 
 /* ======================================================================

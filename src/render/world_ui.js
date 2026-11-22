@@ -273,12 +273,25 @@ export function createWorldUI(o) {
     let al = sp.alpha == null ? 1 : sp.alpha, dy = 0;
     const pi = prog(el, 'intro');
     if (pi >= 0 && pi < 1) { const e = EASE.enter(pi); al *= e; dy = 8 * (1 - e); }
-    const x = sp.x, y = sp.y + dy, w = sp.w, h = sp.h, cy = y + h / 2;
+    // 打断（蓄力被打断 / 星锁失衡）：左右震 + 亮金描边一闪（t3，战斗视觉岗 2026-11-22）
+    const pk = prog(el, 'crack'), cracking = pk >= 0 && pk < 1;
+    const x = sp.x + (cracking ? Math.sin(pk * 36) * 5 * (1 - pk) : 0), y = sp.y + dy, w = sp.w, h = sp.h, cy = y + h / 2;
     put('over', K.BLOB, x, y, w, h, al, sp.lit ? 0.6 : 0.55, 0, C(sp.lit ? '--indigo-2' : '--text-halo-dark'), C('--hp-track'), 0, 0, 0, 0, NONE4);
+    // 蓄力（战斗视觉岗 2026-11-22）：chgN = 几轮敌方回合后放（1 = 这一轮；0 = 不在蓄力）。描边：这一轮 = 警示红、下一轮 = 亮金；
+    // 左端倒计时圆章；牌下 4 px 条 = 打断进度（chgFill 0..1，有打断条件时）或蓄力进度（两格）。全静态，不起循环。
+    const cn = sp.chgN | 0, cCol = C(cn === 1 ? '--danger' : '--gold-bright');
+    if (cn) {
+      rect('over', x - 1, y - 1, w + 2, h + 2, 12, NONE4, 2, cCol, 0, null, 0, al * 0.95);
+      const by = y + h + 2;
+      rect('over', x + 6, by, w - 12, 4, 2, C('--hp-track'), 0, null, 0, null, 0, al);
+      if (sp.chgFill >= 0) rect('read', x + 6, by, (w - 12) * Math.min(1, sp.chgFill), 4, 2, C(sp.chgOk ? '--gold-bright' : '--c-p1'), 0, null, 0, null, 0, al);
+      else { const sw = (w - 12 - 3) / 2; for (let i = 0; i < 3 - cn; i++) rect('read', x + 6 + i * (sw + 3), by, sw, 4, 2, cCol, 0, null, 0, null, 0, al); }
+    }
+    if (cracking) rect('over', x - 2, y - 2, w + 4, h + 4, 13, NONE4, 2, C('--gold-bright'), 0, null, 0, al * (1 - pk));
     // 先量总宽，再居中排（flex center，gap 4，左右 padding 6）
     const parts = [];
     parts.push({ k: 'icon', w: 22 });
-    if (sp.charged) parts.push({ k: 'chg', w: textW('n6', '✦', 15) });
+    if (sp.charged && !cn) parts.push({ k: 'chg', w: textW('n6', '✦', 15) });   // 蓄力圆章在时它就代替 ✦
     if (sp.num) parts.push({ k: 'num', w: textW('n6', sp.num, 20) });
     if (sp.target === 'p1' || sp.target === 'p2') parts.push({ k: 'dot', w: 12 });
     else if (sp.target === '?') parts.push({ k: 'q', w: textW('u5', '？', 15) });
@@ -288,8 +301,13 @@ export function createWorldUI(o) {
     let tw = 0;
     for (const p of parts) tw += p.w;
     tw += (parts.length - 1) * 4;
-    let px = x + (w - tw) / 2;
+    let px = cn ? Math.max(x + 24, x + (w - tw) / 2 + 4) : x + (w - tw) / 2;   // 蓄力：内容让到圆章右边（够宽时仍大致居中）
     const texts = [];
+    if (cn) {   // 倒计时圆章（数字 = 还有几轮敌方回合）
+      rect('read', x + 3, cy - 9, 18, 18, 9, cn === 1 ? C('--danger') : C('--indigo'), 0, null, 1.5, cCol, 0, al);
+      textRun('read', String(cn), x + 12 - textW('n6', String(cn), 13) / 2, cy, { f: 'n6', size: 13, style: 'none', body: C('--text-on-indigo'), alpha: al });
+      texts.push({ t: String(cn), size: 13 });
+    }
     const pn = prog(el, 'numPulse'), ns = pn >= 0 && pn < 1 ? kfAt([[0, 1], [0.4, 1.3], [1, 1]], pn, IT)[0] : 1;
     const pt = prog(el, 'tgtPop'), ts = pt >= 0 && pt < 1 ? 1.8 + (1 - 1.8) * EASE.impact(pt) : 1;
     for (const p of parts) {
@@ -518,7 +536,7 @@ export function createWorldUI(o) {
       const item = { id: el.id, type: el.type, ref: el.ref, key: el.key, x: round1(rx), y: round1(ry), w: round1(rw), h: round1(rh), visible: vis, alpha: sp.alpha == null ? 1 : sp.alpha,
         text: r && r.text != null ? r.text : '', textW: r && r.textW != null ? r.textW : 0, texts: r && r.texts ? r.texts : [], batch: el.batch || 'read', boxed: !!sp.boxed };
       if (el.type === 'hp') { item.hp = sp.hp; item.max = sp.max; item.block = sp.block | 0; item.preview = sp.pv ? round1(sp.pv[1] * 100) / 100 : 0; item.lethal = !!sp.lethal; item.local = !!sp.local; item.down = !!sp.down; item.bpv = sp.bpv | 0; }
-      if (el.type === 'intent') { item.lit = !!sp.lit; item.target = sp.target || ''; item.icon = sp.icon; item.charged = !!sp.charged; }
+      if (el.type === 'intent') { item.lit = !!sp.lit; item.target = sp.target || ''; item.icon = sp.icon; item.charged = !!sp.charged; item.chgN = sp.chgN | 0; item.chgFill = sp.chgFill == null ? -1 : sp.chgFill; if (item.chgN) item.h = round1(rh + 6); }
       if (el.type === 'marks') { item.p1 = sp.p1 | 0; item.p2 = sp.p2 | 0; }
       if (el.type === 'trap') { item.state = sp.state; item.by = sp.by || null; item.left = sp.left; item.ring = sp.ring || null; item.card = sp.card || null; item.style = sp.style || 'guard'; }
       if (el.type === 'ring') { item.state = sp.mode; }

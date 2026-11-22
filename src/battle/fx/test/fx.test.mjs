@@ -537,6 +537,17 @@ await (async () => {
     env.advance(2500); await flushMicro();
   }
 
+  // v1.8 迎击：对撞点跳"迎击 −N"（格挡色），节拍 220 ms
+  {
+    const p = fx.play({ type: 'intercept', pid: 'p2', eid: 'e1', dmg: 5 }, vm);
+    let d = false; p.then(() => { d = true; });
+    const lab = layer.children.find((c) => /ts-fx-num/.test(c.className) && /is-block/.test(c.className) && c.children[0] && c.children[0].textContent === '迎击');
+    check(!!lab && lab.children[1] && lab.children[1].textContent === '−5', 'index：迎击跳"迎击 −N"（格挡色）', lab && lab.children[1] && lab.children[1].textContent);
+    const t0 = env.time(); while (!d && env.time() - t0 < 1000) { env.advance(1); if ((env.time() - t0) % 4 === 0) await flushMicro(); }
+    check(d && near(env.time() - t0, 220, 6), 'index：迎击节拍 220 ms', env.time() - t0);
+    env.advance(2500); await flushMicro();
+  }
+
   // fx 慢放 4 倍：节拍 ×4，在播的动画跟着变慢
   {
     fx.setSlowmo(4);

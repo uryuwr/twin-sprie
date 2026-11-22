@@ -330,6 +330,89 @@ const resetMeta = (m) => localStorage.setItem('ts_run_meta_v1', JSON.stringify(m
   check('虫洞说明：进阶 5 起写明回复比例', W.ascWormNote({ asc: 5 }).includes(`${AS.ASC_VAL.wormPct * 100}%`) && W.ascWormNote({ asc: 4 }) === '');
 }
 
+/* ========== 星绘卡面（局外收藏，2026-11-22）：规则、确定性、保底、补偿、领取、迁移、偏好 ========== */
+{
+  const SK = await import('../../src/run/skins.js');
+  const SA = await import('../../src/battle/cards/art/skins.js');
+  const R = SK.SKIN_RULES;
+  check('卡面：62 张、全是卡表里的卡、品级都是 RARITY 键', SA.SKIN_IDS.length === 62 && SA.SKIN_IDS.every((id) => core.CARDS[id] && core.RARITY[core.CARDS[id].rarity]), SA.SKIN_IDS.length);
+  check('卡面：按品级分组合计 = 62', Object.values(SK.SKINS_BY_RARITY).reduce((t, a) => t + a.length, 0) === 62);
+  check('掉率：首领 > 精英；进阶抬高、封顶', SK.dropChance('boss', 0, 0) > SK.dropChance('elite', 0, 0) && SK.dropChance('elite', 5, 0) > SK.dropChance('elite', 0, 0) && SK.dropChance('elite', 99, 0) <= R.chance.elite + R.ascChanceCap + 1e-9);
+  check('掉率：普通战 / 异变战不掉', SK.dropChance('fight', 0, 0) === 0 && SK.dropChance('anomaly', 0, 0) === 0);
+  check('保底：连续 pity 场没掉 → 必掉', SK.dropChance('elite', 0, R.pity) === 1 && SK.dropChance('elite', 0, R.pity - 1) < 1);
+  const w0 = SK.rarityWeights(0), w9 = SK.rarityWeights(9);
+  check('品级权重：进阶越高稀有越多、普通越少', w9.rare > w0.rare && w9.uncommon > w0.uncommon && w9.common < w0.common, { w0, w9 });
+  // 确定性：同一种子 + 同一场 + 同一座位 → 同样的结果；座位不同 → 不同的流
+  const a = SK.skinRng(123, 4, 'p1'), b = SK.skinRng(123, 4, 'p1'), c2 = SK.skinRng(123, 4, 'p2');
+  const sa = [a(), a(), a()], sb = [b(), b(), b()], sc = [c2(), c2(), c2()];
+  check('掷骰确定：同钥匙同结果、座位不同流不同', J(sa) === J(sb) && J(sa) !== J(sc));
+  // 保底：一直掷不中（rnd 恒 0.999）也会在第 pity+1 场掉
+  { const sk = SK.migrateSkins({}); let n = 0, got = null; const hi = () => 0.999;
+    while (n < R.pity + 3 && !got) { n++; const r = SK.rollSkin(hi, { kind: 'elite', asc: 0, chars: [] }, sk); SK.applySkin(sk, r, 'k' + n); if (r.drop) got = r; }
+    check(`保底：最多 ${R.pity + 1} 场精英必掉 1 张`, !!got && n === R.pity + 1 && got.pity === true, { n, got }); }
+  // 稀有保底：连续 rarePity−1 张非稀有后，下一张一定是稀有
+  { const sk = SK.migrateSkins({ noRare: R.rarePity - 1 }); const r = SK.rollSkin(() => 0.01, { kind: 'boss', asc: 0, chars: [] }, sk);
+    check('稀有保底：下一张必是稀有', r.drop && r.rarity === 'rare' && r.rarePity, r); }
+  // 重复 → 星图点；连续 2 次重复后必出新卡
+  { const all = SK.SKINS_BY_RARITY.common; const sk = SK.migrateSkins({ own: all.slice(0, all.length - 1) });
+    const r = SK.rollSkin(() => 0.0, { kind: 'boss', asc: 0, chars: [] }, Object.assign({}, sk, { dup: R.dupStreakForce }));
+    check('连续重复后：同品级还有没收的就一定给新的', r.drop && r.rarity === 'common' && !r.dup && r.id === all[all.length - 1], r);
+    const full = SK.migrateSkins({ own: SA.SKIN_IDS.slice() });
+    const d = SK.rollSkin(() => 0.0, { kind: 'boss', asc: 0, chars: [] }, full);
+    check('收齐后再掉 = 重复 → 按品级转星图点', d.drop && d.dup && d.pts === R.dupPts[d.rarity], d);
+    const m = { pts: 10, skins: full };
+    const run = { seed: 77, battlesDone: 3, asc: 0, skinDrop: { k: 'boss', n: 3 }, P: { p1: { ch: 'lutia' }, p2: { ch: 'gunner' } } };
+    // 找一把会掉的种子（首领 60%）
+    let rec = null; for (let s = 1; s < 50 && !(rec && rec.drop); s++) { run.seed = s; m.skins = SK.migrateSkins({ own: SA.SKIN_IDS.slice() }); m.pts = 10; rec = SK.claimSkinDrop(m, run, 'p1'); }
+    check('领取：重复补偿加到局外星图点', rec && rec.drop && rec.dup && m.pts === 10 + rec.pts && m.skins.pts === rec.pts, { rec, pts: m.pts }); }
+  // 领取幂等、过期不领、按座位分钥匙
+  { const m = M.migrateMeta({});
+    const run = { seed: 4242, battlesDone: 5, asc: 0, skinDrop: { k: 'boss', n: 5 }, P: { p1: { ch: 'lutia' }, p2: { ch: 'gunner' } } };
+    const r1 = SK.claimSkinDrop(m, run, 'p1'), n1 = m.skins.log.length, r2 = SK.claimSkinDrop(m, run, 'p1');
+    check('领取幂等：同一把钥匙第二次只返回原记录', r1 && r1.fresh && r2 && !r2.fresh && m.skins.log.length === n1 && J(Object.assign({}, r1, { fresh: 0, prog: 0 })) === J(Object.assign({}, r2, { fresh: 0, prog: 0 })), { r1, r2 });
+    const r3 = SK.claimSkinDrop(m, run, 'p2');
+    check('领取：座位不同 = 不同钥匙（局域网各领各的）', r3 && r3.key !== r1.key);
+    run.battlesDone = 6;
+    check('领取：过了这一场（下一场胜利后）不再领旧的', SK.claimSkinDrop(m, run, 'p1') === null && SK.pendingDrop(run) === null);
+    check('领取：普通战不记掉落', SK.pendingDrop({ battlesDone: 2, skinDrop: { k: 'fight', n: 2 } }) === null); }
+  // flow：精英 / 首领胜利记 run.skinDrop，不动局内随机流；普通战不记
+  { const run = flow.newRun(5150, CH, 'single'); const R0 = J(run.rs);
+    run.step = { t: 'battle', kind: 'elite', enc: Object.keys(core.ENCOUNTERS)[0] };
+    const res = { hp: { p1: run.P.p1.hp, p2: run.P.p2.hp }, down: { p1: false, p2: false }, passed: { p1: run.P.p1.hp, p2: run.P.p2.hp } };
+    const runA = JSON.parse(J(run)), runB = JSON.parse(J(run));
+    flow.battleWon(runA, res, null);
+    delete runB.skinDrop; flow.battleWon(runB, res, null);
+    check('flow：精英胜利记 run.skinDrop = {k, n}', runA.skinDrop && runA.skinDrop.k === 'elite' && runA.skinDrop.n === runA.battlesDone, runA.skinDrop);
+    const strip = (r) => { const o = JSON.parse(J(r)); delete o.skinDrop; return J(o); };
+    check('flow：记掉落不动局内随机流 / 其余状态逐位一致', strip(runA) === strip(runB) && J(runA.rs) !== R0);
+    const runC = JSON.parse(J(run)); runC.step.kind = 'fight'; flow.battleWon(runC, res, null);
+    check('flow：普通战不记掉落', !runC.skinDrop); }
+  // 迁移 + 偏好
+  { const m = M.migrateMeta({ pts: 1, skins: { own: ['fullMoon', 'nope', 'fullMoon'], use: { fullMoon: false }, auto: true } });
+    check('迁移：skins 补缺省、去掉不认识 / 重复的卡面', J(m.skins.own) === J(['fullMoon']) && m.skins.dry === 0 && Array.isArray(m.skins.log), m.skins);
+    check('迁移：旧档没有 skins → 缺省（auto 开）', M.migrateMeta({}).skins.auto === true && M.migrateMeta({}).skins.own.length === 0);
+    check('偏好：逐张关掉的不用、没写的跟一键默认', !SK.skinInUse(m.skins, 'fullMoon') && !SK.skinInUse(m.skins, 'starMark'));
+    m.skins.own.push('starMark');
+    check('偏好：拥有 + auto → 默认用', SK.skinInUse(m.skins, 'starMark'));
+    SK.toggleSkin(m.skins, 'fullMoon'); check('切换：逐张改成用 = 和默认一致就不单独记', SK.skinInUse(m.skins, 'fullMoon') && m.skins.use.fullMoon === undefined, m.skins.use);
+    SK.setSkinAuto(m.skins, false); check('一键默认关：已拥有的都回程序卡面、清掉逐张选择', !SK.skinInUse(m.skins, 'fullMoon') && !SK.skinInUse(m.skins, 'starMark') && !Object.keys(m.skins.use).length);
+    check('切换：没拥有的不改', SK.toggleSkin(m.skins, 'heartBlast') === false && m.skins.use.heartBlast === undefined);
+    resetMeta(m); flow.loadMeta();
+    check('flow.loadMeta 同步偏好到卡面（auto 关 → 不用星绘）', !SA.skinOn('fullMoon'));
+    m.skins.auto = true; flow.saveMeta(m);
+    check('flow.saveMeta 同步偏好（auto 开 → 用星绘）、没拥有的不用', SA.skinOn('fullMoon') && !SA.skinOn('heartBlast'));
+    const rev = SA.skinRev(); flow.loadMeta();
+    check('偏好没变：版本号不动（卡面缓存不白失效）', SA.skinRev() === rev);
+    resetMeta({}); flow.loadMeta(); }
+  // 进度
+  { const p = SK.skinProgress({ own: SK.SKINS_BY_RARITY.rare.slice(0, 2) });
+    check('进度：稀有 2 / 12、合计 2 / 62', p.got === 2 && p.total === 62 && p.by.rare.got === 2, p); }
+  // 收齐节奏（模拟 200 次）：平均几十局、p90 不超过 80 局、不会 20 局内集齐
+  { const rs = []; for (let i = 1; i <= 200; i++) rs.push(SK.simulateCollect(i * 7919, { asc: 0 }).runs); rs.sort((x, y) => x - y);
+    const mean = rs.reduce((t, x) => t + x, 0) / rs.length;
+    check(`收齐节奏：平均 ${mean.toFixed(1)} 局（30–70）、最快 ${rs[0]} 局 ≥ 20、p90 ${rs[180]} ≤ 80`, mean >= 30 && mean <= 70 && rs[0] >= 20 && rs[180] <= 80, { mean, min: rs[0], p90: rs[180] }); }
+}
+
 if (process.env.SELFCHECK) check('SELFCHECK：故意失败', false);
 console.log(`${fail ? 'FAIL' : 'PASS'} 局外成长 / 进阶 / 配乐单测：通过 ${pass}，失败 ${fail}`);
 process.exit(fail ? 1 : 0);

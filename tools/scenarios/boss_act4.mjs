@@ -194,7 +194,7 @@ export default async function (page, c) {
     await clickCombo(page, c, T);
     const fire = (await events(page)).filter((e) => e.type === 'comboFire').pop();
     const pct = core.ENEMIES[B.body].constellation.combo.pct;
-    check(`${T}：comboFire「${B.combo}」= 阶段二最大生命 × ${pct}`, fire && fire.name === B.combo && fire.dmg === Math.floor(boss0.maxHp * pct), { fire, maxHp: boss0.maxHp });
+    check(`${T}：comboFire「${B.combo}」= 阶段二最大生命 × ${pct}`, fire && fire.name === B.combo && fire.dmg === Math.floor(boss0.maxHp * pct * (fire && fire.kind ? core.RULES.comboKinds[fire.kind].mul : 1)), { fire, maxHp: boss0.maxHp });
     await sums(page, cfg, T);
   }
 
@@ -270,7 +270,7 @@ export default async function (page, c) {
       const heart0 = S.enemies.find((e) => e.id === S.const.eid), pct = S.const.segs.length >= 4 ? 0.25 : 0.2;
       await clickCombo(page, c, T);
       const fire = (await events(page)).filter((e) => e.type === 'comboFire').pop();
-      check(`B4：comboFire「归途星径」= 阶段三最大生命 × ${pct}（${S.const.segs.length} 段）`, fire && fire.name === '归途星径' && fire.dmg === Math.floor(heart0.maxHp * pct), { fire, maxHp: heart0.maxHp });
+      check(`B4：comboFire「归途星径」= 阶段三最大生命 × ${pct}（${S.const.segs.length} 段）`, fire && fire.name === '归途星径' && fire.dmg === Math.floor(heart0.maxHp * pct * (fire && fire.kind ? core.RULES.comboKinds[fire.kind].mul : 1)), { fire, maxHp: heart0.maxHp });
     }
     await sums(page, cfg, T);
   }

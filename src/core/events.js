@@ -87,8 +87,10 @@ export function applyEvent(shown, ev) {
     // —— 首领星座盘 + 合体技（src/core/constellation.js）——
     case EV_EXTRA.CONST_OPEN: S.const = cloneJ(ev.board); break;
     case EV_EXTRA.CONST_LIGHT: if (S.const) { S.const.lit[ev.slot] = { by: ev.by, age: 0 }; if (ev.dustUsed && S.const.dust) S.const.dust[ev.by] = 1; } break;   // dustUsed：维迦的星屑用掉了
-    case EV_EXTRA.CONST_FORM: if (S.const) { const C = S.const; for (const i of ev.cleared) C.lit[i] = null; C.turn.push(ev.shape); C.formed = ev.formed; C.unlocked = ev.unlocked; if (ev.perm) C.perm = ev.perm.slice(); if (ev.segs) C.segs = ev.segs.slice(); } break;   // perm / segs：永久连星（归途星图）
+    case EV_EXTRA.CONST_FORM: if (S.const) { const C = S.const; for (const i of ev.cleared) C.lit[i] = null; C.turn.push(ev.shape); C.formed = ev.formed; C.unlocked = ev.unlocked; if (ev.tally) { C.tally = { p1: ev.tally.p1, p2: ev.tally.p2 }; C.hold = ev.hold; } if (ev.perm) C.perm = ev.perm.slice(); if (ev.segs) C.segs = ev.segs.slice(); } break;   // perm / segs：永久连星（归途星图）
     case EV_EXTRA.CONST_RESET: if (S.const) { S.const.lit = cloneJ(ev.lit); S.const.turn = []; S.const.ready = { p1: ev.ready.p1, p2: ev.ready.p2 }; if (ev.rot != null) S.const.rot = ev.rot; } break;   // rot：轮转盘（环暮）
+    case EV_EXTRA.ITEM_USE: { const p = S.players[ev.pid]; if (p && Array.isArray(p.items)) p.items[ev.slot] = null; break; }   // v1.8 星露：瓶位清空（效果走随后的事件）
+    case EV_EXTRA.CONST_HOLD: if (S.const) { S.const.hold = ev.hold; S.const.unlocked = ev.unlocked; S.const.formed = ev.formed; } break;   // v1.8 攒着的合体技
     case EV_EXTRA.COMBO_READY: if (S.const) S.const.ready = { p1: ev.ready.p1, p2: ev.ready.p2 }; break;
     case EV_EXTRA.COMBO_FIRE: if (S.const) { S.const.used = true; S.const.ready = { p1: false, p2: false }; } break;
     case EV_EXTRA.CONST_BLOCK: if (S.const) S.const.blocked = ev.blocked.slice(); break;

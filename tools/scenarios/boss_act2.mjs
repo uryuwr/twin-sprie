@@ -9,7 +9,7 @@
  *           千灯 —— 状态行灯数 = 规则灯数、意图数字随灯数（灯火拳 = 招式表基础 + 灯数）、阶段二灯数 4。 */
 import * as core from '../../src/core/index.js';
 import { planBoss } from '../integ/boss_plan.mjs';
-import { enemyUiAudit, auditLine, dragHitAudit } from './enemy_ui_lib.mjs';
+import { enemyUiAudit, auditLine, dragHitAudit, chargeAudit } from './enemy_ui_lib.mjs';
 import { check, summary, watchConsole, checkErrors, idle, state, events, hitPoint, park, waitCond, clickSel, hoverSel, cardSel, hitSel } from './battle_lib.mjs';
 
 async function replay(page, cmds) {
@@ -138,7 +138,7 @@ export default async function (page, c) {
     if (T === 'B2c') check('千灯：灯落后灯数 4', body.lamps === 4, body.lamps);
     await c.shot(`${T}_04_board`);
     // 战斗视觉岗 2026-11-21（制作人反馈 #5）：阶段二开盘后（星位盘面板在右上）敌人名字 / 血条 / 状态行 / 意图牌不被手牌、HUD、面板挡住；拖牌时每只敌人的落点点得到
-    { const ua = await enemyUiAudit(page); check(`${T}：阶段二开盘后敌人信息不被挡`, ua.bad.length === 0, auditLine(ua)); const dh = await dragHitAudit(page); check(`${T}：阶段二拖牌落点点得到、不误出牌`, dh.ok && !dh.dispatched, dh); await park(page); }
+    { const ua = await enemyUiAudit(page); check(`${T}：阶段二开盘后敌人信息不被挡`, ua.bad.length === 0, auditLine(ua)); const dh = await dragHitAudit(page); check(`${T}：阶段二拖牌落点点得到、不误出牌`, dh.ok && !dh.dispatched, dh); const ca = await chargeAudit(page); check(`${T}：蓄力技意图牌 / 浮窗一致（倒计时、打断条件、星锁）`, ca.bad.length === 0, ca.list.length ? ca : '（这一刻没有蓄力窗口）'); await park(page); }
     // 环暮：敌方回合后标签顺时针转一格（规划里第一次敌方回合之后看）
     await page.evaluate(() => window.__ts.speed(0));
     const restUnlock = P.cmds.slice(P.at.open, P.at.fire - 2);   // 合体指令（两条）之前
@@ -166,6 +166,8 @@ export default async function (page, c) {
     await page.evaluate(() => window.__ts.speed(1));
     const pt = await hitPoint(page, '[data-ts="comboBtn"]');
     check(`${T}：合体按钮点得到`, !!pt, pt);
+    // 星锁 = 打断（战斗视觉岗 2026-11-22）：点之前开始盯世界层的"打断！"浮签
+    const breakSeen = page.evaluate(() => new Promise((res) => { const t0 = performance.now(); const f = () => { const wd = window.__tsStage && window.__tsStage.world; if (wd && wd.debugList().some((o) => o.type === 'num' && o.text === '打断！')) return res(true); if (performance.now() - t0 > 6000) return res(false); setTimeout(f, 40); }; f(); }));
     if (pt) {
       await page.mouse.click(pt.x, pt.y);
       const sawCutin = await waitCond(page, () => { const r = document.querySelector('.ts-ci'); return !!(r && !r.hidden && r.getBoundingClientRect().width > 0); }, null, 3000);
@@ -177,10 +179,14 @@ export default async function (page, c) {
     const S2 = await state(page);
     const evs = await events(page);
     const fire = evs.filter((e) => e.type === 'comboFire').pop();
-    check(`${T}：comboFire「${B.combo}」= 阶段二最大生命 × RULES.comboPct[2]`, fire && fire.name === B.combo && fire.dmg === Math.floor(boss0.maxHp * core.RULES.comboPct[2]), { fire, maxHp: boss0.maxHp });
+    check(`${T}：comboFire「${B.combo}」= 阶段二最大生命 × RULES.comboPct[2] × 招式倍率（v1.8）`, fire && fire.name === B.combo && fire.dmg === Math.floor(boss0.maxHp * core.RULES.comboPct[2] * (fire && fire.kind ? core.RULES.comboKinds[fire.kind].mul : 1)), { fire, maxHp: boss0.maxHp });
     const boss2 = S2.enemies.find((e) => e.id === boss0.id);
-    check(`${T}：首领掉合体技伤害（或被打倒）`, !boss2.alive || boss0.hp - boss2.hp === Math.floor(boss0.maxHp * core.RULES.comboPct[2]), { before: boss0.hp, after: boss2.hp });
+    check(`${T}：首领掉合体技伤害（或被打倒）`, !boss2.alive || boss0.hp - boss2.hp === Math.floor(boss0.maxHp * core.RULES.comboPct[2] * (fire && fire.kind ? core.RULES.comboKinds[fire.kind].mul : 1)), { before: boss0.hp, after: boss2.hp });
     if (T === 'B2c') check('千灯：万家灯火熄灭全部灯', !boss2.alive || boss2.lamps === 0, boss2.lamps);
+    if (fire && fire.kind === 'lock' && boss2.alive) {
+      check(`${T}：星锁打断——"打断！"浮签出现`, await breakSeen);
+      check(`${T}：星锁打断——首领失衡、意图显示「失衡」`, !!boss2.dazed && !!(boss2.intent && boss2.intent.dazed), { dazed: boss2.dazed, intent: boss2.intent });
+    } else await breakSeen;
     // ⑤ 校验和 / 回放
     const log = await page.evaluate(() => window.__ts.log());
     const r = core.createBattle(JSON.parse(JSON.stringify(cfg)));

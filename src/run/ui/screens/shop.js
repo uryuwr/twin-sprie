@@ -11,6 +11,8 @@ import * as flow from '../../flow.js';
 import { ECON } from '../../data/run_data.js';
 import { relicIcon, relicMedal, svg as isvg } from '../../../ui/icons.js';
 import { bustHTML } from '../portraits.js';
+import { itemSlotHTML } from '../../../ui/items.js';   // 星露（v1.8）
+import { offerItem } from '../overlays.js';
 
 const { other, PIDS } = flow;
 const nm = (A, p) => flow.nameOf(A.run, p);
@@ -73,8 +75,13 @@ ${priceTag(removePrice(run, o, o), { off: !!rmSelf })}${btn(`替搭档删 ${remo
     const head = lan
       ? `你付钱 · 点一下 = 想买（${esc(nm(A, t))}看得见），再点 = 买下 · 两人想要同一件时优先星在谁手上谁先买 · 替搭档付钱 ${st.gave[o]}/1`
       : `付钱的人：<b>${esc(nm(A, o))}</b>（点下方头像或 Tab 切换）· 替搭档付钱 ${esc(nm(A, 'p1'))} ${st.gave.p1}/1 · ${esc(nm(A, 'p2'))} ${st.gave.p2}/1`;
+    // 星露（v1.8；形状按方案页：st.items[pid] = [{id, price, sold}]，买 = buy 指令 where 'it' + pid，满了先选替换哪一瓶）：柜台里两人各一行、每行两瓶，点瓶 = 那个人买给自己
+    const itemWares = st.items ? `<span class="ui-vrule"></span><div class="pv-shop-its" data-ts="shopItems">${PIDS.map((p) => `<span class="ui-p3 is-pc ts-${p}"><i class="rn-dot"></i>${esc(nm(A, p))}</span>${(st.items[p] || []).slice(0, 2).map((w, i) => {
+      const P = run.P[p], off = w.sold ? '已售出' : P.gold < w.price ? lack(A, p, w.price) : '';
+      return `<span class="pv-shop-it${w.sold ? ' is-sold' : ''}">${itemSlotHTML(w.id, { pid: p, slot: i, size: 48, act: 'buyItem', off, ts: 'shopItem' })}${w.sold ? '<span class="rn-price is-off"><small>已售出</small></span>' : priceTag(w.price, { off: !!off })}</span>`;
+    }).join('')}`).join('')}</div>` : '';
     const counter = `<div class="rn-counter rn-panel" data-ts="shopCounter"><div class="rn-counter-h"><span class="rn-ptitle">共享柜台</span>${purse(o, 'is-light', 'shopGoldPay')}<span class="rn-dim">${head}</span></div>
-<div class="rn-wares">${st.cc.map((w, i) => ccWare(i, w)).join('')}<span class="ui-vrule"></span>${st.cr.map((w, i) => crWare(i, w)).join('')}${rm}</div></div>`;
+<div class="rn-wares">${st.cc.map((w, i) => ccWare(i, w)).join('')}<span class="ui-vrule"></span>${st.cr.map((w, i) => crWare(i, w)).join('')}${itemWares}${rm}</div></div>`;
     // "离开商队"并进右上一组（topBar o.right）：原来单独放在 y 80，压住 2P 货架栏头的"刷新"（制作人 #4 错位遮盖）
     return `${veil()}${topBar(run, '商店', { right: btn('离开商队', 'leaveShop', null, { kind: 'pri', icon: 'arrowR', cls: 'pv-leave' }) })}
 ${shelf('p1', 56)}${shelf('p2', 824)}${counter}${teamBadges(run, { payer: o })}`;
@@ -83,6 +90,8 @@ ${shelf('p1', 56)}${shelf('p2', 824)}${counter}${teamBadges(run, { payer: o })}`
     op(A, p) { A.run.op = p; A.render(); },
     // 规则在 src/run/commands.js → shop.js（价格、代付上限、合购、删卡、刷新）；局域网的买给搭档 / 合购变成"等对方收下"的报价
     buy(A, a) { const [where, si, payer, to] = a.split(':'); A.cmd({ t: 'buy', pid: payer, where, i: +si, to }); },
+    // 星露：瓶位有空 = 直接买；满了先弹"替换哪一瓶 / 放弃"，选完把 replace 带进 buy 指令
+    buyItem(A, a) { const [p, si] = a.split(':'), w = (A.run.step.items && A.run.step.items[p] || [])[+si]; if (w) offerItem(A, p, w.id, { cmd: { t: 'buy', pid: p, where: 'it' + p, i: +si, to: p } }); },
     want(A, a) { const [where, si, p] = a.split(':'); A.cmd({ t: 'want', pid: p, where, i: +si }); },   // 共享柜台"想买"（局域网；切换）
     cobuy(A, si) { A.cmd({ t: 'cobuy', pid: A.run.op || 'p1', i: +si }); },
     shopRefresh(A, p) { A.cmd({ t: 'shopRefresh', pid: p, who: p }); },

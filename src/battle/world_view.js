@@ -26,7 +26,7 @@ export const ICON_COL = Object.freeze({
   buff: '--buff', str: '--buff', ready: '--buff', debuff: '--debuff', weak: '--debuff', weakNext: '--debuff', vuln: '--debuff', clog: '--debuff',
   special: '--gold-bright', mark: '--gold-bright', energy: '--energy', none: '--text-on-indigo-dim', unknown: '--text-on-indigo-dim',
   burn: '--danger', fixedAim: '--danger', taunt: '--buff', thorns: '--buff', ammo: '--gold-bright', transfer: '--gold-bright',
-  suppressed: '--gold-bright', constHalf: '--gold-bright', constBoard: '--gold-bright', bothHit: '--danger',
+  suppressed: '--gold-bright', ward: '--block', dazed: '--debuff', intercept: '--buff', constHalf: '--gold-bright', constBoard: '--gold-bright', bothHit: '--danger',
   balance: '--buff', lonely: '--buff', high: '--buff', highWind: '--buff', grounded: '--gold-bright', featherFall: '--gold-bright',
   sporePod: '--debuff', sporeOcc: '--debuff',
   soul: '--text-on-indigo-dim', lock: '--text-on-indigo-dim', reveal: '--text-on-indigo-dim', hand: '--text-on-indigo-dim', draw: '--text-on-indigo-dim', discard: '--text-on-indigo-dim', exhaust: '--text-on-indigo-dim',

@@ -33,11 +33,16 @@ export const TIPS = Object.freeze({
   'b.gaze':    { group: '点名', where: 'battle', text: '点名：它这回合要打{who}，线的颜色就是被打的人' },
   'b.sweep':   { group: '横扫', where: 'battle', text: '横扫：所有人都挨打，两个人都要防' },
   'b.unknown': { group: '凝视：？', where: 'battle', text: '凝视：？——出手时才决定打谁，两个人都可能挨打' },
+  'b.charge':  { group: '蓄力', where: 'battle', text: '✦ 蓄力重击！圆章是还剩几轮出手。悬停它的意图牌，看怎么打断或减半' },   // 战斗视觉岗 2026-11-22：第一次遇到蓄力技
   'b.reveal':  { group: '亮牌', where: 'battle', text: '亮牌：把手牌亮给{mate}看（不亮只显示张数），方便商量谁先出' },
   'b.const':   { group: '首领星位盘', where: 'battle', text: '看{board}上的标签出牌，两人按图形配色点满一组就能{form}' },
   'b.link':    { group: '连星', where: 'battle', text: '连成{form}了！看右上角的进度，攒够就能放{combo}' },
   // —— v1.7 构筑成长（卡牌与数值岗 2026-11-21）：上限能抬、溢出成伤害，第一次发生时讲 ——
   'b.capUp':   { group: '破限', where: 'battle', text: '破限！这一场的上限被抬高了，星痕、灼烧能叠得比平时更高' },
+  'b.ward':    { group: '星障', where: 'battle', text: '首领展开了星障，受到的伤害变少。先连星削弱它，再用合体技击碎' },
+  'b.comboKind': { group: '合体技招式', where: 'battle', text: '合体技能攒着！谁点的星多招式就不同：星锁打断大招，焚星让首领易伤，均衡是一记重击' },
+  'b.item':    { group: '星露', where: 'battle', text: '星露：点顶栏的瓶子就能用，不耗能量。选搭档 = 投给他，效果 +50%' },   // v1.8 星露（一次性道具）
+  'b.selfDet': { group: '独奏引爆', where: 'battle', text: '独奏引爆：只有你自己的星痕也能引爆，按一半算、不消耗；引爆搭档的星痕收益更高' },
   'b.spill':   { group: '满溢', where: 'battle', text: '满溢：叠满以后多出来的层数不再作废，直接变成伤害' },
   'b.combo':   { group: '合体技', where: 'battle', text: '点右上角的{combo}攻击首领。单人双控点一次，联机各点一次' },
   // —— 战斗：星魂（第一次有人倒下：热座暂停讲解，联机改成不暂停的气泡）——
@@ -60,7 +65,9 @@ export const TIPS = Object.freeze({
   'r.giftSent': { group: '赠予', where: 'run', text: '送过去啦，{mate}自己决定要不要' },
   'r.clash':    { group: '优先星', where: 'run', text: '撞车啦！优先星在谁手上谁先拿，拿完交给对方' },
   'r.camp':     { group: '守夜 / 共修', where: 'run', text: '守夜：把这次行动让给{mate}。共修：两个人都选才成立' },
+  'r.item':     { group: '星露', where: 'run', text: '星露：胸像旁的小瓶。战斗里点它再选目标；投给{mate}效果 +50%' },   // v1.8 一次性道具（局内 UI 岗 2026-11-22）
   'r.counter':  { group: '共享柜台', where: 'run', text: '柜台的东西两人都能买：先点一下挂"想买"，再点买下；想要同一件时看优先星' },
+  'r.skin':     { group: '星绘卡面', where: 'run', text: '掉了一张星绘卡面！收进星录「卡面收藏」，可以给这张牌换上' },   // 星绘卡面（2026-11-22）：第一次掉落时
 });
 
 /** 局域网里搭档第一次遇到这些概念时，本机的状态胶囊写一行小字（主流程 §9：搭档那边不弹啾比）。 */

@@ -161,6 +161,7 @@ export function statusSig(list) {
 /** 状态值的显示：数字照写；锁定（value = 'p1'|'p2'）画成识别色圆点，不写字。 */
 export function statusValue(it) {
   if (!it) return '';
+  if (it.key === 'ward' && typeof it.value === 'number') return '−' + it.value + '%';   // 星障：受到的伤害 −N%（战斗视觉岗 2026-11-22：读成"减伤百分比"，不是层数）
   if (typeof it.value === 'number') return String(it.value);
   return '';
 }

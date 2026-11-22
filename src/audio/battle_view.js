@@ -190,11 +190,13 @@ export function createRouter(o) {
         case EV_EXTRA.CONST_FORM: litN = Math.max(0, litN - ((ev.cleared && ev.cleared.length) | 0)); P(ev.unlocked && !unlocked ? 'cs.unlock' : 'cs.form', { pan: 0.2 }); unlocked = !!ev.unlocked; break;
         case EV_EXTRA.CONST_RESET: { const n = (ev.lit || []).filter(Boolean).length; if (n < litN) P('cs.fade', { pan: 0.2 }); litN = n; break; }
         case EV_EXTRA.COMBO_READY: P(ev.on ? 'cs.charge' : 'ui.cancel', { pan: ev.pid === 'p2' ? 0.2 : -0.2 }); break;
-        case EV_EXTRA.COMBO_FIRE: comboOn = ev.eid || null; comboKind = ev.kind || 'duo'; if (!q) { P('cs.comboFire'); P('cs.comboTell', { pan: 0 }, 'combo'); } break;
+        case EV_EXTRA.COMBO_FIRE: comboOn = ev.eid || null; comboKind = ev.kind || 'duo'; if (ev.kind) guardSeen = true; if (!q) { P('cs.comboFire'); P('cs.comboTell', { pan: 0 }, 'combo'); } break;
         // v1.8：星障 / 破防 / 失衡 / 攒着的合体技（事件名：主数值岗 2026-11-22）
         case 'ward': P(ev.cause === 'form' ? 'cs.wardChip' : 'cs.wardUp', ev.cause === 'hold' ? { pan: 0.3, gain: 0.7 } : { pan: 0.3 }, 'ward'); break;
         case 'guardBreak': guardSeen = true; P('cs.shieldBreak', { pan: 0.3 }, 'break'); if (ev.vuln) P('cs.expose', { at: 0.3, pan: 0.3 }, 'break'); if (ev.daze) P('cs.daze', { at: 0.32, pan: 0.3 }, 'break'); break;
         case 'dazed': P('cs.daze', { pan: 0.3 }, 'daze'); break;
+        case 'intercept': P('bt.intercept', { pan: -0.1 }, 'intercept'); break;
+        case EV.INTENT_BROKEN: P('bt.blockBreak', { pan: 0.3, gain: 0.9 }, 'break'); P('bt.hitHeavy', { pan: 0.3, gain: 0.7, at: 0.02 }, 'break'); break;   // 蓄力被打断：蓄力光碎掉 + 敌人踉跄   // v1.8 迎击：开枪 + 半路对撞（0.1 s）
         case 'comboHold': P(ev.fade ? 'cs.fade' : 'cs.charge', { pan: 0, gain: ev.fade ? 1 : 0.5 }, 'hold'); break;   // 有合体技切入时由切入接管（预兆在切入收场时放，见 onCutin）
         case EV.BLOCK_RESET: if (!guardSeen && comboOn && ev.targets && ev.targets.indexOf(comboOn) >= 0) { P('cs.shieldBreak', { pan: 0.3 }, 'break'); P('cs.expose', { at: 0.3, pan: 0.3 }, 'break'); } break;
         case EV_EXTRA.CONST_BLOCK: if (ev.cause === 'spore') P('cs.block'); else P('cs.reveal', { gain: 0.7 }); break;

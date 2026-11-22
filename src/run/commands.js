@@ -13,12 +13,14 @@
  *   - 默契暗选：单人只选一次视为默契；局域网两人各自暗选，都选了才翻开。
  * 加新指令：在 H 里加一项 {step, owner, run}；界面 act 里调 A.cmd({t, pid, …})；actOwner() 里登记 act → 谁能点（局域网给搭档的按钮挂 data-off）。 */
 import * as flow from './flow.js';
+import { seeItems } from './codex.js';   // 星录：星露获得记录（只写本机局外进度）
 import { rngOf } from './rng.js';
 import * as SH from './shop.js';
 import { removePrice } from './rules_local.js';
 import { cardName, plainText, transferWhy, forWhy, isCurse, isLinked } from './core_adapter.js';
 import { eventById, resolveEvent, resolveVotes, resolveClaims, needWhy } from './events.js';
 import { ECON } from './data/run_data.js';
+import * as core from '../core/index.js';   // v1.8 星露数据（ITEMS / ITEM_SLOTS）
 import { actOf } from './acts.js';
 import { STORY_CMDS, storySplit } from '../story/cmds.js';
 import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / storyForce / storyVote / storyWheel / storyEnd（剧情演出岗 2026-11-21）
@@ -28,8 +30,9 @@ import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / st
  *  3：剧情演出指令 story*（run.story：看过的段落、选择支、结局投票；剧情演出岗 2026-11-21）。
  *  4：重打本局 rstAsk / rstAns / rstCancel（run.rst 待确认的请求；玩法系统 · 防 SL v1 2026-11-21）。
  *  5：首局第 0 层 step.mine（每人只能挑自己面前的 2 件）、共享柜台"意向 + 优先星"want / 撞车交接（st.want、run.prioOn；玩法系统兼联机岗 2026-11-21）。
- *  6：局域网"替搭档付删卡"改成报价（offers kind rm：对方收下才成交、自己挑删哪张；两人都离店前不回应 = 婉拒；玩法系统兼联机岗 2026-11-21）。 */
-export const RUN_REV = 6;
+ *  6：局域网"替搭档付删卡"改成报价（offers kind rm：对方收下才成交、自己挑删哪张；两人都离店前不回应 = 婉拒；玩法系统兼联机岗 2026-11-21）。
+ *  7：星露（v1.8，卡牌与数值岗 2026-11-22）：itemTake / itemDrop / itemUseOut；奖励 kind 'item'；商店星露货架 buy where 'it' + pid（可带 replace）。 */
+export const RUN_REV = 7;
 
 const { other, PIDS } = flow;
 const isPid = (p) => p === 'p1' || p === 'p2';
@@ -126,16 +129,31 @@ export function pickPair(run, st) {
 export const pairCan = (run, s) => run.P[s.pid].deck.some((x) => !x.up && !isCurse(x.id) && isLinked(x.id));
 
 /* ---------- 收货（商店 / 报价共用） ---------- */
-function deliver(run, w, payer, to, isRelic, fx) {
+function deliver(run, w, payer, to, isRelic, fx, replace) {
+  if (w.item) { putItem(run, to, w.id, replace, fx); return; }   // v1.8 星露（商店货架）
   if (isRelic) flow.addRelic(run, to, flow.relicItem(w.id), fx);
   else { flow.addCard(run, to, w.id); fx.gain(to, payer === to ? '卡牌' : `${nm(run, payer)}付钱的卡牌`, cardName(w.id), plainText(w.id)); }
 }
 const nameFn = (run) => (q) => nm(run, q);
 
+/* ---------- v1.8 星露：拿进瓶位 ---------- */
+const slotsOf = (P) => (Array.isArray(P.items) ? P.items : (P.items = new Array(core.ITEM_SLOTS).fill(null)));
+const okReplace = (r) => r == null || r === -1 || (Number.isInteger(r) && r >= 0 && r < core.ITEM_SLOTS);
+/** 放一瓶进 p 的瓶位：replace = 下标（替换那一瓶）/ null（放进第一个空位，满了进待处理 itemOffer）/ -1（放弃）。 */
+function putItem(run, p, id, replace, fx) {
+  if (replace === -1) { fx.toast(`${nm(run, p)}放弃了星露「${core.ITEMS[id].name}」`); return; }
+  if (replace == null) { flow.gainItem(run, p, id, fx); return; }
+  const P = run.P[p], old = slotsOf(P)[replace];
+  P.items[replace] = id;
+  seeItems([id]);   // 星录获得记录（只写本机局外进度，不碰 run、不耗随机数）
+  fx.toast(`${nm(run, p)}拿到星露「${core.ITEMS[id].name}」${old ? `（换掉了「${core.ITEMS[old].name}」）` : ''}`);
+}
+
 /* ---------- 事件结算 ---------- */
 function resolveEv(run, st, choice, fx) {
   const out = resolveEvent(run, rngOf(run), eventById(st.ev), choice, fx);
   st.res = out.res; st.after = out.after; st.relics = out.relics; st.phase = 'done';
+  if (out.items && out.items.length) st.items = out.items;   // v1.8 星露（事件结果字段 items: [id]）
   st.votes = null; st.secret = null;
 }
 const voteKey = (k, who) => (who ? k + ':' + who : k);
@@ -283,7 +301,7 @@ const H = {
       if (!col || col.locked || !col.recv) return no('没有送来的选项');
       if (col.pick === col.recv.id) return no('已经换成这张了');
       col.pick = col.recv.id; col.done = true;
-      const name = st.kind === 'card' ? cardName(col.recv.id) : (flow.relicItem(col.recv.id) || {}).name || '';
+      const name = st.kind === 'card' ? cardName(col.recv.id) : st.kind === 'item' ? (core.ITEMS[col.recv.id] || {}).name || '' : (flow.relicItem(col.recv.id) || {}).name || '';
       fx.toast(`${nm(run, c.pid)}换成了${nm(run, col.recv.from)}送来的「${name}」`);
       return ok();
     },
@@ -300,6 +318,7 @@ const H = {
           if (col.none || !col.pick || col.pick === 'skip') continue;
           if (col.recv && col.pick === col.recv.id) run.st.giftTaken[p]++;
           if (st.kind === 'card') { flow.addCard(run, p, col.pick, flow.rewardUp(st, p, col.pick)); fx.gain(p, col.recv && col.pick === col.recv.id ? `${nm(run, other(p))}送的卡牌` : '卡牌', cardName(col.pick), plainText(col.pick)); }
+          else if (st.kind === 'item') flow.gainItem(run, p, col.pick, fx);   // v1.8 星露（满了进待处理，界面再弹替换）
           else flow.addRelic(run, p, flow.relicItem(col.pick), fx);
         }
         flow.nextStep(run);
@@ -411,14 +430,15 @@ const H = {
       if (why) return no(why);
       if (net(run) && to !== payer) {
         // 局域网：买给搭档 = 报价，对方点"收下"才扣钱入组（局内流程 §3.1）
-        const w = SH.payPrice(run, (c.where === 'cc' ? st.cc : c.where === 'cr' ? st.cr : st.shelf[c.where.slice(2)])[c.i], payer);
+        const w = SH.payPrice(run, (c.where === 'cc' ? st.cc : c.where === 'cr' ? st.cr : SH.isItemWhere(c.where) ? st.items[c.where.slice(2)] : st.shelf[c.where.slice(2)])[c.i], payer);
         offer(st, { kind: 'buy', where: c.where, i: c.i, from: payer, to, price: w });
         fx.toast(`${nm(run, payer)}想送给${nm(run, to)}一件商品（${w}）：等对方收下`);
         return ok();
       }
+      if (SH.isItemWhere(c.where) && !okReplace(c.replace)) return no('瓶位不对');
       const r = SH.buy(run, st, c.where, c.i, payer, to, nameFn(run));
       if (!r.ok) return no(r.why);
-      deliver(run, r.w, payer, to, r.isRelic, fx);
+      deliver(run, r.w, payer, to, r.isRelic, fx, c.replace);
       if (r.clash) fx.toast(`撞车：两人都想买，${nm(run, payer)}持优先星先买下；优先星交给${nm(run, other(payer))}`);
       return ok();
     },
@@ -779,6 +799,64 @@ const H = {
       const r = c.res;
       if (!r || typeof r.won !== 'boolean' || !r.hp || !r.down || !r.passed) return no('战果不完整');
       if (r.won) flow.battleWon(run, r, fx); else flow.finishRun(run, false);
+      return ok();
+    },
+  },
+
+  /* —— v1.8 星露（任何步骤都能发；局域网只能给自己的瓶位下指令） —— */
+  // 拿星露：当前奖励（kind 'item'）里自己这一栏的选项 / 送来的，或待处理的（拿到时瓶位满）。replace = 下标替换 / 省略 = 放进空位 / -1 = 放弃
+  itemTake: {
+    step: '*', shared: true, owner: (run, c) => c.pid,
+    run(run, c, st, fx) {
+      const p = c.pid;
+      if (!isPid(p) || typeof c.id !== 'string' || !core.ITEMS[c.id]) return no('没有这瓶星露');
+      if (!okReplace(c.replace)) return no('瓶位不对');
+      const P = run.P[p], items = slotsOf(P);
+      let src = null;
+      if (st && st.t === 'reward' && st.kind === 'item') {
+        const col = st.cols[p];
+        if (col && !col.locked && (col.opts.some((x) => x.id === c.id && !x.gave) || (col.recv && col.recv.id === c.id))) src = 'reward';
+      }
+      if (!src && (P.itemOffer || []).includes(c.id)) src = 'offer';
+      if (!src) return no('没有待拿的这瓶星露');
+      if (c.replace == null && !items.includes(null)) return no('瓶位满了：选一瓶替换，或放弃');
+      putItem(run, p, c.id, c.replace == null ? items.indexOf(null) : c.replace, fx);
+      if (src === 'reward') {
+        const col = st.cols[p];
+        if (col.recv && col.recv.id === c.id && c.replace !== -1) run.st.giftTaken[p]++;
+        col.pick = c.replace === -1 ? 'skip' : c.id; col.done = true; col.locked = true;
+        unbar(run, st, p);
+      } else P.itemOffer.splice(P.itemOffer.indexOf(c.id), 1);
+      return ok();
+    },
+  },
+  itemDrop: {
+    step: '*', shared: true, owner: (run, c) => c.pid,
+    run(run, c, st, fx) {
+      const p = c.pid;
+      if (!isPid(p) || !Number.isInteger(c.slot)) return no('瓶位不对');
+      if (run.step && run.step.t === 'battle') return no('战斗中的星露在战斗里丢不了：打完这一场再说');
+      const items = slotsOf(run.P[p]), id = items[c.slot];
+      if (!id) return no('这个瓶位是空的');
+      items[c.slot] = null;
+      fx.toast(`${nm(run, p)}丢掉了星露「${core.ITEMS[id].name}」`);
+      return ok();
+    },
+  },
+  // 战斗外用星露：只能用 outOfBattle 的（回光星露）；target = 自己或搭档（投给搭档 +50%）
+  itemUseOut: {
+    step: '*', shared: true, owner: (run, c) => c.pid,
+    run(run, c, st, fx) {
+      const p = c.pid;
+      if (!isPid(p) || !Number.isInteger(c.slot)) return no('瓶位不对');
+      if (run.step && run.step.t === 'battle') return no('战斗中请在战斗里用');
+      const items = slotsOf(run.P[p]), id = items[c.slot], it = id ? core.ITEMS[id] : null;
+      if (!it) return no('这个瓶位是空的');
+      if (!it.outOfBattle) return no('这瓶星露只能在战斗里用');
+      if (!isPid(c.target)) return no('选自己或搭档');
+      const fxv = core.itemFx(id, c.target !== p), T = run.P[c.target];
+      items[c.slot] = null;
+      if (fxv.heal) { const h = Math.max(0, Math.min(fxv.heal, T.maxHp - T.hp)); T.hp += h; T.hpLog.push(T.hp); fx.toast(`${nm(run, p)}用了「${it.name}」：${nm(run, c.target)}回复 ${h} 生命`); }
       return ok();
     },
   },

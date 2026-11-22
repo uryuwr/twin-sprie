@@ -11,6 +11,9 @@ import { PALETTE } from '../../../render/palette_data.js';
 import { makeNoise, parseColor } from '../../../render/palette.js';
 import { PAINT, BG_PX, glyphsOf, setGlyphColors } from './glyphs.js';
 import { setIllustRows, ILLUST } from './illust.js';
+import { ELEMENT_TOKENS } from './elements.js';
+import { rampFromColors } from './illust_kit.js';
+import { glyphFor } from './glyphs.js';
 import { paletteFromTokens, VFX_TOKEN_KEYS } from '../../../render/vfx.js';
 import { rowsFromPalette } from '../../../render/fx2/palette.js';
 import { FIGURES } from './figures.js';
@@ -174,7 +177,10 @@ async function run(o) {
   };
   // 程序插画（illust*.js）的颜色 = 特效 v2 的渐变条（fx2 rowsFromPalette，令牌 --fx-* / --ch-lutia-* 等现算），和战斗特效同源
   LATE.rows = rowsFromPalette(paletteFromTokens(Object.fromEntries(Object.values(VFX_TOKEN_KEYS).map((k) => [k, tok(k)])), parseColor));
-  setIllustRows(LATE.rows);
+  // 角色元素色板（elements.js ELEMENT_TOKENS：tokens.css 的亮 / 中 / 暗三档）→ 扩展渐变条，接在 fx2 的 16 行后面；行名 → 行号主线程和 Worker 一致
+  LATE.names = {};
+  for (const [name, [t1, t2, t3]] of Object.entries(ELEMENT_TOKENS)) { LATE.names[name] = LATE.rows.length; LATE.rows.push(rampFromColors(col(tok(t1), G.thread), col(tok(t2), G.thread), col(tok(t3), G.deep))); }
+  setIllustRows(LATE.rows, LATE.names);
   setGlyphColors(LATE.gcol = {
     core: G.core, thread: G.thread, gold: G.gold, main: G.main,
     ink: tok('--indigo'), ink0: tok('--space-0'), ind2: tok('--indigo-2'), goldB: tok('--gold-bright'), block: tok('--block'),
@@ -202,7 +208,7 @@ async function run(o) {
   for (const type of Object.keys(BG_TYPE)) for (const tier of tiers) {
     const k = bgKey(type, tier), cv = draw(type, tier, k);
     bgCv[k] = cv;
-    jobs.push(toURL(cv).then((u) => { if (u) rules.push(`.ts-card-bgl[data-k="${k}"]{background-image:url("${u}")}`); }));
+    jobs.push(toURL(cv).then((u) => { if (u) { if (LATE.style) addRule(k, u); else rules.push(`.ts-card-bgl[data-k="${k}"]{background-image:url("${u}")}`); } }));
   }
   if (G2) G2.free();   // 背景画完立即释放 GPU 上下文（之后的程序卡图只用 2D 画布）
   await step();
@@ -215,10 +221,12 @@ async function run(o) {
       if (!PAINT[g]) continue;
       const tier = tierOf(c.rarity), k = glyphKey(g, c.type, tier);
       const j = all.get(k) || { k, id, g, tier, bk: bgKey(BG_TYPE[c.type] ? c.type : 'skill', tier), first: false };
-      if (pri.has(id)) j.first = true;
+      const ow = (/@(\w+)$/.exec(g) || [])[1];   // 三人共有牌的生成键带出牌人：首批只烘 firstChars 里的人
+      if (pri.has(id) && (!ow || !o.firstChars || o.firstChars.includes(ow))) j.first = true;
       all.set(k, j);
     }
   }
+  LATE.cards = o.CARDS || {}; LATE.tierOf = tierOf; LATE.keepBg = !!o.keepBg;
   LATE.doc = doc; LATE.bgCv = bgCv; LATE.rules = rules; LATE.left = all.size; LATE.allJobs = all;
   LATE.stats = { mode: 'worker', left: all.size, worker: 0, workerMaxMs: 0, idle: 0, sync: 0, flush: 0, slices: 0, maxSlice: 0, maxJob: 0, done: false };
   const firstJobs = [...all.values()].filter((j) => j.first), restJobs = [...all.values()].filter((j) => !j.first);
@@ -230,14 +238,17 @@ async function run(o) {
     jobs.push(toURL(cv).then((u) => emit(j.k, u)));
     if (performance.now() - tStep > 24) await step();
   }
-  LATE.queue.push(...restJobs);
+  if (o.late !== false) LATE.queue.push(...restJobs);   // late: false = 对比页 / 预览页只要背景，不做后台烘焙
+  else { LATE.left = 0; for (const j of restJobs) LATE.done.add(j.k); }
   const tGlyph = performance.now() - tGL0 - tInit - tBg;
   // 3) 人物卡图：离线烘好的 webp
   const figUrl = o.figureUrl || ((file) => '/assets/cards/' + file);
   let nFig = 0;
   for (const id of Object.keys(BAKED)) { if (!FIGURES[id]) continue; rules.push(`.ts-card-figl[data-k="${id}"]{background-image:url("${figUrl(BAKED[id].file)}")}`); nFig++; }
   const tDraw = performance.now() - t0;
-  await Promise.all(jobs);
+  // 不等编码：画完就插样式表、放行 __ready；背景与首批的 webp 编码在后台完成后逐条 insertRule（几百毫秒内到齐，之前显示靛色兜底）
+  const tEnc0 = performance.now();
+  Promise.all(jobs).then(() => { if (LATE.stats) LATE.stats.encMs = Math.round(performance.now() - tEnc0); });
   let st = doc.getElementById('ts-card-art');
   if (!st) { st = doc.createElement('style'); st.id = 'ts-card-art'; doc.head.appendChild(st); }
   st.textContent = rules.join('\n');
@@ -283,7 +294,7 @@ async function startWorker(w, bgCv) {
     };
     w.onerror = (e) => { (globalThis.__errors || (globalThis.__errors = [])).push('卡图 Worker 出错：' + ((e && e.message) || e)); workerFailed(); };
     LATE.worker = w;
-    w.postMessage({ t: 'init', bgs, rows: LATE.rows, gcol: LATE.gcol, px: BG_PX }, Object.values(bgs));
+    w.postMessage({ t: 'init', bgs, rows: LATE.rows, names: LATE.names, gcol: LATE.gcol, px: BG_PX }, Object.values(bgs));
     for (const j of pendingJobs()) w.postMessage({ t: 'job', j });
     LATE.queue.length = 0;
   } catch (e) { try { w.terminate(); } catch (e2) { /* 忽略 */ } LATE.worker = null; return false; }
@@ -316,7 +327,8 @@ function addRule(k, u) {
 }
 function finishLate() {
   if (LATE.worker) { try { LATE.worker.terminate(); } catch (e) { /* 忽略 */ } LATE.worker = null; }
-  LATE.bgCv = null; LATE.queue.length = 0;
+  if (!LATE.keepBg) LATE.bgCv = null;
+  LATE.queue.length = 0;
   if (LATE.stats) { LATE.stats.done = true; LATE.stats.left = 0; }
 }
 /** 剩下的还没烘的（跳过已经到手的）。 */
@@ -369,4 +381,11 @@ function flushAll() {
   finishLate();
 }
 /** 测试 / 调试用：后台烘焙是否已经结束（不触发烘焙）。 */
-export function cardArtSettled() { return !LATE.bgCv; }
+export function cardArtSettled() { return !!(LATE.stats && LATE.stats.done); }
+/** 预览 / 对比页用：在背景拷贝上同步画一张卡的程序卡面（prepareCardArt 时要传 keepBg: true）。char = 出牌人（三人共有的牌按它）。 */
+export function paintCardArt(id, char) {
+  const c = LATE.cards && LATE.cards[id], g = glyphFor(id, char);
+  if (!LATE.bgCv || !c || !g || !PAINT[g]) return null;
+  const tier = LATE.tierOf(c.rarity);
+  return paintJob({ k: g, id, g, tier, bk: bgKey(BG_TYPE[c.type] ? c.type : 'skill', tier) });
+}

@@ -795,6 +795,13 @@ atk({ id: 'bt.pierce', rev: 'room', label: '突刺', dur: 0.45, loud: -18, jit: 
   K.whoosh(o, { t, len: 0.12, amp: 0.4, f0: 2000, f1: 7000, q: 2, peak: 0.1 });
   K.tone(o, { t, f: N(7), f1: N(19), gt: 0.06, type: 'sawtooth', amp: 0.08, a: 0.001, tau: 0.04 });
 });
+atk({ id: 'bt.intercept', rev: 'room', label: '菲尔 · 迎击（开枪 + 半路对撞）', dur: 0.7, loud: -16, jit: 0.3, group: 'intercept', max: 2 }, (K, T, t) => {   // v1.8（特效美术 2026-11-22）
+  shot(K, T, t, -0.2, 0.5, 1);
+  const o = K.bus(0, 0.25);
+  K.crack(o, t + 0.1, 0.4);
+  K.thump(o, { t: t + 0.1, f0: 220, f1: 90, len: 0.22, amp: 0.5 });
+  K.whoosh(o, { t: t + 0.1, len: 0.25, amp: 0.25, f0: 4000, f1: 900, q: 1.4, peak: 0.1 });
+});
 atk({ id: 'bt.bash', rev: 'room', label: '盾击', dur: 0.6, loud: -16, jit: 0.4 }, (K, T, t) => {
   const o = K.bus(0.1, 0.2);
   K.thump(o, { t, f0: 180, f1: 60, len: 0.3, amp: 0.8 });

@@ -20,6 +20,9 @@ export function pickRunTip(q, c) {
   const want = (id) => store.want(id);
   // 优先星第一次出现（第一次真撞车之后头像上常驻）：出现的那一刻就是该讲的时候
   if ((c.screen === 'box' || c.screen === 'shop' || c.screen === 'map') && want('r.clash') && q('[data-ts="prioStar"]')) return { id: 'r.clash', sel: '[data-ts="prioStar"]' };
+  // 星露（v1.8）：第一次身上有星露时（地图 / 局内各页的顶栏瓶位），指一下瓶位
+  const itSel = '[data-ts="itemSlots"] [data-ts="itemSlot"][data-id]';
+  if (!c.plan && want('r.item') && q(itSel)) return { id: 'r.item', sel: itSel };
   if (c.screen === 'map') {
     if (c.plan) { if (want('r.plan') && q('.sm-chips .sm-chip')) return { id: 'r.plan', sel: '.sm-chips' }; return null; }
     if (c.lan && c.split) {
@@ -42,6 +45,7 @@ export function pickRunTip(q, c) {
     for (const p of c.mine) { const sel = `[data-act="camp"][data-arg="${p}:watch"]`; if (q(sel)) return { id: 'r.camp', sel, pid: p }; }
     return null;
   }
+  if (c.screen === 'reward' && want('r.skin') && q('[data-ts="skinDrop"]')) return { id: 'r.skin', sel: '[data-ts="skinDrop"] .sk-dcard' };   // 星绘卡面第一次掉落：比赠予 / 星座先讲（少见）
   if (c.screen === 'reward' || c.screen === 'shop') {
     for (const p of c.mine) {
       if (c.screen === 'reward') {

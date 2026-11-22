@@ -76,6 +76,33 @@ export function seeEnemies(keys) {
 }
 /** 记录过的敌人键（Set）。 */
 export function seenEnemies() { const m = readMeta(); return new Set(m && m.codex && Array.isArray(m.codex.en) ? m.codex.en : []); }
+/** 星露获得记录（v1.8；星录「星露」页 src/menu/codex_items.js）：真正放进瓶位才算获得（flow.gainItem 放进空瓶位、commands.putItem 替换一瓶），
+ *  记进 codex.it（去重）与 codex.ic[id] 次数。局域网两端都执行同一条局内指令，各自写本机局外存档（和卡牌 / 敌人记录同一口径）。返回新记下的 id。 */
+export function seeItems(ids) {
+  if (!ids || !ids.length) return [];
+  const m = readMeta();
+  if (!m) return [];
+  const old = m.codex && Array.isArray(m.codex.it) ? m.codex.it : [];
+  const ic = Object.assign({}, m.codex && m.codex.ic && typeof m.codex.ic === 'object' ? m.codex.ic : {});
+  const have = new Set(old), fresh = [];
+  let any = false;
+  for (const id of ids) {
+    if (!core.ITEMS || !core.ITEMS[id]) continue;
+    any = true; ic[id] = (ic[id] | 0) + 1;
+    if (!have.has(id)) { have.add(id); fresh.push(id); }
+  }
+  if (!any) return [];
+  m.codex = Object.assign({ v: 1, ids: idsOf(m) }, m.codex, { it: [...have], ic });
+  try { store().setItem(META_KEY, JSON.stringify(m)); } catch (e) { /* 忽略 */ }
+  return fresh;
+}
+/** 获得过的星露（Set；?codex=all 时为全部）。 */
+export function seenItems() {
+  if (codexAllFlag()) return new Set(core.ITEM_IDS || []);
+  const m = readMeta(); return new Set(m && m.codex && Array.isArray(m.codex.it) ? m.codex.it : []);
+}
+/** 星露获得次数 { id: 次数 }。 */
+export function itemCounts() { const m = readMeta(); const ic = m && m.codex && m.codex.ic; return ic && typeof ic === 'object' ? Object.assign({}, ic) : {}; }
 /** 击败次数 { 敌人键: 次数 }（旧存档只有 en、没有 kc 时为空对象；界面按"见过 = 至少 1 次"兜底）。 */
 export function enemyKills() { const m = readMeta(); const kc = m && m.codex && m.codex.kc; return kc && typeof kc === 'object' ? Object.assign({}, kc) : {}; }
 /** 清空星录（测试 / 调试用；"清空局外进度"会连同整份 meta 一起清掉）。 */
@@ -100,7 +127,9 @@ export function unlockedSet() {
 export function codexTabs() {
   const ch = (k) => ({ k, kind: 'char', name: core.CHARACTERS[k] ? core.CHARACTERS[k].name : k, locked: !(core.CHARACTERS[k] && core.CHARACTERS[k].poolReady) });
   return [ch('lutia'), ch('gunner'), ch('nova'), { k: 'common', kind: 'common', name: '通用', locked: false }, { k: 'duo', kind: 'duo', name: '双人', locked: false },
-    { k: 'enemy', kind: 'enemy', name: '敌人', locked: false }];   // 敌人页（2026-11-21）：数据 codex_enemies.js，界面 menu/codex_enemy.js；不进卡牌合计
+    { k: 'items', kind: 'items', name: '星露', locked: false },   // 星露（v1.8 一次性道具，2026-11-22）：界面 menu/codex_items.js；不进卡牌合计
+    { k: 'enemy', kind: 'enemy', name: '敌人', locked: false },   // 敌人页（2026-11-21）：数据 codex_enemies.js，界面 menu/codex_enemy.js；不进卡牌合计
+    { k: 'skins', kind: 'skins', name: '卡面收藏', locked: false }];   // 星绘卡面收藏（2026-11-22）：规则 run/skins.js，界面 menu/codex_skins.js；不进卡牌合计
 }
 export const tabOf = (k) => codexTabs().find((t) => t.k === k) || null;
 
@@ -161,7 +190,7 @@ export function progressOf(ids, unlocked) {
 export function codexSummary(unlocked) {
   const u = unlocked || unlockedSet();
   let got = 0, total = 0;
-  for (const t of codexTabs()) { if (t.locked || t.kind === 'enemy') continue; const p = progressOf(tabCards(t.k), u); got += p.got; total += p.total; }   // 卡牌合计（敌人另算：codex_enemies.enemyProgress）
+  for (const t of codexTabs()) { if (t.locked || t.kind === 'enemy' || t.kind === 'skins' || t.kind === 'items') continue; const p = progressOf(tabCards(t.k), u); got += p.got; total += p.total; }   // 卡牌合计（敌人另算：codex_enemies.enemyProgress）
   return { got, total };
 }
 

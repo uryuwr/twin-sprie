@@ -2,6 +2,8 @@
  * 三种双人结构三种版式（主流程 §7）：各自决定 = 两栏（奖励）；共享桌面 = 一排物件 + 归属（星匣）；共同决定 = 单列（事件，见 camp_event.js）。
  * 单人双控口径（主流程 §3）：星匣直接给两人各分一件；奖励两栏都能操作，"送给 X"= 成为对方的第 4 个选项；选择到"继续"前都能改，继续时才入组。 */
 import { esc, btn, ic, cardHTML, relicHTML, topBar, teamBadges, nameChip, charName, pagerHTML } from '../widgets.js';
+import { itemCardHTML, itemDef } from '../../../ui/items.js';   // 星露（v1.8）
+import { offerItem } from '../overlays.js';   // 星露：拿取 / 满了替换
 import { cardDef, cardName, relicDef, isCurse, isLinked, transferWhy, plainText } from '../../core_adapter.js';
 import * as flow from '../../flow.js';
 import { actOf } from '../../acts.js';
@@ -12,7 +14,8 @@ import { chestMarkup, chestAnimate } from '../chest_fx.js';   // 宝箱双锁的
 import { svg as isvg, relicIcon, relicFrame, rarityTier } from '../../../ui/icons.js';
 import { CHARS, ECON } from '../../data/run_data.js';
 import { ENDING_NAME } from '../../../story/gate.js';   // 结算页写结局名（剧情演出岗 2026-11-21）
-import { resultAccountHTML, ascWormNote } from '../../../menu/meta_screen.js';   // 结算「账」：星图点明细、进阶加成、新解锁（局外成长岗 2026-11-21）
+import { resultAccountHTML, ascWormNote } from '../../../menu/meta_screen.js';
+import { claimForScreen, skinDropHTML, playSkinDrop } from '../skin_ui.js';   // 星绘卡面（局外收藏）掉落演出（2026-11-22）   // 结算「账」：星图点明细、进阶加成、新解锁（局外成长岗 2026-11-21）
 
 const { other, PIDS } = flow;
 const nm = (A, p) => flow.nameOf(A.run, p);
@@ -67,14 +70,15 @@ export const box = {
 export const reward = {
   render(A) {
     const run = A.run, st = run.step, L = st.kind === 'card';
-    const item = (id, p, owner, given) => (L ? cardHTML(id, flow.rewardUp(st, owner || p, id), { for: p, cst: !given }) : relicHTML(flow.relicItem(id), { cls: 'is-card' }));   // 第二幕起有已升级的奖励卡
-    const unit = L ? '张' : '件';
+    const IT = st.kind === 'item';   // 星露奖励（v1.8，形状按方案页：kind 'item'、cols[pid].opts = [{id}]；拿取 / 满了替换走 itemTake，规则在 commands.js）
+    const item = (id, p, owner, given) => (L ? cardHTML(id, flow.rewardUp(st, owner || p, id), { for: p, cst: !given }) : IT ? itemCardHTML(id, { pid: p }) : relicHTML(flow.relicItem(id), { cls: 'is-card' }));   // 第二幕起有已升级的奖励卡
+    const unit = L ? '张' : IT ? '瓶' : '件';
     // UI 视觉系统 v2：卡直接放在场景上；点卡 = 选（再点取消）；"送给搭档"只在悬停 / 聚焦时出现；第 4 格只在真有赠予时出现
-    const okMark = `<span class="rn-slot-ok"><span class="rn-okc">${ic('check', 16)}</span>已选 · 再点取消</span>`;
+    const okMark = `<span class="rn-slot-ok"><span class="rn-okc">${ic('check', 16)}</span>${IT ? '已收下（放进瓶位）' : '已选 · 再点取消'}</span>`;   // 星露拿了就进瓶位，不能再改
     const col = (p, x) => {
       const c = st.cols[p], o = other(p), c2 = st.cols[o];
-      const pickedName = c.pick && c.pick !== 'skip' ? (L ? cardName(c.pick) : (relicDef(c.pick) || {}).name) : '';
-      const status = c.none ? '本次没有奖励' : c.done ? (c.pick === 'skip' ? '已跳过' : '已选：' + pickedName) + ' · 继续前可改' : `选 1 ${unit}，或跳过`;
+      const pickedName = c.pick && c.pick !== 'skip' ? (L ? cardName(c.pick) : IT ? (itemDef(c.pick) || {}).name || '' : (relicDef(c.pick) || {}).name) : '';   // 星露：名字读 ui/items.js（星露主数值岗 P4 补：选中后状态行不出 undefined）
+      const status = c.none ? '本次没有奖励' : c.done ? (c.pick === 'skip' ? '已跳过' : (IT ? '已收下：' : '已选：') + pickedName) + (IT ? '' : ' · 继续前可改') : IT ? '点星露收下（瓶位满了会让你选换哪一瓶），或跳过' : `选 1 ${unit}，或跳过`;
       const gaveAny = c.opts.some((y) => y.gave);
       const slots = c.opts.map((x, i) => {
         if (x.gave) {
@@ -98,11 +102,17 @@ export const reward = {
     const ready = PIDS.every((p) => st.cols[p].done || st.cols[p].none);
     const waiting = PIDS.filter((p) => !st.cols[p].done && !st.cols[p].none).map((p) => nm(A, p)).join('、');
     return `${veil()}${topBar(run, '战后奖励')}<div class="rn-rw-title"><b>${esc(st.title)}</b><i>${st.gold ? `金币 <span class="rn-num">+${st.gold}</span> 已入账（两人同额）` : `各自选 1 ${unit}`}</i></div>
-${col('p1', 56)}${col('p2', 824)}<div class="rn-foot" style="top:640px">${btn('继续', 'rnext', null, { kind: 'pri', off: ready ? '' : `${waiting}还没选：选一${unit}或跳过` })}</div>${teamBadges(run)}`;
+${col('p1', 56)}${col('p2', 824)}<div class="rn-foot" style="top:640px">${btn('继续', 'rnext', null, { kind: 'pri', off: ready ? '' : `${waiting}还没选：选一${unit}或跳过` })}</div>${skinDropHTML(claimForScreen(A))}${teamBadges(run)}`;   // 星绘卡面：精英 / 首领胜利后本机领一次（src/run/skins.js），底部居中一块获得演出
   },
+  after(A, el) { playSkinDrop(A, el); },   // 星绘卡面获得演出：翻卡 + 品级光，一次性、每把钥匙只播一次
   act: {
     // 规则在 src/run/commands.js（选择到屏障前都能改；局域网每人点一次"继续"，两人都点才入组）
-    rpick(A, a) { const [p, ref] = a.split(':'); A.cmd({ t: 'rpick', pid: p, who: p, ref: ref === 'r' ? 'r' : +ref }); },
+    rpick(A, a) {
+      const [p, ref] = a.split(':'), st = A.step ? A.step() : A.run.step;
+      // 星露奖励（v1.8）：点 = 收下（itemTake）；瓶位满了先弹"替换哪一瓶 / 放弃"（overlays.offerItem）
+      if (st && st.kind === 'item') { const c = st.cols[p], x = ref === 'r' ? c.recv : c.opts[+ref]; if (c.locked) { A.toast('这一栏已经收下了', true); return; } if (x) offerItem(A, p, x.id); return; }
+      A.cmd({ t: 'rpick', pid: p, who: p, ref: ref === 'r' ? 'r' : +ref });
+    },
     rskip(A, p) { A.cmd({ t: 'rskip', pid: p, who: p }); },
     rgift(A, a) { const [p, si] = a.split(':'); A.cmd({ t: 'rgift', pid: p, who: p, i: +si }); },
     ungift(A, p) { A.cmd({ t: 'ungift', pid: p, who: p }); },

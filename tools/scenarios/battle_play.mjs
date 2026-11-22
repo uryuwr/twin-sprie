@@ -12,6 +12,7 @@
  *   F 胜负：speed 0 自动打到胜利 → 结算面板、600ms 内点"下一场"无效、之后有效（H2、seed+1、地址栏更新）；
  *     H2 只结束回合直到失败 → 失败面板 → "再来一场"（同遭遇、seed+1）
  */
+import { planBoss } from '../integ/boss_plan.mjs';
 import {
   check, warn, summary, watchConsole, checkErrors, open, idle, state, vmOf, events, evCount, send, rectOf, visible,
   hitPoint, hoverSel, clickSel, d2c, park, cardSel, hitSel, trapSel, uidOf, sampStart, sampStop, waitCond, worldItems, worldPoint, battleBarAudit,
@@ -405,6 +406,40 @@ export default async function (page, c) {
     check('点遗物章 → 行囊（那个人的遗物页）', !!ov && ov.t === 'deck' && ov.pid === 'p2' && ov.tab === 'relic', ov);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
+  }
+
+  /* ---------------- H 首领星位盘面板（v1.8 配色条 / 现在会放的招式 / 换招 / 可保留回合；局内 UI 岗按 v2 重排）+ 星露瓶位 ---------------- */
+  {
+    await page.evaluate(() => window.__run.quickBattle('B1', { kind: 'boss', seed: 1 }));
+    await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().enc === 'B1', null, { timeout: 30000 });
+    await page.evaluate(() => window.__ts.speed(0));
+    await idle(page);
+    const cfg0 = await page.evaluate(() => window.__ts.config());
+    let seed = 5, P = null;
+    for (let s = 5; s < 60; s++) { const q = planBoss(Object.assign({}, cfg0, { seed: s, hp: { p1: 400, p2: 400 } }), { until: 'unlock' }); if (q.at.open > 0 && q.at.unlock > q.at.open) { seed = s; break; } }
+    await page.evaluate((seed) => window.__ts.restart({ hp: { p1: 400, p2: 400 }, seed }), seed);
+    await idle(page);
+    P = planBoss(await page.evaluate(() => window.__ts.config()), { until: 'unlock' });
+    const bad = await page.evaluate(async (cmds) => { for (let i = 0; i < cmds.length; i++) { const r = window.__ts.dispatch(cmds[i]); await window.__ts.idle(); if (!r || r.ok === false) return { i, r }; } return null; }, P.cmds.slice(0, P.at.unlock));
+    check('首领：回放到合体技解锁', !bad && P.at.unlock > P.at.open, { bad, at: P.at });
+    await page.evaluate(() => window.__ts.speed(1));
+    await idle(page);
+    await page.waitForTimeout(400);
+    const k = await page.evaluate(() => {
+      const st = document.getElementById('ts-stage').getBoundingClientRect(), z = st.width / 1600;
+      const R = (e) => { const r = e.getBoundingClientRect(); return { l: (r.left - st.left) / z, t: (r.top - st.top) / z, r: (r.right - st.left) / z, b: (r.bottom - st.top) / z }; };
+      const pn = document.querySelector('[data-ts="constPanel"]'), kd = document.querySelector('[data-ts="comboKind"]');
+      const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+      const spill = pn ? [...pn.querySelectorAll('*')].filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && (e.scrollWidth > e.clientWidth + 1 || R(e).r > R(pn).r + 0.5)).map((e) => e.className + ':' + e.textContent.slice(0, 20)) : ['no panel'];
+      const small = pn ? [...pn.querySelectorAll('*')].filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15).map((e) => e.textContent.slice(0, 12)) : [];
+      const glyph = pn ? /[●○◆◇■□]/.test(pn.textContent) : true;
+      return { panel: pn && vis(pn) ? R(pn) : null, kind: vis(kd), pips: [...document.querySelectorAll('[data-ts="comboTally"]')].map((e) => e.dataset.pid + ':' + e.querySelectorAll('i').length + (e.textContent || '')), now: (document.querySelector('.ts-const-now') || {}).textContent || '', spill, small, glyph };
+    });
+    check('星位盘面板：配色条（两人各一段识别色星点）+ "现在会放 · 招式"，不用字符当图标', k.kind && k.pips.length === 2 && /现在会放/.test(k.now) && !k.glyph, k);
+    check('星位盘面板：文字不出面板、字号 ≥ 15、面板在舞台内且不压到手牌（底 ≤ 560）', !!k.panel && !k.spill.length && !k.small.length && k.panel.r <= 1600 && k.panel.b <= 560, k);
+    await c.shot('19_const_panel');
+    const sl = await page.evaluate(() => [...document.querySelectorAll('[data-ts="runBattleBar"] [data-ts="itemSlots"]')].map((g) => g.querySelectorAll('[data-ts="itemSlot"]').length));
+    check('首领战顶栏：两人各 2 个星露瓶位', sl.join() === '2,2', sl);
   }
 
   await checkErrors(page, 'battle_play');

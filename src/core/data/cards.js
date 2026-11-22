@@ -109,6 +109,9 @@ function deriveKw(c) {
   if (c.fuse) add('fuse');
   if (c.drawMark || c.drawDet || c.allyDrawDet) add('seek');
   if (c.detEach) add('chainDet');
+  if (c.detCapUp || c.keepBlock) add('capUp');   // v1.8：引爆次数上限 / 格挡保留上限也是破限
+  if (c.intercept || c.interceptTurn || c.plusPerIntercept) add('intercept');
+  if (c.grow) add('grow');
   return k;
 }
 
@@ -218,6 +221,11 @@ const LUTIA = {   // v1.3：28 = 普通 15 / 罕见 9 / 稀有 4
   starKeep:     L({ id: 'starKeep',     name: '星河不息', type: 'power',  rarity: 'rare', pool: 'T3', cost: 1, target: 'none', power: true, markKeep: 2, up: { cost: 0 } }),
   oathCrown:    L({ id: 'oathCrown',    name: '万星守誓', type: 'skill',  rarity: 'rare', pool: 'T3', cost: 2, target: 'self', block: 12, taunt: 2, thorns: 3, up: { block: 16, thorns: 4 } }),
   heavenFall:   L({ id: 'heavenFall',   name: '回天星陨', type: 'attack', rarity: 'rare', pool: 'T3', cost: 3, target: 'enemy', dmg: 18, det: 6, echoAll: true, up: { dmg: 24 } }),
+  // —— v1.8 构筑改版（卡牌与数值岗 2026-11-22，design/构筑改版_v1.8.html）：上限手段补缺 + 第一幕的剑技终结牌（制作人：露缇亚的华丽攻击要和菲尔对等）——
+  starRule:     L({ id: 'starRule',     name: '星律',     type: 'power',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'none', power: true, capEnergy: 1, up: { cost: 0 } }),   // L1 小回能：每回合第一次刻到上限 +1 能量
+  starBastion:  L({ id: 'starBastion',  name: '星垣',     type: 'power',  rarity: 'uncommon', pool: 'T1a', cost: 2, target: 'none', power: true, keepBlock: 12, up: { keepBlock: 18 } }),   // L2 破限：格挡保留上限
+  shieldVerdict: L({ id: 'shieldVerdict', name: '星盾裁决', type: 'attack', rarity: 'rare', pool: 'T2', cost: 2, target: 'enemy', fx: 'slash', dmg: 4, dmgPlusBlock: true, hitsIfTaunt: 2, up: { dmg: 7 } }),   // L2 高光：以盾为剑
+  meteorFall:   L({ id: 'meteorFall',   name: '星陨连斩', type: 'attack', rarity: 'rare', pool: 'T2', cost: 2, target: 'enemy', fx: 'slash', dmg: 6, hits: 3, detCapUp: 1, up: { dmg: 8 } }),   // L3 高光 + 破限：引爆次数上限（三段星陨，给后面的引爆牌腾次数）
   starSky:      L({ id: 'starSky',      name: '星图满天', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'allEnemies', dmg: 7, aoe: true, mark: 2, linkMark: 1, up: { dmg: 10, spill: 2 } }),
 };
 
@@ -284,6 +292,14 @@ const GUNNER = {   // v1.3：26 = 普通 13 / 罕见 9 / 稀有 4
   eternalFlame: G({ id: 'eternalFlame', name: '永燃星核', type: 'power', rarity: 'rare', pool: 'T3', cost: 1, target: 'none', power: true, burnAll: 3, draw: 1, burnNoDecay: true, up: { cost: 0 } }),
   crossFire:   G({ id: 'crossFire',   name: '交叉火力', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 8, fire: { dmg: 4 }, nextAtkPlus: 5, up: { dmg: 12 } }),
   flareEcho:   G({ id: 'flareEcho',   name: '星火回响', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 12, detAoe: 3, echoAll: true, up: { dmg: 16 } }),
+  // —— v1.8 构筑改版：上限手段补缺（G1 / G2 成长单卡、G2 小回能、G3 抽牌引擎与破限）+ 迎击方向（非格挡防御：以攻代守，吃焰弹）——
+  forgeShot:   G({ id: 'forgeShot',   name: '炽心弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 6, grow: { n: 2, cap: 10 }, up: { dmg: 8 } }),
+  quickLoad:   G({ id: 'quickLoad',   name: '速装',     type: 'skill',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'self', load: 3, fullEnergy: 1, up: { load: 4 } }),
+  fireControl: G({ id: 'fireControl', name: '火控标定', type: 'power',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'none', power: true, detDraw: 1, up: { cost: 0 } }),
+  chainBlast:  G({ id: 'chainBlast',  name: '连爆引信', type: 'attack', rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'enemy', dmg: 6, det: 2, detCapUp: 1, up: { dmg: 8, det: 3 } }),
+  counterShot: G({ id: 'counterShot', name: '交锋射击', type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 6, intercept: 1, plusPerIntercept: { n: 1, cap: 6 }, up: { dmg: 9 } }),
+  standGround: G({ id: 'standGround', name: '以攻代守', type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'self', intercept: 2, load: 1, up: { intercept: 3 } }),
+  gunForest:   G({ id: 'gunForest',   name: '枪林',     type: 'power',  rarity: 'rare', pool: 'T2', cost: 2, target: 'none', power: true, interceptTurn: 3, up: { cost: 1 } }),
   sunWind:     G({ id: 'sunWind',     name: '烈阳焚风', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'allEnemies', dmg: 7, aoe: true, consumeBurn: 2, burn: 2, up: { dmg: 10 } }),
 };
 

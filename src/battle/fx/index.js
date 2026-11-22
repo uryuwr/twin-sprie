@@ -382,9 +382,20 @@ export function createFx(opts) {
    * 数值岗的护盾 / 破绽事件定名后，在 BREAK_EVENTS 里加一行（事件类型 → 破防类型），不用改别处。 */
   const BREAK_EVENTS = Object.freeze({});   // 以后再有别的破防类事件：事件类型 → bossBreak 的 kind
   // v1.8（主数值岗 2026-11-22 定名）：ward 星障展开 / 削弱 / 重聚；guardBreak 合体技击碎星障（破防那一下）；dazed 首领失衡；comboHold 只在星位盘（HUD）上，世界里不演
-  HANDLERS.guardBreak = (ev) => { if (player) player.guardBreak(ev); return 260; };   // 破防那一下停一拍（跳字 / 状态小标排在碎裂之后）
+  HANDLERS.guardBreak = (ev, vm) => {
+    if (player) player.guardBreak(ev);
+    if (ev.daze) { const t = anchorOf(ev.eid, 'head', vm); if (t) breakLabel(ev.eid, t, scaleOf(ev.eid, vm), vm); }   // 星锁 = 打断（战斗视觉岗 2026-11-22）
+    return 260;
+  };   // 破防那一下停一拍（跳字 / 状态小标排在碎裂之后）   // 破防那一下停一拍（跳字 / 状态小标排在碎裂之后）
   HANDLERS.ward = (ev) => { if (player) player.ward(ev); return ev && ev.cause === 'form' ? 0 : 160; };
   HANDLERS.dazed = (ev) => { if (player) player.dazed(ev); return 120; };
+  // v1.8 迎击：焰弹与来袭攻击半路对撞，对撞点跳"迎击 −N"（格挡色：这一截伤害被抵掉了）；随后敌人那一段伤害照常（已减过）
+  HANDLERS.intercept = (ev, vm) => {
+    let P = player ? player.intercept(ev) : null;
+    if (!P) { const a = anchorOf(ev.pid, 'chest', vm), b = anchorOf(ev.eid, 'chest', vm); if (a && b) P = { x: a.x + (b.x - a.x) * 0.45, y: a.y + (b.y - a.y) * 0.45 }; }
+    if (P && (ev.dmg | 0) > 0) dom.num(P.x, P.y - 34, '−' + (ev.dmg | 0), '迎击', 'is-block', false, 100);
+    return 220;
+  };
   const isBoss = (ref) => { const st = lastVm && lastVm.state; if (st && st.enemies) for (const e of st.enemies) if (e.id === ref) return !!(ENEMIES[e.key] && ENEMIES[e.key].boss); return false; };
   HANDLERS[EV_EXTRA.COMBO_FIRE] = (ev, vm) => {
     if (!player) return 0;
@@ -641,12 +652,16 @@ export function createFx(opts) {
     const t = anchorOf(ev.eid, 'head', vm);
     if (t) {
       const s = scaleOf(ev.eid, vm);
-      dom.impact(t.x, t.y, 0.6 * s, 0);
-      parts.burst(t.x, t.y, 8, PRESET.spark, dotOf('hit'), kd, s);
-      kick();
+      if (player) player.chargeBreak(ev);   // GPU：蓄力光被打散（特效美术 2026-11-22）
+      else { dom.impact(t.x, t.y, 0.6 * s, 0); parts.burst(t.x, t.y, 8, PRESET.spark, dotOf('hit'), kd, s); kick(); }
+      breakLabel(ev.eid, t, s, vm);
     }
     return beatOf(ev);
   };
+  /** 打断成功的浮签"打断！"（战斗视觉岗 2026-11-22：蓄力被打断 / 合体技星锁让首领失衡；意图牌碎裂由 stage 放）。 */
+  function breakLabel(eid, t, s, vm) {
+    dom.num(t.x, labelY(eid, t.y - 72 * s, vm) - stackY(eid), '打断！', '', 'is-label is-act', false, 0);
+  }
 
   HANDLERS[EV.DEATH] = (ev, vm) => {
     if (player) { player.death(ev); return 0; }

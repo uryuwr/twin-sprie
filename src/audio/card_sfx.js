@@ -48,9 +48,15 @@ export const MOTIF = {
   heart: ['bt.rose', 0, 0.7], overload: ['bt.starburst', 0, 1], rewind: ['bt.purify', 0, 1], boomerang: null, cast: null, trapSet: null,
   // —— flip（伏星翻开时追加）——
   counterShot: ['bt.shot', 0, 0.9], fireWall: ['bt.heatWave', 0, 1], duoShield: null, halo: null, trapFlip: null,
+  // —— 高光档 / 誓约展开（特效美术 2026-11-22）——
+  meteorShower: ['bt.meteorRain', 0.16, 1], dawnBlade: ['bt.radiant', 0.03, 1], starWhirl: ['bt.starburst', 0.16, 0.9],
+  oathRite: ['bt.gather', 0, 1], arrayRite: ['bt.gather', 0, 0.8], starSeaRite: ['bt.gather', 0, 1], riverRite: ['bt.gather', 0, 0.9],
+  loadRite: ['bt.cylinder', 0.12, 1], shellRite: ['bt.cylinder', 0.1, 0.8], furnaceRite: ['bt.heatWave', 0.1, 0.9], coreRite: ['bt.rose', 0.12, 0.8],
+  shieldEdge: ['bt.bash', 0, 0.8], verdict: ['bt.blockBreak', 0.18, 1], meteorStrike: ['bt.meteor', KEYS.meteorLand, 0.9], meteorFinale: ['bt.meteorRain', 0.18, 1], forestRite: ['bt.cylinder', 0.12, 1],
+  flameSweep: ['bt.heatWave', 0, 0.9], muzzleStorm: ['bt.barrage', 0, 0.9], fuseChain: ['bt.blast', 0.2, 0.7], starFlare: ['bt.starburst', 0, 0.9], flameWhirl: ['bt.heatWave', 0.1, 0.8],
 };
 /** 武器类母题（开火 / 挥剑本身）：配方里一个都没有时，按出牌人补一个缺省武器声（菲尔开火 / 其他人挥剑），保证"每段命中都有且只有一声武器声" */
-const WEAPON = new Set(['muzzle', 'slash', 'pierce', 'bash', 'crescent', 'duo']);   // 只有这些母题本身就是"开火 / 挥剑"；晨光、火焰命中、爆破这类是落点上的加层
+const WEAPON = new Set(['muzzle', 'slash', 'pierce', 'bash', 'crescent', 'duo', 'shieldEdge']);   // shieldEdge：星盾裁决以盾为剑，盾击声就是这一下的武器声   // 只有这些母题本身就是"开火 / 挥剑"；晨光、火焰命中、爆破这类是落点上的加层
 /** 打出声：攻击牌只离手；稀有挥剑用重挥 */
 const HEAVY_SIZE = 1.25;
 

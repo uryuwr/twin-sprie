@@ -385,6 +385,7 @@ function runTests() {
   ok(pickRunTip(has([`${rw} [data-act="rgift"]:not([data-off])`, '[data-ts="cstChip"]']), Object.assign({}, base, { screen: 'reward' })).id === 'r.gift', '奖励：能送 → 赠予优先于星座');
   ok(pickRunTip(has([`${rw} .rn-slot.is-gift`, `${rw} [data-act="rgift"]:not([data-off])`]), Object.assign({}, base, { screen: 'reward' })).id === 'r.giftRecv', '收到赠予优先');
   ok(pickRunTip(has(['[data-ts="cstChip"]']), Object.assign({}, base, { screen: 'reward' })).id === 'r.cst', '不能送时讲星座徽章');
+  ok(pickRunTip(has(['[data-ts="skinDrop"]', `${rw} [data-act="rgift"]:not([data-off])`]), Object.assign({}, base, { screen: 'reward' })).id === 'r.skin', '奖励页掉了星绘卡面：先讲卡面收藏（星绘卡面 2026-11-22）');
   ok(pickRunTip(has(['[data-ts="cstChip"]']), Object.assign({}, base, { screen: 'reward', cst: false })) === null, '星座提醒关了不讲星座');
   ok(pickRunTip(has(['[data-ts="shopShelf"][data-pid="p2"]']), Object.assign({}, base, { screen: 'shop', mine: ['p2'] })).pid === 'p2', '商店：局域网只看本机座位的货架');
   ok(pickRunTip(has(['[data-ts="shopShelf"][data-pid="p2"]']), Object.assign({}, base, { screen: 'shop', mine: ['p1'] })) === null, '搭档的货架不提示');

@@ -335,8 +335,11 @@ export default async function (page, c) {
       const A = window.__align; A.on = false;
       const out = [];
       A.lands.forEach((L, i) => {
-        const h = A.hits[i], t0 = h ? h.t - 30 : L.t - 300, nx = A.lands[i + 1];   // 这一段：出手帧（hit cue）前 30 ms 到落点后 250 ms（不超过下一段落点前 10 ms）
-        const near = A.fz.filter((f) => f > t0 && f < Math.min(L.t + 250, nx ? nx.t - 10 : Infinity));
+        // 这一段：出手帧（hit cue）前 30 ms 到落点后 250 ms；多段攻击两段落点只隔一百来毫秒时，以相邻两个落点的中点分界
+        // （原来用"下一段落点前 10 ms"，而顿帧开始本身就允许比落点早 ≤ 34 ms，下一段的顿帧会被算进这一段，误报"顿了两次"）
+        const h = A.hits[i], pv = A.lands[i - 1], nx = A.lands[i + 1];
+        const t0 = Math.max(h ? h.t - 30 : L.t - 300, pv ? (pv.t + L.t) / 2 : -Infinity);
+        const near = A.fz.filter((f) => f > t0 && f < Math.min(L.t + 250, nx ? (L.t + nx.t) / 2 : Infinity));
         if (!near.length) return;
         out.push({ lead: Math.round((L.lead || 0) * 1000), d: Math.round(near[0] - L.t), starts: near.length, src: L.src });   // 第一次顿帧开始 − 落点
       });

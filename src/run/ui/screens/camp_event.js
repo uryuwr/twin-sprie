@@ -3,6 +3,7 @@
  *   共修两人都选才成立（各替对方升 1 张联动牌 + 各回 10%），只有一人选按锻星结算。结算条件按"甲 × 乙"组合写（坑 F2）。
  * 事件（主流程 #15）：左侧插图位（生图）、右侧标题 + 结构徽记 + 一句规则 + 正文 + 选项；结果框每人得失分行写。 */
 import { svg as isvg, relicIcon, relicMedal } from '../../../ui/icons.js';
+import { itemView, itemIcon } from '../../../ui/items.js';   // 星露（v1.8）
 import { eventArt } from '../event_art.js';
 import { bustHTML } from '../portraits.js';
 import { esc, btn, ic, topBar, teamBadges, nameChip } from '../widgets.js';
@@ -53,7 +54,8 @@ const optLabelA = (A, o) => optLabel(A.run, o);
 /* 事件里的遗物（一件一图，src/ui/icons.js relicIcon）：选项里会给遗物的，标题前画它的图标；结算后结果框下方列出得到的遗物（st.relics = resolveEvent 的 out.relics）。 */
 const evRelic = (key) => Object.assign({ key }, eventRelicItem(key));
 const optRelicIc = (o) => { const f = (o.fx || []).find((x) => x.op === 'relic'); return f ? `<span class="rn-ev-ric" data-tipr="${esc(f.key)}">${relicIcon(evRelic(f.key), { size: 20 })}</span>` : ''; };
-const gotRelics = (st) => ((st.relics || []).length ? `<div class="rn-ev-got">${st.relics.map((k) => { const r = evRelic(k); return `<span class="ts-r-${r.rarity || 'common'}" data-tipr="${esc(k)}">${relicMedal(r, { size: 40 })}<b>${esc(r.name || '')}</b></span>`; }).join('')}</div>` : '');
+const gotRelics = (st) => ((st.relics || []).length || (st.items || []).length ? `<div class="rn-ev-got">${(st.relics || []).map((k) => { const r = evRelic(k); return `<span class="ts-r-${r.rarity || 'common'}" data-tipr="${esc(k)}">${relicMedal(r, { size: 40 })}<b>${esc(r.name || '')}</b></span>`; }).join('')}`
+  + (st.items || []).map((k) => `<span class="ts-r-${itemView(k).rarity}" data-tipi="${esc(k)}" data-ts="evItem"><span class="pv-it ts-r-${itemView(k).rarity}" style="width:40px;height:40px">${itemIcon(k, { size: 28 })}</span><b>${esc(itemView(k).name)}</b></span>`).join('') + '</div>' : '');   // 星露（v1.8）：事件给的星露（形状按方案页：结果字段 items）
 const optDescA = (A, o) => optDesc(A.run, o);
 
 export const event = {

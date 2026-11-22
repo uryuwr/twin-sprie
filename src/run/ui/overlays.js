@@ -4,12 +4,14 @@ import { esc, btn, ic, cardHTML, charName, pagerHTML, inventoryRelicText } from 
 import { cardDef, relicDef, rarityName } from '../core_adapter.js';
 import { bustHTML } from './portraits.js';
 import { relicIcon, relicMedal } from '../../ui/icons.js';
+import { itemView, itemIcon, itemCardHTML, slotsOf, itemsLive, ITEM_SLOTS } from '../../ui/items.js';   // 星露（v1.8）
 import * as flow from '../flow.js';
 import { getPowerSave, setPowerSave } from '../../battle/stage/cast.js';
 import { getGlobalStage, QUALITY_KEY } from '../../render/stage.js';   // 画质档（设置 → 画质，UI 美术 2026-11-21）
 import { getCutinMode, setCutinMode, CUTIN_MODES, CUTIN_MODE_LABEL } from '../../render/cutin/settings.js';
 import { getSettings as audioSettings, setSetting as setAudio, variants as audioVariants, setVariant as setAudioVariant, resetVariants as resetAudioVariants } from '../../audio/index.js';
 import { codexOverlayHTML, codexAct } from '../../menu/codex.js';
+import { skinChipHTML } from './skin_ui.js';   // 星绘卡面：行囊里逐张切换（2026-11-22）
 import { cstRemindOn, setCstRemind } from '../constellation.js';
 import { tipsMode, setTipsMode, resetTips, seenCount } from '../../tutorial/store.js';
 import { getStoryMode, setStoryMode, STORY_MODES, STORY_MODE_LABEL, getStoryTyping, setStoryTyping, STORY_TYPES, STORY_TYPE_LABEL } from '../../story/settings.js';
@@ -27,6 +29,8 @@ export function renderOverlay(A) {
     return `<div class="rn-ov"><div class="rn-cf rn-panel" data-ts="runConfirm"><b>${esc(o.text)}</b>${o.sub ? `<p class="rn-dim">${esc(o.sub)}</p>` : ''}<div class="rn-row">${btn(esc(o.noLabel || '取消'), o.no || 'ovClose')}${btn(esc(o.yesLabel || '确认'), o.yes, null, { kind: 'pri' })}</div></div></div>`;
   }
   if (o.t === 'set') return settingsHTML(A, o);
+  if (o.t === 'item') return itemHTML(A, o);           // 星露：局内点瓶位（看 / 战斗外喝 / 丢弃）
+  if (o.t === 'itemTake') return itemTakeHTML(A, o);   // 星露：瓶位满了时替换哪一瓶 / 放弃
   if (o.t === 'codex' || o.t === 'cxCard') return codexOverlayHTML(A, o);   // 星录（图鉴）与卡牌详情：src/menu/codex.js
   return deckHTML(A, o);
 }
@@ -50,7 +54,7 @@ function deckHTML(A, o) {
     const hpLabel = run.step?.t === 'battle' ? '入战生命' : '生命';
     const stats = [['heart', hpLabel, `${P.hp}<small> / ${P.maxHp}</small>`], ['coin', '金币', P.gold], ['deck', '牌组', `${P.deck.length}<small> 张 · 已升级 ${P.deck.filter((c) => c.up).length}</small>`]];
     body = `<div class="pv-bag-stats" data-ts="bagStats">${stats.map(([icon, k, v]) => `<span class="pv-bag-stat">${ic(icon, 24)}<i>${k}</i><b>${v}</b></span>`).join('')}</div>`
-      + (sups.length ? `<div class="pv-bag-list is-sup" data-ts="bagSupplies">${sups.slice(o.page * PER_S, o.page * PER_S + PER_S).map((x) => bagRow(x.r, x.meta, x.text)).join('')}</div>`
+      + (sups.length ? `<div class="pv-bag-list is-sup" data-ts="bagSupplies">${sups.slice(o.page * PER_S, o.page * PER_S + PER_S).map((x) => bagRow(x.r, x.meta, x.text, x.item)).join('')}</div>`
         : `<div class="pv-bag-empty is-sup">${ic('chest', 40)}<span>身上没有常驻物资或临时增益（金币、最大生命这类物资拿到时就用掉了）</span></div>`);
   } else {
     let list = P.deck.slice();
@@ -58,7 +62,8 @@ function deckHTML(A, o) {
     if (o.sort === 'cost') list.sort((a, b) => String((cardDef(a.id) || {}).cost).localeCompare(String((cardDef(b.id) || {}).cost)));
     pages = Math.max(1, Math.ceil(list.length / PER));
     o.page = Math.max(0, Math.min(o.page, pages - 1));
-    body = `<div class="rn-dk-grid pv-bag-cards">${list.slice(o.page * PER, o.page * PER + PER).map((c) => cardHTML(c.id, c.up, { s: 0.86, for: o.pid })).join('')}</div>`;
+    const skm = flow.loadMeta();   // 星绘卡面：已拥有的卡下方挂一个"星绘 / 程序"小开关（2026-11-22）
+    body = `<div class="rn-dk-grid pv-bag-cards">${list.slice(o.page * PER, o.page * PER + PER).map((c) => { const chip = skinChipHTML(c.id, skm); const card = cardHTML(c.id, c.up, { s: 0.86, for: o.pid }); return chip ? `<div class="sk-dw">${card}${chip}</div>` : card; }).join('')}</div>`;
   }
   const n = { cards: P.deck.length, relic: P.relics.length, sup: sups.length };
   // 人物切换 = 取值（胶囊分段，UI v2）；页签 = 下划线文字（同设置页）
@@ -78,7 +83,9 @@ function relicMeta(r) {
 }
 /** 物资页的条目：身上的着陆物资（常驻效果的那些，也算遗物）+ 临时增益（还剩几场）。金币 / 最大生命 / 删打击这类物资拿到时就用掉了，不列。 */
 function supplyItems(P) {
-  const out = P.relics.filter((r) => r.supply && !r.once).map((r) => ({ r, meta: `着陆物资 · ${rarityName(r.rarity || 'common')} · 常驻（也在遗物页）`, text: inventoryRelicText(r) }));
+  // 星露（v1.8）列在最前：瓶位里的每一瓶（行里图标换成瓶子）
+  const out = slotsOf(P.items, ITEM_SLOTS).map((id, i) => (id ? { r: { name: itemView(id).name, rarity: itemView(id).rarity }, item: id, meta: `星露 · 第 ${i + 1} 瓶 · ${rarityName(itemView(id).rarity)} · ${itemView(id).targetName}`, text: itemView(id).text + (itemView(id).canAlly ? '（投给搭档 +50%）' : '') } : null)).filter(Boolean);
+  out.push(...P.relics.filter((r) => r.supply && !r.once).map((r) => ({ r, meta: `着陆物资 · ${rarityName(r.rarity || 'common')} · 常驻（也在遗物页）`, text: inventoryRelicText(r) })));
   for (const t of P.temp || []) {
     const d = relicDef(t.id) || {};
     out.push({ r: Object.assign({}, d, { id: t.id, name: t.name || d.name, rarity: d.rarity || 'common' }), meta: `临时增益 · 还剩 ${t.n} 场战斗`, text: d.text || '' });
@@ -86,9 +93,47 @@ function supplyItems(P) {
   return out;
 }
 /** 列表一行（遗物 / 物资）：图标章 + 名字 + 小字 + 效果全文（2 行内放得下：最长约 61 字）。 */
-function bagRow(r, meta, text) {
-  return `<div class="pv-bag-row ts-r-${r.rarity || 'common'}${r.res ? ' is-res' : ''}" data-ts="bagRow"><span class="pv-bag-ic is-medal">${relicMedal(r, { size: 56 })}</span>`
+function bagRow(r, meta, text, item) {
+  return `<div class="pv-bag-row ts-r-${r.rarity || 'common'}${r.res ? ' is-res' : ''}" data-ts="bagRow"${item ? ' data-item="' + esc(item) + '"' : ''}><span class="pv-bag-ic${item ? '' : ' is-medal'}">${item ? itemIcon(item, { size: 40 }) : relicMedal(r, { size: 56 })}</span>`
     + `<span class="pv-bag-tx"><span class="pv-bag-nm"><b>${esc(r.name)}</b><i>${esc(meta)}</i></span><span class="pv-bag-t">${esc(text || '')}</span></span></div>`;
+}
+
+/* ---------- 星露（v1.8，局内 UI 岗 2026-11-22）：局内点瓶位 / 满了替换 ---------- */
+const otherP = (p) => (p === 'p1' ? 'p2' : 'p1');
+/** 局域网里只能动自己的瓶；规则没接上时一律说明原因（按钮照样可点，点了在提示条说）。 */
+function itemOff(A, pid) {
+  if (!itemsLive()) return '星露还没接入（规则岗在做）';
+  if (A.run.mode === 'net' && A.net && A.net.pid && A.net.pid !== pid) return '这是搭档的星露：由搭档自己用';
+  return '';
+}
+function itemHTML(A, o) {
+  const run = A.run, P = run.P[o.pid], id = P ? slotsOf(P.items, ITEM_SLOTS)[o.slot] : null;
+  if (!id) return '';
+  const v = itemView(id), off = itemOff(A, o.pid), q = otherP(o.pid), rar = rarityName(v.rarity);
+  const use = v.outOfBattle && v.canAlly
+    ? btn(`给${esc(charName(P.ch))}自己用`, 'itemUseOut', `${o.pid}:${o.slot}:${o.pid}`, { off }) + btn(`投给${esc(charName(run.P[q].ch))}（+50%）`, 'itemUseOut', `${o.pid}:${o.slot}:${q}`, { kind: 'pri', off })
+    : v.outOfBattle ? btn('现在用', 'itemUseOut', `${o.pid}:${o.slot}:${o.pid}`, { kind: 'pri', off }) : '';
+  return `<div class="rn-ov"><div class="rn-ovp rn-panel pv-itp ts-${o.pid}" data-ts="itemPanel" data-pid="${o.pid}" data-slot="${o.slot}">${btn('', 'ovClose', null, { icon: 'close', cls: 'rn-ovx is-icon', title: '关闭（Esc）' })}`
+    + `<div class="pv-itp-h"><span class="pv-itc-ic">${itemIcon(id, { size: 48 })}</span><span><b>${esc(v.name)}</b><i>${esc(charName(P.ch))}的第 ${o.slot + 1} 瓶 · ${esc(rar)} · 目标：${esc(v.targetName)}</i></span></div>`
+    + `<p class="pv-itp-t">${esc(v.text)}</p>${v.canAlly ? `<p class="pv-itp-a">投给搭档 +50%${v.allyText ? '：' + esc(v.allyText) : ''}</p>` : ''}`
+    + `<p class="pv-itp-n">${v.outOfBattle ? '战斗内外都能用；不耗能量、不算出牌' : '只能在战斗里用：战斗中点顶栏的这一瓶，再选目标'}</p>`
+    + `<div class="rn-row">${btn('丢弃', 'itemDrop', `${o.pid}:${o.slot}`, { cls: 'is-danger', off: off && !/搭档/.test(off) ? '' : off })}${use}</div></div></div>`;
+}
+function itemTakeHTML(A, o) {
+  const run = A.run, P = run.P[o.pid], slots = slotsOf(P.items, ITEM_SLOTS), v = itemView(o.id);
+  const pick = slots.map((id, i) => `<button type="button" data-act="itemTakeAt" data-arg="${i}" data-ts="itemReplace" data-slot="${i}" title="丢掉这一瓶，换成「${esc(v.name)}」">${id ? itemCardHTML(id, { cls: 'is-sm' }) : ''}<span>换掉第 ${i + 1} 瓶</span></button>`).join('');
+  return `<div class="rn-ov"><div class="rn-ovp rn-panel pv-itp ts-${o.pid}" data-ts="itemTakePanel" data-pid="${o.pid}"><div class="pv-itp-h"><span class="pv-itc-ic">${itemIcon(o.id, { size: 48 })}</span><span><b>瓶位满了</b><i>${esc(charName(P.ch))}拿到「${esc(v.name)}」：${esc(v.text)}</i></span></div>`
+    + `<p class="pv-itp-n">替换哪一瓶？被换掉的那瓶就没了；也可以放弃新的这瓶。</p><div class="pv-itp-pick">${pick}</div>`
+    + `<div class="rn-row">${btn('放弃新的这瓶', 'itemTakeNo', null, {})}</div></div></div>`;
+}
+/** 拿到一瓶星露（奖励 / 商店 / 事件都走这里）：有空位直接放；满了弹"替换哪一瓶 / 放弃"。规则指令 itemTake（replace：空位 null、替换的下标、放弃 −1）。 */
+export function offerItem(A, pid, id, opt) {
+  if (!A.run || !id) return;
+  const P = A.run.P[pid], cmd = Object.assign({ t: 'itemTake', pid, id }, (opt && opt.cmd) || {});   // opt.cmd：别的指令带 replace（商店 = buy）
+  if (!itemsLive()) { A.toast('星露还没接入（规则岗在做）', true); return; }
+  if (slotsOf(P.items, ITEM_SLOTS).some((x) => !x)) { A.cmd(Object.assign({}, cmd, { replace: null })); return; }
+  A.ov = { t: 'itemTake', pid, id, cmd, back: A.ov || null };
+  A.renderOv();
 }
 
 const SET_ROWS = {
@@ -232,6 +277,12 @@ export function overlayAct(A, act, arg) {
     }
     case 'rstYes': case 'rstNo': A.ov = null; A.renderOv(); A.cmd({ t: 'rstAns', pid: 'p1', yes: act === 'rstYes' }); return true;
     case 'rstUndo': A.cmd({ t: 'rstCancel', pid: 'p1' }); return true;
+    // 星露（v1.8）：战斗外喝 / 投给搭档、丢弃（二次确认）、满了替换 / 放弃（规则指令在 commands.js，主数值岗 P4）
+    case 'itemUseOut': { const [p, s, t] = String(arg).split(':'); A.ov = o && o.back ? o.back : null; A.renderOv(); A.cmd({ t: 'itemUseOut', pid: p, slot: +s, target: t }); return true; }
+    case 'itemDrop': { const [p, s] = String(arg).split(':'); const id = slotsOf(A.run.P[p].items, ITEM_SLOTS)[+s]; A.ov = { t: 'cf', text: `丢弃「${itemView(id).name}」？丢掉就没了。`, yes: 'itemDropYes', drop: { p, s: +s }, yesLabel: '丢弃', back: o && o.t === 'item' ? null : o }; A.renderOv(); return true; }
+    case 'itemDropYes': { const d = o && o.drop; A.ov = o ? o.back || null : null; A.renderOv(); if (d) A.cmd({ t: 'itemDrop', pid: d.p, slot: d.s }); return true; }
+    case 'itemTakeAt': if (o && o.t === 'itemTake') { A.ov = o.back || null; A.renderOv(); A.cmd(Object.assign({}, o.cmd || { t: 'itemTake', pid: o.pid, id: o.id }, { replace: +arg })); } return true;
+    case 'itemTakeNo': if (o && o.t === 'itemTake') { A.ov = o.back || null; A.renderOv(); if (!o.cmd || o.cmd.t === 'itemTake') A.cmd(Object.assign({}, o.cmd || { t: 'itemTake', pid: o.pid, id: o.id }, { replace: -1 })); } return true;   // 商店里放弃 = 不买
     case 'abandon': A.ov = { t: 'cf', text: '放弃本局？这一局按已到达的层数结算成星图点，不能撤销。', yes: 'abandonYes', yesLabel: '放弃本局', back: o }; A.renderOv(); return true;
     case 'abandonYes': A.ov = null; flow.finishRun(A.run, false); A.render(); return true;
     default: return false;

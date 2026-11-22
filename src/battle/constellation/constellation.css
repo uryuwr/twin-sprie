@@ -70,6 +70,15 @@
 .ts-const-btn[data-mode="on"] { color: var(--text-on-indigo); box-shadow: 0 0 0 2px var(--gold-bright); }
 .ts-const-btn[data-mode="locked"], .ts-const-btn[data-mode="used"], .ts-const-btn[data-mode="off"] { cursor: default; opacity: 0.6; }
 .ts-const-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-dark, 0 0 0 2px var(--gold-bright)); }
+.ts-const-kind { margin: 0 0 6px; padding: 6px 8px; border-radius: var(--radius-s); background: var(--indigo-2); font-size: var(--fs-xs); line-height: var(--lh-tight, 1.25); color: var(--text-on-indigo); }   /* v1.8 配色条 + 招式（局内 UI 岗 2026-11-22 按 v2 排成三行） */
+.ts-const-tally { display: flex; gap: 12px; flex-wrap: wrap; }
+.ts-const-tw { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ts-const-tw > b { font-weight: var(--fw-em, 500); color: var(--pc); }
+.ts-const-pips { display: inline-flex; align-items: center; gap: 3px; }
+.ts-const-pips > i { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); }
+.ts-const-pips > em { font: var(--fw-num, 600) var(--fs-xs)/1.25 var(--font-num); font-style: normal; color: var(--text-on-indigo-dim); }
+.ts-const-now { margin-top: 2px; font-weight: var(--fw-em, 500); color: var(--gold-bright); }
+.ts-const-alt { color: var(--text-on-indigo-dim); }
 .ts-const-sub { margin-top: 4px; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-on-indigo-dim); white-space: pre-line; }
 
 /* —— 星位盘三步图示（悬停盘名的浮签第一行；局内查看岗 2026-11-21）：靛嵌片里画识别色（瓷面上不放语义色），字号 15 —— */

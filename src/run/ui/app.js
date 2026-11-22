@@ -14,6 +14,7 @@ import { FAWN_RELIC } from '../events.js';
 import { esc, cardTipHTML, relicTipHTML, mixHint, KINDS, setCardOwner, setCardDeck, cstPanelHTML, cstTipLine, relicBarHTML } from './widgets.js';
 import { applyCstAttr } from '../constellation.js';
 import { relicIcon, relicIconKey, relicMedal } from '../../ui/icons.js';
+import { itemTipHTML, itemTipLines } from '../../ui/items.js';
 import { defsSVG } from '../../battle/cards/card.js';
 import * as core from '../../core/index.js';
 import { renderOverlay, overlayAct } from './overlays.js';
@@ -149,6 +150,8 @@ export function createRunApp(o) {
     if (prev && prev !== name) curtain();
     if (S && S.after) { try { S.after(A, scr); } catch (e) { report('after ' + name, e); } }
     renderOv();
+    // 星露（v1.8）：拿到时瓶位满了 → 规则把它放进 run.P[p].itemOffer（待处理），这里自动弹"替换哪一瓶 / 放弃"（局域网只弹自己的）
+    if (!A.ov && A.run && !battleOn) { const me = A.net && A.net.active() && A.run.mode === 'net' ? A.net.pid : null; for (const p of ['p1', 'p2']) { const off = (!me || me === p) && A.run.P[p] && A.run.P[p].itemOffer; if (off && off.length) { A.ov = { t: 'itemTake', pid: p, id: off[0], cmd: { t: 'itemTake', pid: p, id: off[0] } }; renderOv(); break; } } }
     if (A.net && A.net.gate) { try { A.net.gate(scr, name); } catch (e) { report('net.gate', e); } }   // 局域网：搭档的按钮挂 data-off、presence
     if (A.tutor) { try { A.tutor.afterRender(name); } catch (e) { report('tutor', e); } }   // 新手提示（src/tutorial/run_tutor.js）：首次出现时啾比指一下
   }
@@ -191,9 +194,11 @@ export function createRunApp(o) {
       if (!run) return '';
       const counters = state ? { p1: core.selectors.relicCounters(state, 'p1'), p2: core.selectors.relicCounters(state, 'p2') } : null;
       const I = actOf(run.act);
-      return relicBarHTML(run, { max: 5, size: 28, counters, idOf: coreRelicId, cls: 'is-battle', lead: `<span class="ui-p3 pv-rb-act" data-ts="battleFloor" title="${esc(I.name)} · 第 ${run.floor} 层">${esc(I.roman)}<span>第 ${run.floor} 层</span></span>` });
+      const items = state && state.players ? { p1: state.players.p1 && state.players.p1.items, p2: state.players.p2 && state.players.p2.items } : null;   // 星露：战斗里读战斗状态（用掉一瓶就空）
+      return relicBarHTML(run, { max: 4, size: 26, counters, items, idOf: coreRelicId, cls: 'is-battle', lead: `<span class="ui-p3 pv-rb-act" data-ts="battleFloor" title="${esc(I.name)} · 第 ${run.floor} 层">${esc(I.roman)}<span>第 ${run.floor} 层</span></span>` });
     },
-    tip(pid, key, state, note) {
+    tip(pid, key, state, note, kind) {
+      if (kind === 'item') return itemTipLines(key);   // 星露瓶位
       const r = findRelic(key, pid) || {};
       if (!r.name) return null;
       const src = r.boss ? '首领' : r.start ? '起始' : r.supply ? '着陆物资' : '';
@@ -324,6 +329,8 @@ export function createRunApp(o) {
       h = cardTipHTML(id, up, forP ? mixHint(A.run, id, forP) : '');
       const cl = forP ? cstTipLine(A.run, forP, id) : '';
       if (cl) h += `<div class="rn-tip-h cst-rm">星座：${esc(cl)}</div>`;
+    } else if (el.dataset.tipi) {
+      h = itemTipHTML(el.dataset.tipi);   // 星露（v1.8）：名字 · 品级 · 目标 · 效果全文 · 投给搭档 +50%
     } else if (el.dataset.tipr) {
       const r = findRelic(el.dataset.tipr, el.dataset.for);
       if (r) h = relicTipHTML(r) + (el.dataset.tipn ? `<div class="rn-tip-u">${esc(el.dataset.tipn)}</div>` : '');   // 顶栏遗物排：临时增益还剩几场 / 战斗计数
@@ -390,6 +397,8 @@ export function createRunApp(o) {
       box.querySelectorAll('.sm-badge').forEach((e) => e.classList.toggle('is-open', on && e.dataset.team === p));
     },
     toTitle(A2) { A2.run = null; A2.menu = { screen: 'title' }; A2.ov = null; render(); },
+    // 星露瓶位（v1.8）：局内点一瓶 = 小浮层（看效果、战斗外能喝的喝 / 投给搭档、丢弃）；战斗里的点击由战斗桥转给星露视图（选目标）
+    itemSlot(A2, arg) { if (!A2.run) return; const [p, s] = String(arg || '').split(':'); A2.ov = { t: 'item', pid: p === 'p2' ? 'p2' : 'p1', slot: +s || 0 }; renderOv(); },
     // 流派星座徽章（选卡徽章 / 头像小卡）：点按 = 钉住星座盘，再点收起（鼠标悬停也会出现；触屏只有这一个入口）
     cst(A2, code, el) {
       if (!el) return;
@@ -400,13 +409,13 @@ export function createRunApp(o) {
     },
   };
   function onOver(e) {
-    const el = e.target.closest('[data-cstp],[data-tipc],[data-tipr]');
+    const el = e.target.closest('[data-cstp],[data-tipc],[data-tipr],[data-tipi]');
     if (el && !pinned && !el.contains(e.relatedTarget)) showTip(el);
     const S = A.screens[screenName()];
     if (S && S.over) S.over(A, e);
   }
   function onOut(e) {
-    const el = e.target.closest('[data-cstp],[data-tipc],[data-tipr]');
+    const el = e.target.closest('[data-cstp],[data-tipc],[data-tipr],[data-tipi]');
     if (el && !pinned && !el.contains(e.relatedTarget)) hideTip();
     const S = A.screens[screenName()];
     if (S && S.out) S.out(A, e);

@@ -11,6 +11,8 @@ export const RULES = Object.freeze({
   // `tools/sim/run.mjs --act --loop` 在 1.2 时激进配合 / 不配合 / 中点 = 98% / 85% / 92%；1.4 时 78–81% / 55–56% / 67–68%（两个种子，N = 150），
   // 对上第一幕 ≈ 70% 与 U7（配合 80–88%、不配合 50–60%）。只动这一个全局旋钮（数值框架：进阶只改此系数）。
   hpMult: 1.4,
+  // v1.8 各幕敌人生命倍率（卡牌与数值岗 2026-11-22）：独奏引爆 / 星露 / 新卡让玩家整体变强，按幕收回到目标带（中点 70 / 60 / 55 / 80）。生成与转阶段时 × hpMult × actHp[幕]，部件不乘
+  actHp: Object.freeze({ 1: 1, 2: 1, 3: 1, 4: 1 }),
   // 星魂（制作人 2026-11-20 采纳）：每回合一次星魂之助（护佑 3 格挡 / 星引 抽 1 / 星印 刻 1）；搭档花 2 能量唤醒，回 20% 最大生命，每场 1 次
   soulBlock: 3, soulDraw: 1, soulMark: 1,
   reviveCost: 2, reviveHpPct: 0.2,
@@ -43,6 +45,30 @@ export const RULES = Object.freeze({
   // 第几个连星解锁合体技，按幕取（首领星位盘写了 comboAt 才覆盖）。第二幕 2 → 3（星位盘岗 2026-11-21：第二幕随机轮换配合组合体技发动率 90–95%、
   // 配合差 42；比例 22% → 15% / 10% 只平移两组、发动率不动，改解锁数后发动率 50–85%、差 37，见 design/星座与合体技_v1.md §3.3）
   comboAt: Object.freeze({ 1: 2, 2: 3, 3: 2, 4: 2 }),
+  // v1.8 合体技（卡牌与数值岗 2026-11-22，design/合体技_v18.html；只对"有星位盘且配了合体技"的首领生效）：
+  //   ward 星障：开盘时首领受到的伤害 −pct%（合体技本身不减）；每成立一个连星 −step%（不低于 min）。
+  //        合体技解锁后可以攒着：最多保留 hold 个敌方回合（第 hold + 1 个敌方回合开始时星光散去，要再连 1 个连星）；攒着的每个敌方回合首领重聚星障 +regrow%（不超过 pct）。
+  //        lean：本场连星里两种颜色的星数相差 ≥ lean 时，合体技换成那一方的招式（comboLean），否则是均衡的「双星合击」。
+  //   comboKinds：mul = 伤害倍率（× 幕比例 comboPct）；daze = 打断（首领本回合的招式作废、循环跳过它）；weak / vuln = 虚弱 / 易伤层数。三种都会击碎星障。
+  //   comboLean：座位 → 偏向那一方时的招式（缺省 1P 星锁、2P 焚星；run_api.battleConfig 按角色改写：露缇亚 = 星锁、菲尔 = 焚星）
+  ward: Object.freeze({ pct: 30, step: 10, min: 10, regrow: 10, hold: 3, lean: 2 }),
+  comboKinds: Object.freeze({
+    duo:   Object.freeze({ name: '双星合击', mul: 1.25 }),
+    lock:  Object.freeze({ name: '星锁', mul: 0.75, daze: 1, weak: 2 }),
+    burst: Object.freeze({ name: '焚星', mul: 0.75, vuln: 3 }),
+  }),
+  // v1.8 独奏引爆：引爆牌打在没有搭档星痕、但有你自己星痕的目标上 → 按你自己的星痕层数 × pct%（向上取整）兑现，不消耗、不计引爆次数、不留回响、不算"引爆搭档"。
+  //   每个构筑自己就能转起来；引爆搭档的星痕（满层数 + 回响 + 呼应类加成）是配合的额外收益。pct = 0 关掉（旧口径）
+  selfDet: Object.freeze({ pct: 50 }),
+  // 【仅模拟】indie：各玩各的对照组——谁都不引爆搭档的星痕（只能独奏引爆自己的）、不留引信；刻印、灼烧、易伤 / 虚弱等对敌人的状态照常互相受益
+  indie: false,
+  // v1.8 迎击（菲尔的非格挡防御）：敌人对你出手时对冲 1 发，造成 interceptDmg（受力量影响）并让这一击对你的伤害减少同样的数；破限「星陨连斩 / 连爆引信」引爆次数上限本场至多 +detCapMax
+  interceptDmg: 5, detCapMax: 2,
+  // v1.8 打断口径：✦ 蓄力招（charged / breakAt / halveIfShieldBroken / halveIfBothHit）在它是当前意图的那个玩家回合里，累计受到 ≥ 阈值的攻击 / 引爆 / 反击 / 伏星伤害（被格挡的也算）就被打断：
+  //   这一招作废、敌人失衡（不出手，循环前进一步）。阈值 = 招式写的 breakAt，没写的 = 当前阶段最大生命 × chargeBreak[档]（向上取整）
+  chargeBreak: Object.freeze({ normal: 0.6, elite: 0.4, boss: 0.25 }),
+  comboLean: Object.freeze({ p1: 'lock', p2: 'burst' }),
+  charLean: Object.freeze({ lutia: 'lock', gunner: 'burst' }),
   // 【仅模拟】noConst：不开首领星座盘（tools/sim --approx 用旧的"星座近似"做前后对比）
   noConst: false,
 });

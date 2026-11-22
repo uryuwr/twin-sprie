@@ -11,6 +11,7 @@
  * 存档 localStorage 'ts_run_meta_v1'（和星录 codex、最近事件 / 首领同一份），v2 字段见 DEF；migrateMeta 给旧档补缺省。 */
 import { MAX_ASC, ascPtsMult } from './ascension.js';
 import * as core from '../core/index.js';
+import { migrateSkins, SKINS_DEF } from './skins.js';   // 星绘卡面（局外收藏，2026-11-22）
 
 export const META_V = 2;
 /** 局外存档缺省（v1 只有 pts / segs / runs / best；其余字段 v2 起有）。 */
@@ -22,6 +23,7 @@ export const META_DEF = Object.freeze({
   ascRec: {},              // 进阶记录 { 级: { runs, wins, best: '第 N 幕 第 M 层' 的数值 act*100+floor } }
   known: [],               // 已经展示过"新解锁"提示的解锁 id（主页 / 星图页的"新"角标）
   cos: { dial: 'porcelain', sky: 1 },   // 外观：星盘配色、主页星空（按幕色板）
+  skins: SKINS_DEF,        // 星绘卡面收藏 { own, use, auto, dry, noRare, dup, got, pts, log }（src/run/skins.js；本机各记各的）
 });
 
 /** 旧档 / 坏档 → v2（不改传入对象以外的东西；null → 缺省）。 */
@@ -33,6 +35,7 @@ export function migrateMeta(m) {
   if (typeof o.ascRec !== 'object' || Array.isArray(o.ascRec)) o.ascRec = {};
   o.ascMax = Math.max(0, Math.min(MAX_ASC, o.ascMax | 0));
   o.ascLast = Math.max(0, Math.min(o.ascMax, o.ascLast | 0));
+  o.skins = migrateSkins(o.skins);
   o.v = META_V;
   return o;
 }

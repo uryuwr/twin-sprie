@@ -35,8 +35,8 @@ const { SCREENS } = await import('../../src/run/ui/screens/index.js');
 let fails = 0, passes = 0;
 const check = (name, ok, info) => { if (ok) passes++; else { fails++; if (fails < 40) console.log('FAIL ' + name, info === undefined ? '' : String(info).slice(0, 300)); } return !!ok; };
 const seen = {};
-const OVERLAY_ACTS = new Set(['ovClose', 'ovTab', 'ovPage', 'ovSort', 'setTab', 'setVal', 'saveQuit', 'abandon', 'abandonYes', 'codex']);   // codex = 头像小卡的"星录"（overlays.js → menu/codex.js）
-const GLOBAL_ACTS = new Set(['deck', 'settings', 'toTitle', 'team', 'cst']);   // cst = 流派星座徽章钉住星座盘（app.js GLOBAL_ACT，2026-11-21）
+const OVERLAY_ACTS = new Set(['ovClose', 'ovTab', 'ovPage', 'ovSort', 'setTab', 'setVal', 'saveQuit', 'abandon', 'abandonYes', 'codex', 'itemUseOut', 'itemDrop', 'itemDropYes', 'itemTakeAt', 'itemTakeNo']);   // item*：星露（v1.8）的局内浮层   // codex = 头像小卡的"星录"（overlays.js → menu/codex.js）
+const GLOBAL_ACTS = new Set(['deck', 'settings', 'toTitle', 'team', 'cst', 'itemSlot']);   // itemSlot：星露瓶位（v1.8）   // cst = 流派星座徽章钉住星座盘（app.js GLOBAL_ACT，2026-11-21）
 
 function mkApp(seed) {
   let s = seed;

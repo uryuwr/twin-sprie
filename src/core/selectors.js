@@ -3,15 +3,16 @@
  *   canPlay cardTargets cardView intentOf statusList incoming trapGuard soulOptions canRevive pile keyword passives trapView
  * 结算类（读规则内部数据，只在空闲时调，此时呈现状态 = 真状态）：check preview */
 import { PIDS, REJECT } from '../battle/contracts.js';
-import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, ammoCapOf } from './engine.js';
+import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, ammoCapOf, breakAtOf, isCharged } from './engine.js';
 import { clone } from './serial.js';
 import { KEYWORDS } from './data/keywords.js';
 import { ENEMIES } from './data/enemies.js';
 import { RELICS } from './data/relics.js';
 import { CARDS } from './data/cards.js';
 import { RULES } from './rules.js';
-import { boardView, boardCfg, planLights, chooseSlot, isHidden } from './constellation.js';
+import { boardView, boardCfg, planLights, chooseSlot, isHidden, comboKindOf } from './constellation.js';
 import { isDetCard } from './data/cards.js';
+import { ITEMS, itemFx } from './data/items.js';   // v1.8 星露
 
 const enemyOf = (s, id) => s.enemies.find((e) => e.id === id) || null;
 const unitOf = (s, ref) => (ref === 'p1' || ref === 'p2' ? s.players[ref] : enemyOf(s, ref));
@@ -230,6 +231,8 @@ function cardText(c, p, R, cmp) {
     if (c.ammoCapPlus) cp.push(K(`你的转轮上限 +${N(c.ammoCapPlus)}`, `你的转轮上限+${N(c.ammoCapPlus)}`));
     parts.push(`${TERM('破限：')}` + cp.join('、'));
   }
+  if (c.detCapUp) parts.push(`${TERM('破限：')}` + K(`本场每个敌人每回合可被你引爆的次数 +${N(c.detCapUp)}（至多 +${N(R.detCapMax || 2)}）`, `本场引爆次数上限+${N(c.detCapUp)}`));
+  if (c.keepBlock) parts.push(`${TERM('破限：')}` + K(`回合开始时格挡不清空，至多保留 ${N(c.keepBlock)}`, `格挡不清空，至多保留${N(c.keepBlock)}`));
   if (c.block) parts.push(`获得 ${N(c.block)} 格挡`);
   if (c.blockDouble) parts.push(K(`格挡翻倍（至多 +${N(c.blockDouble)}）`, `格挡翻倍（至多+${N(c.blockDouble)}）`));
   if (c.blockAny) parts.push(K(`任选一名角色获得 ${N(c.blockAny)} 格挡`, `任选一名角色+${N(c.blockAny)}格挡`)
@@ -261,7 +264,7 @@ function cardText(c, p, R, cmp) {
   if (c.consumeBurn) parts.push(c.aoe ? K(`先消耗各目标的灼烧，每层 +${N(c.consumeBurn)} 伤害`, `先消耗各目标灼烧，每层+${N(c.consumeBurn)}伤害`)
     : K(`消耗目标的灼烧，每层 +${N(c.consumeBurn)} 伤害`, `消耗目标灼烧，每层+${N(c.consumeBurn)}伤害`));
   if (c.plusHitIfMarked) parts.push(K(`目标有任意星痕时，总共多 ${N(c.plusHitIfMarked)} 段`, `目标有任意星痕：总共多${N(c.plusHitIfMarked)}段`));
-  if (c.plusIfPartnerMark) parts.push(K(`对有搭档星痕的敌人 +${N(c.plusIfPartnerMark)} 伤害`, `有搭档星痕的敌人+${N(c.plusIfPartnerMark)}伤害`));
+  if (c.plusIfPartnerMark) parts.push(K(`对有负面的敌人 +${N(c.plusIfPartnerMark)} 伤害`, `有负面的敌人+${N(c.plusIfPartnerMark)}伤害`));
   if (c.trapBonus) parts.push(K(`你身前每张搭档盖的伏星 +${N(c.trapBonus)} 伤害`, `你身前每张搭档伏星+${N(c.trapBonus)}伤害`));
   if (c.linkAtk) parts.push(`${TERM('连携：')}每段 +${N(c.linkAtk)} 伤害`);
   if (c.markHit) parts.push(`每段刻印 ${N(c.markHit)}`);
@@ -276,6 +279,11 @@ function cardText(c, p, R, cmp) {
   if (c.echoAll) parts.push(K('这次引爆的回响 = 被引爆的层数', '回响 = 被引爆的层数'));
   if (c.echoUp) parts.push(K(`这次引爆的回响 +${N(c.echoUp)} 层`, `回响+${N(c.echoUp)}层`));
   if (c.detEach) parts.push(`${TERM('连锁：')}` + K('其余每个有搭档星痕的敌人也各引爆一次（只算引爆加成）', '其余敌人也各引爆一次'));
+  if (c.hitsIfTaunt) parts.push(K(`你有嘲讽时改为 ${N(c.hitsIfTaunt)} 段`, `有嘲讽时${N(c.hitsIfTaunt)}段`));
+  if (c.grow) parts.push(K(`每打出一次，本场这张牌 +${N(c.grow.n)} 伤害（至多 +${N(c.grow.cap)}）`, `每打出一次本场+${N(c.grow.n)}伤害（至多+${N(c.grow.cap)}）`));
+  if (c.intercept) parts.push(`${TERM('迎击')} ${N(c.intercept)}`);
+  if (c.plusPerIntercept) parts.push(K(`本场你每迎击一次，这张牌 +${N(c.plusPerIntercept.n)} 伤害（至多 +${N(c.plusPerIntercept.cap)}）`, `本场每迎击一次+${N(c.plusPerIntercept.n)}伤害（至多+${N(c.plusPerIntercept.cap)}）`));
+  if (c.fullEnergy) parts.push(K(`转轮已满时 +${N(c.fullEnergy)} 能量（每回合 1 次）`, `转轮满时+${N(c.fullEnergy)}能量（每回合1次）`));
   if (c.killCarry) parts.push(`${TERM('转刻：')}` + K('引爆并击杀时，那些搭档星痕刻到生命最低的敌人身上', '击杀时转给生命最低者'));
   if (c.fuse) parts.push(`${TERM('引信：')}` + K('目标没有搭档星痕时，本回合搭档给它刻印后立刻引爆', '没球就等搭档刻印再爆'));
   if (c.detRefund) parts.push(K(`引爆 ≥ ${N(c.detRefund.min)} 层时你 +${N(c.detRefund.energy || 0)} 能量、抽 ${N(c.detRefund.draw || 0)}`,
@@ -338,6 +346,9 @@ function cardText(c, p, R, cmp) {
     `每个敌方回合首次打搭档的单体攻击改打你，攻击者刻印${N(c.oath.mark)}`));
   if (c.ember) parts.push(K(`敌人出手前：灼烧最高、且没有你的星痕的敌人被刻印 ${N(c.ember)}`, `敌人出手前：灼烧最高且没有你的星痕的敌人刻印${N(c.ember)}`));
   if (c.turnLoad) parts.push(`每回合开始时装填 ${N(c.turnLoad)}`);
+  if (c.capEnergy) parts.push(K(`每回合你第一次把一个敌人身上你的星痕刻到上限：+${N(c.capEnergy)} 能量`, `每回合首次刻满星痕+${N(c.capEnergy)}能量`));
+  if (c.detDraw) parts.push(K(`每回合你第一次引爆后，抽 ${N(c.detDraw)}`, `每回合首次引爆后抽${N(c.detDraw)}`));
+  if (c.interceptTurn) parts.push(K(`每个敌方回合开始，按转轮里的焰弹数获得迎击（至多 ${N(c.interceptTurn)}）`, `敌方回合开始按焰弹数获得迎击（至多${N(c.interceptTurn)}）`));
   if (c.markSpill) parts.push(`${TERM('满溢：')}` + K(`你的星痕超出上限的每层改为 ${N(c.markSpill)} 伤害`, `你的星痕超出上限每层改为${N(c.markSpill)}伤害`));
   if (c.burnSpill) parts.push(`${TERM('满溢：')}` + K(`你施加的灼烧超出上限的每层改为 ${N(c.burnSpill)} 伤害`, `你的灼烧超出上限每层改为${N(c.burnSpill)}伤害`));
   if (c.loadSpill) parts.push(`${TERM('满溢：')}` + K(`你装填超出上限的每发改为对生命最低的敌人 ${N(c.loadSpill)} 伤害`, `装填超出上限每发改为对生命最低的敌人${N(c.loadSpill)}伤害`));
@@ -346,7 +357,7 @@ function cardText(c, p, R, cmp) {
     `搭档引爆你的星痕后，你的星痕留${N(c.markKeep)}层（不足则不消耗）`));
   if (c.hitBurnMarked) parts.push(K(`有任意星痕的敌人各灼烧 ${N(c.burnMarked || 0)}；之后你每段攻击命中有任意星痕的敌人时再灼烧 ${N(c.hitBurnMarked)}`,
     `有任意星痕的敌人各灼烧${N(c.burnMarked || 0)}；之后每段命中它们再灼烧${N(c.hitBurnMarked)}`));
-  if (c.shellBonus) parts.push(K(`你的焰弹打有搭档星痕的敌人时每发 +${N(c.shellBonus)} 伤害`, `焰弹打有搭档星痕的敌人每发+${N(c.shellBonus)}`));
+  if (c.shellBonus) parts.push(K(`你的焰弹打有负面的敌人时每发 +${N(c.shellBonus)} 伤害`, `焰弹打有负面的敌人每发+${N(c.shellBonus)}`));
   if (c.bothDetDraw) parts.push(K(`本回合两人都引爆过时，下回合两人各多抽 ${N(c.bothDetDraw)} 张`, `两人本回合都引爆过：下回合各多抽${N(c.bothDetDraw)}`));
   if (c.power && !parts.length) parts.push('能力：本场持续生效');
   if (c.retain) parts.push('保留');
@@ -406,7 +417,7 @@ const STATUS_SHOW = { tide: (v) => (v === 'flood' ? 'tideFlood' : 'tideEbb'), ex
 function statusList(s, ref) {
   const u = unitOf(s, ref);
   if (!u) return [];
-  const keys = ref === 'p1' || ref === 'p2' ? ['pickDiscard', 'str', 'weak', 'weakNext', 'vuln', 'clog', 'taunt', 'thorns', 'drag', 'frost'] : ['burn', 'str', 'weak', 'vuln', 'plating', 'lock', 'nextPlus', 'bell', 'suppressed', 'high', 'grounded', 'lamps', 'day', 'dayOff', 'nightDet', 'mimic', 'biteUp',
+  const keys = ref === 'p1' || ref === 'p2' ? ['pickDiscard', 'str', 'weak', 'weakNext', 'vuln', 'clog', 'taunt', 'thorns', 'intercept', 'drag', 'frost'] : ['burn', 'str', 'weak', 'vuln', 'plating', 'lock', 'nextPlus', 'bell', 'suppressed', 'ward', 'dazed', 'high', 'grounded', 'lamps', 'day', 'dayOff', 'nightDet', 'mimic', 'biteUp',
     'tide', 'tideDet', 'exam', 'examOk', 'turnMarks', 'dualHalf', 'segs'];   // 终幕：星潮潮汐 / 吞没进度、梭长考题 / 合格、经的双色刻印 / 断经被压、归途星图段数   // 第二幕：加持（下一招 +N）/ 钟数；首领轮换：千灯灯数、环暮昼面（value = 'p1'|'p2'）/ 昼鳞失效 / 日落被压
   const out = [];
   for (const key of keys) {
@@ -613,7 +624,7 @@ function relicView(id) {
   if (r.firstDetEnergy) t.push(`每场你第一次引爆时，获得 ${r.firstDetEnergy} 能量`);
   if (r.startLoad) t.push(`每场战斗开始时装填 ${r.startLoad}`);
   if (r.firstEchoLoad) t.push(`搭档第一次引爆你的星痕时，再装填 ${r.firstEchoLoad}`);
-  if (r.burnPlusIfPartnerMark) t.push(`你施加灼烧时，若目标有搭档的星痕，灼烧 +${r.burnPlusIfPartnerMark.n}（每回合至多 ${r.burnPlusIfPartnerMark.cap} 次）`);
+  if (r.burnPlusIfPartnerMark) t.push(`你施加灼烧时，若目标有负面，灼烧 +${r.burnPlusIfPartnerMark.n}（每回合至多 ${r.burnPlusIfPartnerMark.cap} 次）`);
   if (r.linkFirstBurn) t.push(`两人各自：每回合在搭档结算过攻击牌之后，你打出的第一张攻击牌额外灼烧 ${r.linkFirstBurn}`);
   if (r.endNoBlockAlly) t.push(`你的回合结束时，若你没有格挡，搭档获得 ${r.endNoBlockAlly} 格挡`);
   if (r.freeTraps) t.push(`每场战斗你盖下的前 ${r.freeTraps} 张伏星不耗能量（盖给搭档也算）`);
@@ -691,6 +702,7 @@ function relicView(id) {
     t.push(`一次性：拿到时${fx.join('、')}，然后碎裂`);
   }
   if (r.detBurnPer) t.push(`你的引爆每层再让目标灼烧 ${r.detBurnPer}`);
+  if (r.thinEnergy) t.push(`牌组不超过 ${r.thinEnergy.max} 张时，每场战斗第一回合 +${r.thinEnergy.n} 能量`);
   if (r.markTutor) t.push(`每回合你第一次刻印后，若搭档手里没有引爆牌，搭档从抽牌堆检索 ${r.markTutor} 张引爆牌（算输送抽牌）`);
   if (r.decayOne) t.push(`你的星痕在敌人出手前只减 ${r.decayOne} 层，不再减半`);
   if (r.autoMark) t.push(`每回合搭档第一次对没有你的星痕的敌人打出引爆牌时，你先给它刻印 ${r.autoMark}`);
@@ -748,6 +760,16 @@ function comboView(s, pid) {
   const out = { show: true, unlocked: v.unlocked, used: v.used, on, partnerOn: !!v.ready[q] || s.players[q].down, ok: !r, reason: r || null,
     cost: v.combo.cost, name: v.combo.name, text: v.combo.text, formed: v.formed, need: v.comboAt, dmg: v.combo.dmgNow };   // dmg：现在按下的伤害（按钮下的一句话用）
   // 两档合体技（归途星径）：现在放 dmg、等全部图形都成立放 dmgFull；note 是按钮下的一句话
+  // v1.8：本场连星配色 → 招式；"再由谁多点 1 颗就换招"；攒着时剩余回合；首领星障
+  if (v.combo.kind) {
+    const K = s.rules.comboKinds, kn = { lock: 'comboLock', burst: 'comboBurst', duo: 'comboDuo' };
+    const t = v.tally || { p1: 0, p2: 0 }, kOf = (a, b) => comboKindOf(s, { tally: { p1: a, p2: b } });
+    const alt = [];
+    for (const q2 of ['p1', 'p2']) { const k2 = kOf(t.p1 + (q2 === 'p1' ? 1 : 0), t.p2 + (q2 === 'p2' ? 1 : 0)); if (k2 !== v.combo.kind) alt.push({ pid: q2, kind: k2, name: K[k2].name }); }
+    const owner = s.enemies.find((e) => e.id === v.eid);
+    Object.assign(out, { kind: v.combo.kind, kindName: K[v.combo.kind].name, kindText: keyword(kn[v.combo.kind]).text, tally: { p1: t.p1, p2: t.p2 }, alt,
+      holdLeft: v.unlocked && !v.used ? Math.max(0, (v.holdMax || 0) - (v.hold || 0)) : null, holdMax: v.holdMax || 0, ward: owner ? owner.ward || 0 : 0 });
+  }
   if (v.combo.pctFull != null) {
     Object.assign(out, { dmg: v.combo.dmgNow, dmgFull: v.combo.dmgFull, full: v.combo.full });
     out.note = v.combo.full ? `四段全亮：现在放 ${v.combo.dmgNow}` : `现在放 ${v.combo.dmgNow}，等第 ${v.segMax} 段放 ${v.combo.dmgFull}`;
@@ -781,6 +803,27 @@ function relicCounters(s, pid) {
   return out;
 }
 
+/** v1.8 打断口径（统一，只读）：这名敌人这回合的招式能不能被打断、怎么打断、进度。界面显示蓄力 / 打断进度用。
+ *  ways：damage（蓄力招：本玩家回合累计受到 ≥ need 伤害，含被格挡的，换成 broken 招）| shield（星盾招：先把它的格挡打光，这一招减半）| lock（合体技「星锁」：整招作废）。
+ *  虚弱只削弱、不打断。返回 null = 没有意图。 */
+function interruptInfo(s, eid) {
+  const e = enemyOf(s, eid);
+  if (!e || !e.alive || !e.intentId) return null;
+  if (e.dazed) return { canInterrupt: false, dazed: true, charged: false, window: 'none', ways: [], need: 0, progress: 0, next: null };
+  const def = ENEMIES[e.key], m = def && def.moves ? def.moves[e.intentId] : null;
+  if (!m) return null;
+  const ways = [], bk = breakAtOf(s, e, m);
+  if (bk) ways.push({ kind: 'damage', need: bk, progress: Math.min(bk, e.chargeDmg || 0), to: 'daze' });
+  if (m.halveIfShieldBroken) ways.push({ kind: 'shield', need: e.block || 0, progress: 0, broken: !!e.shieldBroken });
+  const st = s.const;
+  if (st && st.eid === e.id && st.unlocked && !st.used && comboKindOf(s, st) === 'lock') ways.push({ kind: 'lock', need: 1, progress: 1 });
+  // 读条预告：下一招（循环里的下一步；有条件换招 pickMove 的敌人推不出 → null）
+  const loop = e.phase === 2 && def.phase2 && def.phase2.loop ? def.phase2.loop : def.loop || [];
+  const nid = !def.pickMove && loop.length && !e.transition ? loop[((e.step || 0) + 1) % loop.length] : null, nm = nid ? def.moves[nid] : null;
+  return { canInterrupt: ways.length > 0, dazed: false, charged: isCharged(m), window: s.phase === 'player' ? 'player' : 'none', ways, need: ways[0] ? ways[0].need : 0, progress: ways[0] ? ways[0].progress : 0,
+    next: nm ? { move: nid, label: nm.label, charged: isCharged(nm), in: 2 } : null };
+}
+
 const warned = new Set();
 /** 关键词说明。缺词时返回通用词并 console.warn（每个键只警告一次），绝不把键名给玩家。 */
 function keyword(id) {
@@ -790,9 +833,51 @@ function keyword(id) {
   return { name: '效果', text: '（说明待补）' };
 }
 
+/* ---------- v1.8 星露（src/core/data/items.js）：文案与合法目标（界面只读这里，不自己拼数字） ---------- */
+/** 一瓶星露的效果短句（fx = itemFx 的结果）；who = 'both' 时每项前加"各"。 */
+function itemFxText(fx, who) {
+  const each = who === 'both' ? '各' : '', t = [];
+  if (fx.heal) t.push(`${each}回复 ${fx.heal} 生命`);
+  if (fx.block) t.push(`${each}获得 ${fx.block} 格挡`);
+  if (fx.draw) t.push(`${each}抽 ${fx.draw} 张`);
+  if (fx.energy) t.push(`本回合${each} +${fx.energy} 能量`);
+  if (fx.load) t.push(`装填 ${fx.load}`);
+  if (fx.ammoCapUp) t.push(`本场转轮上限 +${fx.ammoCapUp}`);
+  if (fx.mark) t.push(`目标刻上你颜色的星痕 ${fx.mark} 层`);
+  if (fx.burn) t.push(`目标灼烧 ${fx.burn}`);
+  if (fx.vuln) t.push(`目标易伤 ${fx.vuln}`);
+  if (fx.weak) t.push(`目标虚弱 ${fx.weak}`);
+  if (fx.wardCut) t.push(`有星障时星障 −${fx.wardCut}%`);
+  if (fx.form) t.push(`首领星位盘的连星进度 +${fx.form}（够了就解锁合体技，星障按连星削一档）`);
+  return t.join('，');
+}
+const ITEM_WHO = { ally: '自己或搭档：', enemy: '一名敌人：', board: '首领战：', both: '你和搭档' };
+/** 星露的显示信息：{id, name, rarity, target, text, allyText, outOfBattle}。text = 完整效果（含目标说明）；allyText = 投给搭档 +50% 后的文案（不是"自己或搭档"类为 null）。 */
+function itemView(id) {
+  const it = ITEMS[id];
+  if (!it) return null;
+  let text = ITEM_WHO[it.target] + itemFxText(itemFx(id, false), it.target === 'both' ? 'both' : '');
+  if (it.target === 'ally') text += '。投给搭档效果 +50%';
+  if (it.outOfBattle) text += '。战斗外也能喝';
+  return { id, name: it.name, rarity: it.rarity, target: it.target, text,
+    allyText: it.target === 'ally' ? '投给搭档：' + itemFxText(itemFx(id, true), '') : null, outOfBattle: !!it.outOfBattle };
+}
+/** 用 pid 第 slot 瓶星露时的候选目标：[{ref, ok, reason, ally}]。ally 类：两名角色（选搭档 = 投给他，ally: true）；enemy 类：存活的敌人；
+ *  board / both 类：一项 ref = null（指令 target 给 null）。reason = 拒绝原因键（REJECT_TEXT 有中文），与 apply 的校验同一处。空瓶位 → []。 */
+function itemTargets(s, pid, slot) {
+  const p = s && s.players ? s.players[pid] : null, id = p && Array.isArray(p.items) ? p.items[slot] : null, it = id ? ITEMS[id] : null;
+  if (!it) return [];
+  const refs = it.target === 'ally' ? PIDS.slice() : it.target === 'enemy' ? s.enemies.filter((e) => e.alive).map((e) => e.id) : [null];
+  return refs.map((ref) => {
+    const r = validate(s, { type: 'useItem', pid, slot, target: ref });
+    return { ref, ok: !r, reason: r || null, ally: it.target === 'ally' && ref !== pid };
+  });
+}
+
 export const selectors = Object.freeze({
+  itemView, itemTargets,
   canPlay, cardTargets, check, preview, cardView, intentOf, statusList, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
   passives, trapView, ammoView, transferView, transferHint, relicView,
-  constellationView, starHint, starPreview, comboView, relicCounters,
+  constellationView, starHint, starPreview, comboView, interruptInfo, relicCounters,
 });
 

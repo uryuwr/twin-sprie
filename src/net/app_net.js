@@ -316,7 +316,7 @@ export function createNet(o) {
     A.battleDone((run) => {
       const hp = {}, down = {};
       for (const p of ['p1', 'p2']) { const P = S.players[p]; hp[p] = Math.max(0, P.hp); down[p] = !!(P.down || P.hp <= 0); }
-      if (S.phase === 'won') flow.battleWon(run, { won: true, hp, down, passed: Object.assign({}, cfg.hp) }, A); else flow.finishRun(run, false);
+      if (S.phase === 'won') flow.battleWon(run, { won: true, hp, down, passed: Object.assign({}, cfg.hp), ...(Array.isArray(S.players.p1.items) ? { items: { p1: S.players.p1.items.slice(), p2: (S.players.p2.items || []).slice() } } : {}) }, A); else flow.finishRun(run, false);
     });
   }
   function finishBattleView() {

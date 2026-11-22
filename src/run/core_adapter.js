@@ -160,6 +160,8 @@ function coreRelics(run) {
   }
   return out;
 }
+/** v1.8 星露瓶位（旧档没有 items 时按空瓶位算）。 */
+const itemsOf = (P) => (Array.isArray(P.items) ? P.items.slice() : new Array(core.ITEM_SLOTS).fill(null));
 /** 开战配置（交给 battle_bridge → controller.start）。 */
 export function battleConfig(run, enc, seed) {
   const hp = {}, maxHp = {};
@@ -173,6 +175,7 @@ export function battleConfig(run, enc, seed) {
     enc, seed: seed >>> 0, chars: { p1: run.P.p1.ch, p2: run.P.p2.ch },
     decks: { p1: toCoreDeck(run.P.p1.deck), p2: toCoreDeck(run.P.p2.deck) },
     hp, relics: coreRelics(run), firstBattle: run.battlesDone === 0, subs,
+    items: { p1: itemsOf(run.P.p1), p2: itemsOf(run.P.p2) },   // v1.8 星露瓶位（战斗里用掉的随战果写回 run）
   });
   // 进阶（src/run/ascension.js）：敌人生命倍率、伏星位、唤醒费用、合体技解锁数、横扫 / 凝视改写；进阶 0 → null，配置逐位不变
   const ar = run.asc ? ascBattleRules(run.asc, (core.ENCOUNTERS[enc] && core.ENCOUNTERS[enc].tier) || 'normal', run.act || 1, run.battlesDone + 1) : null;

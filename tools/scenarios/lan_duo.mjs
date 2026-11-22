@@ -245,6 +245,32 @@ export default async function (page, c) {
     await page.evaluate(() => window.__ts.idle()); await pb.evaluate(() => window.__ts.idle());
     const sumEq = async () => { const a = await page.evaluate(() => window.__ts.checksum()), b = await pb.evaluate(() => window.__ts.checksum()); return a === b; };
     check('开战两端战斗校验和一致', await sumEq());
+    // 星露瓶位（v1.8，局内 UI 岗）：两端顶栏都显示两个人各 2 个瓶位；点搭档的瓶 = 只能看（贴原因）。
+    // 规则落地且主机身上有星露时：主机投给搭档 → 客户端头顶出"…投来 · +50%"，两端校验和一致
+    {
+      const slotsOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('[data-ts="runBattleBar"] [data-ts="itemSlots"]')].map((g) => g.dataset.pid + ':' + g.querySelectorAll('[data-ts="itemSlot"]').length));
+      const sa = await slotsOf(page), sb = await slotsOf(pb);
+      check('联机：两端顶栏都显示两人的星露瓶位（各 2 格）', sa.join() === 'p1:2,p2:2' && sb.join() === 'p1:2,p2:2', { sa, sb });
+      const hostItem = await page.evaluate(() => { const s = window.__ts.state(), it = s.players.p1.items; return Array.isArray(it) ? it.findIndex((x) => !!x) : -1; });
+      const it2 = await hitPoint(pb, '[data-ts="runBattleBar"] [data-ts="itemSlot"][data-pid="p1"][data-id]');
+      if (it2) {
+        await pb.mouse.click(it2.x, it2.y); await pb.waitForTimeout(300);
+        const say = await pb.evaluate(() => { const s = document.querySelector('[data-ts="itemSay"]'); return s && getComputedStyle(s).display !== 'none' ? s.textContent : ''; });
+        check('联机：点搭档的星露 → 只能看（贴原因，不进选目标）', /搭档/.test(say), say);
+      }
+      if (hostItem >= 0) {
+        const ip = await hitPoint(page, `[data-ts="runBattleBar"] [data-ts="itemSlot"][data-pid="p1"][data-slot="${hostItem}"]`);
+        if (ip) { await page.mouse.click(ip.x, ip.y); await page.waitForTimeout(300); }
+        const cp = await hitPoint(page, '[data-ts="itemTarget"][data-ref="p2"]:not([data-off])');
+        if (cp) {
+          await page.mouse.click(cp.x, cp.y);
+          const seen = await waitFn(pb, () => { const n = document.querySelector('[data-ts="itemNote"]'); return !!n && getComputedStyle(n).display !== 'none' && /投来/.test(n.textContent); }, null, 4000);
+          check('联机：主机把星露投给搭档 → 客户端头顶出"投来 · +50%"', seen);
+          await page.evaluate(() => window.__ts.idle()); await pb.evaluate(() => window.__ts.idle());
+          check('联机：用过星露后两端校验和一致', await sumEq());
+        } else if (ip) { await page.keyboard.press('Escape'); warn('联机：这瓶星露不能投给搭档，跳过投给搭档的提示'); }
+      } else warn('联机：主机身上没有星露（规则还没把星露带进战斗），跳过投给搭档');
+    }
     // 手牌层按座位各有一份（热座切换复用同一套），局域网里搭档那份整体藏起；搭档面板只给张数
     const hid = await pb.evaluate(() => { const l = [...document.querySelectorAll('[data-ts="card"][data-pid="p1"]')]; return { n: l.length, shown: l.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length, panel: !!document.querySelector('[data-ts="partner"]') && document.querySelector('[data-ts="partner"]').checkVisibility() }; });
     check('客户端看不到主机的手牌（手牌层藏起，搭档面板可见）', hid.shown === 0 && hid.panel, hid);

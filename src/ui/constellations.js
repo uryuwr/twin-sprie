@@ -16,12 +16,13 @@ import { CORE_PIECES } from '../core/run_api.js';
 export const CST_ROLES = Object.freeze({
   // v1.5（卡池扩充岗 2026-11-21，第二幕 T3 件）：每个流派 +2，"规则改写 / 收尾"的那张进终星，引擎件进辅星
   // v1.7（构筑成长，卡牌与数值岗）：破限 / 质变件——星海无垠、焚天炉心、连锁引信进终星；星辰烙印、添薪进辅星
+  // v1.8（构筑改版，卡牌与数值岗）：高光终结技星盾裁决、星陨连斩与迎击质变件枪林进终星；星垣、炽心弹、速装、连爆引信进辅星
   L1: { core: ['meteorSlash', 'starDance', 'starChase'], fin: ['fullMoon', 'starKeep', 'starSea'], sup: ['multiply', 'galaxyArray', 'starRing', 'starGrant', 'starBrand'] },
-  L2: { core: ['stepUp', 'watchOath', 'morningOath'], fin: ['shieldBash', 'oathCrown'], sup: ['haloCounter', 'thornAura', 'oathHalo', 'starThorn', 'thornSigil'] },
-  L3: { core: ['riftPierce', 'fallingStar', 'dawnStrike'], fin: ['auroraPierce', 'meteorRain', 'heavenFall'], sup: ['swordMomentum', 'gatherStar', 'dawnCombo'] },
-  G1: { core: ['twinBurst', 'roseRapid', 'sparkSpray'], fin: ['burnOut', 'wildfire', 'sunWind', 'furnaceHeart'], sup: ['heatWave', 'ember', 'flameRounds', 'eternalFlame', 'stoke'] },
-  G2: { core: ['reloadCover', 'fireLine', 'ammoBelt'], fin: ['fullBarrage', 'roseBloom', 'crossFire'], sup: ['openingShot', 'coBurn', 'starShells', 'volley', 'ammoNest'] },
-  G3: { core: ['ignite', 'blastShell', 'flowBarrage'], fin: ['heartBlast', 'flareEcho', 'chainFuse'], sup: ['starSpark', 'steadyAim', 'beaconShell', 'fuseShell'] },
+  L2: { core: ['stepUp', 'watchOath', 'morningOath'], fin: ['shieldBash', 'oathCrown', 'shieldVerdict'], sup: ['haloCounter', 'thornAura', 'oathHalo', 'starThorn', 'thornSigil', 'starBastion'] },
+  L3: { core: ['riftPierce', 'fallingStar', 'dawnStrike'], fin: ['auroraPierce', 'meteorRain', 'heavenFall', 'meteorFall'], sup: ['swordMomentum', 'gatherStar', 'dawnCombo'] },
+  G1: { core: ['twinBurst', 'roseRapid', 'sparkSpray'], fin: ['burnOut', 'wildfire', 'sunWind', 'furnaceHeart'], sup: ['heatWave', 'ember', 'flameRounds', 'eternalFlame', 'stoke', 'forgeShot'] },
+  G2: { core: ['reloadCover', 'fireLine', 'ammoBelt'], fin: ['fullBarrage', 'roseBloom', 'crossFire', 'gunForest'], sup: ['openingShot', 'coBurn', 'starShells', 'volley', 'ammoNest', 'quickLoad'] },
+  G3: { core: ['ignite', 'blastShell', 'flowBarrage'], fin: ['heartBlast', 'flareEcho', 'chainFuse'], sup: ['starSpark', 'steadyAim', 'beaconShell', 'fuseShell', 'chainBlast'] },
 });
 export const ROLE_ORDER = Object.freeze(['core', 'fin', 'sup']);
 

@@ -128,3 +128,36 @@ export async function dragHitAudit(page) {
   const n1 = await page.evaluate(() => window.__ts.log().length);
   return { ok: miss.length === 0, miss, dispatched: n1 - card.n };
 }
+
+/** 蓄力技一致性（战斗视觉岗 2026-11-22）：场上每只"在蓄力窗口里"的敌人（charge_view.chargeOf）——世界层意图牌 chgN = n（低画质读 DOM data-charge）、
+ *  浮窗第一行是"蓄力"、有打断条件就写"打断"并带进度、首领有「星锁」路子就写出来。返回 { list: [{ ref, key, n, chgN, tip }], bad: [...] }。 */
+export async function chargeAudit(page) {
+  return page.evaluate(async () => {
+    const { chargeOf } = await import('/src/battle/charge_view.js');
+    const { selectors } = await import('/src/core/index.js');
+    const { inspect } = await import('/src/battle/inspect.js');
+    const S = window.__ts.state(), wd = window.__tsStage && window.__tsStage.world, wOn = !!(wd && wd.active());
+    const list = [], bad = [];
+    for (const e of S.enemies) {
+      const ch = chargeOf(S, e, selectors);
+      if (!ch) continue;
+      const it = wOn ? wd.debugList().find((o) => o.type === 'intent' && o.ref === e.id && o.visible) : null;
+      const dom = document.querySelector(`[data-ts="intent"][data-ref="${e.id}"]`);
+      const chgN = wOn ? (it ? it.chgN : 0) : +(dom && dom.getAttribute('data-charge') || 0);
+      inspect({ kind: 'intent', ref: e.id });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const t = document.querySelector('.ts-hud-tip'), rows = t ? [...t.querySelectorAll('*')].map((x) => x.textContent) : [], tip = t ? t.textContent.replace(/\s+/g, ' ') : '';
+      inspect(null);
+      const o = { ref: e.id, key: e.key, n: ch.n, chgN, tip: tip.slice(0, 240) };
+      list.push(o);
+      const why = [];
+      if (chgN !== ch.n) why.push(`意图牌倒计时 ${chgN} ≠ ${ch.n}`);
+      if (!/蓄力/.test(tip)) why.push('浮窗没写蓄力');
+      if (ch.conds.some((c) => c.kind !== 'halve') && !/打断/.test(tip)) why.push('浮窗没写打断条件');
+      if (ch.conds.some((c) => c.kind === 'daze') && !/星锁/.test(tip)) why.push('浮窗没写星锁');
+      if (why.length) bad.push(e.key + '：' + why.join('、'));
+      void rows;
+    }
+    return { list, bad };
+  });
+}
