@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CARDS } from '../src/core/data/cards.js';
+import { CHARACTERS } from '../src/core/data/characters.js';
 import { RARITY } from '../src/core/rarity.js';
 import { specOf, RECIPE_IDS, recipeFor } from '../src/battle/fx/vfx_recipes.js';
 import { MOTIF_GROUP } from '../src/battle/fx/vfx_motifs.js';
@@ -14,25 +15,30 @@ import { TIER } from '../src/battle/fx/vfx_recipes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MD = path.resolve(ROOT, '..', 'doc', 'twin-spire', 'art', '特效规范_v2.md');
-const CHAR = { any: '共有', lutia: '露缇亚', gunner: '菲尔', nova: '诺瓦', colorless: '通用', duo: '双人', token: '衍生', curse: '诅咒' };
-const TYPE = { attack: '攻击', skill: '技能', power: '能力', trap: '伏星', curse: '诅咒' };
-const ORDER = ['any', 'lutia', 'gunner', 'duo', 'colorless', 'nova', 'token', 'curse'];
+const GROUP_NAMES = { any: '共有', colorless: '通用', duo: '双人', token: '衍生', curse: '诅咒', status: '状态' };
+const TYPE = { attack: '攻击', skill: '技能', power: '能力', trap: '伏星', curse: '诅咒', status: '状态' };
+const displayOrder = ['any', 'lutia', 'gunner', 'rin', 'duo', 'colorless', 'nova', 'token', 'curse'];
+const cardGroups = new Set([...displayOrder, ...Object.values(CARDS).map(c => c.char)]);
+const groupName = key => CHARACTERS[key]?.name ?? GROUP_NAMES[key] ?? key;
 
 const esc = (t) => String(t).replace(/\|/g, '\\|');   // 表格单元里的竖线要转义（GFM 表格在代码段里也会按 | 分列）
 function fmt(spec) {
   if (spec == null) return '（缺省：按类型 + 角色）';
-  if (typeof spec === 'object') return Object.entries(spec).map(([k, v]) => (k === '_' ? '其他' : CHAR[k] || k) + '：`' + esc(v) + '`').join('<br>');
+  if (typeof spec === 'object') return Object.entries(spec).map(([k, v]) => (k === '_' ? '其他' : groupName(k)) + '：`' + esc(v) + '`').join('<br>');
   return spec ? '`' + esc(spec) + '`' : '（无：不能打出）';
 }
 const rows = [];
 let n = 0;
-for (const ch of ORDER) {
+for (const ch of cardGroups) {
   const ids = Object.keys(CARDS).filter((id) => CARDS[id].char === ch).sort((a, b) => (RARITY[CARDS[a].rarity].order - RARITY[CARDS[b].rarity].order) || (CARDS[a].starter === CARDS[b].starter ? 0 : CARDS[a].starter ? -1 : 1));
   if (!ids.length) continue;
-  rows.push('', `**${CHAR[ch]}（${ids.length} 张）**`, '', '| 卡 | 类型 | 品级 | 主题 | 配方（母题组合 + 参数） |', '|---|---|---|---|---|');
+  rows.push('', `**${groupName(ch)}（${ids.length} 张）**`, '', '| 卡 | 类型 | 品级 | 主题 | 配方（母题组合 + 参数） |', '|---|---|---|---|---|');
   for (const id of ids) {
-    const c = CARDS[id], r = recipeFor(c, ch === 'gunner' ? 'gunner' : 'lutia');
-    rows.push(`| ${c.name}（${id}）${c.starter ? ' · 起始' : ''} | ${TYPE[c.type] || c.type} | ${RARITY[c.rarity].name} | ${ch === 'any' ? '按出牌人' : r.theme} | ${fmt(specOf(id))} |`);
+    const c = CARDS[id];
+    const theme = ch === 'any'
+      ? Object.values(CHARACTERS).map(actor => `${actor.name} ${recipeFor(c, actor.key).theme}`).join(' / ')
+      : recipeFor(c, ch).theme;
+    rows.push(`| ${c.name}（${id}）${c.starter ? ' · 起始' : ''} | ${TYPE[c.type] || c.type} | ${RARITY[c.rarity].name} | ${theme} | ${fmt(specOf(id))} |`);
     n++;
   }
 }

@@ -5,6 +5,8 @@ import { applyRunCmd } from '../../src/run/commands.js';
 import { RIN_EVENTS, rinCampEvent } from '../../src/run/rin_events.js';
 import { eventAllowed } from '../../src/run/events.js';
 import { battleConfig } from '../../src/run/core_adapter.js';
+import { createClientSession } from '../../src/net/session.js';
+import { runSum } from '../../src/net/protocol.js';
 
 const pair = { p1: 'gunner', p2: 'rin' };
 const make = (chars = pair, mode = 'single', opts) => flow.newRun(412, chars, mode, opts);
@@ -92,4 +94,25 @@ test('双人投票与存档保留封星环，露缇亚路线独立', () => {
   const restored = flow.loadSave();
   assert.deepEqual(restored.flags, run.flags);
   assert.deepEqual(battleConfig(restored, 'H1', 42), battleConfig(run, 'H1', 42));
+});
+
+test('客机从快照补记线索与冰释，重复收包保留原有局外进度', () => {
+  storage.clear();
+  const run = make(pair, 'net');
+  let receive;
+  const client = createClientSession({ link: { on(fn) { receive = fn; } } });
+  const sync = seq => receive({ k: 'rsnap', seq, run: structuredClone(run) });
+  run.flags.rinClues = 1;
+  sync(1);
+  assert.equal(flow.loadMeta().bond['gunner+rin'].clue, 1);
+  assert.ok(!flow.loadMeta().ach?.bingShi);
+  Object.assign(run.flags, { rinClues: 4, rinTruth: true, rinBossWin: true });
+  sync(2);
+  const unlocked = flow.loadMeta();
+  assert.equal(unlocked.bond['gunner+rin'].clue, 5);
+  assert.equal(unlocked.bond['gunner+rin'].truth, true);
+  assert.equal(unlocked.ach.bingShi, true);
+  assert.equal(runSum(client.run), runSum(run));
+  sync(2);
+  assert.deepEqual(flow.loadMeta(), unlocked);
 });

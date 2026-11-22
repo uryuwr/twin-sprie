@@ -148,7 +148,7 @@ export const SUBSPECIES = Object.freeze([
   {
     key: 'iceWisp_deep', base: 'iceWisp', look: 'deep', name: '深寒冰魄', w: 1,
     looks: '雾团更浓、颜色压向深海冷蓝，雾心的光更亮，周身挂着几根小冰锥。',
-    mech: '寒触塞的是炫目（不能打出、回合末消耗），不是冻伤——不花能量，但白占一个手牌位。',
+    mech: '寒触塞的是炫目（不能打出、回合末消耗），不是冻僵——不花能量，但白占一个手牌位。',
     patch(d) { d.moves.touch.statusTo = 'dazzle'; },
   },
   {
@@ -178,7 +178,7 @@ export const SUBSPECIES = Object.freeze([
   {
     key: 'lampAngler_twin', base: 'lampAngler', look: 'twin', name: '双灯渊灯鮟鱇', w: 1,
     looks: '头顶两盏冷蓝诱光灯，身上一圈圈环纹。',
-    mech: '诱光一击塞的是冻伤（1 费、打出消耗），不是炫目——要么花 1 能量清掉，要么让它占着手牌。',
+    mech: '诱光一击塞的是冻僵（1 费、打出消耗），不是炫目——要么花 1 能量清掉，要么让它占着手牌。',
     patch(d) { d.moves.lure.statusTo = 'frostbite'; },
   },
   {

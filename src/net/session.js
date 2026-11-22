@@ -246,6 +246,9 @@ export function createClientSession(o) {
       case 'rsnap': {
         const fresh = !S.run;
         S.run = m.run; S.seq = m.seq; S.waitSnap = false;
+        // 客机离线时可能错过线索、坦白或首领胜利指令，从主机快照补记已取得的局外进度。
+        const flags = S.run.flags;
+        if (flags && (flags.rinClues || flags.rinTruth || flags.rinBossWin)) flow.rememberRin(S.run);
         if (o.save) o.save(S.run, 'client');
         E.emit('run', { why: fresh ? 'start' : 'snap' });
         break;
