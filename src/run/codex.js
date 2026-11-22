@@ -78,24 +78,40 @@ export function seeEnemies(keys) {
 export function seenEnemies() { const m = readMeta(); return new Set(m && m.codex && Array.isArray(m.codex.en) ? m.codex.en : []); }
 /** 星露获得记录（v1.8；星录「星露」页 src/menu/codex_items.js）：真正放进瓶位才算获得（flow.gainItem 放进空瓶位、commands.putItem 替换一瓶），
  *  记进 codex.it（去重）与 codex.ic[id] 次数。局域网两端都执行同一条局内指令，各自写本机局外存档（和卡牌 / 敌人记录同一口径）。返回新记下的 id。 */
-export function seeItems(ids) {
+export function seeItems(ids) { return recordInto(ids, (id) => !!(core.ITEMS && core.ITEMS[id]), 'it', 'ic'); }
+/** 记一批"获得"（星露 / 遗物共用）：去重进 codex[listKey]、次数进 codex[cntKey]；没有可记的 id 时不写存档。返回新记下的 id。 */
+function recordInto(ids, ok, listKey, cntKey) {
   if (!ids || !ids.length) return [];
   const m = readMeta();
   if (!m) return [];
-  const old = m.codex && Array.isArray(m.codex.it) ? m.codex.it : [];
-  const ic = Object.assign({}, m.codex && m.codex.ic && typeof m.codex.ic === 'object' ? m.codex.ic : {});
+  const old = m.codex && Array.isArray(m.codex[listKey]) ? m.codex[listKey] : [];
+  const cnt = Object.assign({}, m.codex && m.codex[cntKey] && typeof m.codex[cntKey] === 'object' ? m.codex[cntKey] : {});
   const have = new Set(old), fresh = [];
   let any = false;
   for (const id of ids) {
-    if (!core.ITEMS || !core.ITEMS[id]) continue;
-    any = true; ic[id] = (ic[id] | 0) + 1;
+    if (!ok(id)) continue;
+    any = true; cnt[id] = (cnt[id] | 0) + 1;
     if (!have.has(id)) { have.add(id); fresh.push(id); }
   }
   if (!any) return [];
-  m.codex = Object.assign({ v: 1, ids: idsOf(m) }, m.codex, { it: [...have], ic });
+  m.codex = Object.assign({ v: 1, ids: idsOf(m) }, m.codex, { [listKey]: [...have], [cntKey]: cnt });
   try { store().setItem(META_KEY, JSON.stringify(m)); } catch (e) { /* 忽略 */ }
   return fresh;
 }
+/** 遗物获得记录（星录「遗物」页 src/menu/codex_relic.js；规则同星露：只写本机局外进度，不碰 run、不耗随机数）：
+ *  flow.addRelic（星匣 / 商店 / 事件 / 首领 / 开局物资 / 一次性）、flow.battleWon（本场生效的星座加护）、events.js 'temp'（临时增益）各一行打点。
+ *  起始遗物默认已录入（同起始牌）。codex.rl = [id…]、codex.rc = {id: 次数}。 */
+export function seeRelics(ids) { return recordInto(ids, (id) => !!core.RELICS[id], 'rl', 'rc'); }
+/** 获得过的遗物（Set）：存档里的 + 全部起始遗物；?codex=all 时为全部。 */
+export function seenRelics() {
+  const out = new Set();
+  for (const id in core.RELICS) if (codexAllFlag() || core.RELICS[id].starter) out.add(id);
+  const m = readMeta();
+  if (m && m.codex && Array.isArray(m.codex.rl)) for (const id of m.codex.rl) if (core.RELICS[id]) out.add(id);
+  return out;
+}
+/** 遗物获得次数 { id: 次数 }。 */
+export function relicCounts() { const m = readMeta(); const rc = m && m.codex && m.codex.rc; return rc && typeof rc === 'object' ? Object.assign({}, rc) : {}; }
 /** 获得过的星露（Set；?codex=all 时为全部）。 */
 export function seenItems() {
   if (codexAllFlag()) return new Set(core.ITEM_IDS || []);
@@ -127,6 +143,7 @@ export function unlockedSet() {
 export function codexTabs() {
   const ch = (k) => ({ k, kind: 'char', name: core.CHARACTERS[k] ? core.CHARACTERS[k].name : k, locked: !(core.CHARACTERS[k] && core.CHARACTERS[k].poolReady) });
   return [ch('lutia'), ch('gunner'), ch('nova'), { k: 'common', kind: 'common', name: '通用', locked: false }, { k: 'duo', kind: 'duo', name: '双人', locked: false },
+    { k: 'relics', kind: 'relics', name: '遗物', locked: false },   // 遗物（2026-11-22）：数据 codex_relics.js，界面 menu/codex_relic.js；不进卡牌合计
     { k: 'items', kind: 'items', name: '星露', locked: false },   // 星露（v1.8 一次性道具，2026-11-22）：界面 menu/codex_items.js；不进卡牌合计
     { k: 'enemy', kind: 'enemy', name: '敌人', locked: false },   // 敌人页（2026-11-21）：数据 codex_enemies.js，界面 menu/codex_enemy.js；不进卡牌合计
     { k: 'skins', kind: 'skins', name: '卡面收藏', locked: false }];   // 星绘卡面收藏（2026-11-22）：规则 run/skins.js，界面 menu/codex_skins.js；不进卡牌合计
@@ -190,7 +207,7 @@ export function progressOf(ids, unlocked) {
 export function codexSummary(unlocked) {
   const u = unlocked || unlockedSet();
   let got = 0, total = 0;
-  for (const t of codexTabs()) { if (t.locked || t.kind === 'enemy' || t.kind === 'skins' || t.kind === 'items') continue; const p = progressOf(tabCards(t.k), u); got += p.got; total += p.total; }   // 卡牌合计（敌人另算：codex_enemies.enemyProgress）
+  for (const t of codexTabs()) { if (t.locked || t.kind === 'enemy' || t.kind === 'skins' || t.kind === 'items' || t.kind === 'relics') continue; const p = progressOf(tabCards(t.k), u); got += p.got; total += p.total; }   // 卡牌合计（敌人另算：codex_enemies.enemyProgress）
   return { got, total };
 }
 

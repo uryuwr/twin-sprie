@@ -14,10 +14,11 @@
  *   → enemyEnd；没有专属配方的普通敌人照旧走 enemyHit 母题（按种类换形，金白斩击色）。
  */
 import { makeRng, hashStr, deepen, R } from '../../render/vfx.js';
-import { MOTIFS, flightOf } from './vfx_motifs.js';
+import { MOTIFS, KIT, flightOf } from './vfx_motifs.js';
 import { recipeFor, TIER } from './vfx_recipes.js';
 import { FOE, FAM, FAM_PAL, foeRecipe } from './vfx_enemy.js';
 import { ENEMIES } from '../../core/data/enemies.js';
+import { ITEMS } from '../../core/data/items.js';
 import { detSide } from '../director.js';
 
 const WHITE = [1, 1, 1];
@@ -407,6 +408,38 @@ export function createVfxPlayer(vfx, host) {
     else MOTIFS.comboTell(C);
     if (vfx.rim) { for (const p of by) vfx.rim(p, 1); }
   }
+  /** v1.8 星露 itemUse {pid, slot, id, target, ally}：按效果分 5 套（滋养 / 护佑 / 助势 / 投敌 / 同享）。喝自己的 = 从手边升到胸口；投给搭档 / 敌人 = 露滴沿弧线飞过去。
+   *  返回落点推迟的毫秒（fx 用它当这一拍的节拍，随后的回复 / 格挡 / 状态跳字等露滴到了才出）。 */
+  function itemUse(ev) {
+    const it = ev && ITEMS[ev.id];
+    if (!it || !ev.pid || vfx.muteAttacks) return 0;
+    const fx = it.fx, big = !!ev.ally, foes = host.foes ? host.foes() : [];
+    const cat = fx.heal ? 'heal' : fx.block ? 'guard' : (fx.draw || fx.energy || fx.load) && it.target !== 'both' ? 'boost' : it.target === 'enemy' ? 'splash' : 'share';
+    const ref = it.target === 'board' ? foes[0] || null : it.target === 'both' ? ev.pid : ev.target || ev.pid;
+    const C = ctx({ T: TIER.uncommon, theme: it.target === 'enemy' ? 'neutral' : 'duo', src: ev.pid, ref, rnd: makeRng(hashStr('dew' + ev.id + ev.pid + (ev.slot | 0))), budget: { g: vfx.group(), cap: Math.round(TIER.uncommon.parts * vfx.q.k), lights: 1 },
+      markCol: vfx.palette[ev.pid], markKey: ev.pid });
+    const hand = pt(ev.pid, 'hand') || { x: C.src.x + 30 * C.face, y: C.src.y + 20 };
+    const self = it.target === 'ally' && ref === ev.pid;
+    const row = cat === 'heal' ? R.thread : cat === 'guard' ? R.block : cat === 'boost' ? (fx.load ? R.fire : fx.energy ? R.gold : R.star)
+      : cat === 'splash' ? (fx.mark ? C.markRow : fx.burn ? R.fire : fx.vuln ? R.vuln : R.weak) : R.thread;
+    let dur = 0.3;
+    if (self) { dur = 0.2; KIT.travel(C, hand.x, hand.y, C.src.x, C.src.y + 6, dur, { bulge: 20, head: { cell: 'tear', s: 11, row, align: true }, trail: { W: 3, row, tail: 0.5 } }); }
+    else if (cat === 'share' && it.target === 'both') {
+      const al = host.allies().map((r) => pt(r, 'chest')).filter(Boolean);
+      const mid = al.length > 1 ? { x: (al[0].x + al[1].x) / 2, y: (al[0].y + al[1].y) / 2 + 10 } : { x: C.src.x + 60 * C.face, y: C.src.y };
+      KIT.dewFly(C, hand.x, hand.y, mid.x, mid.y, 0.24, row, false); dur = 0.24;
+      MOTIFS.dewShare(C, { delay: dur, mid });
+      dur += 0.26;
+    } else KIT.dewFly(C, hand.x, hand.y, C.at.x, C.at.y, dur, row, big);
+    vfx.cue({ type: 'item', ev, at: C.at, src: C.src, lead: dur, cat, ally: big });
+    if (cat === 'heal') MOTIFS.dewHeal(C, { big, delay: dur });
+    else if (cat === 'guard') MOTIFS.dewGuard(C, { big, delay: dur });
+    else if (cat === 'boost') MOTIFS.dewBoost(C, { big, delay: dur, row, cell: fx.load ? 'bullet' : 'glint' });
+    else if (cat === 'splash') MOTIFS.dewSplash(C, { delay: dur, row, kind: fx.mark ? 'mark' : fx.burn ? 'burn' : fx.vuln ? 'vuln' : 'weak' });
+    else if (it.target === 'board') MOTIFS.dewShare(C, { delay: dur, board: true });
+    if (big && vfx.rim && ref && isPid(ref)) later(dur, () => vfx.rim(ref, 1));   // 投给搭档：搭档剪影描边亮一下
+    return Math.round(dur * 1000);
+  }
   /** 蓄力被打断（intentBroken {eid} / 星锁 guardBreak {daze}）：蓄力光被打散 + 震 2 档；出手轮被打断大一号。 */
   function chargeBreak(ev) {
     if (!ev || !ev.eid || vfx.muteAttacks) return;
@@ -414,6 +447,7 @@ export function createVfxPlayer(vfx, host) {
     const C = bossCtx(ev.eid, 'chgBreak', TIER.uncommon);
     vfx.cue({ type: 'break', phase: 'charge', ev, at: C.at, src: C.src, lead: 0 });
     MOTIFS.chargeBreak(C, { final: !info || !!info.final });
+    if (ev.to === 'daze') MOTIFS.dazeBurst(C, { delay: 0.24 });   // v1.8 打断口径统一：结果 = 失衡（这一招作废）
     C.light(C.at.x, C.at.y, vfx.palette.foeWarn || vfx.palette.hit, 1.1, 260, 320);
     if (host.shake) host.shake(2);
   }
@@ -594,7 +628,7 @@ export function createVfxPlayer(vfx, host) {
   }
 
   return {
-    cardStart, cardEnd, hit, detonate, detHit, intercept, chargeBreak, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
+    cardStart, cardEnd, hit, detonate, detHit, intercept, chargeBreak, itemUse, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
     /** 收到过 v1.8 的 guardBreak（之后合体技清格挡不再另放一遍护盾碎裂）。 */
     get v18() { return v18; },
     /** 合体技进行中（comboFire 之后、合体伤害之前）的首领 id：护盾碎裂只在这段里按完整版放。 */

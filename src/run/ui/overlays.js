@@ -115,7 +115,7 @@ function itemHTML(A, o) {
     : v.outOfBattle ? btn('现在用', 'itemUseOut', `${o.pid}:${o.slot}:${o.pid}`, { kind: 'pri', off }) : '';
   return `<div class="rn-ov"><div class="rn-ovp rn-panel pv-itp ts-${o.pid}" data-ts="itemPanel" data-pid="${o.pid}" data-slot="${o.slot}">${btn('', 'ovClose', null, { icon: 'close', cls: 'rn-ovx is-icon', title: '关闭（Esc）' })}`
     + `<div class="pv-itp-h"><span class="pv-itc-ic">${itemIcon(id, { size: 48 })}</span><span><b>${esc(v.name)}</b><i>${esc(charName(P.ch))}的第 ${o.slot + 1} 瓶 · ${esc(rar)} · 目标：${esc(v.targetName)}</i></span></div>`
-    + `<p class="pv-itp-t">${esc(v.text)}</p>${v.canAlly ? `<p class="pv-itp-a">投给搭档 +50%${v.allyText ? '：' + esc(v.allyText) : ''}</p>` : ''}`
+    + `<p class="pv-itp-t">${esc(v.text)}</p>${v.canAlly && v.allyText ? `<p class="pv-itp-a">${esc(/^投给搭档/.test(v.allyText) ? v.allyText : '投给搭档 +50%：' + v.allyText)}</p>` : ''}`
     + `<p class="pv-itp-n">${v.outOfBattle ? '战斗内外都能用；不耗能量、不算出牌' : '只能在战斗里用：战斗中点顶栏的这一瓶，再选目标'}</p>`
     + `<div class="rn-row">${btn('丢弃', 'itemDrop', `${o.pid}:${o.slot}`, { cls: 'is-danger', off: off && !/搭档/.test(off) ? '' : off })}${use}</div></div></div>`;
 }

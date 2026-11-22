@@ -1,8 +1,8 @@
 /* 星录 ·「星露」页签（v1.8 一次性道具；UI 设计 + 前端 2026-11-22，【暂定·待制作人确认】）。
  * 11 种星露一页放下（4 × 3 格），不翻页、不滚动：
- *   说明条 40, 100, 1520×124（瓷面板，三栏：用法 / 投给搭档 / 从哪里来；数字全部从 core 的 ITEM_SLOTS / ITEM_ALLY_MUL / ITEM_DROP 现算）；
- *   卡格 40, 240：每格 368×166（瓷面板）= 瓶子图标（局内 UI 岗 src/ui/items.js 的 itemIcon，品级走靛釉圆的外圈）+ 名字 + 品级 · 目标 +
- *   效果全文（core.selectors.itemView）+ 投给搭档 +50% 后的数值 + 获得次数 / "战斗外也能喝"。
+ *   说明条 40, 100, 1520×120（瓷面板，三栏：用法 / 投给搭档 / 从哪里来；数字全部从 core 的 ITEM_SLOTS / ITEM_ALLY_MUL / ITEM_DROP 现算）；
+ *   卡格 40, 232：每格 368×180（瓷面板）= 瓶子图标（局内 UI 岗 src/ui/items.js 的 itemIcon，品级走靛釉圆的外圈）+ 名字 + 品级 · 目标 +
+ *   效果全文（core.selectors.itemView，含"战斗外也能喝"）+ 投给搭档 +50% 后的数值；获得次数在名字行右侧。
  * 未获得 = 同一个瓶子图标的静态剪影 + "？？？"，只露品级（和卡牌页只露品级卡框同一口径）。获得记录：src/run/codex.js seeItems（真正放进瓶位才算）。
  * 右上合计换成"星露已获得"。性能：只在操作后整屏重写，没有动画、rAF、计时器。 */
 import * as core from '../core/index.js';
@@ -46,9 +46,10 @@ function cardHTMLOf(id, on, n) {
     return `<div class="cx-icard ui-p1 is-lock" data-ts="codexItem" data-id="${esc(id)}" data-on="0">${ic}<div class="cx-ib"><b class="cx-enm-s">？？？</b><span class="cx-etx is-dim">${esc(rar ? rar.name : '')} · 星露</span><p class="cx-etx is-dim">${esc(IT_LOCK)}</p></div></div>`;
   }
   const ally = v.canAlly && v.allyText ? `<p class="cx-etx cx-ially"><i>投给搭档 +${pct(core.ITEM_ALLY_MUL - 1)}%</i>${esc(String(v.allyText).replace(/^投给搭档：/, ''))}</p>` : '';
-  const foot = [n > 0 ? `获得 ${n} 次` : '', v.outOfBattle ? '战斗外也能喝' : ''].filter(Boolean).join(' · ');
-  return `<div class="cx-icard ui-p1" data-ts="codexItem" data-id="${esc(id)}" data-on="1" data-tipi="${esc(id)}">${ic}<div class="cx-ib"><b class="cx-enm-s">${esc(v.name)}</b><span class="cx-etx is-dim">${esc(rar ? rar.name : '')} · 目标：${esc(v.targetName)}</span>
-<p class="cx-etx">${esc(v.text)}</p>${ally}${foot ? `<span class="cx-etx is-dim" data-ts="codexItemN" data-n="${n}">${esc(foot)}</span>` : ''}</div></div>`;
+  // 获得次数放在名字行右侧（卡只有 166 高；"战斗外也能喝"已经写在效果全文里）
+  const cnt = n > 0 ? `<span class="cx-etx is-dim cx-in" data-ts="codexItemN" data-n="${n}">获得 ${n} 次</span>` : '';
+  return `<div class="cx-icard ui-p1" data-ts="codexItem" data-id="${esc(id)}" data-on="1" data-tipi="${esc(id)}">${ic}<div class="cx-ib"><div class="cx-ih"><b class="cx-enm-s">${esc(v.name)}</b>${cnt}</div><span class="cx-etx is-dim">${esc(rar ? rar.name : '')} · 目标：${esc(v.targetName)}</span>
+<p class="cx-etx">${esc(v.text)}</p>${ally}</div></div>`;
 }
 /** 整页（外壳 / 页签 / 返回由 menu/codex.js 的 codexHTML 给）。 */
 export function itemsPageHTML() {

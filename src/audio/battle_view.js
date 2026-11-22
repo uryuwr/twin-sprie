@@ -16,6 +16,7 @@
 import { EV, UI } from '../battle/contracts.js';
 import { EV_EXTRA, CHARACTERS, ENCOUNTERS, ENEMIES } from '../core/index.js';
 import { hitTier, detSide } from '../battle/director.js';
+import { ITEMS as ITEMS_V } from '../core/data/items.js';   // v1.8 星露（按 target 分音色）
 import { cardSfx, isLastHit, DET_GATHER, MARK_LAND, SHIELD_MATE } from './card_sfx.js';
 import { enemySfx } from './enemy_sfx.js';   // 精英 / 首领出招：由敌人特效配方推出的音效配方（特效美术 2026-11-21）
 
@@ -196,6 +197,15 @@ export function createRouter(o) {
         case 'guardBreak': guardSeen = true; P('cs.shieldBreak', { pan: 0.3 }, 'break'); if (ev.vuln) P('cs.expose', { at: 0.3, pan: 0.3 }, 'break'); if (ev.daze) P('cs.daze', { at: 0.32, pan: 0.3 }, 'break'); break;
         case 'dazed': P('cs.daze', { pan: 0.3 }, 'daze'); break;
         case 'intercept': P('bt.intercept', { pan: -0.1 }, 'intercept'); break;
+        case 'itemUse': {   // v1.8 星露：离手一声轻响 → 露滴到了：给人的 = 净化般的亮音（投给搭档更亮）、投敌 = 烙印声、同享 = 聚星
+          const it = ITEMS_V[ev.id], at = ev.target === ev.pid ? 0.2 : 0.3;
+          P('bt.mote', { pan: -0.2 }, 'item');
+          if (!it) break;
+          if (it.target === 'enemy') P('bt.brand', { at, pan: 0.3 }, 'item');
+          else if (it.target === 'both' || it.target === 'board') P('bt.gather', { at: 0.24, pan: 0 }, 'item');
+          else P('bt.purify', { at, pan: -0.2, gain: ev.ally ? 1 : 0.75 }, 'item');
+          break;
+        }
         case EV.INTENT_BROKEN: P('bt.blockBreak', { pan: 0.3, gain: 0.9 }, 'break'); P('bt.hitHeavy', { pan: 0.3, gain: 0.7, at: 0.02 }, 'break'); break;   // 蓄力被打断：蓄力光碎掉 + 敌人踉跄   // v1.8 迎击：开枪 + 半路对撞（0.1 s）
         case 'comboHold': P(ev.fade ? 'cs.fade' : 'cs.charge', { pan: 0, gain: ev.fade ? 1 : 0.5 }, 'hold'); break;   // 有合体技切入时由切入接管（预兆在切入收场时放，见 onCutin）
         case EV.BLOCK_RESET: if (!guardSeen && comboOn && ev.targets && ev.targets.indexOf(comboOn) >= 0) { P('cs.shieldBreak', { pan: 0.3 }, 'break'); P('cs.expose', { at: 0.3, pan: 0.3 }, 'break'); } break;

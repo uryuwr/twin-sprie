@@ -15,6 +15,7 @@
  * 对外：EVENTS / AMBUSH / EV_ST / eventById / eventAllowed / pickEvent / resolveEvent / resolveVotes / resolveClaims / EVENT_RELICS。
  * 随机只走 run.rs.event（选事件、随机升级、掷骰）与 flow 已有的 reward / relic / enc 流；结果确定。 */
 import * as flow from './flow.js';
+import { seeRelics } from './codex.js';   // 星录：临时增益的获得记录（只写本机局外进度）
 import { rollCards, rollRelics, ownedRelicIds } from './rules_local.js';
 import { relicDef, transferWhy, isCurse, cardDef, CURSE_ID } from './core_adapter.js';
 import * as core from '../core/index.js';
@@ -363,7 +364,7 @@ function applyOps(run, R, ops, ctx, out, fx) {
         out.after.push(flow.mkPickStep({ mode: 'swap', pid: p, by: p, ch: run.P[p].ch, title: `${ctx.title || '事件'}：${flow.nameOf(run, p)}交出 1 张牌`, sub: '换回一张同品级、已升级的本角色牌（随机）· 起始牌不收' }));
         out.res.push(`${flow.nameOf(run, p)}挑一张要换的牌`);
       }); break;
-      case 'temp': ps.forEach((p) => { const P = run.P[p]; (P.temp || (P.temp = [])).push({ id: o.id, n: o.n, name: o.name || o.id }); }); out.res.push(`${who2(run, ps).replace('两人各', '两人')}获得「${o.name}」：接下来 ${o.n} 场战斗生效`); break;
+      case 'temp': ps.forEach((p) => { const P = run.P[p]; (P.temp || (P.temp = [])).push({ id: o.id, n: o.n, name: o.name || o.id }); }); if (core.RELICS[o.id] && core.RELICS[o.id].source === 'temp') seeRelics([o.id]); out.res.push(`${who2(run, ps).replace('两人各', '两人')}获得「${o.name}」：接下来 ${o.n} 场战斗生效`); break;
       case 'fight': out.after.push(flow.mkFightStep(run, R, ctx.title || '伏击', o.bonus || 0, o.pool)); break;
       case 'roll': { const win = R.rnd('event') < o.p; applyOps(run, R, win ? o.win : o.lose, ctx, out, fx); break; }
       default: break;

@@ -209,13 +209,13 @@ check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia'
   const cmd = (run, c) => applyRunCmd(run, c, fx);
   let run = fresh(901);
   check('星露：开局两人各 2 个空瓶位', ['p1', 'p2'].every((p) => JSON.stringify(run.P[p].items) === '[null,null]'), run.P.p1.items);
-  // 掉落保底：普通战 40% 起，没掉 +10%、掉了 −10%；精英必掉
+  // 掉落保底：普通战 20% 起，没掉 +10%、掉了 −10%；精英 +25%（v1.8 平衡）
   {
     const r = fresh(902), seq = [];
     for (let i = 0; i < 30; i++) { const p0 = r.itemP == null ? core.ITEM_DROP.base : r.itemP; const d = flow.rollItemDrop(r, false); seq.push(!!d); check('星露掉率：没掉 +10%、掉了 −10%', Math.abs(r.itemP - Math.max(0, Math.min(1, p0 + (d ? -0.1 : 0.1)))) < 1e-9, [p0, r.itemP, !!d]); }
     check('星露掉落：30 场里有掉有不掉', seq.some(Boolean) && seq.some((x) => !x), seq);
-    const p1 = r.itemP, g = flow.rollItemDrop(r, true);
-    check('星露掉落：精英必掉、不动保底', g && core.ITEMS[g.p1] && core.ITEMS[g.p2] && r.itemP === p1, g);
+    { const q = fresh(904); q.itemP = 0.75; const g = flow.rollItemDrop(q, true);   // 0.75 + 精英 0.25 = 必掉
+      check('星露掉落：精英掉率 +25%（0.75 + 0.25 = 必掉）、掉了照常 −10%', g && core.ITEMS[g.p1] && core.ITEMS[g.p2] && Math.abs(q.itemP - 0.65) < 1e-9, [g, q.itemP]); }
     const a = fresh(903), b = fresh(903);
     check('星露掉落：同种子结果确定', JSON.stringify([flow.rollItemDrop(a, false), flow.rollItemDrop(a, false)]) === JSON.stringify([flow.rollItemDrop(b, false), flow.rollItemDrop(b, false)]));
   }
@@ -267,10 +267,10 @@ check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia'
     check('战果写回：用掉的星露清空', run.P.p1.items.every((x) => x === null), run.P.p1.items);
     const kinds = [run.step].concat(run.steps).filter(Boolean).map((x) => x.t + ':' + (x.kind || ''));
     check('胜利：多一步星露奖励（kind item，两人各一瓶）', kinds.includes('reward:item') && [run.step].concat(run.steps).some((x) => x && x.kind === 'item' && x.cols.p1.opts.length === 1 && x.cols.p2.opts.length === 1), kinds);
-    const r2 = fresh(908); r2.itemP = 0; r2.step = { t: 'battle', enc: 'H1', kind: 'elite' };
+    const r2 = fresh(908); r2.itemP = 0.75; r2.step = { t: 'battle', enc: 'H1', kind: 'elite' };
     const c2 = battleConfig(r2, 'H1', 1);
     flow.battleWon(r2, { won: true, hp: c2.hp, down: { p1: false, p2: false }, passed: c2.hp }, fx);
-    check('精英：掉率 0 也必掉', [r2.step].concat(r2.steps).some((x) => x && x.kind === 'item'));
+    check('精英：掉率 +25%（0.75 + 0.25 = 必掉）', [r2.step].concat(r2.steps).some((x) => x && x.kind === 'item'));
     check('旧战果（没有 items）：瓶位不变', JSON.stringify(r2.P.p1.items) === '[null,null]');
   }
   // 商店：每人货架 2 瓶（价格按品级）；买 'itp1'（满了可带 replace；不带进待处理）

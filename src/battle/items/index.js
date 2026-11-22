@@ -79,8 +79,9 @@ export function createItemView() {
   /** 候选目标：规则有 itemTargets 就用它；没有时按目标类型粗分（只决定"能点哪几个"，真正能不能用由规则校验）。 */
   function targetsOf(S, pid, slot, v) {
     const R = ctx.rules || {};
-    if (typeof R.itemTargets === 'function') {
-      try { const t = R.itemTargets(S, pid, slot); if (Array.isArray(t)) return t; } catch (e) { if (ctx.report) ctx.report('items.itemTargets', e); }
+    if (typeof R.itemTargets === 'function' && Array.isArray(S.players[pid] && S.players[pid].items)) {
+      // 规则单一来源：[{ref, ok, reason(键), ally}]；ref null = 星位盘 / 两人同享（target 也给 null）
+      try { const t = R.itemTargets(S, pid, slot); if (Array.isArray(t)) return t.map((x) => Object.assign({}, x, { reason: x.reason ? sayOf(x.reason) : '', board: x.ref == null && v.target === 'board', both: x.ref == null && v.target !== 'board' })); } catch (e) { if (ctx.report) ctx.report('items.itemTargets', e); }
     }
     if (v.target === 'self' || v.target === 'ally') return ['p1', 'p2'].map((q) => { const p = S.players[q]; const dn = !p || p.down || p.hp <= 0; return { ref: q, ok: !dn, reason: dn ? '已经倒下' : '', ally: q !== pid }; });
     if (v.target === 'enemy') return (S.enemies || []).filter((e) => e.hp > 0 && !e.dead).map((e) => ({ ref: e.id, ok: true, reason: '' }));

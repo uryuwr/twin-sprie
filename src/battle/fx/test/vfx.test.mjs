@@ -480,6 +480,24 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     ok(s1 - s0 >= 12 && !v.busy(), '⑦ 蓄力被打断：蓄力光打散（≥ 12 个元素）、播完不忙', s1 - s0);
     v.clearUnits();
   }
+  // v1.8 星露：11 种都能演（无 NaN、播完不忙、不压脸）；投给搭档比喝自己的元素多；返回的落点推迟 = 飞行时长
+  {
+    const { ITEMS } = await import('../../../core/data/items.js');
+    const hi = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), foes: () => ['e1'], scale: () => 1 }), pi = createVfxPlayer(v, hi);
+    const HP1 = POSE.p1.head, HP2 = POSE.p2.head, inRoi = (H, x, y) => x > H[0] - 40 && x < H[0] + 40 && y > H[1] - 45 && y < H[1] + 35;
+    const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    let bad = 0, nan = -1, busy = 0;
+    const runItem = (ev) => { v.clear(); const s0 = total(v.spawned()); const ms = pi.itemUse(ev); for (let i = 0; i < 80; i++) { v.step(1 / 60); for (const e of v.probe()) { if (e.layer === 0 || e.age < 0.05) continue; if (inRoi(HP1, e.x, e.y) || inRoi(HP2, e.x, e.y)) bad++; } const q = v.pack(); const b = finite(q.sp, (q.nUnder + q.nLow + q.nHigh) * v.stride); if (b >= 0 && nan < 0) nan = b; } if (v.busy()) busy++; return { ms, n: total(v.spawned()) - s0 }; };
+    for (const id in ITEMS) {
+      const it = ITEMS[id], tgt = it.target === 'ally' ? 'p2' : it.target === 'enemy' ? 'e1' : null;
+      const r = runItem({ pid: 'p1', slot: 0, id, target: tgt, ally: it.target === 'ally' });
+      ok(r.n >= 6 && r.ms >= 200, '⑦ 星露 ' + id + ' 有演出、落点推迟 = 飞行', r);
+    }
+    const mine = runItem({ pid: 'p1', slot: 0, id: 'lightDew', target: 'p1', ally: false }), mate = runItem({ pid: 'p1', slot: 0, id: 'lightDew', target: 'p2', ally: true });
+    ok(mate.n > mine.n, '⑦ 星露投给搭档（+50%）比喝自己的元素多', { mine, mate });
+    ok(nan < 0 && busy === 0, '⑦ 星露无 NaN、播完不忙', { nan, busy });
+    ok(bad === 0, '⑦ 星露不压两人的脸', bad);
+  }
   // 导演时钟
   const w = createVfx({ prepare: false });
   const seen = []; const off = w.onWarp((x) => seen.push(Object.assign({}, x)));

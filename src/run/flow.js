@@ -12,7 +12,7 @@ import { rollCards, rollRelics, rollBossRelics, ownedRelicIds, poolOf } from './
 import { genShop, removePrice } from './shop.js';
 import { pickEvent, ambushOf, upgradeRandom } from './events.js';
 import { actOf, MAX_ACT, mapOpts, ACT_SUPPLIES, BOSS_HINTS, FIRST_RUN_BOSS } from './acts.js';
-import { seeCards, seeEnemies, seeItems } from './codex.js';
+import { seeCards, seeEnemies, seeItems, seeRelics } from './codex.js';
 import { migrateMeta, runUnlocks, pointsOf, applyRun, META_SUPPLIES, LANDING_BASE, LANDING_WITH_COMPANION } from './meta.js';   // 归途星图（局外成长）
 import { SKIN_KINDS, skinPrefs } from './skins.js';   // 星绘卡面（局外收藏，2026-11-22）
 import { setSkinPrefs } from '../battle/cards/art/skins.js';
@@ -101,6 +101,7 @@ export function addRelic(run, p, r, fx) {
   // v1.7 一次性补给（卡牌与数值岗 2026-11-22）：core 遗物带 once = 拿到时立刻结算（回血 / 最大生命 / 随机升级 / 金币），然后碎裂——
   //   遗物栏里只留一条 once 记录（同「备用护甲」物资），不进战斗。共鸣的一次性两人各结算一次。
   const cid = coreRelicId(r), once = cid ? core.RELICS[cid].once : null;
+  if (cid) seeRelics([cid]);   // 星录遗物获得记录（只写本机局外进度，不碰 run、不耗随机数）
   if (once) {
     const who = r.res || core.RELICS[cid].shared ? ['p1', 'p2'] : [p];
     const got = [];
@@ -235,14 +236,11 @@ export function rollItem(run) {
   const ids = core.ITEM_IDS.filter((id) => core.ITEMS[id].rarity === r);
   return R.pick('item', ids.length ? ids : core.ITEM_IDS);
 }
-/** 战斗胜利掉不掉星露：guaranteed（精英 / 星蚀之夜）必掉；否则按 run.itemP（缺省 base）掷，没掉 +step、掉了 −step（夹在 0–1）。掉了返回 {p1, p2}。 */
-export function rollItemDrop(run, guaranteed) {
+/** 战斗胜利掉不掉星露：按 run.itemP（缺省 base）掷，big（精英 / 星蚀之夜）掉率再 +elite；没掉 +step、掉了 −step（夹在 0–1）。掉了返回 {p1, p2}。 */
+export function rollItemDrop(run, big) {
   const D = core.ITEM_DROP, p0 = run.itemP == null ? D.base : run.itemP;
-  let hit = !!guaranteed;
-  if (!guaranteed) {
-    hit = rngOf(run).rnd('item') < p0;
-    run.itemP = Math.round(Math.max(0, Math.min(1, p0 + (hit ? -D.step : D.step))) * 100) / 100;
-  }
+  const hit = rngOf(run).rnd('item') < Math.min(1, p0 + (big ? D.elite || 0 : 0));
+  run.itemP = Math.round(Math.max(0, Math.min(1, p0 + (hit ? -D.step : D.step))) * 100) / 100;
   return hit ? { p1: rollItem(run), p2: rollItem(run) } : null;
 }
 /** 给 p 一瓶星露：有空瓶位就放进去（返回下标），满了进待处理 itemOffer（返回 -1）。 */
@@ -319,6 +317,7 @@ export function battleWon(run, res, fx) {
   for (const p of PIDS) { const P = run.P[p]; if (P.deck.some((c) => c.temp)) { P.deck.forEach((c) => { if (c.temp) c.temp--; }); P.deck = P.deck.filter((c) => c.temp == null || c.temp > 0); } }
   run.battlesDone++;
   { const E = core.ENCOUNTERS[st.enc]; if (E) seeEnemies(E.list.map(([key], i) => (st.subs && st.subs[i]) || key)); }   // 星录敌人记录（本机局外存档；不进 run）
+  seeRelics(PIDS.flatMap((p) => core.cstBonusOf(run.P[p].deck, run.P[p].ch)));   // 星录：本场生效的星座加护（cstBonusOf 纯读牌组；只写本机局外进度）
   if (k === 'fight' || k === 'anomaly') run.fightsDone++;   // 异变战也算本幕的一场普通战（遭遇进度 / 亚种编排按它数）
   if (k === 'anomaly') run.st.anom = (run.st.anom || 0) + 1;
   if (k === 'elite') { run.elitesDone++; run.st.elites++; }
@@ -334,7 +333,7 @@ export function battleWon(run, res, fx) {
   const title = k === 'anomaly' ? `${st.rw === 'node' ? '星蚀之夜' : '蚀光裂隙'}胜利 · 稀有卡三选一` : `${k === 'elite' ? '精英' : '战斗'}胜利 · ${encName(st.enc)}`;
   const list = [mkReward(title, 'card', gold, { p1: rollFor(run, 'p1', rk), p2: rollFor(run, 'p2', rk) })];
   if (big) list.unshift(mkRelicBox(run, R, k === 'anomaly' ? '星匣 · 星蚀之夜' : '星匣 · 精英掉落', '战斗刚结束、两人都在：先分遗物，再各自选卡', relicW(run, 'elite')));
-  const dew = rollItemDrop(run, big);   // v1.8 星露：普通战 40% 起（保底 ±10%），精英 / 星蚀之夜必掉；两人各一瓶
+  const dew = rollItemDrop(run, big);   // v1.8 星露：普通战 25% 起（保底 ±10%），精英 / 星蚀之夜 +30%；两人各一瓶
   if (dew) list.push(mkReward('星露 · 战利品', 'item', 0, { p1: [dew.p1], p2: [dew.p2] }));
   run.steps = list.concat(run.steps);
   nextStep(run);

@@ -382,6 +382,14 @@ function flushAll() {
 }
 /** 测试 / 调试用：后台烘焙是否已经结束（不触发烘焙）。 */
 export function cardArtSettled() { return !!(LATE.stats && LATE.stats.done); }
+/** 预览 / 对比页用：某类型 × 档位的卡背景画布拷贝（prepareCardArt 时要传 keepBg: true）。 */
+export function cardBgCanvas(type, tier) {
+  const base = LATE.bgCv && LATE.bgCv[bgKey(BG_TYPE[type] ? type : 'skill', tier)];
+  if (!base) return null;
+  const cv = LATE.doc.createElement('canvas'); cv.width = base.width; cv.height = base.height;
+  cv.getContext('2d').drawImage(base, 0, 0);
+  return cv;
+}
 /** 预览 / 对比页用：在背景拷贝上同步画一张卡的程序卡面（prepareCardArt 时要传 keepBg: true）。char = 出牌人（三人共有的牌按它）。 */
 export function paintCardArt(id, char) {
   const c = LATE.cards && LATE.cards[id], g = glyphFor(id, char);

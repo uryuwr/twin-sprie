@@ -44,9 +44,9 @@ import { chargeOf, condProgress } from '../charge_view.js';   // 蓄力技：倒
 /** 意图牌下面留给蓄力条的高度（设计 px；不蓄力时空着，头顶一列的排版不随回合跳）。 */
 const CHG_H = 8;
 
-/* 敌人头顶名字（战斗视觉岗 2026-11-22）：字号按 1280×720 下 ≥ 12px 定（设计 px × 0.8）——普通 17、小型 / 部件 15；
+/* 敌人头顶名字（战斗视觉岗 2026-11-22）：字号按 1280×720 下界面中文 ≥ 13px 定（设计 px × 0.8）——普通 17、小型 / 部件 16.5；
  * 亚种 / 星蚀强化用 core 状态里的名字（就是亚种名）；首领后面接"· 阶段N"（多段首领按段，单体按 e.phase）。 */
-const NAME_FS = 17, NAME_FS_S = 15, NAME_GAP = 2;
+const NAME_FS = 17, NAME_FS_S = 16.5, NAME_GAP = 2;   // 小型 / 部件 15 → 16.5（1280 下 13.2px：界面中文 ≥ 13px，UI设计/方法论 §2；battle_smoke 断言同口径）
 const CN_NUM = ['', '一', '二', '三', '四'];
 /** 由几个敌人接力的首领：第几段（衡：两半 → 合衡；经纬：经 → 纬·维迦 → 经纬之心）。其余首领按 core 的 e.phase。 */
 const BOSS_STEP = Object.freeze({ hengSun: 1, hengMoon: 1, hengUnion: 2, warpLoom: 1, vegaWeft: 2, loomHeart: 3 });
@@ -1290,6 +1290,11 @@ export function createStage(opts) {
       case EV.VICTORY: case EV.DEFEAT: if (gs && gs.scene === 'battle') gs.setParams({ dim: 0.42 }, { dur: T.t5 * k / 1000 }); return;
       case EV.SOUL_AID: { const a = actorOf(ev.pid); if (a) a.act('cast', { dur: T.m * k }); return; }
       case EV_EXTRA.COMBO_FIRE: return onComboFire(ev, k);
+      case 'itemUse': {   // v1.8 星露：用的人抬手一投 / 一饮（露滴特效由 fx 放）
+        const a = ev.pid ? actorOf(ev.pid) : null;
+        if (a) a.act('cast', { dur: T.s * k });
+        return;
+      }
       case 'intercept': {   // v1.8 迎击：菲尔朝出手的敌人开一枪（对撞特效由 fx 放）
         const a = ev.pid ? actorOf(ev.pid) : null;
         if (a) a.act('cast', { fx: 'shot', aim: anchor(ev.eid, 'chest'), dur: T.s * k });
@@ -1301,7 +1306,7 @@ export function createStage(opts) {
         if (ev.type === 'guardBreak' && ev.daze) crackIntent(ev.eid, k);   // 星锁：这一招作废 → 意图牌碎裂
         return;
       }
-      case EV.INTENT_BROKEN: { crackIntent(ev.eid, k); const a = actorOf(ev.eid); if (a) a.act('hit', { dur: T.m * k, heavy: true }); return; }   // 蓄力被打断（哨兵光炮 → 过载）：意图牌碎裂 + 敌人踉跄（特效美术 2026-11-22）
+      case EV.INTENT_BROKEN: { crackIntent(ev.eid, k); const a = actorOf(ev.eid); if (a) a.act('hit', { dur: T.m * k, heavy: true }); return; }   // 蓄力被伤害阈值打断（v1.8 统一：这一招作废、失衡）：意图牌碎裂 + 敌人踉跄（特效美术 2026-11-22）
       case EV.BLOCK_RESET:
         // 合体技清掉首领的格挡 = 护盾碎裂：首领踉跄一下（重受击；特效由 fx 的 bossBreak 放）
         if (comboBoss && !comboV18 && ev.targets && ev.targets.indexOf(comboBoss) >= 0) { const a = actorOf(comboBoss); if (a) a.act('hit', { dur: T.m * k, heavy: true }); }   // v1.8 由 guardBreak 踉跄

@@ -20,6 +20,11 @@ const SEEN = ['meteorSlash', 'starRing', 'starDance', 'fullMoon', 'twinBurst', '
 const SEEN_EN = { jelly: 6, spore: 9, crystal: 2, stalker: 4, drone: 3, stalker_night: 2, jelly_deep: 1, stalker_moss_ex: 1, sentinel: 1, ise: 1, emberMoth: 2 };
 const EP = CEN.enemyProgress(new Set(Object.keys(SEEN_EN)), 0, false);
 const EP_ALL = CEN.enemyProgress(new Set(), 0, true);
+// 预置的星露获得记录（v1.8）：三种获得过，其余剪影
+const SEEN_IT = { lightDew: 2, markDew: 1, coreShard: 1 };
+// 预置的遗物获得记录：一件通用、一件首领、一件星座加护（起始遗物默认已录入）
+const SEEN_RL = { floatAmulet: 2, iseHeart: 1, cstL1a: 3 };
+import * as CRL from '../../src/run/codex_relics.js';
 
 // node 侧用同一份规则算期望（内存存储）
 const memo = { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); } };
@@ -67,7 +72,8 @@ async function textAudit(page, root) {
         if (A.el === B.el) continue;
         if (A.rects.some((ra) => B.rects.some((rb) => hit(ra, rb, tol)))) overlap.push(`${A.t}（${nm(A.el)}）× ${B.t}（${nm(B.el)}）`);
       }
-      for (const C of blocks) if (A.card !== C.el && !C.el.contains(A.el) && A.rects.some((r) => hit(r, C.b, tol))) overlap.push(`${A.t}（${nm(A.el)}）压在卡上`);
+      // 卡面收藏的"未获得 / 使用中"小签是故意骑在卡顶边上的徽记：不按"压在卡上"算，但仍和卡面里的每一段字两两比（上面的循环），压到卡名 / 说明照样报
+      if (!A.el.closest('.sk-tag')) for (const C of blocks) if (A.card !== C.el && !C.el.contains(A.el) && A.rects.some((r) => hit(r, C.b, tol))) overlap.push(`${A.t}（${nm(A.el)}）压在卡上`);
       if (!A.card) {
         const box = A.el.closest(CONT);
         const B = box && R.contains(box) ? box.getBoundingClientRect() : S;
@@ -179,13 +185,13 @@ async function auditEnemyAct(page, c, label, root, shots) {
 
 export default async function (page, c) {
   watchConsole(page);
-  await page.evaluate(([ids, kc]) => {
+  await page.evaluate(([ids, kc, ic, rc]) => {
     localStorage.removeItem('ts_run_save_v1');
     let m = null; try { m = JSON.parse(localStorage.getItem('ts_run_meta_v1') || 'null'); } catch (e) { m = null; }
     m = m || { pts: 0, segs: 0, runs: 0, best: 0 };
-    m.codex = { v: 1, ids, en: Object.keys(kc), kc };
+    m.codex = { v: 1, ids, en: Object.keys(kc), kc, it: Object.keys(ic), ic, rl: Object.keys(rc), rc };
     localStorage.setItem('ts_run_meta_v1', JSON.stringify(m));
-  }, [SEEN, SEEN_EN]);
+  }, [SEEN, SEEN_EN, SEEN_IT, SEEN_RL]);
   // 待机量测探针：数 rAF / 计时器（敌人页静止时应为 0，演员立像是静帧）
   await page.addInitScript(() => {
     const W = window, C = (W.__probe = { raf: 0, to: 0, iv: 0 });
@@ -365,6 +371,40 @@ export default async function (page, c) {
   }
   await clickSel(page, '[data-ts="codexAct"][data-arg="1"]');
 
+  /* 6c. 星露页（v1.8）：一页 11 种，未获得剪影 + ？？？，获得的写效果与投给搭档 +50% 的数值 */
+  await clickSel(page, '[data-ts="codexTab"][data-k="items"]');
+  await page.waitForTimeout(300);
+  const its = await page.evaluate(() => ({ sum: (() => { const e = document.querySelector('[data-ts="codexSum"]'); return e ? { kind: e.dataset.kind, got: +e.dataset.got, total: +e.dataset.total } : null; })(), cards: [...document.querySelectorAll('[data-ts="codexItem"]')].map((e) => ({ id: e.dataset.id, on: e.dataset.on === '1', text: e.innerText })), pager: !!document.querySelector('[data-ts="codexPager"]') }));
+  check(`${TAG} 星露页：右上 = 星露已获得 3 / ${core.ITEM_IDS.length}`, its.sum && its.sum.kind === 'items' && its.sum.got === 3 && its.sum.total === core.ITEM_IDS.length, its.sum);
+  check(`${TAG} 星露页：${core.ITEM_IDS.length} 种一页、没有翻页条`, its.cards.length === core.ITEM_IDS.length && !its.pager, its.cards.length);
+  check(`${TAG} 星露页：获得的写效果全文与投给搭档 +50% 的数值`, its.cards.filter((x) => x.on).length === 3 && its.cards.find((x) => x.id === 'lightDew').text.includes(core.selectors.itemView('lightDew').allyText.replace(/^投给搭档：/, '')) && its.cards.find((x) => x.id === 'lightDew').text.includes('获得 2 次'), its.cards.filter((x) => x.on).map((x) => x.text.slice(0, 40)));
+  check(`${TAG} 星露页：未获得不露名字`, its.cards.filter((x) => !x.on).every((x) => !x.text.includes(core.ITEMS[x.id].name) && x.text.includes('？？？')));
+  await audit(page, '星露页', '.cx-page');
+  await c.shot(`${TAG}_items`);
+  const ic0 = await cpu(1500);
+  check(`${TAG} 星露页静止：rAF 0、计时器 0`, ic0.raf === 0 && ic0.timers === 0, ic0);
+
+  /* 6e. 遗物页（2026-11-22）：六个分组每一页都过同一套体检；未获得只露品级与来源 */
+  await clickSel(page, '[data-ts="codexTab"][data-k="relics"]');
+  await page.waitForTimeout(300);
+  const rsum = await page.evaluate(() => { const e = document.querySelector('[data-ts="codexSum"]'); return e ? { kind: e.dataset.kind, got: +e.dataset.got, total: +e.dataset.total } : null; });
+  const nStart = Object.keys(core.RELICS).filter((id) => core.RELICS[id].starter).length;
+  check(`${TAG} 遗物页：右上 = 遗物已获得 ${nStart + 3} / ${Object.keys(core.RELICS).length}`, rsum && rsum.kind === 'relics' && rsum.got === nStart + 3 && rsum.total === Object.keys(core.RELICS).length, rsum);
+  for (const g of CRL.RELIC_GROUPS) {
+    await clickSel(page, `[data-ts="codexRelicGroup"][data-k="${g.k}"]`);
+    await page.waitForTimeout(250);
+    const cards = await page.evaluate(() => [...document.querySelectorAll('[data-ts="codexRelic"]')].map((e) => ({ id: e.dataset.id, on: e.dataset.on === '1', text: e.innerText })));
+    check(`${TAG} 遗物页 ${g.name}：名单 = core 现算的这一组`, cards.length === Math.min(9, CRL.groupRelics(g.k).length) && cards.every((x) => CRL.groupOfRelic(x.id) === g.k), cards.map((x) => x.id));
+    check(`${TAG} 遗物页 ${g.name}：未获得不露名字、获得的写名字`, cards.every((x) => (x.on ? x.text.includes(core.RELICS[x.id].name) : !x.text.includes(core.RELICS[x.id].name) && x.text.includes('？？？'))), cards.filter((x) => !x.on).slice(0, 2));
+    await auditPages(page, c, '遗物 ' + g.name, '.cx-page', g.k === 'boss' ? 'relics_boss' : g.k === 'flow' ? 'relics_flow' : null);
+  }
+
+  /* 6d. 卡面收藏页（星绘卡面，卡面岗 2026-11-22）：每一页都过一遍同一套体检 */
+  await clickSel(page, '[data-ts="codexTab"][data-k="skins"]');
+  await page.waitForTimeout(400);
+  check(`${TAG} 卡面收藏页签`, (await tabOf(page)) === 'skins' && (await page.evaluate(() => document.querySelectorAll('[data-ts="skinCell"]').length)) > 0);
+  await auditPages(page, c, '卡面收藏', '.cx-page', 'skins');
+
   /* 7. 新录入一张 → 计数 +1（合计也 +1） */
   await clickSel(page, '[data-ts="codexTab"][data-k="lutia"]');
   const before = await prog(page), sum0 = await page.evaluate(() => +document.querySelector('[data-ts="codexSum"]').dataset.got);
@@ -439,6 +479,26 @@ export default async function (page, c) {
     await clickSel(page, `[data-ts="codexTab"][data-k="${k}"]`);
     await auditPages(page, c, '全解锁 ' + k, '.cx-page', 'all_' + k);
   }
+  // 全解锁的星露页：11 种都露效果
+  await clickSel(page, '[data-ts="codexTab"][data-k="items"]');
+  await page.waitForTimeout(300);
+  const itAll = await page.evaluate(() => ({ on: document.querySelectorAll('[data-ts="codexItem"][data-on="1"]').length, n: document.querySelectorAll('[data-ts="codexItem"]').length }));
+  check(`${TAG} ?codex=all：星露全部已获得`, itAll.n === core.ITEM_IDS.length && itAll.on === itAll.n, itAll);
+  await audit(page, '全解锁 星露页', '.cx-page');
+  await c.shot(`${TAG}_all_items`);
+  // 全解锁的遗物页：六组每一页（全部写名字与效果）
+  await clickSel(page, '[data-ts="codexTab"][data-k="relics"]');
+  await page.waitForTimeout(300);
+  for (const g of CRL.RELIC_GROUPS) {
+    await clickSel(page, `[data-ts="codexRelicGroup"][data-k="${g.k}"]`);
+    await page.waitForTimeout(200);
+    const lock = await page.evaluate(() => document.querySelectorAll('[data-ts="codexRelic"][data-on="0"]').length);
+    check(`${TAG} ?codex=all 遗物 ${g.name}：没有未获得`, lock === 0, lock);
+    await auditPages(page, c, '全解锁 遗物 ' + g.name, '.cx-page', g.k === 'common' ? 'all_relics_common' : g.k === 'cst' ? 'all_relics_cst' : null);
+  }
+  // 全解锁的卡面收藏页（?codex=all 不管卡面收藏：未获得照样剪影）
+  await clickSel(page, '[data-ts="codexTab"][data-k="skins"]');
+  await auditPages(page, c, '全解锁 卡面收藏', '.cx-page', 'all_skins');
   // 全解锁的敌人页：三幕每一种（全是真立像、没有剪影 / ？？？）
   await clickSel(page, '[data-ts="codexTab"][data-k="enemy"]');
   await page.waitForTimeout(300);

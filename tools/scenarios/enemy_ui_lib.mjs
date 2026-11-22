@@ -1,7 +1,7 @@
 /* 敌人头顶 / 脚下信息不被遮挡（战斗视觉岗 2026-11-21，制作人反馈 #5"怪物整体上移，名字被手牌 / HUD 挡"）。
  * enemyUiAudit(page) → { k, enemies: [{ ref, key, parts: { name, hp, chips, intent }, hits: [{ part, by, area }] }], blockers, bad }
  *   部件矩形（设计坐标）：头顶名字 / 血条 / 状态行 / 意图牌 = 世界层 debugList（ename / hp / chip / intent；没有世界层时退回 DOM 代理 [data-ts=ename] 等）；部件敌人的名字悬停才出现，量前发一次 hover。
- *   另查：名字以敌人名开头、字号 × 舞台缩放 ≥ 12px、名字不压自己的意图牌、不同敌人的名字 / 意图牌两两不相交。
+ *   另查：名字以敌人名开头、字号 × 舞台缩放 ≥ 13px（界面中文口径）、名字不压自己的意图牌、不同敌人的名字 / 意图牌两两不相交。
  *   挡板 = 界面层上常驻的东西：静止手牌、结束回合 / 搭档准备行、搭档面板、星位盘面板 / 合体按钮、顶栏回合 / 遭遇名、热座页签、能量 / 牌堆 / 亮牌、局内信息条 / 设置。
  *   任何部件和任何挡板相交（> 1 设计 px²）或出了画面 = 被挡。调用前先把鼠标移开（park），手牌回到静止位置。 */
 const BLOCKERS = [
@@ -63,7 +63,7 @@ export async function enemyUiAudit(page) {
         }
       }
       // 名字可读：1280×720 下字号 ≥ 12px（设计字号 × 舞台缩放）；名字和自己的意图牌不相交
-      if (nm && nmSize * k < 11.95) hits.push({ part: 'name', by: '字号 ' + (Math.round(nmSize * k * 10) / 10) + 'px', area: 0 });
+      if (nm && nmSize * k < 12.95) hits.push({ part: 'name', by: '字号 ' + (Math.round(nmSize * k * 10) / 10) + 'px', area: 0 });
       const ovl = (r, q) => !!(r && q) && Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x) > 0.5 && Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y) > 0.5;
       if (ovl(parts.name, parts.intent)) hits.push({ part: 'name', by: '自己的意图牌', area: 0 });
       out.push({ ref: e.id, key: e.key, part: !!e.part, parts, hits, nameShown: nm, nameText: nmText });

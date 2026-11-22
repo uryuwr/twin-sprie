@@ -13,7 +13,7 @@
 .cx-title { left: 150px; top: 24px; height: 56px; margin: 0; display: flex; align-items: center; gap: var(--sp-3); }
 .cx-title .si { color: var(--gold-bright); }
 .cx-tabs { left: 800px; top: 20px; transform: translateX(-50%); }
-.cx-tabs > button { height: 56px; min-width: 0; padding: 0 var(--sp-5) 0 var(--sp-3); gap: var(--sp-3); }
+.cx-tabs > button { height: 56px; min-width: 0; padding: 0 var(--sp-4) 0 var(--sp-2); gap: var(--sp-2); }   /* 9 个页签（2026-11-22 加遗物 / 星露）：收窄内边距，左不压标题、右不压合计 */
 .cx-tabs > button.is-lock:not(.is-on) { color: var(--text-mute); }
 .cx-tav { flex: none; }
 .cx-tabs .rn-bust { box-shadow: 0 0 0 2px rgba(243, 238, 227, 0.35); }
@@ -200,15 +200,35 @@
 .cx-epager { left: 544px; width: 1016px; }
 
 /* —— 星露页（src/menu/codex_items.js；v1.8 一次性道具）——
- * 说明条 40, 100, 1520×124（三栏）；卡格 40, 240，4 × 3 格每格 368×166（11 种一页放下，止于 y 766，不压底边联机带）。
- * 卡内竖向预算：内边距 14 + 名字 24 + 品级 · 目标 22 + 效果 2 行 44 + 投给搭档 1 行 22 + 获得次数 22 + 间距 4 × 3 ≈ 160 ≤ 166。 */
-.cx-iinfo { left: 40px; top: 100px; width: 1520px; height: 124px; padding: 14px 24px; display: grid; grid-template-columns: 1fr 1fr 1fr; column-gap: 32px; }
+ * 说明条 40, 100, 1520×120（三栏）；卡格 40, 232，4 × 3 格每格 368×180（11 种一页放下，止于 y 796，不压底边联机带 806 起）。
+ * 卡内竖向预算：内边距 14 × 2 + 名字行（含获得次数）25 + 品级 · 目标 22 + 效果 2–3 行 ≤ 66 + 投给搭档 1 行 22 + 间距 4 × 3 ≈ 175 → 卡高 180，卡格 40, 232 起、止于 y 796（第一版 166 高、次数单独一行，超 12 px）。 */
+.cx-iinfo { left: 40px; top: 100px; width: 1520px; height: 120px; padding: 14px 24px; display: grid; grid-template-columns: 1fr 1fr 1fr; column-gap: 32px; }
 .cx-isec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.cx-igrid { left: 40px; top: 240px; width: 1520px; display: grid; grid-template-columns: repeat(4, 368px); grid-auto-rows: 166px; gap: 14px 16px; }
+.cx-igrid { left: 40px; top: 232px; width: 1520px; display: grid; grid-template-columns: repeat(4, 368px); grid-auto-rows: 180px; gap: 12px 16px; }
 .cx-icard { position: relative; padding: 14px 16px; display: flex; gap: 14px; align-items: flex-start; overflow: hidden; }
 .cx-icard.is-lock { opacity: 0.92; }
 .cx-iic { position: relative; flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--indigo); color: var(--porcelain-hi); box-shadow: 0 0 0 2px var(--rl, var(--gold-dim)); }
 .cx-iic.is-sil .si { filter: brightness(0) invert(0.35); opacity: 0.6; }
 .cx-iic .cx-eq { font-size: 22px; }
 .cx-ib { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cx-ih { display: flex; align-items: baseline; gap: var(--sp-3); }
+.cx-in { margin-left: auto; white-space: nowrap; }
 .cx-ially i { margin-right: 6px; font-style: normal; color: var(--gold-deep); }
+
+/* —— 遗物页（src/menu/codex_relic.js）——
+ * 分组条 40, 100, 1520×72；遗物格 40, 188，3 × 3 每格 496×178（止于 y 750）；翻页条 40, 756。
+ * 卡内竖向预算：内边距 14 × 2 + 名字行 26 + 来源 1 行 22（来源 ≤ 21 字）+ 效果 ≤ 4 行 87（最长 79 字 ÷ 26 字一行）+ 间距 4 × 2 ≈ 171 ≤ 178。
+ * 外框 / 章 = 地图 / 宝箱岗的三档（components.css「遗物品级档位」）；未获得 = 章里图标的静态剪影，外框照常（只露品级）。 */
+.cx-rtools { left: 40px; top: 100px; width: 1520px; height: 72px; padding: 0 24px; display: flex; align-items: center; gap: 24px; }
+.cx-rsegs { flex: none; }
+.cx-rsegs > button { min-width: 0; padding: 0 var(--sp-4); }
+.cx-rgn { font-style: normal; font: var(--fw-num) var(--fs-xs)/1 var(--font-num); opacity: 0.75; }
+.cx-rnote { flex: 1; min-width: 0; margin: 0; }
+.cx-rgrid { left: 40px; top: 188px; width: 1520px; display: grid; grid-template-columns: repeat(3, 496px); grid-auto-rows: 178px; gap: 14px 16px; }
+.cx-rcard { padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; overflow: hidden; }
+.cx-rmd { position: relative; flex: none; width: 56px; height: 56px; }
+.cx-rmd .si-medal.is-sil > .si.si-item { filter: brightness(0) invert(0.35); opacity: 0.5; }
+.cx-rq { font-size: 26px; }
+.cx-rb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cx-rr { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-dim); }
+.cx-rpager { left: 40px; width: 1520px; }

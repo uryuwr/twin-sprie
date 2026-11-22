@@ -14,9 +14,10 @@
  * 规则在 engine（useItem 指令）；局内持有在 run.P[pid].items（瓶位数组，空位 null）。 */
 export const ITEM_SLOTS = 2;
 export const ITEM_ALLY_MUL = 1.5;
-/** 局内掉落 / 商店：普通战胜利基础掉率 40%，每次没掉 +10%、掉了 −10%（夹在 0–100%），精英战必掉；掉落品级权重；商店每人货架 2 瓶。 */
-export const ITEM_DROP = Object.freeze({ base: 0.25, step: 0.1, rarityW: Object.freeze([['common', 65], ['uncommon', 25], ['rare', 10]]), shelf: 2,
-  price: Object.freeze({ common: 50, uncommon: 75, rare: 100 }) });
+/** 局内掉落 / 商店：普通战胜利基础掉率 25%，每次没掉 +10%、掉了 −10%（夹在 0–100%）；精英 / 星蚀之夜掉率再 +elite；掉落品级权重；商店每人货架 2 瓶。
+ *  v1.8 平衡（卡牌与数值岗 2026-11-22）：40% 起 + 精英必掉时，第一幕每局两人用掉约 5 瓶、中点 +17 个点，太猛 → 20% 起、精英 +25%，商店 60 / 85 / 110。 */
+export const ITEM_DROP = Object.freeze({ base: 0.2, step: 0.1, elite: 0.25, rarityW: Object.freeze([['common', 65], ['uncommon', 25], ['rare', 10]]), shelf: 2,
+  price: Object.freeze({ common: 60, uncommon: 85, rare: 110 }) });
 
 const I = (o) => Object.freeze({ outOfBattle: false, ...o, fx: Object.freeze(o.fx) });
 export const ITEMS = Object.freeze({

@@ -1313,6 +1313,67 @@ M.chargeBreak = (C, a) => {
   shock(C, x, y, 30, 150 * k, { life: 0.36, row: R.foeWarn });
 };
 
+/* —— v1.8 星露（itemUse {pid, slot, id, target, ally}，特效美术 2026-11-22）：11 种按效果分 5 套——
+ *   滋养 heal（回光：淡金星屑往上升 + 一笔环）/ 护佑 guard（磐星：盾色六角框弹出）/ 助势 boost（迅星 · 炽星 · 满膛：星芒绕胸口收进身体）/
+ *   投敌 splash（刻星 · 焚星 · 碎障 · 缚星：瓶碎 + 露滴四溅 + 各自的效果色）/ 同享 share（共鸣：两人之间迸开、两色星芒各飞一个人；星核碎片：飞向首领的星位）。
+ *   露滴：泪滴形（头圆尾尖）沿弧线飞（喝自己的 = 从手边升到胸口，不飞）；投给搭档（ally，效果 +50%）整体 × 1.3 + 多一道环 + 搭档剪影描边亮。 —— */
+/** 露滴飞行：泪滴头（朝飞行方向）+ 收尖拖尾；dur 秒。 */
+function dewFly(C, x0, y0, x1, y1, dur, row, big) {
+  const heads = headsBut(C, null), m = 30;
+  for (const h of heads) if (x0 > h.x - 40 * h.s - m && x0 < h.x + 40 * h.s + m && y0 > h.y - 45 * h.s - m && y0 < h.y + 35 * h.s + m) y0 = h.y + 35 * h.s + m + 4;   // 出手点在谁脸前就挪到下巴以下
+  const b0 = Math.min(140, Math.abs(x1 - x0) * 0.35 + 40), mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - b0, my2 = avoidHeads(heads, x0, y0, mx, my, x1, y1, 8);   // 弧线绕开两人的脸
+  travel(C, x0, y0, x1, y1, dur, { bulge: (y0 + y1) / 2 - my2, head: { cell: 'tear', s: big ? 15 : 12, row, align: true, core: 1.6, outline: 1.6 }, trail: { W: big ? 4.5 : 3.5, row, tail: 0.5 } });
+}
+/** 落点通用：胸口偏下一下小爆闪 + 一道压扁的环（不往上盖到脸）；big（投给搭档 +50%）再加脚下一道地面环。 */
+function dewLand(C, x, y, row, big, dl) {
+  flash(C, x, y + 12 * C.s, big ? 46 : 38, { cell: 'burst8', row, life: 0.18, delay: dl });
+  shock(C, x, y + 14 * C.s, 16, big ? 78 : 64, { life: 0.32, delay: dl, row, sy: 0.55 });
+  if (big) { const f = { x: 0, y: 0 }; const ok = C.ref && C.vfx.anchor(C.ref, 'foot', f); shock(C, ok ? f.x : x, ok ? f.y : y + 100 * C.s, 30, 130, { ground: true, life: 0.45, delay: dl + 0.04, row: C.rw.light }); }
+}
+M.dewHeal = (C, a) => {
+  const x = C.at.x, y = C.at.y, big = !!a.big, dl = a.delay || 0;
+  dewLand(C, x, y, R.thread, big, dl);
+  const f = { x: 0, y: 0 }, fy = C.ref && C.vfx.anchor(C.ref, 'foot', f) ? f.y : y + 100 * C.s;
+  motes(C, x, fy - 10 * C.s, big ? 10 : 7, { r: 50, s: 7, sp0: 10, sp1: 40, up: 70, gy: 30, life: 0.6, row: R.thread, delay: dl, stagger: 0.2 });   // 从脚边往上升到腰（不过脸）
+};
+M.dewGuard = (C, a) => {
+  const x = C.at.x, y = C.at.y, big = !!a.big, dl = a.delay || 0;
+  dewLand(C, x, y, R.block, big, dl);
+  shp(C, 'hex', x + C.face * 34 * C.s, y + 22 * C.s, 24 * C.s, { s1: (big ? 58 : 48) * C.s, sy: 1.15, sp: 6, life: 0.46, delay: dl, row: R.block, outline: 1.8, core: 0, es: 0.55, tag: 'shape' });
+};
+M.dewBoost = (C, a) => {
+  const x = C.at.x, y = C.at.y, big = !!a.big, dl = a.delay || 0, row = a.row != null ? a.row : R.gold, n = big ? 7 : 5;
+  dewLand(C, x, y, row, big, dl);
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * TAU;
+    sp(C, { cell: a.cell || 'glint', life: 0.5, delay: dl + 0.04, s: 9 * C.s, s1: 4 * C.s, row, flags: F.CEL3, outline: 1.2, core: 1, fi: 0.1, fo: 0.75, tag: 'spark', seed: C.rnd(),
+      path: (u, out) => { const r = 60 * C.s * (1 - u), an = a0 + u * 4; out.x = x + Math.cos(an) * r; out.y = y + Math.sin(an) * r * 0.6; } });
+  }
+};
+M.dewSplash = (C, a) => {
+  const x = C.at.x, y = C.at.y, dl = a.delay || 0, row = a.row != null ? a.row : C.rw.main;
+  dewLand(C, x, y, row, false, dl);
+  shards(C, x, y, 5, -Math.PI / 2, 1.4, { s: 9, row: R.thread, sp0: 200, sp1: 420, gy: 700, delay: dl });   // 瓶碎
+  for (let i = 0; i < C.n(6); i++) {   // 露滴四溅
+    const an = -Math.PI / 2 + (C.rnd() - 0.5) * 2.6, v = lerp(160, 360, C.rnd()) * C.s;
+    sp(C, { cell: 'tear', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, k: 2, gy: 900, s: 7 * C.s, sy: 0.8, align: true, life: 0.42, delay: dl, row, flags: F.CEL3, outline: 1.1, core: 0.8, es: 0.5, tag: 'spark', seed: C.rnd() });
+  }
+  const k = a.kind;
+  if (k === 'mark') star(C, x, y, 46, { delay: dl + 0.04, row });
+  else if (k === 'burn') { for (let i = 0; i < C.n(4); i++) shp(C, 'flame' + (i % 2), x + (i - 1.5) * 20 * C.s, y + 10 * C.s, 12 * C.s, { s1: 26 * C.s, sp: 3, vy: -90, k: 2, life: 0.4, delay: dl + i * 0.03, row: R.fire, outline: 1.8, es: 0.35, tag: 'shape' }); }
+  else if (k === 'vuln') { shock(C, C.atFoot.x, C.atFoot.y, 20, 100, { ground: true, life: 0.5, delay: dl, row: R.vuln }); shp(C, 'crack', x, y, 24 * C.s, { s1: 44 * C.s, rot: Math.PI / 2, sp: 6, life: 0.32, delay: dl, row: R.vuln, outline: 1.2, es: 0.4, tag: 'shape' }); }
+  else if (k === 'weak') smoke(C, x, y - 20 * C.s, 3, { s: 14, row: R.weak, ang: Math.PI / 2, half: 0.6, sp0: 20, sp1: 60, gy: 160, life: 0.6, delay: dl });
+};
+/** 共鸣星露（两人同享）：两人之间胸口高度迸开一颗星 → 两色星芒各飞向一个人（不从头顶落）；星核碎片：一枚碎晶飞向首领身前、迸开一枚星位刻环。 */
+M.dewShare = (C, a) => {
+  const dl = a.delay || 0;
+  if (a.board) { dewLand(C, C.at.x, C.at.y, R.star, true, dl); star(C, C.at.x, C.at.y, 54, { delay: dl, row: R.star }); shp(C, 'sigil', C.at.x, C.at.y, 30 * C.s, { s1: 90 * C.s, sp: 3, vrot: 2, life: 0.6, delay: dl, row: R.star, outline: 1, core: 0, fo: 0.7, tag: 'shape' }); return; }
+  const al = C.allies(), M0 = a.mid || (al.length > 1 ? { x: (al[0].x + al[1].x) / 2, y: (al[0].y + al[1].y) / 2 + 10 } : { x: C.src.x + 60 * C.face, y: C.src.y });
+  flash(C, M0.x, M0.y, 56, { cell: 'burst8', row: R.thread, life: 0.2, delay: dl });
+  al.forEach((p, i) => travel(C, M0.x, M0.y, p.x, p.y, 0.22, { delay: dl + 0.04, bulge: 30, head: { cell: 'glint', s: 14, row: i ? R.p2 : R.p1 }, trail: { W: 3, row: i ? R.p2 : R.p1 } }));   // allies() 顺序 = p1, p2
+  al.forEach((p, i) => dewLand(C, p.x, p.y, i ? R.p2 : R.p1, false, dl + 0.26));
+};
+
 /* —— v1.8 三种合体技（comboFire.kind，特效美术 2026-11-22）：duo 双星合击 = 两色交汇大爆发（上面那组）；lock 星锁 = 青蓝星链锁缚（偏露缇亚：1P 青 + 星辉蓝）；
  *    burst 焚星 = 粉橙火力（偏菲尔：橙黄 + 粉红火，点缀 2P 琥珀）。三种的预兆 / 冲击 / 破防都换形，屏幕级同一档（vfx_play COMBO）。 —— */
 /** 星锁预兆：两人武器起反应 + 三道星链从两人武器甩向首领（链节六角），首领脚下一枚星辉刻环。 */
@@ -1496,9 +1557,10 @@ export const MOTIF_GROUP = Object.freeze({
   meteorShower: '露缇亚', dawnBlade: '露缇亚', starWhirl: '露缇亚', oathRite: '露缇亚', arrayRite: '露缇亚', starSeaRite: '露缇亚', riverRite: '露缇亚',
   loadRite: '菲尔', shellRite: '菲尔', furnaceRite: '菲尔', coreRite: '菲尔', flameSweep: '菲尔', muzzleStorm: '菲尔', fuseChain: '菲尔', starFlare: '菲尔', flameWhirl: '菲尔',
   detHitCoop: '机制',
+  dewHeal: '星露', dewGuard: '星露', dewBoost: '星露', dewSplash: '星露', dewShare: '星露',
   chargeBreak: '机制', shieldEdge: '露缇亚', verdict: '露缇亚', meteorStrike: '露缇亚', meteorFinale: '露缇亚', forestRite: '菲尔', interceptClash: '菲尔',
   enemyHit: '敌人', blockedHit: '机制', death: '机制', down: '机制', revive: '机制', statusPop: '机制',
 });
 void clamp01;
 /** 拼装小件（敌人 / 首领母题库 vfx_enemy.js 复用同一套 A 风格原语：形状 / 火花 / 碎片 / 余韵屑 / 卡通烟 / 冲击环 / 贴花 / 条带路径 / 弹道）。 */
-export const KIT = Object.freeze({ sp, shp, sparks, shards, motes, smoke, shock, ringStrip, decal, flash, star, arcPath, linePath, bezPath, bladeW, slashArc, beam, travel, bullet, live, HOLD, BIG });
+export const KIT = Object.freeze({ sp, shp, sparks, shards, motes, smoke, shock, ringStrip, decal, flash, star, arcPath, linePath, bezPath, bladeW, slashArc, beam, travel, bullet, live, dewFly, HOLD, BIG });

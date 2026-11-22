@@ -102,13 +102,13 @@ export function itemTipHTML(id, o) {
   o = o || {};
   const v = itemView(id), rar = core.RARITY[v.rarity];
   return `<span class="rn-tip-ic">${itemIcon(id, { size: 24 })}</span><b>${esc(v.name)}</b> <span class="rn-tip-s">${esc(rar ? rar.name : '')} · 星露 · 目标：${esc(v.targetName)}</span><div>${esc(v.text)}</div>`
-    + (v.canAlly && v.allyText ? `<div class="rn-tip-u">投给搭档（+50%）：${esc(v.allyText)}</div>` : v.canAlly ? '<div class="rn-tip-u">投给搭档：效果 +50%</div>' : '')
+    + (v.canAlly && v.allyText ? `<div class="rn-tip-u">${/^投给搭档/.test(v.allyText) ? '' : '投给搭档（+50%）：'}${esc(v.allyText)}</div>` : v.canAlly ? '<div class="rn-tip-u">投给搭档：效果 +50%</div>' : '')
     + `<div class="rn-tip-h">${v.outOfBattle ? '战斗内外都能用' : '只能在战斗里用'}${o.note ? ' · ' + esc(o.note) : ''}</div>`;
 }
 export function itemTipLines(id) {
   const v = itemView(id), rar = core.RARITY[v.rarity];
   const lines = [{ name: `${rar ? rar.name : ''} · 目标：${v.targetName}`, text: esc(v.text) }];
-  if (v.canAlly) lines.push({ name: '投给搭档', text: esc(v.allyText ? '效果 +50%：' + v.allyText : '效果 +50%') });
+  if (v.canAlly) lines.push({ name: '投给搭档 +50%', text: esc(v.allyText ? v.allyText.replace(/^投给搭档：/, '') : '效果 +50%') });
   lines.push({ name: '用法', text: '点瓶位 → 选目标；不耗能量、不算出牌' });
   return { title: v.name, lines };
 }
@@ -119,5 +119,5 @@ export function itemCardHTML(id, o) {
   return `<div class="pv-itc ts-r-${v.rarity}${o.cls ? ' ' + o.cls : ''}" data-ts="itemCard" data-id="${esc(id)}"${o.pid ? ` data-for="${o.pid}"` : ''}>`
     + `<span class="pv-itc-ic">${itemIcon(id, { size: 48 })}</span><b class="pv-itc-n">${esc(v.name)}</b>`
     + `<span class="pv-itc-r">${esc(rar ? rar.name : '')} · 星露 · ${esc(v.targetName)}</span><p class="pv-itc-t">${esc(v.text)}</p>`
-    + (v.canAlly ? `<p class="pv-itc-a">投给搭档 +50%${v.allyText ? '：' + esc(v.allyText) : ''}</p>` : '') + '</div>';
+    + (v.canAlly ? `<p class="pv-itc-a">${v.allyText ? esc(/^投给搭档/.test(v.allyText) ? v.allyText : '投给搭档 +50%：' + v.allyText) : '投给搭档 +50%'}</p>` : '') + '</div>';
 }

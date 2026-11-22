@@ -79,7 +79,7 @@ check('调试开关 ?codex=all 在 node 里为假', CX.codexAllFlag() === false)
 
 /* ---------- 2. 页签卡表 / 筛选 / 进度 ---------- */
 const tabs = CX.codexTabs();
-check('八个页签：露缇亚 / 菲尔 / 诺瓦 / 通用 / 双人 / 星露 / 敌人 / 卡面收藏', tabs.map((t) => t.name).join('/') === '露缇亚/菲尔/诺瓦/通用/双人/星露/敌人/卡面收藏', tabs.map((t) => t.name));
+check('九个页签：露缇亚 / 菲尔 / 诺瓦 / 通用 / 双人 / 遗物 / 星露 / 敌人 / 卡面收藏', tabs.map((t) => t.name).join('/') === '露缇亚/菲尔/诺瓦/通用/双人/遗物/星露/敌人/卡面收藏', tabs.map((t) => t.name));
 check('诺瓦锁定（core poolReady = false），其余开放', tabs.find((t) => t.k === 'nova').locked && tabs.filter((t) => t.locked).length === 1);
 const cnt = (k) => CX.tabCards(k).length;
 const expect = (k, f) => Object.keys(core.CARDS).filter((id) => !core.CARDS[id].token && f(core.CARDS[id])).length;
@@ -109,7 +109,7 @@ const pr = CX.progressOf(L, U);
 check('进度：总数 = 页签张数、已录 = 起始 + 1', pr.total === L.length && pr.got === L.filter((id) => core.CARDS[id].starter).length + 1, pr);
 check('进度按品级拆分，合计一致', Object.values(pr.by).reduce((s, b) => s + b.total, 0) === pr.total && Object.values(pr.by).reduce((s, b) => s + b.got, 0) === pr.got);
 const sum = CX.codexSummary(U);
-const openTotal = tabs.filter((t) => !t.locked && t.kind !== 'enemy' && t.kind !== 'skins' && t.kind !== 'items').reduce((s, t) => s + cnt(t.k), 0);
+const openTotal = tabs.filter((t) => !t.locked && t.kind !== 'enemy' && t.kind !== 'skins' && t.kind !== 'items' && t.kind !== 'relics').reduce((s, t) => s + cnt(t.k), 0);
 check('合计只算开放的卡牌页签（诺瓦、敌人不计）', sum.total === openTotal, sum);
 check('来源一行：每张卡都有，奖励比例从 core 现算', L.every((id) => CX.sourceText(id).length > 3) && CX.sourceText('concert').includes(String(core.REWARD.sources.duo)));
 
@@ -180,7 +180,7 @@ function audit(name, html, S2, { lockedIds = [], unlockedIds = [] } = {}) {
   for (const id of unlockedIds) check(`已录入的卡显示卡名（${name}:${id}）`, html.includes(core.CARDS[id].name));
 }
 for (const t of tabs) {
-  if (t.kind === 'enemy' || t.kind === 'skins' || t.kind === 'items') continue;   // 敌人页单独测（§5）、卡面收藏单独测（§6）、星露页单独测（§7）
+  if (t.kind === 'enemy' || t.kind === 'skins' || t.kind === 'items' || t.kind === 'relics') continue;   // 敌人页单独测（§5）、卡面收藏单独测（§6）、星露页单独测（§7）
   const A = mkApp(); A.menu.cx = UI.cxState(t.k);
   const html = S.render(A);
   const ids = CX.tabCards(t.k), cells = (html.match(/data-ts="codexCard"/g) || []).length;
@@ -513,6 +513,86 @@ for (const t of tabs) {
   check('卡牌合计不含星露', CX.codexSummary(CX.unlockedSet()).total === openTotal);
   const src = fs.readFileSync(new URL('src/menu/codex_items.js', ROOT), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   check('星露页无 rAF / 计时器', !/requestAnimationFrame|setInterval|setTimeout/.test(src));
+}
+
+/* ---------- 8. 遗物页（2026-11-22）---------- */
+{
+  const CR = await import('../../src/run/codex_relics.js');
+  const UR = await import('../../src/menu/codex_relic.js');
+  const fs = await import('node:fs');
+  const ROOT = new URL('../../', import.meta.url);
+  // 8.1 分组：每件遗物正好一组，六组覆盖全部（名单从 core 现读）
+  const all = Object.keys(core.RELICS);
+  const inGroups = CR.RELIC_GROUPS.flatMap((g) => CR.groupRelics(g.k));
+  check('遗物分组：六组覆盖全部遗物、不重复', inGroups.length === all.length && new Set(inGroups).size === all.length, { all: all.length, got: inGroups.length });
+  check('遗物分组：星座加护 = source cst、临时增益 = source temp、首领 = source boss、一次性 = 带 once', all.every((id) => { const r = core.RELICS[id], g = CR.groupOfRelic(id); return (g === 'cst') === (r.source === 'cst') && (g === 'temp') === (r.source === 'temp') && (g === 'boss') === (r.source === 'boss') && (g !== 'once' || !!r.once); }));
+  check('遗物分组：流派 = 归属某位角色（不含星座加护）', CR.groupRelics('flow').every((id) => !!core.RELICS[id].char) && CR.groupRelics('flow').some((id) => core.RELICS[id].starter));
+  check('来源：每件都有一句、按 fromAct 写第几幕起', all.every((id) => CR.relicSource(id).length > 3) && all.filter((id) => core.RELICS[id].fromAct > 1 && ['pool', 'shop', 'boss'].includes(core.RELICS[id].source)).every((id) => CR.relicSource(id).includes(`第 ${core.RELICS[id].fromAct} 幕起`)));
+  const units = (s) => [...s].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 1 : 0.45), 0);   // 汉字 1、半角 / 空格约 0.45（15px 字一行 26 个汉字宽）
+  check('来源：一行放得下（≤ 25 个汉字宽，卡格预算）', all.every((id) => units(CR.relicSource(id)) <= 25), all.filter((id) => units(CR.relicSource(id)) > 25).map((id) => CR.relicSource(id)));
+  check('效果全文 ≤ 4 行（26 字一行，卡格预算）', all.every((id) => ((core.selectors.relicView(id) || {}).text || '').length <= 104), all.map((id) => [id, (core.selectors.relicView(id) || {}).text.length]).filter((x) => x[1] > 104));
+
+  // 8.2 记录：起始遗物默认已录入；addRelic / 星座加护（battleWon）/ 临时增益（事件）打点；去重 + 次数；不改 run、不耗随机数
+  reset();
+  let S0 = CX.seenRelics();
+  check('起始遗物默认已录入，其余未录入', all.filter((id) => core.RELICS[id].starter).every((id) => S0.has(id)) && S0.size === all.filter((id) => core.RELICS[id].starter).length);
+  const fr = CX.seeRelics(['floatAmulet', 'floatAmulet', 'nope']);
+  check('遗物记录：去重、跳过未知、次数累计', JSON.stringify(fr) === JSON.stringify(['floatAmulet']) && CX.relicCounts().floatAmulet === 2, CX.relicCounts());
+  reset();
+  const run3 = flow.newRun(321, { p1: 'lutia', p2: 'gunner' }, 'single');
+  const pid = all.find((id) => core.RELICS[id].source === 'pool' && !core.RELICS[id].once && !core.RELICS[id].char);
+  const { relicItem } = flow;
+  const before = JSON.stringify(run3.rs);
+  flow.addRelic(run3, 'p1', relicItem(pid), null);
+  check(`addRelic → 录入（${pid}）`, CX.seenRelics().has(pid) && CX.relicCounts()[pid] === 1);
+  check('录入不耗随机数', JSON.stringify(run3.rs) === before);
+  // 星座加护：牌组按 CORE_PIECES 凑成型 → 打赢一场即录入加护 a
+  reset();
+  const code = 'L1', pieces = core.CORE_PIECES.lutia[code], keys = core.KEYSTONES[code];
+  run3.P.p1.deck = pieces.slice(0, core.REWARD.formedAt).concat(keys.filter((k) => !pieces.slice(0, core.REWARD.formedAt).includes(k)).slice(0, 1)).map((id, i) => ({ u: 900 + i, id, up: false }));
+  const want = core.cstBonusOf(run3.P.p1.deck, run3.P.p1.ch);
+  run3.step = { t: 'battle', kind: 'fight', enc: 'E1', tag: '', bonus: 0 };
+  flow.battleWon(run3, { won: true, hp: { p1: 70, p2: 70 }, down: { p1: false, p2: false }, passed: { p1: 75, p2: 75 } }, null);
+  check('打赢一场 → 本场生效的星座加护录入', want.length > 0 && want.every((id) => CX.seenRelics().has(id)), want);
+  // 临时增益：事件结果 'temp' 那一支打点（事件流程太长，这里核对源码里打点存在、且只认 source 'temp' 的遗物）
+  const evSrc = fs.readFileSync(new URL('src/run/events.js', ROOT), 'utf8');
+  const tl = evSrc.split(/\r?\n/).find((l) => l.includes("case 'temp':")) || '';
+  check('事件 temp 分支有遗物打点（只认 source temp）', tl.includes('seeRelics([o.id])') && tl.includes("source === 'temp'"), tl.slice(0, 80));
+
+  // 8.3 界面：分组条、9 件一页、未获得只露品级和来源、获得的写名字 / 效果 / 次数；翻页夹住；换组复位
+  reset();
+  const A = mkApp(); A.menu.cx = UI.cxState('relics');
+  let html = S.render(A);
+  audit('relics-流派', html, S);
+  check('遗物页：六个分组按钮', (html.match(/data-ts="codexRelicGroup"/g) || []).length === CR.RELIC_GROUPS.length);
+  check('遗物页：一页 ≤ 9 件', (html.match(/data-ts="codexRelic"/g) || []).length === Math.min(9, CR.groupRelics('flow').length));
+  check('遗物页：起始遗物显示名字与效果', all.filter((id) => core.RELICS[id].starter).every((id) => html.includes(core.RELICS[id].name) && html.includes(core.selectors.relicView(id).text)));
+  const lockedFlow = CR.groupRelics('flow').filter((id) => !core.RELICS[id].starter);
+  check('遗物页：未获得的不露名字和效果、照样写来源', lockedFlow.every((id) => !html.includes(core.selectors.relicView(id).text)) && lockedFlow.slice(0, 2).every((id) => html.includes(CR.relicSource(id))) && html.includes(UR.RL_LOCK));
+  check('遗物页：右上合计换成遗物进度', new RegExp(`data-kind="relics" data-got="\\d+" data-total="${all.length}"`).test(html));
+  check('遗物页：用三档遗物章和外框', /class="rf ts-r-/.test(html) && /class="si-medal/.test(html));
+  S.act.cxRGroup(A, 'common'); html = S.render(A);
+  audit('relics-通用', html, S);
+  const pages = Math.ceil(CR.groupRelics('common').length / 9);
+  check('遗物页：换组 → 页码复位、页数按组算', A.menu.cx.rg === 'common' && A.menu.cx.page === 0 && html.includes(`data-pages="${pages}"`));
+  S.act.cxPage(A, 99); html = S.render(A);
+  check('遗物页：翻页越界夹住', A.menu.cx.page === pages - 1);
+  CX.seeRelics(all.slice());
+  let bad = 0;
+  for (const g of CR.RELIC_GROUPS) {
+    A.menu.cx.rg = g.k;
+    const n = Math.ceil(CR.groupRelics(g.k).length / 9);
+    for (let i = 0; i < n; i++) {
+      A.menu.cx.page = i; const h = S.render(A);
+      audit(`relics-${g.k}-${i}`, h, S);
+      const eh = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      if (CR.groupRelics(g.k).slice(i * 9, i * 9 + 9).some((id) => !h.includes(eh(core.RELICS[id].name)) || !(h.includes(core.selectors.relicView(id).text) || h.includes(eh(core.selectors.relicView(id).text))))) bad++;
+    }
+  }
+  check('全部获得：每组每页都写名字和效果全文', bad === 0, bad);
+  check('卡牌合计不含遗物', CX.codexSummary(CX.unlockedSet()).total === openTotal);
+  const src = fs.readFileSync(new URL('src/menu/codex_relic.js', ROOT), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  check('遗物页无 rAF / 计时器', !/requestAnimationFrame|setInterval|setTimeout/.test(src));
 }
 
 console.log(`${fails ? 'FAIL' : 'PASS'} test_codex：${passes} 项通过，${fails} 项失败`);

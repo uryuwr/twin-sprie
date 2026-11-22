@@ -622,10 +622,10 @@ export function runActLoop(opts) {
       if (useRelics) { relicBox(rng, chars, relics, A.relicW.guard.slice(), firstPick, lockRel, act, grantRelic); firstPick = firstPick === "p1" ? "p2" : "p1"; }
     }
     if (kind === "elite") { eliteCleared = true; if (useRelics) { relicBox(rng, chars, relics, act === 1 ? [55, 35, 10] : A.relicW.elite.slice(), firstPick, lockRel, act, grantRelic); firstPick = firstPick === "p1" ? "p2" : "p1"; } }
-    if (ITEMS_ON && kind !== "boss" && kind !== "guard") {   // v1.8 星露掉落（flow.rollItemDrop 同口径）：精英 / 星蚀之夜必掉，其余按 itemP，没掉 +10%、掉了 −10%
+    if (ITEMS_ON && kind !== "boss" && kind !== "guard") {   // v1.8 星露掉落（flow.rollItemDrop 同口径）：按 itemP，精英 / 星蚀之夜 +elite，没掉 +10%、掉了 −10%
       const big = kind === "elite" || (kind === "anomaly" && step === "V");
-      let hit = big;
-      if (!big) { hit = rngNext(rng) < itemP; itemP = Math.round(Math.max(0, Math.min(1, itemP + (hit ? -ITEM_DROP.step : ITEM_DROP.step))) * 100) / 100; }
+      const hit = rngNext(rng) < Math.min(1, itemP + (big ? ITEM_DROP.elite || 0 : 0));
+      itemP = Math.round(Math.max(0, Math.min(1, itemP + (hit ? -ITEM_DROP.step : ITEM_DROP.step))) * 100) / 100;
       if (hit) for (const pid of ["p1", "p2"]) putItem(pid, rollItemId());
       for (const pid of ["p1", "p2"]) {   // 战后血少：喝回光星露（战斗外能喝的只有它）
         const i = items[pid].indexOf("lightDew");

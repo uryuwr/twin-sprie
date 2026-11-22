@@ -19,7 +19,8 @@ import { CODEX_CHARS, CODEX_GROUPS } from '../run/data/codex_text.js';
 import { cstSVG, cstStars, cardCst } from '../ui/constellations.js';
 import { enemyPageHTML, enemySumHTML, enemyView, enemyFlip } from './codex_enemy.js';
 import { itemsPageHTML, itemsSumHTML } from './codex_items.js';
-import { itemIcon } from '../ui/items.js';   // 星露（v1.8 一次性道具，2026-11-22）   // 敌人页（2026-11-21，方案 C 图志页）
+import { itemIcon } from '../ui/items.js';
+import { relicsPageHTML, relicsSumHTML, relicPages } from './codex_relic.js';   // 遗物页（2026-11-22）   // 星露（v1.8 一次性道具，2026-11-22）   // 敌人页（2026-11-21，方案 C 图志页）
 import { skinsPageHTML, skinsSumHTML, skinsPages } from './codex_skins.js';   // 卡面收藏（星绘卡面，2026-11-22）
 import { toggleSkinUse, skinOwned, skinChipHTML } from '../run/ui/skin_ui.js';
 import { setSkinAuto, migrateSkins } from '../run/skins.js';
@@ -155,7 +156,7 @@ function rightHTML(t, st, U) {
 export function codexHTML(A, st, mode) {
   const U = unlockedSet(), t = tabOf(st.tab) || codexTabs()[0], sum = codexSummary(U);
   const tabs = codexTabs().map((x) => {
-    const lead = x.kind === 'items' ? `<span class="cx-tav is-ic">${itemIcon('lightDew', { size: 24 })}</span>` : x.kind === 'char' ? (x.locked ? `<span class="cx-tav is-lock">${isvg('locked', { size: 24 })}</span>` : bustHTML(x.k, x.name, 36, 'cx-tav')) : `<span class="cx-tav is-ic">${isvg(x.k === 'duo' ? 'resonance' : x.kind === 'enemy' ? 'n-fight' : x.kind === 'skins' ? 'codex' : 'deck', { size: 24 })}</span>`;
+    const lead = x.kind === 'items' ? `<span class="cx-tav is-ic">${itemIcon('lightDew', { size: 24 })}</span>` : x.kind === 'char' ? (x.locked ? `<span class="cx-tav is-lock">${isvg('locked', { size: 24 })}</span>` : bustHTML(x.k, x.name, 36, 'cx-tav')) : `<span class="cx-tav is-ic">${isvg(x.k === 'duo' ? 'resonance' : x.kind === 'enemy' ? 'n-fight' : x.kind === 'skins' ? 'codex' : x.kind === 'relics' ? 'relic' : 'deck', { size: 24 })}</span>`;
     return `<button type="button" class="${x.k === t.k ? 'is-on' : ''}${x.locked ? ' is-lock' : ''}" data-act="cxTab" data-arg="${x.k}" data-ts="codexTab" data-k="${x.k}">${lead}<span>${esc(x.name)}</span></button>`;
   }).join('');
   const head = mode === 'ov'
@@ -164,8 +165,8 @@ export function codexHTML(A, st, mode) {
   return `${mode === 'ov' ? '' : '<div class="rn-pagebg"></div>'}<div class="cx-page" data-ts="codex" data-mode="${mode}" data-tab="${t.k}">${head}
 <h2 class="cx-title ui-t-page ui-on-scene">${isvg(ICON_CODEX(), { size: 32 })}<span>星录</span></h2>
 <div class="cx-tabs ui-seg ui-on-dark" role="tablist">${tabs}</div>
-${t.kind === 'enemy' ? enemySumHTML(enemyView()) : t.kind === 'skins' ? skinsSumHTML() : t.kind === 'items' ? itemsSumHTML() : `<div class="cx-sum ui-on-scene" data-ts="codexSum" data-got="${sum.got}" data-total="${sum.total}"><span>全部已录入</span><b class="ui-num">${sum.got}<span class="of"> / ${sum.total}</span></b></div>`}
-${t.kind === 'enemy' ? enemyPageHTML(st) : t.kind === 'skins' ? skinsPageHTML(st) : t.kind === 'items' ? itemsPageHTML() : (t.kind === 'char' ? charPanel(t, st) : groupPanel(t)) + rightHTML(t, st, U)}</div>`;
+${t.kind === 'enemy' ? enemySumHTML(enemyView()) : t.kind === 'skins' ? skinsSumHTML() : t.kind === 'items' ? itemsSumHTML() : t.kind === 'relics' ? relicsSumHTML() : `<div class="cx-sum ui-on-scene" data-ts="codexSum" data-got="${sum.got}" data-total="${sum.total}"><span>全部已录入</span><b class="ui-num">${sum.got}<span class="of"> / ${sum.total}</span></b></div>`}
+${t.kind === 'enemy' ? enemyPageHTML(st) : t.kind === 'skins' ? skinsPageHTML(st) : t.kind === 'items' ? itemsPageHTML() : t.kind === 'relics' ? relicsPageHTML(st) : (t.kind === 'char' ? charPanel(t, st) : groupPanel(t)) + rightHTML(t, st, U)}</div>`;
 }
 
 /* ---------- 卡牌详情覆盖层（大图 + 升级前 / 后 + 关键词 + 来源） ---------- */
@@ -219,6 +220,7 @@ export function codexAct(A, act, arg) {
     case 'cxSet': { const i = String(arg).indexOf(':'), k = String(arg).slice(0, i), v = String(arg).slice(i + 1); if (!['ft', 'fr', 'fc', 'fs', 'sort'].includes(k)) return true; st[k] = k === 'fs' && st.fs === v ? 'all' : v; st.page = 0; break; }   // fs 同值再点 = 取消
     case 'cxUp': st.up = !st.up; break;
     case 'cxPage': if (st.tab === 'enemy') { if (!enemyFlip(st, Number(arg) < 0 ? -1 : 1)) return true; break; } st.page = (st.page | 0) + Number(arg); break;   // 越界在渲染时夹住；敌人页 = 本幕上一种 / 下一种
+    case 'cxRGroup': st.rg = String(arg); st.page = 0; break;   // 遗物页：换分组
     case 'cxEAct': st.ea = Number(arg) || 1; st.es = null; break;   // 敌人页：换幕（停在本幕第一种）
     case 'cxESel': st.es = String(arg); break;                       // 敌人页：目录条点一种
     default: return false;
@@ -239,7 +241,7 @@ export function bindCodexInput(A) {
     if (!t || t.locked) return true;
     if (t.kind === 'enemy') { if (enemyFlip(st, d)) rerender(A); return true; }
     if (t.kind === 'items') return true;   // 星露一页放下，不翻页
-    const pages = t.kind === 'skins' ? skinsPages(st, migrateSkins(flow.loadMeta().skins)) : Math.max(1, Math.ceil(cxList(t, st, unlockedSet()).length / CX_PER));
+    const pages = t.kind === 'relics' ? relicPages(st) : t.kind === 'skins' ? skinsPages(st, migrateSkins(flow.loadMeta().skins)) : Math.max(1, Math.ceil(cxList(t, st, unlockedSet()).length / CX_PER));
     const p = Math.max(0, Math.min(pages - 1, (st.page | 0) + d));
     if (p !== st.page) { st.page = p; rerender(A); }
     return true;
@@ -261,7 +263,7 @@ export function bindCodexInput(A) {
 }
 
 /* ---------- 菜单界面（主页入口） ---------- */
-const ACT_NAMES = ['cxTab', 'cxSet', 'cxUp', 'cxPage', 'cxCard', 'cxEAct', 'cxESel', 'cxSkin', 'cxSkinAuto', 'cxSkSet', 'skinUse'];
+const ACT_NAMES = ['cxTab', 'cxSet', 'cxUp', 'cxPage', 'cxCard', 'cxEAct', 'cxESel', 'cxRGroup', 'cxSkin', 'cxSkinAuto', 'cxSkSet', 'skinUse'];
 export const codexScreen = {
   render(A) {
     if (!A.menu.cx) A.menu.cx = cxState(A.menu.tab);

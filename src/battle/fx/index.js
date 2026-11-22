@@ -389,6 +389,8 @@ export function createFx(opts) {
   };   // 破防那一下停一拍（跳字 / 状态小标排在碎裂之后）   // 破防那一下停一拍（跳字 / 状态小标排在碎裂之后）
   HANDLERS.ward = (ev) => { if (player) player.ward(ev); return ev && ev.cause === 'form' ? 0 : 160; };
   HANDLERS.dazed = (ev) => { if (player) player.dazed(ev); return 120; };
+  // v1.8 星露：露滴飞到 / 喝下（节拍 = 飞行时长，随后的回复 / 格挡 / 状态跳字等露滴到了才出）
+  HANDLERS.itemUse = (ev) => { const ms = player ? player.itemUse(ev) : 0; return Math.max(120, ms); };
   // v1.8 迎击：焰弹与来袭攻击半路对撞，对撞点跳"迎击 −N"（格挡色：这一截伤害被抵掉了）；随后敌人那一段伤害照常（已减过）
   HANDLERS.intercept = (ev, vm) => {
     let P = player ? player.intercept(ev) : null;

@@ -479,8 +479,11 @@ export default async function (page, c) {
     // 星露瓶位（战斗）：两人各 2 格（战斗状态没有 items 时读局内存档）；点一瓶 = 交给星露视图（规则没落地时贴"还没接入"，落地后进选目标）
     {
       await mockItems();
-      await ev(() => { const A = window.__run.app; A.run.P.p1.items = ['stoneDew', null]; A.run.P.p2.items = ['markDew', 'lightDew']; A.battle.refreshBar(); });
-      await page.waitForTimeout(300);
+      // 带着星露重开这一场（BattleConfig.items → 战斗状态 players[pid].items，规则 CORE_REV 19）
+      await ev(() => window.__ts.restart({ items: { p1: ['stoneDew', null], p2: ['markDew', 'lightDew'] } }));
+      await page.waitForFunction(() => { const s = window.__ts.state(); return s && s.phase === 'player' && Array.isArray(s.players.p1.items) && s.players.p1.items[0] === 'stoneDew'; }, null, { timeout: 20000 }).catch(() => {});
+      await ev(() => window.__ts.idle());
+      await page.waitForTimeout(500);
       const sl = await ev(() => [...document.querySelectorAll('[data-ts="runBattleBar"] [data-ts="itemSlots"]')].map((g) => g.querySelectorAll('[data-ts="itemSlot"]').length + '/' + g.querySelectorAll('[data-ts="itemSlot"][data-id]').length));
       check(`${TAG} 战斗：星露瓶位两人各 2 格（有星露的显示瓶子）`, sl.join() === '2/1,2/2', sl);
       const ba2 = await battleBarAudit(page);
@@ -499,7 +502,7 @@ export default async function (page, c) {
         if (cp) { await page.mouse.click(cp.x, cp.y); await page.waitForTimeout(700); }
         const after = await ev(() => { const s = document.querySelector('[data-ts="itemSay"]'), n = document.querySelector('[data-ts="itemNote"]'), p = document.querySelector('[data-ts="itemPicker"]'), st = window.__ts.state();
           return { closed: getComputedStyle(p).display === 'none', say: s && getComputedStyle(s).display !== 'none' ? s.textContent : '', note: n ? n.textContent : '', used: !!(st.players.p1.items && !st.players.p1.items[0]) }; });
-        check(`${TAG} 战斗：点搭档的签 → 发出星露指令（规则落地前贴原因，落地后用掉）`, !!cp && after.closed && (after.used || !!after.say), after);
+        check(`${TAG} 战斗：投给搭档 → 这一瓶用掉、搭档头顶出"投来 · +50%"`, !!cp && after.closed && after.used && /投来/.test(after.note), after);
       }
     }
     if (bp) await page.mouse.click(bp.x, bp.y);

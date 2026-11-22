@@ -245,10 +245,11 @@ const SUBO = (() => { const s = optStr("--subopts"); return s ? JSON.parse(s) : 
 const NOSUB = args.includes("--nosub");   // --nosub：不换入敌人亚种（对照组；敌人变体 v1）   // --noT3：奖励不出 v1.5 扩充卡（对照组）
 // 各幕目标（数值框架 §8.6；中点 = 激进配合与激进不配合的平均）
 const ACT_BANDS = {
-  1: { mid: 70, coop: [86, 91], nocoop: [52, 58], gap: 36, note: "v1.4 暂定" },
-  2: { mid: 60, coop: [78, 83], nocoop: [38, 44], gap: 40, note: "§8.6 第二幕" },
-  3: { mid: 55, coop: [73, 78], nocoop: [33, 38], gap: 40, note: "§8.6 第三幕" },
-  4: { mid: 80, coop: [90, 94], nocoop: [64, 70], gap: 30, note: "§8.6 终幕" },
+  // v1.8（卡牌与数值岗 2026-11-22）："不配合"组 = 各玩各的（SIM_NOCOOP_OLD=1 才是旧的完全不配合）；中点不变，配合差目标 15–20（配合是加成、不是前提），配合 / 各玩各的两带由中点 ± 差的一半推出
+  1: { mid: 70, coop: [77, 80], nocoop: [60, 63], gap: 20, note: "v1.8 第一幕" },
+  2: { mid: 60, coop: [67, 70], nocoop: [50, 53], gap: 20, note: "v1.8 第二幕" },
+  3: { mid: 55, coop: [62, 65], nocoop: [45, 48], gap: 20, note: "v1.8 第三幕" },
+  4: { mid: 80, coop: [87, 90], nocoop: [70, 73], gap: 20, note: "v1.8 终幕" },
 };
 const wilson = (k, n) => { if (!n) return [0, 0]; const z = 1.96, p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), w = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [(c - w) / d, (c + w) / d]; };
 /** 读快照（JSONL），按组别分组。 */
@@ -307,7 +308,7 @@ function runLoopAct() {
     const mid = (a + b) / 2, gap = (a - b) * 100;
     const inb = (x, [l, h]) => x * 100 >= l && x * 100 <= h;
     console.log(`真人估计（激进配合与激进不配合的中点）：${pct(mid)}  差 ${gap.toFixed(0)} 个百分点  ` +
-      `目标（${B.note}）：中点 ${B.mid}%（±3）、激进配合 ${B.coop.join("–")}%、不配合 ${B.nocoop.join("–")}%、差 ≤ ${B.gap}  → ` +
+      `目标（${B.note}）：中点 ${B.mid}%（±3）、激进配合 ${B.coop.join("–")}%、各玩各的 ${B.nocoop.join("–")}%、差 ≤ ${B.gap}（目标 15–20）  → ` +
       `中点${Math.abs(mid * 100 - B.mid) <= 3 ? "在带内" : "出带"}、配合${inb(a, B.coop) ? "在带内" : "出带"}、不配合${inb(b, B.nocoop) ? "在带内" : "出带"}、差${gap <= B.gap ? "在带内" : "超"}`);
     if (act > 1) console.log(`死因分布目标（激进·不配合）：首领 50–60%、精英 25–35%、普通 10–15%（§8.6）`);
   }

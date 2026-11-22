@@ -2,7 +2,7 @@
  * 三种双人结构三种版式（主流程 §7）：各自决定 = 两栏（奖励）；共享桌面 = 一排物件 + 归属（星匣）；共同决定 = 单列（事件，见 camp_event.js）。
  * 单人双控口径（主流程 §3）：星匣直接给两人各分一件；奖励两栏都能操作，"送给 X"= 成为对方的第 4 个选项；选择到"继续"前都能改，继续时才入组。 */
 import { esc, btn, ic, cardHTML, relicHTML, topBar, teamBadges, nameChip, charName, pagerHTML } from '../widgets.js';
-import { itemCardHTML, itemDef } from '../../../ui/items.js';   // 星露（v1.8）
+import { itemCardHTML, itemView } from '../../../ui/items.js';   // 星露（v1.8）
 import { offerItem } from '../overlays.js';   // 星露：拿取 / 满了替换
 import { cardDef, cardName, relicDef, isCurse, isLinked, transferWhy, plainText } from '../../core_adapter.js';
 import * as flow from '../../flow.js';
@@ -77,7 +77,7 @@ export const reward = {
     const okMark = `<span class="rn-slot-ok"><span class="rn-okc">${ic('check', 16)}</span>${IT ? '已收下（放进瓶位）' : '已选 · 再点取消'}</span>`;   // 星露拿了就进瓶位，不能再改
     const col = (p, x) => {
       const c = st.cols[p], o = other(p), c2 = st.cols[o];
-      const pickedName = c.pick && c.pick !== 'skip' ? (L ? cardName(c.pick) : IT ? (itemDef(c.pick) || {}).name || '' : (relicDef(c.pick) || {}).name) : '';   // 星露：名字读 ui/items.js（星露主数值岗 P4 补：选中后状态行不出 undefined）
+      const pickedName = c.pick && c.pick !== 'skip' ? (L ? cardName(c.pick) : IT ? itemView(c.pick).name : (relicDef(c.pick) || {}).name) : '';   // 星露：名字读 ui/items.js itemView（规则 selectors.itemView）
       const status = c.none ? '本次没有奖励' : c.done ? (c.pick === 'skip' ? '已跳过' : (IT ? '已收下：' : '已选：') + pickedName) + (IT ? '' : ' · 继续前可改') : IT ? '点星露收下（瓶位满了会让你选换哪一瓶），或跳过' : `选 1 ${unit}，或跳过`;
       const gaveAny = c.opts.some((y) => y.gave);
       const slots = c.opts.map((x, i) => {

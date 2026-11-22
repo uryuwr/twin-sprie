@@ -267,7 +267,9 @@ eq(createRouter({ cards: CARDS, music: () => true }).event({ type: EV.VICTORY },
     r9.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1', kind: 'burst', kindName: '焚星' }, S);
     eq(r9.event({ type: EV.BLOCK_RESET, targets: ['e1'] }, S).map((x) => x[0]), [], 'v1.8 合体技清格挡不出旧碎裂声（等 guardBreak）');
     eq(r9.event({ type: 'intercept', pid: 'p2', eid: 'e1', dmg: 5 }, S).map((x) => x[0]), ['bt.intercept'], '迎击');
-    eq(r9.event({ type: EV.INTENT_BROKEN, eid: 'e1', from: 'a', to: 'b' }, S).map((x) => x[0]), ['bt.blockBreak', 'bt.hitHeavy'], '蓄力被打断：碎裂 + 踉跄'); }
+    eq(r9.event({ type: EV.INTENT_BROKEN, eid: 'e1', from: 'a', to: 'b' }, S).map((x) => x[0]), ['bt.blockBreak', 'bt.hitHeavy'], '蓄力被打断：碎裂 + 踉跄');
+    eq(r9.event({ type: 'itemUse', pid: 'p1', slot: 0, id: 'lightDew', target: 'p2', ally: true }, S).map((x) => x[0]), ['bt.mote', 'bt.purify'], '星露投给搭档：离手 + 亮音');
+    eq(r9.event({ type: 'itemUse', pid: 'p1', slot: 1, id: 'burnDew', target: 'e1', ally: false }, S).map((x) => x[0]), ['bt.mote', 'bt.brand'], '星露投敌：离手 + 烙印'); }
   r.cutin({ phase: 'queued', kind: 'combo' });
   eq(r.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1' }, S).map((x) => x[0]), [], '合体技切入接管');
   eq(r.event({ type: EV_EXTRA.CONST_OPEN, board: { unlocked: false } }, S).map((x) => x[0]), ['cs.open'], '星位盘展开');

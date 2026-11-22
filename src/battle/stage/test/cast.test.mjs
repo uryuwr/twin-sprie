@@ -150,7 +150,7 @@ test('有资产的换成骨骼演员、没有的留灰盒；意图牌 / 星痕�
   assert.ok(Math.abs(top - (ntop - 2 - 8 - HUD.intent.h)) < 0.6, '意图牌在名字上方（中间留 8 给蓄力条）：' + top + ' / ' + ntop);
   assert.notEqual(Math.round(head.y), 606 - LIFT - ECLS.M.headDy, '与灰盒头顶不同（说明真用了资产锚点）');
   const itj = findAll(world, (e) => e.getAttribute('data-ts') === 'intent' && e.getAttribute('data-ref') === 'e3')[0];
-  assert.equal(parseFloat(itj.style.getPropertyValue('top')), 606 - LIFT - ECLS.S.headDy * 1 - 2 - (15 + 8) - 2 - 8 - HUD.intent.h, '灰盒水母仍按 layout（小型名字 15 号）');
+  assert.equal(parseFloat(itj.style.getPropertyValue('top')), 606 - LIFT - ECLS.S.headDy * 1 - 2 - (16.5 + 8) - 2 - 8 - HUD.intent.h, '灰盒水母仍按 layout（小型名字 16.5 号）');
   // 星痕牌：贴胸口锚点
   const mk = findAll(world, (e) => e.getAttribute('data-ts') === 'marks' && e.getAttribute('data-ref') === 'e1')[0];
   const chest = skelOf(r, 'e1').restAnchor('chest', { x: 0, y: 0 });

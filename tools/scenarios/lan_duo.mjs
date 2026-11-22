@@ -222,6 +222,8 @@ export default async function (page, c) {
     for (const p of [page, pb]) { if (await p.evaluate(() => document.querySelector('.sm-map') && document.querySelector('.sm-map').classList.contains('is-plan'))) await clickSel(p, '[data-ts="mapGo"]'); }
     await c.wait(1100);
     const reach = '#rn-nodes .sn.is-reach .hit';
+    // 星露（v1.8）：两端局内存档同样塞一瓶给主机（两边一致，局内校验和不受影响），进战斗后测"投给搭档"的提示与对账
+    await page.evaluate(() => { window.__run.app.run.P.p1.items = ['stoneDew', null]; }); await pb.evaluate(() => { window.__run.app.run.P.p1.items = ['stoneDew', null]; });
     const hp = await hitPoint(page, reach);
     check('主机：可达节点点得到', !!hp);
     if (hp) { await page.mouse.move(hp.x, hp.y, { steps: 4 }); await page.mouse.down(); await page.mouse.up(); }
@@ -269,7 +271,7 @@ export default async function (page, c) {
           await page.evaluate(() => window.__ts.idle()); await pb.evaluate(() => window.__ts.idle());
           check('联机：用过星露后两端校验和一致', await sumEq());
         } else if (ip) { await page.keyboard.press('Escape'); warn('联机：这瓶星露不能投给搭档，跳过投给搭档的提示'); }
-      } else warn('联机：主机身上没有星露（规则还没把星露带进战斗），跳过投给搭档');
+      } else check('联机：主机带进战斗的星露在战斗状态里（BattleConfig.items）', false, hostItem);
     }
     // 手牌层按座位各有一份（热座切换复用同一套），局域网里搭档那份整体藏起；搭档面板只给张数
     const hid = await pb.evaluate(() => { const l = [...document.querySelectorAll('[data-ts="card"][data-pid="p1"]')]; return { n: l.length, shown: l.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length, panel: !!document.querySelector('[data-ts="partner"]') && document.querySelector('[data-ts="partner"]').checkVisibility() }; });
