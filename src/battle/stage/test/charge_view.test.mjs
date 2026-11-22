@@ -25,6 +25,8 @@ test('失控哨兵·核心光炮：提前一轮"蓄力中"，出手轮显示伤�
       const ii = core.selectors.interruptInfo(S, e().id);
       assert.ok(ii && ii.ways[0].kind === 'damage' && ii.ways[0].need === b.need && ii.ways[0].progress === b.cur, '和 selectors.interruptInfo 同口径');
       assert.ok(c.can, '本回合能打断');
+      const frozenIntent = { ...e(), intent: { ...e().intent, frozen: true } };
+      assert.equal(chargeOf(S, frozenIntent, core.selectors), null, '冻结顺延期间收起原定充能招');
       break;
     }
     endRound(S);
@@ -40,9 +42,9 @@ test('首领蓄力（环暮·日落之咬）：有星位盘的首领列出「星
   for (let i = 0; i < 6 && !(c && c.n === 1); i++) { c = chargeOf(S, S.enemies[0], core.selectors); if (!(c && c.n === 1)) endRound(S); if (S.phase !== 'player') break; }
   assert.ok(c && c.n === 1 && c.move === 'sunset', JSON.stringify(c));
   assert.ok(c.conds.some((x) => x.kind === 'halve'), '日落之咬有减半条件');
-  // v1.8 统一打断：没写 breakAt 的蓄力招按 当前阶段最大生命 × chargeBreak[首领] 向上取整；打断 = 失衡
+  // v1.9 打断阈值按乘本幕倍率前的生命计算。
   const b = c.conds.find((x) => x.kind === 'break'), e = S.enemies[0];
-  assert.ok(b && b.need === Math.ceil(e.maxHp * core.RULES.chargeBreak.boss), JSON.stringify(b));
+  assert.ok(b && b.need === Math.ceil(e.maxHp / S.rules.actHp[S.act] * S.rules.chargeBreak.boss), JSON.stringify(b));
   assert.ok(/失衡/.test(b.text) && !/过载/.test(b.text));
   const ii = core.selectors.interruptInfo(S, e.id);
   assert.equal(ii.ways.find((w) => w.kind === 'damage').to, 'daze');

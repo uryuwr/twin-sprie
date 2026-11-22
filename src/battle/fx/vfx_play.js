@@ -35,6 +35,11 @@ export const FOE_ULT = Object.freeze({ flash: 0.22, dim: 0.12, zoom: 1.03, zoomM
 export function themeColors(theme, pal, pid) {
   const ink = pal.ink || [0.114, 0.133, 0.271];
   switch (theme) {
+    case 'ice': {
+      const ice = pal.foeFrost || pal.star2;
+      return { core: pal.hit, body: mixc(ice, pal.starDeep, 0.5), glow: ice, halo: mixc(ice, pal.hit, 0.4),
+        ember: ice, starGold: pal.hit, ink };
+    }
     case 'star': return { core: pal.star0, body: mixc(pal.star2, pal.starDeep, 0.7), glow: mixc(pal.star2, pal.starDeep, 0.4), halo: pal.star2, ember: pal.starGold, starGold: pal.starGold, ink };
     case 'fire': { const f4 = pal.fire4 || pal.fire3; return { core: pal.fire1, body: deepen(mixc(pal.fire2, pal.fire3, 0.3), 0.35), glow: pal.fire2, halo: pal.fire3, tip: pal.fire3, ember: mixc(pal.fire3, f4, 0.4), smoke: f4, ink: mixc(ink, f4, 0.35) }; }   // 火焰：芯 → 中段 → 焰尖（方案 B 粉红）→ 烟 / 余烬（暗红紫）
     case 'astro': return { core: pal.hit, body: mixc(pal.neutral, pal.starDeep, 0.4), glow: pal.star2, halo: pal.star2, ember: pal.neutral, starGold: pal.neutral, ink };
@@ -47,6 +52,7 @@ export function themeColors(theme, pal, pid) {
 /** 主题 → 渐变条行（v2 母题用）：main 主体、light 亮（星屑 / 星芒）、accent 点缀、smoke 烟、ember 余烬。 */
 export function themeRows(theme, pid) {
   switch (theme) {
+    case 'ice': return { main: R.foeFrost, light: R.star, accent: R.block, smoke: R.smoke, ember: R.foeFrost };
     case 'star': return { main: R.star, light: R.star, accent: R.thread, smoke: R.smoke, ember: R.thread };
     case 'fire': return { main: R.fire, light: R.fire, accent: R.rose, smoke: R.smokeWarm, ember: R.ember };
     case 'astro': return { main: R.gold, light: R.thread, accent: R.star, smoke: R.smoke, ember: R.thread };
@@ -316,6 +322,16 @@ export function createVfxPlayer(vfx, host) {
    */
   function hit(ev, stop) {
     const tgt = ev.target;
+    if (ev.trapCard && ev.kind === 'thorns' && isPid(ev.src) && !isPid(tgt)) {
+      const rec = recipeFor(host.cardDef(ev.trapCard), host.charOf(ev.src));
+      if (rec?.hit.length) {
+        const T = tierOf(rec), C = ctx({ T, theme: rec.theme, src: ev.src, ref: tgt, rnd: makeRng(hashStr(ev.trapCard + tgt)) });
+        vfx.cue({ type: 'land', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key, theme: rec.theme, recipe: rec, last: true });
+        run(C, rec.hit);
+        if (stop > 0) vfx.freeze(stop);
+        return 0;
+      }
+    }
     if (curE && ev.src === curE.eid && ev.kind === 'attack' && !vfx.muteAttacks) return enemyHit(ev, stop);
     if (!cur || ev.src !== cur.pid || ev.kind !== 'attack') {
       if (ev.cause === 'combo') return comboHit(ev, stop);
@@ -451,6 +467,12 @@ export function createVfxPlayer(vfx, host) {
     C.light(C.at.x, C.at.y, vfx.palette.foeWarn || vfx.palette.hit, 1.1, 260, 320);
     if (host.shake) host.shake(2);
   }
+  function thornsHit(ev) {
+    if (vfx.muteAttacks) return;
+    const C = ctx({ T: TIER.common, theme: 'star', src: ev.pid, ref: ev.eid, rnd: makeRng(hashStr('thorns' + ev.pid + ev.eid)) });
+    MOTIFS.thornRing(C);
+  }
+
   /** v1.8 迎击 intercept { pid, eid, dmg }：菲尔的焰弹与敌人来袭的攻击在半路对撞。返回对撞点（fx 把"迎击 −N"跳在这里）。 */
   function intercept(ev) {
     if (!ev || !ev.pid || !ev.eid || vfx.muteAttacks) return null;
@@ -628,7 +650,7 @@ export function createVfxPlayer(vfx, host) {
   }
 
   return {
-    cardStart, cardEnd, hit, detonate, detHit, intercept, chargeBreak, itemUse, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
+    cardStart, cardEnd, hit, detonate, detHit, thornsHit, intercept, chargeBreak, itemUse, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
     /** 收到过 v1.8 的 guardBreak（之后合体技清格挡不再另放一遍护盾碎裂）。 */
     get v18() { return v18; },
     /** 合体技进行中（comboFire 之后、合体伤害之前）的首领 id：护盾碎裂只在这段里按完整版放。 */

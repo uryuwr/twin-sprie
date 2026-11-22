@@ -2,7 +2,7 @@
 // 和 engine.mjs 的旧机器人分开：旧的只认占位卡字段（compare.sh 基线靠它逐字不变）；这里的机器人对任何牌都 clone + apply 预演，
 // 读结算前后的差（敌人掉血 / 击杀 / 打断、两人"格挡后预计受伤"的变化、星痕、灼烧、转轮、抽牌、能量、力量、反击），新牌不用另写估值。
 // 用法见 run.mjs 头部（--loop）。规则全部来自 src/core；本文件只放机器人、地图近似、拿牌与营地的决策。
-import { createBattle, apply, clone, selectors, battleConfig, rollCardReward, relicPoolIds, CARDS, RELICS, CHARACTERS, RULES as CORE_RULES, ENCOUNTERS as CORE_ENC, ENEMIES as CORE_EN, rollSubs } from "../../src/core/index.js";
+import { createBattle, apply, selectors, battleConfig, rollCardReward, relicPoolIds, CARDS, CARDS_UP, RELICS, CHARACTERS, RULES as CORE_RULES, ENCOUNTERS as CORE_ENC, ENEMIES as CORE_EN, rollSubs } from "../../src/core/index.js";
 import * as CORE_ALL from "../../src/core/index.js";
 import { breakAtOf } from "../../src/core/engine.js";
 /* v1.8 星露：core 有 ITEMS 就开（旧代码树里自动关）；NO_ITEMS=1 关掉做对照。机器人用法 = 同出牌一样预演估值，超过门槛才用（普通战省着、精英 / 首领放开）。 */
@@ -39,6 +39,22 @@ function trapCover(S, p) {
 const need = (S, u) => (u.down ? 0 : Math.max(0, incoming(S, u) - u.block - trapCover(S, u)));
 const atkOn = (S, u) => { let n = 0; for (const e of aliveEnemies(S)) { const m = moveOf(e); if (m && (m.dmg || m.dmgFn) && targetsOf(S, e, m, false).includes(u)) n++; } return n; };
 const hpLeftAll = (S) => aliveEnemies(S).reduce((s, e) => { const d = enemyDef(e); return s + e.hp + (d.phase2 && e.phase === 1 ? Math.round(d.phase2.hp * S.rules.hpMult * ((S.rules.actHp && S.rules.actHp[S.act || 1]) || 1)) : 0); }, 0);
+
+// 预演只复制战斗的可变部分。规则、遗物清单和自定义牌表在一场内只读。
+function cloneValue(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(cloneValue);
+  const copy = {};
+  for (const key of Object.keys(value)) copy[key] = cloneValue(value[key]);
+  return copy;
+}
+function cloneForBot(state) {
+  const copy = {};
+  for (const key of Object.keys(state)) {
+    copy[key] = key === 'rules' || key === 'cardDefs' || key === 'relics' ? state[key] : cloneValue(state[key]);
+  }
+  return copy;
+}
 
 /** 搭档手里能打出的引爆牌的每层加成（刻印估值用）。 */
 function partnerDetPer(S, q) {
@@ -95,6 +111,8 @@ function score(S, X, cmd, prof, paid) {
     // 非"被攻击时"伏星（出手后 / 回合开始时 / 敌方回合开始时）：按小定值；v2 菲尔的进攻向伏星按效果折算（出手后 × 0.9 = 保留期内身前角色会出手的概率）
     for (let i = 0; i < u1.traps.length; i++) if (u1.traps[i] && !u0.traps[i]) {
       const d = cardOf(X, u1.traps[i]), T = d.trap;
+      if (T.dawn) { const D = T.dawn; v += 0.8 * (2.5 * ((D.draw || 0) + 2 * (D.drawBoth || 0)) + 4 * (D.energy || 0) + 0.5 * ((D.block || 0) + 2 * (D.blockBoth || 0)) + 1.0 * (D.thorns || 0) * Math.max(1, atkOn(X, u1)) + 2.2 * (D.load || 0) + 1.5 * ((D.ammoCapUp || 0) + (D.burnCapUp || 0) + (D.markCapUp || 0)) + 1.5 * (D.detBoost || 0) + 3 * (D.keepBlock || 0)); }   // v1.9 伏星开局兑现
+      if (T.when === "never") continue;
       if (T.when !== "attacked" && (T.shot || T.shotBurn || T.snipe)) v += ((T.shot || 0) + (T.snipe || 0) + (T.shotBurn || 0) * 1.3 + (T.load || 0) * 2.2) * (T.when === "holderAttack" ? 0.9 : 1);
       else if (T.when !== "attacked") v += 5;
       // v1.4.1：进攻向"被攻击时"伏星（警戒射击、焰幕、火线换弹、星棘）的价值不在格挡里：按"这回合会不会被打"折算伤害 / 灼烧 / 装填 / 刻印
@@ -140,7 +158,7 @@ function bestItem(S, prof, p) {
     for (const t of selectors.itemTargets(S, p.id, slot)) {
       if (!t.ok) continue;
       const cmd = { type: "useItem", pid: p.id, slot, target: t.ref };
-      const X = clone(S);
+      const X = cloneForBot(S);
       if (!apply(X, cmd).ok) continue;
       const v = score(S, X, cmd, prof, 0);
       if (v >= T && (!best || v > best.v)) best = { cmd, v };
@@ -167,7 +185,7 @@ function bestAction(S, prof, p) {
       seen.add(key);
       const paid = c.x ? p.energy : c.cost;
       if (c.x && paid < 2) continue;
-      const X = clone(S);
+      const X = cloneForBot(S);
       const r = apply(X, cmd);
       if (!r.ok) continue;
       const v = score(S, X, cmd, prof, paid);
@@ -200,7 +218,7 @@ function comboDecide(S, prof) {
   if (!w || !st.tally || (st.hold || 0) >= w.hold) return true;   // 再不放就散了
   const v = selectors.comboView(S, "p1"), boss = S.enemies.find((e) => e.id === st.eid);
   if (v && boss && v.dmg != null && v.dmg >= boss.hp) return true;   // 能斩杀
-  const run = (first, second) => { const X = structuredClone(S); const was = PREVIEWING; PREVIEWING = true;
+  const run = (first, second) => { const X = cloneForBot(S); const was = PREVIEWING; PREVIEWING = true;
     try { botTurn(X, prof, { combo: first }); if (X.phase === "player") botTurn(X, prof, { combo: second }); } finally { PREVIEWING = was; }
     return comboScore(S, X); };
   return run("now", "never") >= run("never", "now");
@@ -260,7 +278,7 @@ export function fightLoop(encId, opts) {
     cfg.relics[group] = cfg.relics[group].filter(id => !RELICS[id]?.once);
   }
   cfg.rng = opts.rng;
-  cfg.rules = { ...(opts.prof.noCoop && SIM_INDIE ? { indie: true } : { noCoop: !!opts.prof.noCoop }), maxTurns: 40, ...(APPROX ? { noConst: true } : {}), ...(opts.rules || {}) };
+  cfg.rules = { ...cfg.rules, ...(opts.prof.noCoop && SIM_INDIE ? { indie: true } : { noCoop: !!opts.prof.noCoop }), maxTurns: 40, ...(APPROX ? { noConst: true } : {}), ...(opts.rules || {}) };
   if (ITEMS_ON && opts.items) cfg.items = { p1: opts.items.p1.slice(), p2: opts.items.p2.slice() };   // v1.8 星露
   const { state: S } = createBattle(cfg);
   if (cfg.items && !Array.isArray(S.players.p1.items)) throw new Error("模拟：开战配置带了星露，战斗状态里却没有瓶位");   // v1.8：口径和游戏一致的断言
@@ -372,11 +390,17 @@ function pickReward(rng, offer, ctx) {
 }
 /** 锻星：升级第一张没升级的非起始牌，否则升级一张打击。诊断钩子 setUpgradeHook(fn)：fn(deck, ctx{pid, char, act}) 返回要升级的下标（-1 = 按缺省）；不设时逐位不变。 */
 let UPG_HOOK = null;
+const NO_UPG = process.env.NO_UPG === "1";
+/** v1.9 机器人"跳过换升级"：这次的卡不是稀有、也不是自己流派的核心件（偏置给的），且牌组里有值得升的（有质变的非起始牌）→ 跳过换升级。 */
+const skipForUp = (o, deck) => { const c = CARDS[o.id]; if (c.rarity === "rare" || o.biased) return false; return deck.some((it) => typeof it === "string" && upScore(it) >= 11); };   // v1.9 对照组：完全不升级（锻星 / 已升级奖励 / 随机升级都关），量"升级关键牌 vs 不升级"的差
+/** v1.9 机器人锻星优先级：有质变的非起始牌（品级高的先）> 起始牌里有质变的 > 打击 / 防御。 */
+const upScore = (id) => { const a = CARDS[id], b = CARDS_UP[id]; if (!a || !a.up || !b) return -99; const big = b.cost < a.cost || (b.hits || 1) > (a.hits || 1) || (b.target === "allEnemies" && a.target !== "allEnemies") || (b.trap && b.trap.both) || b.onDet && !a.onDet || b.keepHalf || (b.thorns && !a.thorns); return (big ? 10 : 0) + ({ common: 1, uncommon: 2, rare: 3 })[a.rarity] + (a.starter ? -4 : 0) + (id === "strike" || id === "defend" ? -8 : 0); };
 export function setUpgradeHook(fn) { UPG_HOOK = fn; }
 function upgradeOne(deck, ctx) {
   if (UPG_HOOK && ctx) { const k = UPG_HOOK(deck, ctx); if (k >= 0) { deck[k] = { id: deck[k], up: 1 }; return; } }
-  let i = deck.findIndex((it) => typeof it === "string" && !CARDS[it].starter && CARDS[it].up);
-  if (i < 0) i = deck.findIndex((it) => it === "strike" || it === "starMark" || it === "twinShot");
+  if (NO_UPG) return;
+  let i = -1, bs = -50;
+  deck.forEach((it, k) => { if (typeof it !== "string") return; const v = upScore(it); if (v > bs) { bs = v; i = k; } });
   if (i >= 0) deck[i] = { id: deck[i], up: 1 };
 }
 
@@ -535,7 +559,7 @@ export function runActLoop(opts) {
     if (act === 2 && M && M.curse) { const who = rngNext(rng) < 0.5 ? "p1" : "p2"; for (let k = 0; k < M.curse; k++) decks[who].push("curse1"); }   // 进阶 13：第二幕着陆时随机一人带诅咒（与 flow.nextAct 同口径）
     hp = st.hp;
   }
-  const upR = A.upReward || 0;
+  const upR = NO_UPG ? 0 : A.upReward || 0;
   // --noT3（对照组）：奖励里不出 v1.5 扩充卡（T3），看扩池前后的差   // 战斗奖励卡是已升级版的概率（第一幕没有这个键 = 0，不耗随机数）
   const pool = (k) => (act === 1 ? ENC_BY_POOL(k) : A.pools[k].filter((id) => CORE_ENC[id]));   // core 里还没有的遭遇 id 跳过（首领轮换陆续进表）
   const ban = act === 1 ? "L1" : A.firstEliteBan;
@@ -646,6 +670,7 @@ export function runActLoop(opts) {
       const r = rollCardReward({ char: chars[pid], deck: decks[pid], battleNo, eliteCleared: eliteCleared || kind === "anomaly", kind: kind === "anomaly" ? (step === "V" && ARW === "relic" ? "elite" : "boss") : kind, rarePity: pity[pid], act }, rng, rwOpts);   // 异变战：稀有三选一（局内走事件口径，不受分层限制；这里开 T2 近似）
       pity[pid] = r.rarePity;
       const pick = pickReward(rng, r.cards, { pid, char: chars[pid], deck: decks[pid], act, kind });
+      if (pick && !NO_UPG && ECON.skipUp && ECON.skipUp[kind === "normal" ? "fight" : kind] && skipForUp(pick, decks[pid])) { upgradeOne(decks[pid], { pid, char: chars[pid], act }); out.skipUps = (out.skipUps || 0) + 1; continue; }   // v1.9 锻星：跳过选牌 = 升级一张
       if (pick) {
         decks[pid].push(upR && rngNext(rng) < upR && CARDS[pick.id].up ? { id: pick.id, up: 1 } : pick.id);
         out.rewards++; if (pick.biased) out.biased++;

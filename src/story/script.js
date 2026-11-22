@@ -16,7 +16,7 @@
  *   END()                       结局投票（回家 / 留下，两人各投；见 cmds.js storyEnd）
  * 文本占位：{1P} {2P} = 两个座位的角色名；{boss} = 首领名；{stay} {go} = 结局"约定"里留下 / 回去的人。 */
 
-export const PAIR_ORDER = Object.freeze(['lutia', 'gunner', 'nova']);
+export const PAIR_ORDER = Object.freeze(['lutia', 'gunner', 'nova', 'rin']);
 export const PAIRS = Object.freeze(['lutia+gunner', 'lutia+nova', 'gunner+nova']);
 /** 两个角色键 → 组合键（与座位无关；不认识的角色排在最后）。 */
 export function pairKey(a, b) {
@@ -55,7 +55,7 @@ export const END = () => ({ ending: 1 });
 function condOk(c, ctx) {
   if (!c) return true;
   if (c.pick) return (ctx.picks || {})[ctx.beat + '#' + c.pick] === c.is || (ctx.picks || {})[c.pick] === c.is;
-  if (c.flag) return !!(ctx.flags && ctx.flags[c.flag]);
+  if (c.flag) return c.is !== undefined ? ctx.flags?.[c.flag] === c.is : !!ctx.flags?.[c.flag];
   if (c.ending) return !!(ctx.ending && ctx.ending.end === c.ending);
   if (c.pair) return pairKey(ctx.chars.p1, ctx.chars.p2) === c.pair;
   if (c.has) return ctx.chars.p1 === c.has || ctx.chars.p2 === c.has;

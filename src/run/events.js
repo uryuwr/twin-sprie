@@ -19,6 +19,7 @@ import { seeRelics } from './codex.js';   // 星录：临时增益的获得记�
 import { rollCards, rollRelics, ownedRelicIds } from './rules_local.js';
 import { relicDef, transferWhy, isCurse, cardDef, CURSE_ID } from './core_adapter.js';
 import * as core from '../core/index.js';
+import { RIN_EVENTS } from './rin_events.js';
 import { EVENTS_2, AMBUSH_2, EVENT_RELICS_2 } from './events_act2.js';
 import { EVENTS_3, AMBUSH_3, EVENT_RELICS_3 } from './events_act3.js';
 import { EVENTS_4 } from './events_act4.js';   // 终幕回响事件（进节点前抽，src/run/finale.js echoBefore；终幕关卡岗 2026-11-21）
@@ -172,14 +173,17 @@ export const AMBUSH = Object.freeze({ id: 20, name: '草丛伏击', loc: '潮汐
     { k: 'A', label: '迎战', desc: '打一场普通战（正常战斗奖励）', fx: [{ op: 'fight', bonus: 0 }] },
     { k: 'B', label: '引开它们', who: true, whoTxt: '引开', desc: '出面的人 −9 生命，不用打；搭档趁机搜刮掠食者的巢：+20 金币', fx: [{ op: 'hp', n: -9, to: 'who' }, { op: 'gold', n: 20, to: 'partner' }] }] });
 
-const BY_ID = new Map(EVENTS.concat([AMBUSH], EVENTS_2, [AMBUSH_2], EVENTS_3, [AMBUSH_3], EVENTS_4).map((e) => [e.id, e]));
+// 灯库失火在第二幕随机池内，其余凛的事件由剧情步骤触发。
+export const ALL_EVENTS = Object.freeze(EVENTS.concat(EVENTS_2, EVENTS_3, EVENTS_4, [
+  RIN_EVENTS.ring, RIN_EVENTS.talk, RIN_EVENTS.token, RIN_EVENTS.guardian,
+]));
+export const ALL_AMBUSH = Object.freeze([AMBUSH, AMBUSH_2, AMBUSH_3]);
+const BY_ID = new Map(ALL_EVENTS.concat(ALL_AMBUSH).map((e) => [e.id, e]));
 export const eventById = (id) => BY_ID.get(id) || metaEventById(id) || EVENTS[0];
 /** 某一幕的？事件池 / 伏击（没有专属池的幕回落第一幕）。 */
 const ACT_EVENTS = { 2: EVENTS_2, 3: EVENTS_3, 4: EVENTS_4 }, ACT_AMBUSH = { 2: AMBUSH_2, 3: AMBUSH_3 };   // 终幕没有？节点、没有伏击（回响事件走 pickEcho）
 export const eventsOfAct = (act) => ACT_EVENTS[act | 0] || EVENTS;
 export const ambushOf = (act) => ACT_AMBUSH[act | 0] || AMBUSH;
-export const ALL_EVENTS = Object.freeze(EVENTS.concat(EVENTS_2, EVENTS_3, EVENTS_4));
-export const ALL_AMBUSH = Object.freeze([AMBUSH, AMBUSH_2, AMBUSH_3]);
 
 /** 有没有能拿去"以物易物"的牌（非起始、非诅咒、在卡表里）。 */
 export const swapCands = (run, p) => run.P[p].deck.filter((c) => { const d = cardDef(c.id); return d && !d.starter && !isCurse(c.id) && d.char === run.P[p].ch && d.rarity; });
@@ -346,6 +350,20 @@ function applyOps(run, R, ops, ctx, out, fx) {
         ps.forEach((p) => flow.addCard(run, p, id)); if (ps.length) out.res.push(`${who2(run, ps).replace('两人各', '两人各')}得到诅咒「${nm}」（可以在商店删掉）`);
         break;
       }
+      case 'rinRing':
+        run.flags.rinRings = Math.min(3, (run.flags.rinRings || 0) + 1);
+        out.res.push(`封星环已松开 ${run.flags.rinRings} 环，三种资源上限各提高 ${run.flags.rinRings}。`);
+        break;
+      case 'rinTalk':
+        run.flags.rinTalks = (run.flags.rinTalks || 0) + 1;
+        if (o.bond) run.flags.rinBond = o.bond;
+        if (o.bond === 'mended') {
+          run.flags.rinTruth = true;
+          out.after.push(flow.mkEvent(RIN_EVENTS.token));
+          out.res.push('本局已和解。冻伤与灼烧可以共存。');
+          flow.rememberRin(run);
+        }
+        break;
       case 'flag': {
         run.flags = run.flags || {}; run.flags[o.k] = run.act || (run.map && run.map.act) || 1;
         if (o.k === 'trust') run.flags.trustMult = o.mult || null;   // 本幕商店折扣（缺省用 ECON.trustMult）

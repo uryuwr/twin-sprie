@@ -18,6 +18,7 @@ import { createTide, tideRadius, TIDE, foldDist } from '../tide.js';
 import { createLights } from '../lights.js';
 import { createActorRenderer } from '../../actors/index.js';
 import { createRenderer as createMeshGL } from '../../actors/mesh_rig.js';
+import { createVfxGL } from '../vfx.js';
 import { fakeGL, fakeCanvas, fakeEnv, heroRig, beastRig, registerTestMotions, fakeSource } from '../../actors/test/fakes.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -227,6 +228,34 @@ const step = (H, n, dt = 1 / 30) => { for (let i = 0; i < n; i++) H.layer.update
   // 图标路径：ui/icons.js 的 SVG 片段 → 部件表（实心 / 半透明 / 圆 / 品级托弧跳过）
   const P = partsFromSvg('<path d="M1 1L2 2"/><path class="h" d="M3 3"/><circle class="a" cx="5" cy="6" r="1.5"/><path class="rr" d="M9 9"/>');
   ok(P.length === 3 && !P[0].fill && P[1].half && P[2].fill && P[2].circle[2] === 1.5, '⑥ 图标 SVG 片段解析', P);
+}
+
+/* 特效和演员共用 GL。演员上传图片后预乘可能开启，图集的 RGBA 四个数据通道须逐字节保留。 */
+{
+  const gl = fakeGL();
+  gl.getProgramParameter = (_, key) => key === gl.LINK_STATUS;
+  gl.vertexAttribDivisor = () => {};
+  const unpack = new Map();
+  gl.pixelStorei = (key, value) => unpack.set(key, value);
+  const uploads = [];
+  gl.texImage2D = gl.texSubImage2D = () => uploads.push(unpack.get(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL));
+  const vfx = {
+    atlasReady: false, rampRev: 0, counts: { live: 0 },
+    atlasData: () => new Uint8Array([255, 100, 50, 0]), noiseData: () => new Uint8Array(4),
+    rampData: () => new Uint8Array(4),
+    pack: () => ({ nUnder: 0, nLow: 0, nHigh: 0, nStripU: 0, nStrip: 0, nDist: 0, nImpact: 0 }),
+  };
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  const fx = createVfxGL(gl, vfx);
+  ok(uploads.length === 3 && uploads.every(value => value === false), '特效数据纹理创建时关闭预乘', uploads.slice());
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  vfx.atlasReady = true;
+  fx.upload();
+  ok(uploads.length === 4 && uploads[3] === false, '图集空闲生成后的首次上传关闭预乘', uploads.slice());
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  vfx.rampRev++;
+  fx.upload();
+  ok(uploads.length === 5 && uploads[4] === false, '色带独立更新时关闭预乘', uploads.slice());
 }
 
 if (process.env.SELFCHECK === '1') ok(false, '自检：故意失败一条');

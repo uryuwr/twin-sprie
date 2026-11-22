@@ -26,7 +26,7 @@ export function chargeOf(S, e, rules) {
   const d = ENEMIES[e.key];
   if (!d || !d.moves) return null;
   const ii = rules && typeof rules.interruptInfo === 'function' ? rules.interruptInfo(S, e.id) : null;
-  if (ii && ii.dazed) return null;
+  if (e.intent?.frozen || ii?.dazed) return null;
   const iv = e.intent;
   let n = 0, id = null;
   if (ii) {

@@ -78,7 +78,7 @@ export const event = {
         + `<p class="rn-dim">${esc(ev.same ? ev.same.desc : Object.values(ev.combo || {}).find((c) => c.best)?.desc || '')} · 单人双控：只选一次，视为默契</p>`;
     } else if (ev.st === 'each') {
       body = `<div class="rn-ev-each">${PIDS.map((p) => `<div class="rn-ev-col rn-panel ts-${p}"><div class="rn-rcol-h">${nameChip(p, nm(A, p), '')}<span class="rn-rstatus${st.each[p] ? ' is-done' : ''}">${st.each[p] ? `${ic('check', 16)}已选` : '选一项'}</span></div>
-${ev.opts.map((o) => { const off = needWhy(run, o, p); return `<div class="rn-ev-opt is-sm"><div class="rn-ev-d"><b>${optRelicIc(o)}${esc(o.label)}</b><span>${esc(o.desc)}</span></div>${btn(st.each[p] === o.k ? '✓' : '选', 'evEach', `${p}:${o.k}`, { sm: true, kind: st.each[p] === o.k ? p : '', off })}</div>`; }).join('')}</div>`).join('')}</div>
+${ev.opts.map((o) => { const off = needWhy(run, o, p); const selected = st.each[p] === o.k && (!ev.hiddenVotes || run.mode !== 'net' || A.net?.pid === p); return `<div class="rn-ev-opt is-sm"><div class="rn-ev-d"><b>${optRelicIc(o)}${esc(o.labels?.[run.chars[p]] || o.label)}</b><span>${esc(o.desc)}</span></div>${btn(selected ? '✓' : '选', 'evEach', `${p}:${o.k}`, { sm: true, kind: selected ? p : '', off })}</div>`; }).join('')}</div>`).join('')}</div>
 <div class="rn-row">${btn('结算 →', 'evEachGo', null, { kind: 'pri', off: st.each.p1 && st.each.p2 ? '' : '两人都要选好' })}</div>`;
     }
     return `${veil()}${topBar(run, '事件')}${eventArt(ev.id) ? `<div class="rn-ev-art pg-evart" data-ts="runEvArt"><img src="${eventArt(ev.id)}" alt="" draggable="false"><b>${esc(ev.loc)}</b></div>` : `<div class="rn-ev-art pg-emblem"><span class="pg-emb-ic">${isvg(ev.icon || 'n-unknown', { size: 96 })}</span><b>${esc(ev.loc)}</b><i>事件</i></div>`}

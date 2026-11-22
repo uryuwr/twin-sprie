@@ -174,7 +174,7 @@ export function cardDetailHTML(A, o) {
   const c = cardDef(o.id);
   if (!c) return '';
   const own = c.starter ? (c.char === 'any' ? '起始' : `${OWNER_NAME[c.char] || ''} · 起始`) : c.char === 'curse' ? '' : OWNER_NAME[c.char] || '';   // 诅咒的类型字已经是"诅咒"，不再重复归属
-  const ch = ['lutia', 'gunner', 'nova'].includes(c.char) ? c.char : null;
+  const ch = Object.hasOwn(core.CHARACTERS, c.char) ? c.char : null;
   const hasUp = !!c.up;
   // 详情里的大卡不挂悬停浮签（关键词已经写在右栏，浮签会盖住它）
   const big = (up, label) => `<div class="cx-dcard"><span class="cx-k">${label}</span>${cardHTML(o.id, up, { s: 1.3, ch, cls: 'cx-dc' }).replace(/ data-tipc="[^"]*"/, '')}</div>`;

@@ -2,15 +2,17 @@
  * 卡图种类（按优先级）：
  *   fig    星绘卡面（局外收藏，2026-11-22 起不再是默认）：解锁并选用后才显示离线烘好的人物图（figures_baked.js）→ 程序背景 + 人物（卡窗层 + 出框层）
  *   duo    双人卡：程序背景 + 双人效果底图（duo.js，卡面不放人物）
+ *   c3     凛的职业牌与她持有的共享牌采用 C v3 徽记线描，按升级状态加载卡窗原图
  *   glyph  默认：程序背景 + 程序卡面（手绘程序插画 illust*.js，其余由 gen.js 按卡表效果 + 角色元素生成），启动时按需烘焙
  *   emblem 兜底（只在生成器也认不出时出现，单测会报）：程序背景 + 代码纹章（emblem.js）
- * 图片都不写在 DOM 里：图层只带 data-k，背景图由 bake.js 插入的 <style id="ts-card-art"> 给（准备好之前显示靛色兜底）。 */
+ * C v3 图层使用自身的背景 URL。其余图层由 bake.js 按 data-k 插入背景样式。 */
 import { FIGURES } from './figures.js';
 import { BAKED } from './figures_baked.js';
 import { glyphFor } from './glyphs.js';
 import { skinOn } from './skins.js';
 import { baseHTML, strands, DUO_ART_BY_TYPE } from './duo.js';
 import { bgKey, glyphKey } from './keys.js';
+import { CARDS } from '../../../core/data/cards.js';
 import { CHARACTERS } from '../../../core/data/characters.js';
 
 const NAME_TO_CHAR = new Map(Object.entries(CHARACTERS).map(([k, c]) => [c.name, k]));
@@ -30,6 +32,11 @@ export function artOf(view, char, force) {
   const fig = !!(id && BAKED[id] && FIGURES[id]);
   if (fig && force !== 'prog' && (force === 'fig' || skinOn(id))) return { kind: 'fig' };
   if (view && view.duo) return { kind: 'duo' };
+  const owner = CARDS[id]?.char;
+  if (owner === 'rin' || (owner === 'any' && char === 'rin')) {
+    const file = view.upgraded ? id + '_up' : id;
+    return { kind: 'c3', url: new URL(`../../../../assets/cards/rin_c3/${file}.webp`, import.meta.url).href };
+  }
   const g = glyphFor(id, char);
   if (g) return { kind: 'glyph', glyph: g };
   return { kind: 'emblem' };
@@ -54,6 +61,7 @@ export function artFlush() { if (flushFn) flushFn(); }
  * 卡窗层内容（卡面坐标，外层容器按卡窗形状裁切）。tier = RARITY 的 order。emblemSVG = 现状纹章（emblem 兜底时用）。
  */
 export function winArtHTML(view, art, tier, emblem) {
+  if (art.kind === 'c3') return `<i class="ts-card-bgl" data-style="c3" style="background-image:url(&quot;${art.url}&quot;)"></i>`;
   const type = view.type || 'skill';
   let s = '';
   if (art.kind === 'glyph') { const k = glyphKey(art.glyph, type, tier); if (demandFn) demandFn(k); s += `<i class="ts-card-bgl" data-k="${k}"></i>`; }

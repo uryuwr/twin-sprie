@@ -28,6 +28,7 @@ export const ACTS = Object.freeze({
     regions: Object.freeze(['坠落草原', '坠落草原', '坠落草原', '荧光菌林', '荧光菌林', '星舟残骸', '星舟残骸', '浮岩峡谷', '浮岩峡谷', '牧风人营地', '织星者外环', '虫洞门']),
     cols: 10, fixed: Object.freeze({ 1: 'F', 6: 'T', 10: 'C' }),
     wt: Object.freeze({ F: 32, Q: 18, E: 28, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),
+    upReward: 0.25,   // v1.9 锻星：第一幕战斗奖励卡也有 25% 是已升级版（原 0；人均幕末升级数落在 2–3）
     pools: Object.freeze({ easy: Object.freeze(['E1', 'E2', 'E3']), hard: Object.freeze(['H1', 'H2', 'H3', 'H4']), elite: Object.freeze(['L1', 'L2', 'L3']), boss: Object.freeze(['B1', 'B1b', 'B1c']) }),   // 首领轮换（伊瑟 / 苍翼 / 孢冠；局外 0 局时固定伊瑟，R-B6【暂定】）
     easyCount: 3, firstEnc: 'E1', firstEliteBan: 'L1',
     noRepeat: true,   // 本幕普通战遭遇不重复抽（简单池 E1 之后 E2 / E3 各见一次，困难池 4 个抽完才重置）：同局重复度（亚种分布岗 2026-11-21，design/亚种分布与强化_v1.md §2）
@@ -48,7 +49,7 @@ export const ACTS = Object.freeze({
     easyCount: 2, firstEnc: null, firstEliteBan: 'LA3',   // §2.1：简单池缩到 2 场；第一个精英不抽拽阶巨偶（同缆最难读）
     caps: Object.freeze({ normal: 17, elite: 23, boss: 27 }), chargedCaps: Object.freeze({ normal: 17, elite: 27, boss: 35 }),   // §3.0 / 数值框架 §8
     relicW: Object.freeze({ elite: Object.freeze([50, 37, 13]), chest: Object.freeze([35, 45, 20]) }),   // §5.2
-    upReward: 0.1,   // 战斗奖励卡每张 10% 是已升级版（§5.2；第一幕没有这个键 = 0）
+    upReward: 0.2,   // v1.9 锻星：10% → 20%（人均幕末升级数落在 5–6）
     chest: '铜衣客的旧仓', camp: '守阶祭司营',
     landing: Object.freeze({
       title: '第 0 层 · 灯匠驿站',

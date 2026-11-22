@@ -52,11 +52,12 @@ export function createCutinView(opts) {
       star: v('--fx-star-glow', '#a6e4ff'), starDeep: v('--fx-star-deep', '#3f9de6'), fire2: v('--fx-fireB-2', '#ff9b3a'), fire3: v('--fx-fireB-3', '#ff5f8a') };   // v1.8 合体技种类的交汇配色（星锁 / 焚星）
     for (const k in CHAR_TINT) colors.tint[k] = CHAR_TINT[k].map((n, i) => v(n, ['#fff6e4', '#e7c97f', '#d6ccaa'][i]));
     colors.tint.nova = [PALETTE.global.core, colors.gold, PALETTE.global.gold];
+    colors.tint.rin = [v('--ice-light', '#e1f5ff'), v('--ice-mid', '#95cadd'), v('--ice-deep', '#678ca5')];
     return colors;
   }
   const cfg = () => { try { return (ctx && ctx.config && ctx.config()) || {}; } catch (e) { return {}; } };
   const charsOf = () => { const c = cfg(); return (c && c.chars) || { p1: 'lutia', p2: 'gunner' }; };
-  const nameOf = (pid) => { const c = cfg(); const ch = charsOf()[pid]; return (c.names && c.names[pid]) || (ch && PORTRAITS[ch] ? ({ lutia: '露缇亚', gunner: '菲尔', nova: '诺瓦' })[ch] : pid); };
+  const nameOf = (pid) => { const c = cfg(); const ch = charsOf()[pid]; return (c.names && c.names[pid]) || (ch && PORTRAITS[ch] ? ({ lutia: '露缇亚', gunner: '菲尔', nova: '诺瓦', rin: '凛' })[ch] : pid); };
   function actOf() { const gs = getGlobalStage(); try { const s = gs && gs.stats ? gs.stats() : null; if (s && s.act) return s.act; } catch (e) { /* */ } return cfg().act || 1; }
   function quality() {
     if (opts.quality) return opts.quality();

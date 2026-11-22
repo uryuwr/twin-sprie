@@ -322,6 +322,12 @@ M.glint = (C, a) => {
   flash(C, C.at.x, C.at.y, (24 + 6 * C.ord) * sz, { cell: 'burstDir', rot: C.face > 0 ? 0 : Math.PI, life: 0.14 });
   if (C.ord >= 1) sparks(C, C.at.x, C.at.y, 3, C.face > 0 ? 0 : Math.PI, 0.6, { s: 10 });
 };
+/** 凛的反斩：横扫宽刃贴住受击点，余冰向剑锋方向散开。 */
+M.frostBlade = (C, a) => {
+  const size = a.size || 1, x = C.at.x, y = C.at.y;
+  slashArc(C, { cx: x, cy: y, r: 98 * size, a0: 2.9, sw: -2.85, rot: -0.1, sy: 0.42, W: 21 * size, life: 0.35 });
+  shards(C, x, y, 4, -0.16, 0.45, { row: C.rw.main, s: 9, sp0: 210, sp1: 440 });
+};
 /** 月牙（满月斩每段）：更宽的月牙刃 + 月尘；罕见起外加一道淡金细弧。 */
 M.crescent = (C, a) => {
   const alt = (C.hit | 0) % 2 ? -1 : 1, R0 = (100 + 10 * C.ord) * ((a && a.size) || 1), x = C.at.x, y = C.at.y - 6;

@@ -10,7 +10,7 @@
 import * as core from '../../src/core/index.js';
 import { planBoss } from '../integ/boss_plan.mjs';
 import { enemyUiAudit, auditLine, dragHitAudit, chargeAudit } from './enemy_ui_lib.mjs';
-import { check, summary, watchConsole, checkErrors, idle, state, events, hitPoint, park, waitCond, clickSel, hoverSel, cardSel, hitSel } from './battle_lib.mjs';
+import { check, summary, watchConsole, checkErrors, idle, state, events, hitPoint, park, waitCond, clickSel, hoverSel, cardSel, hitSel, worldPoint } from './battle_lib.mjs';
 
 async function replay(page, cmds) {
   return page.evaluate(async (cmds) => {
@@ -100,6 +100,22 @@ export default async function (page, c) {
         await park(page);
         await page.evaluate(() => window.__ts.speed(0));
         await idle(page);
+      }
+      // 环暮第一阶段的第四招是日落之咬。走完前三轮，实测玩家悬停时看到的本回合加成。
+      const endTurns = ['p1', 'p2', 'p1', 'p2', 'p1', 'p2'].map(pid => ({ type: 'endTurn', pid }));
+      const rejected = await replay(page, endTurns);
+      const sunset = (await state(page)).enemies.find(x => x.id === e.id);
+      check('环暮：双方结束前三轮后进入日落之咬检定', !rejected && sunset?.intent?.move === 'sunset', sunset?.intent);
+      const point = await worldPoint(page, 'intent', e.id);
+      check('环暮：日落之咬的意图牌可被指针命中', !!point, point);
+      if (point) {
+        await page.mouse.move(point.x, point.y, { steps: 6 });
+        const tip = page.locator('.ts-hud-tip:visible').filter({ hasText: '锻星引爆' });
+        const shown = await tip.waitFor({ timeout: 4000 }).then(() => true, () => false);
+        const detail = shown ? await tip.innerText() : '';
+        check('环暮：悬停日落之咬显示锻星引爆每层额外造成 6 点首段伤害', detail.includes('每层额外造成 6 点首段伤害'), detail);
+        await c.shot('B2b_sunset_forge');
+        await park(page);
       }
     }
     if (T === 'B2c') {

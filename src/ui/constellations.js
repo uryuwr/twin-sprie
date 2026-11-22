@@ -17,8 +17,11 @@ export const CST_ROLES = Object.freeze({
   // v1.5（卡池扩充岗 2026-11-21，第二幕 T3 件）：每个流派 +2，"规则改写 / 收尾"的那张进终星，引擎件进辅星
   // v1.7（构筑成长，卡牌与数值岗）：破限 / 质变件——星海无垠、焚天炉心、连锁引信进终星；星辰烙印、添薪进辅星
   // v1.8（构筑改版，卡牌与数值岗）：高光终结技星盾裁决、星陨连斩与迎击质变件枪林进终星；星垣、炽心弹、速装、连爆引信进辅星
+  R1: { core: ['frostFlurry', 'rimeTide', 'iceLock'], fin: ['thousandFrost', 'glacierFall', 'whiteSilence'], sup: ['rimeCut', 'coldWake', 'shatter', 'glacierBlade', 'frostVine', 'rimeSight', 'frostHeart', 'winterComing'] },
+  R2: { core: ['stillBreath', 'sunderPeak', 'chargeSlash'], fin: ['winterSever', 'snowHorizon'], sup: ['swordRest', 'fullArc', 'crescent', 'whetEdge', 'drawBlade', 'stillWater', 'moonReservoir'] },
+  R3: { core: ['frostPlate', 'guardPartner', 'rimeShell'], fin: ['armorBloom', 'mirrorWall'], sup: ['iceParry', 'iceVest', 'iceRampart', 'whiteFortress'] },
   L1: { core: ['meteorSlash', 'starDance', 'starChase'], fin: ['fullMoon', 'starKeep', 'starSea'], sup: ['multiply', 'galaxyArray', 'starRing', 'starGrant', 'starBrand'] },
-  L2: { core: ['stepUp', 'watchOath', 'morningOath'], fin: ['shieldBash', 'oathCrown', 'shieldVerdict'], sup: ['haloCounter', 'thornAura', 'oathHalo', 'starThorn', 'thornSigil', 'starBastion'] },
+  L2: { core: ['stepUp', 'watchOath', 'morningOath'], fin: ['shieldBash', 'oathCrown', 'shieldVerdict'], sup: ['haloCounter', 'thornAura', 'oathHalo', 'starThorn', 'thornSigil', 'starBastion', 'shieldBurst', 'toothForTooth', 'starOath'] },
   L3: { core: ['riftPierce', 'fallingStar', 'dawnStrike'], fin: ['auroraPierce', 'meteorRain', 'heavenFall', 'meteorFall'], sup: ['swordMomentum', 'gatherStar', 'dawnCombo'] },
   G1: { core: ['twinBurst', 'roseRapid', 'sparkSpray'], fin: ['burnOut', 'wildfire', 'sunWind', 'furnaceHeart'], sup: ['heatWave', 'ember', 'flameRounds', 'eternalFlame', 'stoke', 'forgeShot'] },
   G2: { core: ['reloadCover', 'fireLine', 'ammoBelt'], fin: ['fullBarrage', 'roseBloom', 'crossFire', 'gunForest'], sup: ['openingShot', 'coBurn', 'starShells', 'volley', 'ammoNest', 'quickLoad'] },
@@ -41,6 +44,12 @@ const ring6 = (cx, cy, r) => [0, 60, 120, 180, 240, 300].map((a) => [cx + r * Ma
 const G2R = ring6(0.36, 0.52, 0.3);
 const ray = (deg, r) => [0.5 + r * Math.cos(((deg - 90) * Math.PI) / 180), 0.52 + r * Math.sin(((deg - 90) * Math.PI) / 180)];
 export const CST_SHAPES = Object.freeze({
+  R1: { pts: { c: [0.5, 0.5], a: ray(0, 0.45), b: ray(60, 0.34), d: ray(120, 0.42), e: ray(180, 0.45), f: ray(240, 0.34), g: ray(300, 0.42) },
+    order: ['c', 'a', 'e', 'b', 'd', 'f', 'g'], strokes: [{ p: ['a', 'c', 'e'] }, { p: ['b', 'c', 'f'] }, { p: ['d', 'c', 'g'] }, { p: ['b', 'd', 'e'] }] },
+  R2: { pts: { h: [0.12, 0.93], guard: [0.36, 0.66], l: [0.12, 0.43], r: [0.61, 0.9], tip: [0.91, 0.06], back: [0.81, 0.55] },
+    order: ['guard', 'tip', 'h', 'back', 'l', 'r'], strokes: [{ p: ['h', 'guard', 'tip', 'back', 'guard'] }, { p: ['l', 'guard', 'r'] }] },
+  R3: { pts: { top: [0.5, 0.06], l: [0.30, 0.28], r: [0.70, 0.28], lb: [0.35, 0.73], rb: [0.65, 0.73], end: [0.5, 0.95] },
+    order: ['top', 'end', 'l', 'r', 'lb', 'rb'], strokes: [{ p: ['top', 'l', 'lb', 'end', 'rb', 'r'], closed: true }, { p: ['top', 'end'] }] },
   L1: { pts: { X: [0.6, 0.58], A: [0.08, 0.1], D: [0.92, 0.9], E: [0.36, 0.88], F: [0.86, 0.3] },
     order: ['X', 'A', 'F', 'D', 'E'], strokes: [{ p: ['A', 'X', 'D'] }, { p: ['E', 'X', 'F'] }] },
   L2: { pts: { TL: [0.14, 0.1], TR: [0.86, 0.1], R: [0.88, 0.5], B: [0.5, 0.94], L: [0.12, 0.5] },

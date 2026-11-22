@@ -391,6 +391,12 @@ export function createFx(opts) {
   HANDLERS.dazed = (ev) => { if (player) player.dazed(ev); return 120; };
   // v1.8 星露：露滴飞到 / 喝下（节拍 = 飞行时长，随后的回复 / 格挡 / 状态跳字等露滴到了才出）
   HANDLERS.itemUse = (ev) => { const ms = player ? player.itemUse(ev) : 0; return Math.max(120, ms); };
+  HANDLERS.thornsHit = (ev, vm) => {
+    if (player) player.thornsHit(ev);
+    const a = anchorOf(ev.pid, 'chest', vm);
+    if (a) dom.num(a.x, labelY(ev.pid, a.y - 44 * scaleOf(ev.pid, vm), vm) - stackY(ev.pid), '荆棘回刺', '', 'is-label ' + pcls(ev.pid), false, 0);
+    return 0;   // 紧随的 damage 事件按实际扣血 / 格挡跳数字。
+  };
   // v1.8 迎击：焰弹与来袭攻击半路对撞，对撞点跳"迎击 −N"（格挡色：这一截伤害被抵掉了）；随后敌人那一段伤害照常（已减过）
   HANDLERS.intercept = (ev, vm) => {
     let P = player ? player.intercept(ev) : null;
@@ -474,7 +480,9 @@ export function createFx(opts) {
         else beamOf(ev.src, tx, ty, vm);
         later(T.shotLead, () => land(ev, tx, ty, s, heavy, lv, kind, vm, det));
       } else {
-        if (kind === 'slash') {
+        if (ev.trapCard && cardDef(ev.trapCard)?.char === 'rin') {
+          dom.slash(tx, ty, -12, false, 0.85 * s, 'is-frost-blade', true);
+        } else if (kind === 'slash') {
           dom.slash(tx, ty, slashAngle(ev.hit), slashFlip(ev.hit), 0.6 * s * (heavy || det === 'coop' ? 1.3 : 1), pcls(ev.src), heavy || det === 'coop');
         }
         land(ev, tx, ty, s, heavy, lv, kind, vm, det);
@@ -510,7 +518,8 @@ export function createFx(opts) {
   HANDLERS[EV.STATUS] = (ev, vm) => {
     if (player) player.status(ev);
     if (!statusShown(ev)) return 0;
-    const name = kwName(ev.key, '');
+    // 「霜痕」在玩家身上属于霍克，敌人的同名数值字段表示凛造成的冻伤。
+    const name = kwName(ev.key === 'frost' && isEnemyRef(ev.target) ? 'frostWound' : ev.key, '');
     const t = anchorOf(ev.target, 'chest', vm);
     if (t && name) {
       const s = scaleOf(ev.target, vm);

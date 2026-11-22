@@ -9,7 +9,7 @@ import { genTables, withOrnament } from './gen.js';
 
 /* 默认卡面全部程序化（技术美术 2026-11-22）：手绘程序插画（ILLUST，键 = 卡 id）优先，其余每张卡（含原人物卡、基础牌、以后新卡）由 gen.js 按卡表效果 + 角色元素生成；
  * 双人卡走 duo.js。下面 PAINT 里的旧招式图形（剑痕 / 弹道 / 盾面…）已不再被 GLYPH 引用，保留给预览对照。 */
-const GEN = genTables((id, c) => !!ILLUST[id] || !!c.duo);
+const GEN = genTables((id, c) => !!ILLUST[id] || !!c.duo || c.char === 'rin');
 export const GLYPH = Object.freeze({ ...GEN.glyph, ...ILLUST });
 export const GLYPH_NAME = Object.freeze({ slash: '剑痕', shot: '弹道', shield: '盾面', ward: '星丝结界', burst: '星爆', path: '星径', charm: '护符',
   keep: '不息星河', thorn: '星棘盾纹', nest: '转轮弹巢', ember: '永燃星核' });

@@ -20,6 +20,8 @@ import { createHud } from '../src/battle/hud/index.js';
 import { createCards } from '../src/battle/cards/index.js';
 import { createFx } from '../src/battle/fx/index.js';
 import { createConstView } from '../src/battle/constellation/index.js';
+import { iconParts, statusIconKey } from '../src/battle/world_view.js';
+import { recipeFor } from '../src/battle/fx/vfx_recipes.js';
 import { planBoss } from './integ/boss_plan.mjs';
 import { UI, CMD } from '../src/battle/contracts.js';
 import { makeDom, readTokens, key } from './integ/domstub.mjs';
@@ -448,6 +450,55 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
   const writes = view.stats.writes;
   view.update(vm);
   ok(view.stats.writes === writes, '归途星径提示静止时零写入');
+  view.destroy();
+}
+
+// 凛与菲尔的配方页按关系阶段换招。联机可看公开的牌类需求，亮牌后才显示搭档的实际缺口。
+{
+  const { doc } = makeDom({ tokens: TOKENS });
+  const rin = core.CHARACTERS.rin, gunner = core.CHARACTERS.gunner;
+  const config = {
+    seed: 3, names: { p1: rin.name, p2: gunner.name }, decks: { p1: rin.deck, p2: gunner.deck },
+    encDef: { tier: 'boss', act: 4, list: [['loomHeart', 0]] },
+    rules: { rinBond: 'rift', comboLean: { p1: 'rimeSeal', p2: 'burst' } },
+  };
+  const view = createConstView();
+  let lunge;
+  view.mount({ dom: { stage: doc.body, ui: doc.body, world: doc.body }, rules: R,
+    on(type, listener) { if (type === 'stage:lunge') lunge = listener; } });
+  const vm = { state: core.createBattle(config).state, local: 'p1', mode: 'lan', speed: 0 };
+  const recipe = doc.body.querySelector('[data-ts="comboRecipe"]');
+  view.update(vm);
+  const tab = kind => recipe.querySelector('[data-kind="' + kind + '"]');
+  ok(tab('duo') && tab('rimeSeal') && tab('burst') && !tab('iceFire'), '凛与菲尔裂隙时，三招为双星合击 / 霜封 / 焚星');
+  config.rules.rinBond = 'mended';
+  vm.state = core.createBattle(config).state;
+  view.update(vm);
+  ok(tab('iceFire') && !tab('duo') && tab('iceFire').getAttribute('aria-pressed') === 'true', '和解后均衡页替换成冰火交织');
+  ok(recipe.textContent.includes('每对额外受到 4 伤害'), '冰火交织展示消耗冰火后每对的追加伤害');
+  tab('rimeSeal').dispatch('click', {});
+  ok(recipe.textContent.includes('顺延一回合') && recipe.textContent.includes('冻伤达到上限'), '霜封配方页展示顺延与冻伤上限');
+  const row = pid => recipe.querySelector('.ts-recipe-player[data-pid="' + pid + '"]');
+  ok(row('p1').querySelector('.ts-recipe-hand') && row('p2').querySelector('.ts-recipe-chip') && !row('p2').querySelector('.ts-recipe-hand'), '联机未亮牌时只显示自己的手牌缺口');
+  vm.state.players.p2.revealed = true;
+  view.play({ type: 'reveal', pid: 'p2' }, vm); view.update(vm);
+  ok(row('p2').querySelector('.ts-recipe-hand'), '搭档亮牌后可查看其实际手牌缺口');
+  const panel = doc.body.querySelector('[data-ts="constPanel"]');
+  let alpha = 1, count = 0;
+  panel.animate = frames => { count++; alpha = Math.min(...frames.map(f => f.opacity)); };
+  lunge({ box: { x: 0, y: 300, w: 100, h: 100 }, dx: 0, dy: 0, dur: 180 });
+  lunge({ box: { x: 0, y: 150, w: 100, h: 100 }, dx: 700, dy: 0, dur: 180 });
+  ok(count === 1 && alpha === 0.35, '近战穿过配方卡时淡到 35%，没有经过时保留原色');
+  const target = vm.state.enemies[0];
+  Object.assign(target, { frost: 3, frozen: 1, iceCrack: 2 });
+  Object.assign(vm.state.players.p1, { frost: 1, armor: 4, edge: 5 });
+  const states = [...R.statusList(vm.state, target.id), ...R.statusList(vm.state, 'p1')];
+  for (const [key, label, value] of [['frostWound','冻伤',3], ['frozen','冻结',1], ['iceCrack','冰裂',2], ['armor','霜铠',4], ['edge','凝锋',5], ['frost','霜痕',1]]) {
+    const icon = statusIconKey(key);
+    ok(states.some(s => s.key === key && s.label === label && s.value === value) && icon !== 'h:unknown' && iconParts(icon)?.length, label + '在状态行有正确词条、层数和图集路径');
+  }
+  const cards = Object.values(core.CARDS).filter(c => c.char === 'rin');
+  ok(cards.length === 49 && cards.every(c => { const r = recipeFor(c, 'rin'); return r.has && r.theme === 'ice'; }), '凛的 49 张职业牌各有已注册的冰色特效配方');
   view.destroy();
 }
 

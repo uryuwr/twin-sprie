@@ -12,7 +12,7 @@ export const RULES = Object.freeze({
   // 对上第一幕 ≈ 70% 与 U7（配合 80–88%、不配合 50–60%）。只动这一个全局旋钮（数值框架：进阶只改此系数）。
   hpMult: 1.4,
   // v1.8 各幕敌人生命倍率（卡牌与数值岗 2026-11-22）：独奏引爆 / 星露 / 新卡让玩家整体变强，按幕收回到目标带（中点 70 / 60 / 55 / 80）。生成与转阶段时 × hpMult × actHp[幕]，部件不乘
-  actHp: Object.freeze({ 1: 1.17, 2: 1.2, 3: 1.31, 4: 1.22 }),   // 正式链（新 loop、激进两组 N 300、种子 1 / 2）标定，见 design/构筑改版_v1.8.html「平衡」
+  actHp: Object.freeze({ 1: 1.33, 2: 1.54, 3: 1.76, 4: 1.76 }),   // v1.9（卡牌与数值岗 2026-11-22）：守势破限 / 伏星开局兑现 / 锻星（升级质变 + 精英跳过换升级）让玩家整体变强，按幕收回到目标带（中点 70 / 60 / 55 / 80，正式链种子 1 / 2、N 300，见 design/构筑改版_v1.9.html「平衡」）；v1.8 为 1.17 / 1.2 / 1.31 / 1.22
   // 星魂（制作人 2026-11-20 采纳）：每回合一次星魂之助（护佑 3 格挡 / 星引 抽 1 / 星印 刻 1）；搭档花 2 能量唤醒，回 20% 最大生命，每场 1 次
   soulBlock: 3, soulDraw: 1, soulMark: 1,
   reviveCost: 2, reviveHpPct: 0.2,
@@ -53,6 +53,8 @@ export const RULES = Object.freeze({
   //   comboLean：座位 → 偏向那一方时的招式（缺省 1P 星锁、2P 焚星；run_api.battleConfig 按角色改写：露缇亚 = 星锁、菲尔 = 焚星）
   ward: Object.freeze({ pct: 30, step: 10, min: 10, regrow: 10, hold: 3, lean: 2 }),
   comboKinds: Object.freeze({
+    rimeSeal: Object.freeze({ name: '霜封', mul: 0.75 }),
+    iceFire: Object.freeze({ name: '冰火交织', mul: 1.25 }),
     duo:   Object.freeze({ name: '双星合击', mul: 1.25 }),
     lock:  Object.freeze({ name: '星锁', mul: 0.75, daze: 1, weak: 2 }),
     burst: Object.freeze({ name: '焚星', mul: 0.75, vuln: 3 }),
@@ -60,15 +62,18 @@ export const RULES = Object.freeze({
   // v1.8 独奏引爆：引爆牌打在没有搭档星痕、但有你自己星痕的目标上 → 按你自己的星痕层数 × pct%（向上取整）兑现，不消耗、不计引爆次数、不留回响、不算"引爆搭档"。
   //   每个构筑自己就能转起来；引爆搭档的星痕（满层数 + 回响 + 呼应类加成）是配合的额外收益。pct = 0 关掉（旧口径）
   selfDet: Object.freeze({ pct: 50 }),
+  forgeDetPer: 1,
   // 【仅模拟】indie：各玩各的对照组——谁都不引爆搭档的星痕（只能独奏引爆自己的）、不留引信；刻印、灼烧、易伤 / 虚弱等对敌人的状态照常互相受益
   indie: false,
   // v1.8 迎击（菲尔的非格挡防御）：敌人对你出手时对冲 1 发，造成 interceptDmg（受力量影响）并让这一击对你的伤害减少同样的数；破限「星陨连斩 / 连爆引信」引爆次数上限本场至多 +detCapMax
   interceptDmg: 5, detCapMax: 2,
+  // v1.9 压力检定：狂暴（检定失败后果之一）每层让这名敌人之后的检定招打断值 + 当前阶段生命 × rageStep
+  rageStep: 0.05,
   // v1.8 打断口径：✦ 蓄力招（charged / breakAt / halveIfShieldBroken / halveIfBothHit）在它是当前意图的那个玩家回合里，累计受到 ≥ 阈值的攻击 / 引爆 / 反击 / 伏星伤害（被格挡的也算）就被打断：
   //   这一招作废、敌人失衡（不出手，循环前进一步）。阈值 = 招式写的 breakAt，没写的 = 当前阶段最大生命 × chargeBreak[档]（向上取整）
-  chargeBreak: Object.freeze({ normal: 0.6, elite: 0.4, boss: 0.25 }),
+  chargeBreak: Object.freeze({ normal: 0.6, elite: 0.15, boss: 0.2 }),   // v1.9：按乘本幕生命倍率之前的生命算（engine.breakAtOf）；首领 20% / 精英 15% ≈ 升级后牌组检定回合伤害的中位（v1.8 是实际生命的 25% / 40%：首领几乎打不断、精英打不断）
   comboLean: Object.freeze({ p1: 'lock', p2: 'burst' }),
-  charLean: Object.freeze({ lutia: 'lock', gunner: 'burst' }),
+  charLean: Object.freeze({ lutia: 'lock', gunner: 'burst', rin: 'rimeSeal' }),
   // 【仅模拟】noConst：不开首领星座盘（tools/sim --approx 用旧的"星座近似"做前后对比）
   noConst: false,
 });

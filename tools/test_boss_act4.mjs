@@ -582,12 +582,11 @@ section("终幕遗物：双股星丝 / 织星者的梭 / 经纬罗盘 / 老啾�
     const [g] = giveHand(S, "p1", ["guardStar"]);
     apply(S, { type: "setTrap", pid: "p1", uid: g, owner });
     for (const x of S.enemies) force(S, x, "drift");
-    endBoth(S); for (const x of S.enemies) force(S, x, "drift");
     const ev = endBoth(S);
-    return ev.filter((x) => x.type === "block" && x.cause === "trap").reduce((s, x) => s + x.delta, 0);
+    return ev.filter((x) => x.type === "block" && x.cause === "trap" && x.target === owner).reduce((s, x) => s + x.delta, 0);
   };
-  const f0 = CARDS.guardStar.trap.fallback;
-  ok(fb({ p1: ["weaverShuttle"] }, "p2") === f0 && fb({ p1: [] }, "p2") === f0 && fb({ p1: ["weaverShuttle"] }, "p1") === f0, `织星者的梭：盖给搭档或自己均按牌面兜底 ${f0}`);
+  const f0 = CARDS.guardStar.trap.dawn.block;
+  ok(fb({ p1: ["weaverShuttle"] }, "p2") === f0 && fb({ p1: [] }, "p2") === f0 && fb({ p1: ["weaverShuttle"] }, "p1") === f0, `织星者的梭：盖给搭档或自己均按牌面在下回合开局获得格挡 ${f0}`);
 }
 {
   // 经纬罗盘：开盘时中心已点亮为两人中生命较低者的颜色

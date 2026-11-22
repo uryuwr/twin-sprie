@@ -104,6 +104,7 @@
   opacity: 0.28;
 }
 .ts-fx-sl-body { fill: var(--fx-hit); }
+.ts-fx-slash.is-frost-blade { --pc: var(--fx-foe-frost); --fx-slash: var(--fx-foe-frost); }
 .ts-fx-sl-edge {
   fill: none;
   stroke: var(--pc, var(--fx-slash));

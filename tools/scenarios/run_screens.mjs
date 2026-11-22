@@ -143,10 +143,27 @@ export default async function (page, c) {
   let j = await jump(page, { type: 'S', gold: 400 });
   check(`${TAG} 进商店`, j.screen === 'shop', j);
   await screen(page, c, '商店', 'shop');
+  const shopRelic = '.rn-thing[data-act="buy"][data-arg^="cr:"][data-arg$=":p1:p1"]:not([data-off])';
+  const item = await page.locator(shopRelic).first().getAttribute('data-tipr');
+  const wallet = await page.evaluate(() => window.__run.app.run.P.p1.gold);
+  await clickSel(page, shopRelic);
+  const bought = await page.evaluate((id) => {
+    const p = window.__run.app.run.P.p1;
+    return { gold: p.gold, owned: p.relics.some(r => r.id === id), sold: !!document.querySelector(`.rn-ware.is-sold [data-tipr="${id}"]`) };
+  }, item);
+  check(`${TAG} 商店购买遗物后扣钱、加入背包、原商品标记售出`, bought.gold < wallet && bought.owned && bought.sold, bought);
 
   j = await jump(page, { type: 'C' });
   check(`${TAG} 进营地`, j.screen === 'camp', j);
   await screen(page, c, '营地', 'camp');
+  await clickSel(page, '[data-act="camp"][data-arg="p1:watch"]');
+  for (const arg of ['p2:0:rest', 'p2:1:rest']) await clickSel(page, `[data-act="two"][data-arg="${arg}"]`);
+  await clickSel(page, '[data-act="campGo"]');
+  const watch = await page.evaluate(() => {
+    const run = window.__run.app.run;
+    return { screen: window.__run.screen(), count: run.st.watch, nextBattle: run.P.p1.temp.some(r => r.id === 'shieldCore' && r.n === 1) };
+  });
+  check(`${TAG} 搭档完成两次休憩后返回地图、守夜者下一场获得警觉`, watch.screen === 'map' && watch.count === 1 && watch.nextBattle, watch);
 
   j = await jump(page, { type: 'T' });
   check(`${TAG} 进宝箱`, j.screen === 'chest', j);

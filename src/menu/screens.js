@@ -5,6 +5,7 @@ import { CHARS, CHAR_ORDER } from '../run/data/run_data.js';
 import { startConfig, cardName, relicDef, charOpen, charName } from '../run/core_adapter.js';
 import { esc, btn, ic, nameChip } from '../run/ui/widgets.js';
 import * as flow from '../run/flow.js';
+import { gunnerRin } from '../run/rin_events.js';
 import { initStory } from '../story/gate.js';
 import { title } from './title_dial.js';
 import { relicIcon, svg as isvg } from '../ui/icons.js';
@@ -75,7 +76,7 @@ ${bustHTML(ch, name, 104, 'sl-bust')}${head}<div class="sl-id"><b>${esc(name)}</
 <div class="sl-row"><span class="sl-k">起始牌组 ${d.n} 张</span><span class="sl-deck">${esc(d.deck)}</span></div></div>`;
     })();
     const tile = (k, i) => {
-      const c = CHARS[k], name = charName(k) || c.name, P = PORTRAIT[k] || {}, by = ['p1', 'p2'].find((p) => chars[p] === k), x = 124 + i * 344;
+      const c = CHARS[k], name = charName(k) || c.name, P = PORTRAIT[k] || {}, by = ['p1', 'p2'].find((p) => chars[p] === k), x = 64 + i * 300;
       const art = P.card ? `<img class="sl-art" src="${P.card}" alt="" draggable="false">` : WIND_SIL;
       if (!charOpen(k, flow.loadMeta())) return `<div class="sl-card is-lock" data-off="${esc(name + '：' + c.lockWhy)}" data-ts="runChar" data-ch="${k}" style="left:${x}px">
 <span class="sl-glow"></span>${art}<span class="sl-lock"><span class="sl-lockc">${ic('lock', 32)}</span><i>未解锁</i></span><div class="sl-plate"><b>${esc(name)}</b><i>${esc(c.tag)}</i></div></div>`;
@@ -84,9 +85,11 @@ ${bustHTML(ch, name, 104, 'sl-bust')}${head}<div class="sl-id"><b>${esc(name)}</
 <span class="sl-glow"></span>${art}<span class="sl-flash"></span>${by ? `<span class="sl-by ui-p3 is-pc">${pn(by)}</span>` : ''}<div class="sl-plate"><b>${esc(name)}</b><i>${esc(c.tag)}</i><p>${esc(c.tend)}</p></div></div>`;
     };
     const ready = chars.p1 && chars.p2;
+    const canMend = gunnerRin(chars) && flow.loadMeta().ach?.bingShi && !(A.net?.active() && A.net.role !== 'host');
+    const past = canMend ? `<button type="button" class="ui-b2" style="pointer-events:auto" data-act="rinPast" aria-pressed="${!!M.rinMended}"><span>旧事已了 · ${M.rinMended ? '开' : '关'}</span></button>` : '';
     return `<div class="rn-pagebg"></div>${back('mode')}<div class="sl-head"><h2 class="ui-t-page">选择角色</h2></div>
 ${seatHTML('p1', 80)}${seatHTML('p2', 860)}<div class="sl-cards">${CHAR_ORDER.map(tile).join('')}</div>${info}
-<div class="sl-foot">${ascPickerHTML(A, A.net && A.net.active && A.net.active() && A.net.role !== 'host' ? '进阶由主机选' : '')}<button type="button" class="ui-b1 sl-go${ready ? '' : ' is-off'}" data-act="startRun"${ready ? '' : ' data-off="两个人都要选好角色"'}><span>出发</span>${ic('arrowR', 22)}</button></div>`;
+<div class="sl-foot">${past}${ascPickerHTML(A, A.net && A.net.active && A.net.active() && A.net.role !== 'host' ? '进阶由主机选' : '')}<button type="button" class="ui-b1 sl-go${ready ? '' : ' is-off'}" data-act="startRun"${ready ? '' : ' data-off="两个人都要选好角色"'}><span>出发</span>${ic('arrowR', 22)}</button></div>`;
   },
   after(A, el) {
     const f = A.menu.flash; A.menu.flash = null;
@@ -116,11 +119,12 @@ ${seatHTML('p1', 80)}${seatHTML('p2', 860)}<div class="sl-cards">${CHAR_ORDER.ma
       A.render();
     },
     ...ascActs,
+    rinPast(A) { A.menu.rinMended = !A.menu.rinMended; A.render(); },
     startRun(A) {
       const M = A.menu;
       if (!M.chars.p1 || !M.chars.p2) return;
       const seed = testRunSeed() || 1 + Math.floor(Math.random() * 999999);   // ?runseed=N：测试固定种子（src/run/test_seed.js）
-      A.startRun(initStory(flow.newRun(seed, M.chars, 'single', { asc: pickedAsc(A) })));   // 进阶：选角页选的级（没开放时 0）   // 真入口开局：带剧情（src/story；测试钩子 __run.newRun 不带）
+      A.startRun(initStory(flow.newRun(seed, M.chars, 'single', { asc: pickedAsc(A), rinMended: !!M.rinMended })));   // 进阶：选角页选的级（没开放时 0）   // 真入口开局：带剧情（src/story；测试钩子 __run.newRun 不带）
     },
   },
 };

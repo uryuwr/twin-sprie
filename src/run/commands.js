@@ -34,7 +34,7 @@ import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / st
  *  7：星露（v1.8，卡牌与数值岗 2026-11-22）：itemTake / itemDrop / itemUseOut；奖励 kind 'item'；商店星露货架 buy where 'it' + pid（可带 replace）。
  *  8：删卡"先付钱、后挑牌"（玩法系统 2026-11-22）：分头行动 splitRemove 点下就扣钱、记删卡次数，汇合后必须挑一张（不再扣钱）；
  *     局域网替搭档付删卡在"收下"时扣钱；车道里还有一张没挑完的商店删卡时，同一副牌组不能再删。 */
-export const RUN_REV = 8;
+export const RUN_REV = 10;   // v1.9 锻星：精英战跳过选牌可升级一张已有的牌（skipUp），已升级奖励卡的概率见各幕 upReward。
 
 const { other, PIDS } = flow;
 const isPid = (p) => p === 'p1' || p === 'p2';
@@ -313,16 +313,19 @@ const H = {
     run(run, c, st, fx) {
       const done = (p) => st.cols[p].done || st.cols[p].none;
       const commit = () => {
+        const upAfter = [];   // v1.9 锻星：跳过选牌、改为升级一张的人
         for (const p of PIDS) {
           const col = st.cols[p];
           if (col.locked) continue;
           col.locked = true;
+          if (col.pick === 'skip' && st.skipUp && !col.none && run.P[p].deck.some((x) => flow.upgradable(run, x))) upAfter.push(p);
           if (col.none || !col.pick || col.pick === 'skip') continue;
           if (col.recv && col.pick === col.recv.id) run.st.giftTaken[p]++;
           if (st.kind === 'card') { flow.addCard(run, p, col.pick, flow.rewardUp(st, p, col.pick)); fx.gain(p, col.recv && col.pick === col.recv.id ? `${nm(run, other(p))}送的卡牌` : '卡牌', cardName(col.pick), plainText(col.pick)); }
           else if (st.kind === 'item') flow.gainItem(run, p, col.pick, fx);   // v1.8 星露（满了进待处理，界面再弹替换）
           else flow.addRelic(run, p, flow.relicItem(col.pick), fx);
         }
+        if (upAfter.length) flow.pushFront(run, upAfter.map((p) => flow.mkPickStep({ mode: 'upgrade', pid: p, by: p, optional: false, title: `跳过选牌 · 锻星：${nm(run, p)}升级自己的 1 张牌`, sub: '升级前 / 升级后并排比较' })));
         flow.nextStep(run);
       };
       if (!net(run)) {
@@ -733,7 +736,7 @@ const H = {
   evEachGo: {
     step: 'event', owner: () => 'any',
     run(run, c, st, fx) {
-      if (st.phase !== 'choose') return no('已经结算过了');
+      if (st.phase !== 'choose' || eventById(st.ev).st !== 'each') return no('现在不能结算');
       const go = () => resolveEv(run, st, { p1: st.each.p1, p2: st.each.p2 }, fx);
       if (!net(run)) { if (!st.each.p1 || !st.each.p2) return no('两人都要选好'); go(); return ok(); }
       if (!st.each[c.pid]) return no('先选一项');

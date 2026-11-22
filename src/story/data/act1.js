@@ -11,6 +11,8 @@ const open = {
     NK('第三次跃迁时，星径被什么东西从中间撕开了。'),
     CUT('a1_crash', '星舟坠进一片陌生的草原，冒着烟。', { set: 'crash', k: 1 }),
     SET('crash'),
+    W({ pair: 'gunner+rin' }, [W({ flag: 'rinBond', is: 'mended' }, [K('rin', '菲尔，手给我。', 'calm')], [K('gunner', '我的搭档……偏偏是你？', 'surprised'), L('rin', '能走吗？', 'calm')])]),
+    W({ pair: 'lutia+rin' }, [K('lutia', '凛，环有没有伤到你？', 'worried'), L('rin', '没事。我能走。', 'calm')]),
     K('chubi', '啾、啾比——重启完成！两位星行者，生命体征……都还在！'),
     P({
       'lutia+gunner': [
@@ -96,6 +98,8 @@ const shop = {
 const chest = {
   title: '另一艘星舟', where: '翠澜星 · 星舟残骸', set: 'wreck',
   steps: [
+    W({ pair: 'gunner+rin' }, [K('gunner', '这串封存编号……第七训练厅？', 'surprised'), L('rin', '先收好。', 'worried')]),
+    W({ pair: 'lutia+rin' }, [K('lutia', '这张监护登记表上，是我的签名。', 'surprised')]),
     CUT('a1_wreck', '草丛里半埋着一艘星舟。船身上褪色的徽记——是观星庭的。', { set: 'wreck', k: 1 }),
     P({
       'lutia+gunner': [L('gunner', '这、这是我们的船？', 'surprised'), L('lutia', '不是我们的。比我们的旧得多。', 'worried')],
@@ -117,6 +121,8 @@ const camp = {
   title: '天眼前的最后一夜', where: '翠澜星 · 虫洞门前的牧风人营地', set: 'camp1',
   steps: [
     SET('camp1'),
+    W({ pair: 'gunner+rin' }, [W({ flag: 'rinBond', is: 'rift' }, [K('gunner', '那晚我冻了一夜。你连一句话都没留。', 'worried'), L('rin', '……嗯。', 'hurt')])]),
+    W({ pair: 'lutia+rin' }, [K('rin', '不用每天查环。', 'calm'), L('lutia', '规定。……也是我想看。', 'calm')]),
     L('windElder', '外来的孩子，坐吧。明天，你们就要站到天眼底下了。'),
     B({
       B1: [K('windElder', '天眼前那位白色的守卫，几百年都没动过。这几天，它的心口亮了。')],

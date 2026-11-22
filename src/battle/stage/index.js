@@ -99,7 +99,7 @@ export function bossLevel(e, st) {
 /** 每段命中的节拍（契约 §7 节拍预算 ≈ 120ms；演出本身更长，尾巴继续播）。 */
 const HIT_BEAT = 120;
 /** 没有图标服务时意图牌的兜底字（正常由 hud 的 icon 服务出图标）。 */
-const KIND_GLYPH = { attack: '攻', defend: '守', buff: '强', debuff: '弱', special: '异', none: '' };
+const KIND_GLYPH = { attack: '攻', defend: '守', buff: '强', debuff: '弱', special: '异', frozen: '冻', none: '' };
 const EMPTY = Object.freeze([]);
 const ZERO = Object.freeze({ p1: 0, p2: 0 });
 /** services.anchor 认的部位名（feet = foot 的旧写法）。hit（命中特效中心）/ muzzle（火枪少女前手枪口）/ hand 是可选锚点，没有就退回胸口。 */
@@ -912,7 +912,7 @@ export function createStage(opts) {
     w.attr(I.el, 'hidden', iv ? null : '');
     w.attr(I.el, 'data-target', iv ? iv.target || '' : null);
     if (!iv) return;
-    const kind = iv.kind || 'none';
+    const kind = iv.frozen ? 'frozen' : iv.kind || 'none';
     if (icon) {
       let el = rec.icons[kind];
       if (!el) { el = icon(kind, { size: 22 }); rec.icons[kind] = el; }
@@ -1087,10 +1087,10 @@ export function createStage(opts) {
       const iv = alive ? e.intent || null : null;
       const id = 'it:' + rec.id; keep.add(id);
       if (iv && rec.itRect) {
-        const ik = intentIconKey(iv.kind || 'none', iv.hits);
+        const ik = iv.frozen ? statusIconKey('frozen') : intentIconKey(iv.kind || 'none', iv.hits);
         wv.set(id, 'intent', rec.id, {
           show: true, hit: true, boxed: true, x: rec.itRect.x, y: rec.itRect.y, w: rec.itRect.w, h: rec.itRect.h,
-          icon: ik, iconLw: iconLw(ik), iconCol: ICON_COL[iv.kind || 'none'] || '--text-on-indigo',
+          icon: ik, iconLw: iconLw(ik), iconCol: ICON_COL[iv.frozen ? 'frozen' : iv.kind || 'none'] || '--text-on-indigo',
           num: intentNumber(iv), target: iv.target || '', charged: !!iv.charged, lit: lineShown.has(rec.id),
           ...chgSpec(rec.ch),
           extra: (iv.extra || []).slice(0, 2).map((x) => { const k2 = statusIconKey(x); return { icon: k2, col: ICON_COL[x] || '--text-on-indigo', lw: iconLw(k2) }; }),
@@ -1349,7 +1349,11 @@ export function createStage(opts) {
         const a = actorOf(pid), self = figOf(pid);
         if (!a || !self) continue;
         if (a.ranged) beats.push(a.act('cast', { fx: 'shot', aim: anchor(ev.eid, 'chest'), dur: T.m * k }));
-        else { const o = lungeOffset(self, foe.fig); beats.push(a.act('lunge', { dx: o.dx, dy: o.dy * 0.6 + (pid === 'p2' ? 30 : -10), aim: anchor(ev.eid, 'chest'), dur: T.s * k })); }
+        else {
+          const o = lungeOffset(self, foe.fig), dy = o.dy * 0.6 + (pid === 'p2' ? 30 : -10);
+          emit('stage:lunge', { box: self.box, dx: o.dx, dy, dur: T.s * k });
+          beats.push(a.act('lunge', { dx: o.dx, dy, aim: anchor(ev.eid, 'chest'), dur: T.s * k }));
+        }
       }
       return beats.length ? Promise.all(beats).then(() => undefined) : undefined;
     };
@@ -1364,6 +1368,7 @@ export function createStage(opts) {
     const self = figOf(ev.pid);
     if (foe && fx === 'slash' && self) {
       const o = lungeOffset(self, foe.fig);
+      if (!a.ranged) emit('stage:lunge', { box: self.box, dx: o.dx, dy: o.dy, dur: T.s * k });
       // 骨骼演员：近战真冲过去、远程（火枪少女）原地朝 aim 开火；Promise 在命中帧兑现 → 控制器这时才放 damage（跳字 / 受击对上命中帧）
       return a.act('lunge', { dx: o.dx, dy: o.dy, aim: anchor(ev.target, 'chest'), dur: T.s * k });   // 灰盒节拍 ≈ 飞牌 180ms
     }
@@ -1508,6 +1513,7 @@ export function createStage(opts) {
     const t = iv.target;
     const keys = [];
     const lines = [];
+    if (iv.frozen) keys.push('frozen');
     if (t === 'p1' || t === 'p2') lines.push({ name: '点名', text: ((st.players[t] && st.players[t].name) || '') + '（只打这一人，可以替他挡）' });
     else if (t === '?') keys.push('gaze');
     else if (t === 'both') keys.push('sweep');
@@ -1520,15 +1526,25 @@ export function createStage(opts) {
       const nm = (p) => (st.players[p] && st.players[p].name) || p;
       const who = ch.target === 'p1' || ch.target === 'p2' ? nm(ch.target) : ch.target === 'both' ? '两人（横扫）' : ch.target === '?' ? '出手时才定' : '—';
       cl.push({ name: '蓄力', text: ch.n === 1 ? `「${ch.label}」这一轮敌方回合出手` : `「${ch.label}」还要蓄力 ${ch.n - 1} 回合，第 ${ch.n} 轮敌方回合出手` });
-      if (ch.dmg) cl.push({ name: '伤害', text: (ch.est ? '约 ' : '') + ch.dmg + (ch.hits > 1 ? ' ×' + ch.hits : '') + ' → ' + who });
+      if (ch.dmg && !(ch.n === 1 && iv.iceDamage?.length)) cl.push({ name: '伤害', text: (ch.est ? '约 ' : '') + ch.dmg + (ch.hits > 1 ? ' ×' + ch.hits : '') + ' → ' + who });
       const brk = ch.conds.filter((c) => c.kind !== 'halve'), hv = ch.conds.filter((c) => c.kind === 'halve');
       if (!brk.length) cl.push({ name: '打断', text: '这一招不能打断' + (hv.length ? '，但可以减半（见下）' : '') });
       for (const c of brk) cl.push({ name: '打断', text: c.text + (c.when ? '（窗口：' + c.when + '）' : '') + ' · ' + (condProgress(c) || '') });
       for (const c of hv) { const p = condProgress(c); cl.push({ name: '减半', text: c.text + (p ? ' · ' + p : '') }); }
+      if (ch.n === 1 && ch.ii) {
+        const clear = ch.ii.ways?.find((w) => w.kind === 'clear');
+        if (clear) cl.push({ name: '清场打断', text: `本回合击破剩余 ${clear.need} 个${clear.name}，这一招作废` });
+        if (ch.ii.forgeDetPer) cl.push({ name: '锻星引爆', text: `本回合用升级引爆牌消耗搭档星痕，每层额外造成 ${ch.ii.forgeDetPer} 点首段伤害` });
+        if (ch.ii.fail) cl.push({ name: '未打断', text: '出招后' + ch.ii.fail.text });
+      }
     }
     // 将受合计（口径同血条旁的"将受 N"：全部敌人这一轮的伤害 − 现有格挡 − 伏星必定给的格挡；伏星可能给的另标，hud/logic incomingLeft / trapNote）
     // 只列这一招可能打到的人（点名 = 那一人，横扫 = 两人，凝视 = 候选里的人）；规则 bug 岗的 selectors.trapGuard
     const who = t === 'p1' || t === 'p2' ? [t] : t === 'both' ? PIDS : t === '?' ? PIDS.filter((p) => !iv.cands || iv.cands.indexOf(p) >= 0) : [];
+    if (iv.iceDamage?.length) {
+      const targets = who.filter(p => st.players[p] && !st.players[p].down);
+      lines.push({ name: t === '?' ? '若被选中' : '这招合计', text: targets.map((p, i) => st.players[p].name + ' ' + iv.iceDamage[i]).join(' / ') + '（已计入冻伤与霜铠，扣格挡前）' });
+    }
     const inc = [];
     for (const p of who) {
       const pl = st.players[p];

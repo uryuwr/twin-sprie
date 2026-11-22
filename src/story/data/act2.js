@@ -50,6 +50,8 @@ const camp = {
   title: '守阶祭司营', where: '暮阶星 · 守阶祭司营', set: 'city2',
   steps: [
     SET('city2'),
+    W({ pair: 'gunner+rin' }, [K('rin', '……别靠近……会炸……', 'worried'), L('gunner', '你那天……是在跟我说话？', 'surprised')]),
+    W({ pair: 'lutia+rin' }, [K('lutia', '你看，三年的环纹记录，一笔都没变过。', 'calm')]),
     L('mahe', '坐吧，铜衣客的后来人。拂晓会把门叫醒了——不，是你们的星盘先叫醒它的。'),
     P({
       'lutia+gunner': [L('gunner', '我们的？可我们什么都没做！', 'surprised'), L('lutia', '我们来了。这就够了。', 'worried')],

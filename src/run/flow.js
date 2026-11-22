@@ -4,6 +4,7 @@
  * 状态 run 是纯 JSON（步骤里不放函数：选牌器的"选完做什么"写成描述 {k: 'upgrade' | 'remove' | 'give' …}），每一步都自动存档（防 SL v1，见文件下方"存档"一节）。
  * 界面效果（提示条、获得提示）经 fx 回调发出，本文件不碰 DOM。 */
 import { rngOf, seedStreams } from './rng.js';
+import { gunnerRin, rinCampEvent, RIN_EVENTS } from './rin_events.js';
 import { genMap, colOf } from './map.js';
 import { SUPPLIES, ENC_POOLS, ECON } from './data/run_data.js';
 import { startConfig, cardDef, relicDef, encName, isCurse, charName, coreRelicId } from './core_adapter.js';
@@ -54,6 +55,14 @@ export function newRun(seed, chars, mode, opts) {
     uid: 1, rs: seedStreams(seed), steps: [], step: null, result: null,
   };
   const K = opts && opts.keep;
+  if (gunnerRin(chars)) {
+    const meta = K ? null : loadMeta();
+    run.rinStart = K ? { ...K.rinStart } : {
+      truth: !!meta.bond?.['gunner+rin']?.truth,
+      mended: !!(meta.ach?.bingShi && opts?.rinMended),
+    };
+    run.flags.rinBond = run.rinStart.mended ? 'mended' : 'rift';
+  }
   if (K) { const cp = (x) => (x == null ? x : JSON.parse(JSON.stringify(x))); run.evRecent = cp(K.evRecent) || []; run.bossRecent = cp(K.bossRecent) || []; run.firstRun = !!K.firstRun; run.asc = Math.max(0, Math.min(MAX_ASC, (opts.asc) | 0)); run.unl = K.unl === undefined ? null : cp(K.unl); }   // 重打本局：不读局外进度
   else { const meta = loadMeta(); run.evRecent = (meta.recentEv || []).slice(-6); run.bossRecent = (meta.recentBoss || []).slice(-4); run.firstRun = !(meta.runs > 0);
     run.asc = Math.max(0, Math.min(MAX_ASC, (opts && opts.asc) | 0)); run.unl = (opts && opts.unl) || runUnlocks(meta); }   // 局外进度只在开局读一次，存进 run（局域网两端同序）；进阶与「这一局开放什么」也在这里定
@@ -75,6 +84,7 @@ export function newRun(seed, chars, mode, opts) {
   run.steps = [first
     ? { t: 'box', title: '第 0 层 · 坠毁的星舟', sub: '星舟残骸里抢修出 4 件东西：每人从自己面前的 2 件里挑 1 件（剩下的带不走）', items, own: { p1: null, p2: null }, bonus: null, supply: true, mine: { p1: [0, 2], p2: [1, 3] } }
     : { t: 'box', title: '第 0 层 · 坠毁的星舟', sub: nIt > LANDING_BASE ? `星舟残骸里抢修出 ${nIt} 件东西（牧风人同伴帮你们多翻出一件），两人各拿 1 件` : '星舟残骸里抢修出 4 件东西，两人各拿 1 件（剩下的带不走）', items, own: { p1: null, p2: null }, bonus: null, supply: true }];
+  if (run.rinStart?.mended) run.steps.unshift(mkEvent(RIN_EVENTS.token));
   nextStep(run);
   return run;
 }
@@ -225,6 +235,25 @@ export function enterNode(run, k, fx) {
   else if (t === 'B') steps = [battleStep('boss', run.bossId || pickActBoss(run, R))];
   else if (t === 'G') steps = [guardStep(run)];   // 终幕第 3 层：守关首领（开幕抽好的 run.guardId）
   else steps = [];
+  if (Object.values(run.chars).includes('rin')) {
+    const fire = run.floor === run.map.cols;
+    if (t === 'C') {
+      const event = rinCampEvent(run, fire);
+      if (event) steps.push(mkEvent(event));
+      if (run.act === 4 && fire && run.flags.rinRings === 3) {
+        if (run.flags.rinBond === 'mended') run.flags.rinBacklashPerRing = 0;
+        else if (run.flags.rinPartners) run.flags.rinBacklashPerRing = 1;
+      }
+    }
+    if (gunnerRin(run.chars)) {
+      const clue = t === 'T' && run.act === 1 ? 1 : t === 'C' && fire && run.act === 2 ? 2 : t === 'T' && run.act === 3 ? 4 : 0;
+      if (clue) {
+        run.flags.rinClues = (run.flags.rinClues || 0) | clue;
+        if (clue === 4) run.flags.rinTruth = true;
+        rememberRin(run);
+      }
+    }
+  }
   run.steps = echoBefore(run, R, colOf(run.map, k), steps);   // 终幕：进营地 / 商店前的回响事件（没有 ACTS[n].echo 的幕原样返回、不耗随机数）
   return nextStep(run);
 }
@@ -337,16 +366,22 @@ export function battleWon(run, res, fx) {
   if (big) list.unshift(mkRelicBox(run, R, k === 'anomaly' ? '星匣 · 星蚀之夜' : '星匣 · 精英掉落', '战斗刚结束、两人都在：先分遗物，再各自选卡', relicW(run, 'elite')));
   const dew = rollItemDrop(run, big);   // v1.8 星露：普通战 25% 起（保底 ±10%），精英 / 星蚀之夜 +30%；两人各一瓶
   if (dew) list.push(mkReward('星露 · 战利品', 'item', 0, { p1: [dew.p1], p2: [dew.p2] }));
+  if (ECON.skipUp && ECON.skipUp[k]) for (const x of list) if (x.kind === 'card') x.skipUp = true;   // v1.9 锻星：选牌跳过 = 改为升级一张已有的牌（commands.rnext 结算时插锻星步骤）
   run.steps = list.concat(run.steps);
   nextStep(run);
 }
 function bossDone(run, R) {
+  if (run.flags.rinBond === 'mended' && !run.flags.rinBossWin) {
+    run.flags.rinBossWin = true;
+    rememberRin(run);
+  }
   if (isFinalAct(run)) { finalDone(run); return; }   // 终幕最终首领：不发奖励，碎片 → 虫洞（结局投票）→ 通关
   const g = ECON.gold.boss, gold = R.ri('misc', g[0], g[1]);
   PIDS.forEach((p) => { run.P[p].gold += gold; });
   run.steps = [
     mkReward('首领胜利 · 稀有卡三选一', 'card', gold, { p1: rollFor(run, 'p1', 'boss'), p2: rollFor(run, 'p2', 'boss') }),
     Object.assign(mkBox('首领遗物 · 4 件摆在两人中间，各取 1 件', '同名遗物两人不能各拿一件（首领遗物不赠予）', rollBossRelics(run, R)), { boss: true }),
+    ...(Object.values(run.chars).includes('rin') ? [mkEvent(RIN_EVENTS.ring)] : []),
     { t: 'frag' }, { t: 'worm' },
   ];
   nextStep(run);
@@ -371,6 +406,18 @@ export function loadMeta() {
   return out;
 }
 export function saveMeta(m) { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) { /* 存储被禁用：忽略 */ } setSkinPrefs(skinPrefs(m)); }
+// 单机和联机各端各记本机进度。只合并已取得的线索与成就，局内分支仅使用开局快照。
+export function rememberRin(run) {
+  if (!gunnerRin(run.chars)) return;
+  const m = loadMeta();
+  m.bond ??= {};
+  const bond = m.bond['gunner+rin'] ??= {};
+  bond.clue = (bond.clue || 0) | (run.flags.rinClues || 0);
+  if (run.flags.rinTruth || run.flags.rinBossWin) bond.truth = true;
+  if (run.flags.rinBossWin) (m.ach ??= {}).bingShi = true;
+  saveMeta(m);
+}
+
 export function finishRun(run, win, res) {
   if (!win && res && res.hp && res.passed) battleLost(run, res);   // 团灭：把这一场的生命 / 倒下写回（结算页的生命、倒下、生命曲线）
   const m = loadMeta(), act = run.act || 1, floorsHere = Math.max(0, run.path.length - 1);
@@ -381,6 +428,13 @@ export function finishRun(run, win, res) {
   const P = pointsOf({ floors, elites: run.st.elites, cleared, firstSegs, allClear }, asc);   // 星图点（meta.js PTS：每层 1 · 精英 3 · 首领 10 · 首次点亮 10 · 通关 20，× 进阶加成）
   const pts = P.total;
   run.result = { win, act, floor: run.floor, floors, pts, ptsBase: P.base, ptsAsc: P.bonus, asc, first: firstSegs > 0, cleared, firstSegs, allClear };
+  if (gunnerRin(run.chars)) {
+    m.bond ??= {};
+    const bond = m.bond['gunner+rin'] ??= {};
+    bond.talk = (bond.talk || 0) + (run.flags.rinTalks || 0);
+    if (run.flags.rinBond === 'mended' && !run.rinStart?.mended) bond.mend = (bond.mend || 0) + 1;
+    if (!win && run.step?.kind === 'boss' && run.flags.rinBond === 'mended' && !run.flags.rinBossWin) run.result.rinLoss = true;
+  }
   m.recentEv = (m.recentEv || []).concat(run.evUsed || []).slice(-6);   // 最近约两局见过的事件：下一局权重减半
   m.recentBoss = (m.recentBoss || []).concat((run.acts || []).map((a) => a.boss).filter(Boolean), run.bossId ? [run.bossId] : []).slice(-4);   // 上一局见过的首领：下一局 ×0.5（R-B5）
   run.result.meta = applyRun(m, run.result, asc);   // 星图点 / 段 / 进阶记录与开放 → 报告（新解锁、新点亮、新开放的进阶），结算页显示
@@ -438,7 +492,7 @@ export const battleSeed = (run) => ((run.seed | 0) * 1009 + ((run.battlesDone | 
 /** 「重打本局」：同一种子、同一对角色、同一进阶、同一份开局时的局外快照（最近事件 / 首领、是否首局、开放内容）从第一幕开头重来。
  *  返回新的 run（同一张地图、同一批开局物资；不结算星图点、不写局外进度）。剧情 run.story 由调用方按原局有没有重建（commands.js）。 */
 export function restartRun(run) {
-  return newRun(run.seed, { p1: run.chars.p1, p2: run.chars.p2 }, run.mode, { asc: run.asc | 0, keep: { evRecent: run.evRecent, bossRecent: run.bossRecent, firstRun: run.firstRun, unl: run.unl } });
+  return newRun(run.seed, { p1: run.chars.p1, p2: run.chars.p2 }, run.mode, { asc: run.asc | 0, keep: { rinStart: run.rinStart, evRecent: run.evRecent, bossRecent: run.bossRecent, firstRun: run.firstRun, unl: run.unl } });
 }
 
 /* ---------- 本幕首领（轮换） ---------- */

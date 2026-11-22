@@ -116,9 +116,13 @@ export function gazePlan(iv, from, players, lift, alive, obs) {
   return NONE;
 }
 
-/** 意图牌上的数字：攻击 = 每段伤害（多段写"6×2"），格挡类 = 格挡值，其余为空串。数值已是 core 算好的最终值。 */
+/** 常规攻击显示每段伤害。冰系减伤按人结算整招，横扫 / 未揭晓目标的两种结果依照 1P、2P 顺序显示。 */
 export function intentNumber(iv) {
   if (!iv) return '';
+  if (iv.iceDamage?.length) {
+    const [first, second] = iv.iceDamage;
+    return second == null || first === second ? String(first) : first + '/' + second;
+  }
   if (iv.dmg > 0) return iv.hits > 1 ? iv.dmg + '×' + iv.hits : String(iv.dmg);
   if (iv.block > 0) return String(iv.block);
   return '';
@@ -127,7 +131,7 @@ export function intentNumber(iv) {
 /** 意图的显示键：内容不变就不重写意图牌（只含画面会用到的字段）。 */
 export function intentKey(iv, hasIcon) {
   if (!iv) return '';
-  return [iv.kind, iv.dmg | 0, iv.hits | 0, iv.block | 0, iv.target || '', iv.charged ? 1 : 0, (iv.extra || []).join('.'), hasIcon ? 1 : 0].join('|');
+  return [iv.kind, iv.dmg | 0, iv.hits | 0, iv.block | 0, iv.target || '', iv.charged ? 1 : 0, iv.frozen ? 1 : 0, (iv.iceDamage || []).join('/'), (iv.extra || []).join('.'), hasIcon ? 1 : 0].join('|');
 }
 
 /**

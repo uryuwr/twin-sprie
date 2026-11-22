@@ -43,7 +43,7 @@
 .sl-deck { font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text); }
 /* 角色卡：整卡 = 立绘（深靛卡底 + 头后一团隙口光），底部名牌；一层框 */
 .sl-cards { left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
-.sl-card { position: absolute; top: 252px; width: 320px; height: 470px; border-radius: var(--radius-l); overflow: hidden; cursor: pointer; pointer-events: auto;
+.sl-card { position: absolute; top: 252px; width: 270px; height: 470px; border-radius: var(--radius-l); overflow: hidden; cursor: pointer; pointer-events: auto;
   background: linear-gradient(180deg, var(--indigo-2) 0%, var(--indigo) 70%); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-3);
   transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter), box-shadow calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
 .sl-card:hover { transform: translateY(-4px); }

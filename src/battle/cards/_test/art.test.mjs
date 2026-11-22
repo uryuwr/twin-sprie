@@ -3,6 +3,7 @@
  *     程序卡图的图形键都有画法；卡图种类选择（人物 / 双人 / 程序 / 纹章兜底）；卡框分档与品级档位一致。
  * SELFCHECK=1 时故意造一条失败（UI设计/坑.md #51）。 */
 import * as core from '../../../core/index.js';
+import { existsSync } from 'node:fs';
 import { FIGURES, keySamples } from '../art/figures.js';
 import { BAKED } from '../art/figures_baked.js';
 import { checkFit, checkFitSoft, isSoftKey } from '../art/fit.js';
@@ -85,7 +86,7 @@ ok(artOf({ id: 'strike' }, 'lutia').glyph === 'gen:strike@lutia' && artOf({ id: 
   const NOOP = new Set(['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'globalCompositeOperation', 'lineJoin', 'lineCap', 'filter']);
   const stub = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : typeof k === 'string' && /^[a-z]/.test(k) && !NOOP.has(k) ? () => {} : t[k]), set: (t, k, v) => ((t[k] = v), true) });
   let seed = 11; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const genIds = Object.keys(core.CARDS).filter((id) => !ILLUST[id] && !core.CARDS[id].duo);
+  const genIds = Object.keys(core.CARDS).filter((id) => !ILLUST[id] && !core.CARDS[id].duo && core.CARDS[id].char !== 'rin');
   ok(genIds.every((id) => glyphsOf(id).every((g) => g.startsWith('gen:'))), `非手绘、非双人的 ${genIds.length} 张卡都由生成器出图`);
   const scenes = new Set();
   for (const style of Object.keys(GEN_STYLES)) {
@@ -111,6 +112,17 @@ ok(artOf({ id: 'strike' }, 'lutia').glyph === 'gen:strike@lutia' && artOf({ id: 
   ok(Object.values(ELEMENTS).every((e) => WEAPON_OK(e)), '角色元素表的部件都在词表里');
 }
 ok(artOf({ id: 'crossDet', duo: true }).kind === 'duo', '双人卡用双人底图');
+for (const [id, card] of Object.entries(core.CARDS).filter(([, c]) => c.char === 'rin' || c.char === 'any')) {
+  for (const upgraded of [false, true]) {
+    const view = { id, upgraded };
+    const art = artOf(view, 'rin');
+    const file = id + (upgraded ? '_up' : '') + '.webp';
+    ok(art.kind === 'c3' && art.url.endsWith('/rin_c3/' + file) && existsSync(new URL(art.url)), '凛 C v3 卡窗文件 ' + file);
+    ok(winArtHTML(view, art, 0, '').includes('data-style="c3"'), '凛 C v3 图层 ' + file);
+    if (card.char === 'rin') ok(artOf(view, 'gunner').url === art.url, '赠予后保留职业卡图 ' + file);
+    else ok(artOf(view, 'gunner').kind === 'glyph', '搭档持有共享牌时使用本角色卡图 ' + file);
+  }
+}
 // 纹章兜底只留给"卡表里新加、还没配图"的卡：用一个不存在的 id 测兜底路径（全卡池都已有新卡图，见第 5 节）
 const noArt = '__noArtCard';
 ok(artOf({ id: noArt, type: 'skill' }).kind === 'emblem', '没出图的卡回落纹章', noArt);

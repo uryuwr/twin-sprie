@@ -14,6 +14,12 @@ export const CHARACTERS = Object.freeze({
     signature: Object.freeze(['astroGuard', 'stepUp', 'watchOath', 'morningOath']),
     poolReady: true,
   }),
+  rin: Object.freeze({
+    key: 'rin', name: '凛',
+    deck: Object.freeze(['strike', 'strike', 'strike', 'defend', 'defend', 'coldEdge', 'iceCleave', 'cleaveMountain', 'frostGuard', 'iai']),
+    relic: 'sealRing', firstDet: 'iceCleave', word: 'armor',
+    signature: Object.freeze(['frostGuard', 'iceLock', 'chargeSlash', 'rimeShell']), poolReady: true,
+  }),
   nova: Object.freeze({
     key: 'nova', name: '诺瓦',
     deck: Object.freeze(['strike', 'strike', 'strike', 'defend', 'defend', 'defend', 'guardStar', 'stargaze', 'pinShot', 'starGuide']),

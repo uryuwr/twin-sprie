@@ -125,7 +125,7 @@ void main(){
     sd = -d * vHalf; heat = p.x*0.5 + 0.5; eo = p.x*0.5 + 0.5;
   }
   float rr = vB.z;
-  vec4 o = shade(sd, heat, eo, det, n, vD, vE, vec2(mod(rr, 16.0), floor(rr/16.0)), fl, vC.rgb, unpackRGB(vG.z), vG.w);
+  vec4 o = shade(sd, heat, eo, det, n, vD, vE, vec2(mod(rr, ${RAMP_ROWS}.0), floor(rr/${RAMP_ROWS}.0)), fl, vC.rgb, unpackRGB(vG.z), vG.w);
   float edgeFade = 1.0 - smoothstep(0.86, 0.96, max(abs(vQ.x), abs(vQ.y)));   // 外 4% 恒为 0：任何尺寸下边上一圈像素中心都落在这里
   if (!has(fl, ${F.TINT})) o.rgb *= vC.rgb;
   fragColor = o * vC.a * edgeFade;
@@ -170,7 +170,7 @@ void main(){
   P1.z = (has(fl, ${F.CEL3}) || has(fl, ${F.CEL2})) ? min(2.0*uKpx, hw*0.35) : 0.0;
   P1.w = hw*0.55;
   float rr = vB.y;
-  vec4 o = shade(sd, heat, eo, 0.0, n, P1, vD, vec2(mod(rr, 16.0), floor(rr/16.0)), fl, vec3(1.0), vec3(1.0), 0.0);
+  vec4 o = shade(sd, heat, eo, 0.0, n, P1, vD, vec2(mod(rr, ${RAMP_ROWS}.0), floor(rr/${RAMP_ROWS}.0)), fl, vec3(1.0), vec3(1.0), 0.0);
   float dT = u * len * uKpx, dH = (1.0 - u) * len * uKpx;                // 到尾端 / 头端的设备像素
   float ends = smoothstep(0.0, 0.035, u) * smoothstep(1.0, 0.965, u) * smoothstep(1.0, 3.0, dT) * smoothstep(1.0, 3.0, dH);   // 两端渐隐：不出截断的方头（离端口 ≤ 1 设备 px 恒 0）
   // 第三道保险：离几何边 ≤ 1.5 设备 px 恒 0。像素距离取两种估计里小的那个：按参数算（(1−|v|)·W、u·len）+ 按屏幕导数算（(1−|v|)/fwidth(v)、u/fwidth(u)）——

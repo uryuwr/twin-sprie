@@ -21,7 +21,7 @@ const ok = (c, m, d) => { if (c) pass++; else { fail++; console.log('FAIL ' + m 
 if (process.env.SELFCHECK) ok(false, '自检：故意失败的一条');
 
 const codes = C.cstCodes();
-ok(codes.length === 6 && codes.map((c) => c.code).join() === 'L1,L2,L3,G1,G2,G3', '六个流派（露缇亚 L1–L3、菲尔 G1–G3）', codes);
+ok(codes.length === 9 && codes.map((c) => c.code).join() === 'L1,L2,L3,G1,G2,G3,R1,R2,R3', '九个流派（露缇亚 L1–L3、菲尔 G1–G3、凛 R1–R3）', codes);
 console.log('  星数：' + codes.map(({ code }) => code + ' ' + C.cstStars(code).length).join('，'));
 
 /* ① 骨架 / 令牌 / 分组 */
@@ -77,7 +77,7 @@ const hd = (A, B) => { const d = (X, Y) => Math.max(...X.map((p) => Math.min(...
 for (const { code } of codes) ok(C.cstStars(code).length >= C.CST_SHAPES[code].order.length, `${code} 星数 ≥ 关键星 ${C.CST_SHAPES[code].order.length}（剪影完整）`);
 for (let n = 6; n <= 14; n++) {
   const sigs = codes.map(({ code }) => sig(code, n));
-  ok(new Set(sigs).size === codes.length, `星数 ${n}：六个拓扑签名两两不同`, sigs);
+  ok(new Set(sigs).size === codes.length, `星数 ${n}：九个拓扑签名两两不同`, sigs);
 }
 const cur = codes.map(({ code }) => ({ code, n: C.cstStars(code).length }));
 let minH = 9;

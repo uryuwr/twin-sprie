@@ -37,6 +37,13 @@ export const PORTRAITS = Object.freeze({
     fade: Object.freeze({ l: 0.1, r: 0.07, t: 0.04 }),
     sway: Object.freeze({ amp: 14, near: 1.4, far: 5, edge: 130 }),
   }),
+  rin: Object.freeze({
+    key: 'rin', file: '角色_凛_v1/rin_cutin.png', w: 1296, h: 1728,
+    eye: [760, 308], chin: 390, facing: 'R', mirrorOk: false,
+    fx: 'blade', anchors: Object.freeze({ blade: [[282, 319], [1252, 1520]] }),
+    protect: Object.freeze({ box: [[578, 122, 322, 300]], seg: [[275, 317, 1256, 1525, 100]] }),
+    sway: null,
+  }),
   nova: Object.freeze({
     key: 'nova', file: '角色_v1/nova/nova_full_01.png', w: 1248, h: 1872,
     eye: [684, 158], chin: 245, facing: 'R', mirrorOk: true,        // 暂用设定立绘（没有大招图）

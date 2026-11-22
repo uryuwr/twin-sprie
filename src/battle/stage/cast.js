@@ -42,7 +42,7 @@ export { getPowerSave, setPowerSave, POWER_SAVE_KEY };
 /** 玩家席位的缺省演员（角色没有资产时用；调试战斗的 2P 是原型占位名"诺瓦"，按制作人要求演火枪少女）。 */
 export const HERO_ACTORS = Object.freeze({ p1: 'lutia', p2: 'gunner' });
 /** 角色键（core CHARACTERS）→ 演员资产。局内选角可能把火枪少女排在 1P：按角色（战斗状态里的角色名）认人，不按席位。 */
-export const CHAR_ACTORS = Object.freeze({ lutia: 'lutia', gunner: 'gunner', nova: null, wind: null });
+export const CHAR_ACTORS = Object.freeze({ lutia: 'lutia', gunner: 'gunner', rin: 'rin', nova: null, wind: null });
 const NAME_TO_CHAR = new Map(Object.entries(CHARACTERS || {}).map(([k, c]) => [c.name, k]));
 /** 某席位该用哪个演员：先认开战配置的 chars[pid]（局内选角的角色键），没有时按战斗状态里的角色名认；
  *  角色有资产用角色的，否则（诺瓦、?enc= 调试入口的占位名）用席位缺省 HERO_ACTORS。 */

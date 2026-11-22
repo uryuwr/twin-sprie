@@ -231,9 +231,16 @@ export function createRouter(o) {
     }   // 合体技落点（fx 报的飞行 0.16 s）
     if (ev.cause === 'cable') { P('a2.cable', { pan: -0.2 }, 'cable'); if (ev.hpLoss > 0) P('bt.hitLight', { pan, gain: 0.7 }, 'body'); return; }
     if (ev.cause === 'burstLamp') { P('a2.lampBurst', { pan: 0.3 }, 'lamp'); }
-    const own = cur && ev.src === cur.pid && ev.kind === 'attack' ? cur : null;
+    const trap = ev.trapCard && cardsOf()[ev.trapCard];
+    const own = !trap && cur && ev.src === cur.pid && ev.kind === 'attack' ? cur : null;
     const fo = !own && foe && ev.src === foe.eid && ev.kind === 'attack' ? foe : null;
     let land = 0, hasHitSfx = false;
+    if (trap) {
+      for (const [n, at, gain] of cardSfx(trap, charOf(ev.src, S)).hit) {
+        P(n, { at, gain, pan }, 'hit');
+        hasHitSfx = true;
+      }
+    }
     if (fo) {
       // 精英 / 首领的一段：出手声在出手帧（鞭 / 坠落排在落点），冲击声在落点（damage + 特效飞行时长）；横扫同一段的第二个人只补冲击、音量减半
       const fs = fo.fs, L = fxLead != null ? fxLead : 0, again = (ev.hit | 0) === fo.lastHit;

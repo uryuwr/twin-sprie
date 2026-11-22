@@ -79,11 +79,12 @@ check('调试开关 ?codex=all 在 node 里为假', CX.codexAllFlag() === false)
 
 /* ---------- 2. 页签卡表 / 筛选 / 进度 ---------- */
 const tabs = CX.codexTabs();
-check('九个页签：露缇亚 / 菲尔 / 诺瓦 / 通用 / 双人 / 遗物 / 星露 / 敌人 / 卡面收藏', tabs.map((t) => t.name).join('/') === '露缇亚/菲尔/诺瓦/通用/双人/遗物/星露/敌人/卡面收藏', tabs.map((t) => t.name));
+check('十个页签：露缇亚 / 菲尔 / 凛 / 诺瓦 / 通用 / 双人 / 遗物 / 星露 / 敌人 / 卡面收藏', tabs.map((t) => t.name).join('/') === '露缇亚/菲尔/凛/诺瓦/通用/双人/遗物/星露/敌人/卡面收藏', tabs.map((t) => t.name));
 check('诺瓦锁定（core poolReady = false），其余开放', tabs.find((t) => t.k === 'nova').locked && tabs.filter((t) => t.locked).length === 1);
 const cnt = (k) => CX.tabCards(k).length;
 const expect = (k, f) => Object.keys(core.CARDS).filter((id) => !core.CARDS[id].token && f(core.CARDS[id])).length;
 check('露缇亚页 = 起始牌 + 卡池', cnt('lutia') === expect('lutia', (c) => c.char === 'lutia') && cnt('lutia') > 20, cnt('lutia'));
+check('凛页收录全部角色牌', cnt('rin') === expect('rin', (c) => c.char === 'rin') && cnt('rin') > 20);
 check('菲尔页 = 起始牌 + 卡池', cnt('gunner') === expect('gunner', (c) => c.char === 'gunner') && cnt('gunner') > 20, cnt('gunner'));
 check('通用页 = 三人共有起始 + 通用 + 诅咒', cnt('common') === expect('common', (c) => ['any', 'colorless', 'curse'].includes(c.char)), cnt('common'));
 check('双人页 = 双人卡池', cnt('duo') === expect('duo', (c) => c.char === 'duo') && cnt('duo') > 0, cnt('duo'));

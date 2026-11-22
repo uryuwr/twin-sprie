@@ -9,7 +9,7 @@
 //   另报每根有父骨骼、且和父骨骼贴着的骨骼的关节漂移（子骨骼平移把关节带离父骨骼挂点的距离），供排查。
 // 覆盖：assets/actors 下全部演员（含主角 / 回退版），每个动作（idle 跑满 6 秒、attack 带前冲、heavy 受击、down → 星魂待机 → revive、
 //   death、transform、move、attack_<招式>…），连续量 levels 两端、持续姿态 modes、备战前倾；有变体规格的基础种另跑个体微差两端（壮 / 瘦），
-//   LOOKS 里每个亚种 + 强化档 ^2。程序演员（src/actors/proc，纹理在浏览器现画）只借模板骨架，不单独扫。
+//   LOOKS 里每个亚种 + 强化档 ^2。程序演员用 node tools/run.mjs actor_joints_proc 取实际身体纹理，再走同一套逐帧检查。
 // 运行（在 twin-spire 下）：node tools/actor_joints.mjs [id …] [--thr 6] [--no-variants] [--json work/joints/report.json] [--verbose] [--shots]
 //   --shots：每个超阈值的贴合组在最坏那一帧出一张 CPU 光栅图（红框 = 缝），外加绑定姿势图 → work/shots/joints/
 //   退出码：有 FAIL = 1。
@@ -75,32 +75,46 @@ const disk = {
 };
 
 /* ───────── 采样 ───────── */
-/** 每个部件的不透明采样点：{ j 部件, v 格左上顶点, fu, fv 格内比例, seg 段号, bx, by 绑定坐标 }；段 = 部件 + 主骨骼。 */
+// 两种网格对角线都由绘制用的索引识别。用同一三角形的重心权重跟踪像素，弯曲时也贴在纹理上。
+function triangleSample(mesh, offset, fu, fv) {
+  const a = mesh.idx[offset], b = a + 1, c = a + mesh.cols + 1, d = c + 1;
+  if (mesh.idx[offset + 2] === d) {
+    if (fu >= fv) return { vertices: [a, b, d], weights: [1 - fu, fu - fv, fv] };
+    return { vertices: [a, d, c], weights: [1 - fv, fu, fv - fu] };
+  }
+  if (fu + fv <= 1) return { vertices: [a, b, c], weights: [1 - fu - fv, fu, fv] };
+  return { vertices: [b, d, c], weights: [1 - fv, fu + fv - 1, 1 - fu] };
+}
+
+/** 记录部件的不透明采样点、绑定坐标和主骨骼；每一段由部件和主骨骼共同标识。 */
 function samplesOf(tpl, g) {
   const S = [], segs = [], segKey = new Map();
   tpl.parts.forEach((p, j) => {
     if (p.deco || p.alpha === 0 || !p.img || !p.img.data) return;
     const m = p.mesh, img = p.img, C1 = m.cols + 1, nb = m.nb;
-    const kept = new Set();
-    for (let t = 0; t < m.idx.length; t += 6) kept.add(m.idx[t]);
     const cw = m.w / m.cols, ch = m.h / m.rows, nu = Math.max(1, Math.round(cw / g)), nv = Math.max(1, Math.round(ch / g));
-    for (const a of kept) {
+    for (let t = 0; t < m.idx.length; t += 6) {
+      const a = m.idx[t];
       const ci = a % C1, cj = (a - ci) / C1;
       for (let sv = 0; sv < nv; sv++) for (let su = 0; su < nu; su++) {
         const fu = (su + 0.5) / nu, fv = (sv + 0.5) / nv;
         const u = (ci + fu) / m.cols, v = (cj + fv) / m.rows;
         const tx = Math.min(img.width - 1, Math.floor(u * img.width)), ty = Math.min(img.height - 1, Math.floor(v * img.height));
         if (img.data[(ty * img.width + tx) * 4 + 3] < 128) continue;
-        // 绑定坐标 + 主骨骼（四角权重双线性）
-        const vs = [a, a + 1, a + C1, a + C1 + 1], ws = [(1 - fu) * (1 - fv), fu * (1 - fv), (1 - fu) * fv, fu * fv];
+        const { vertices, weights } = triangleSample(m, t, fu, fv);
         let bx = 0, by = 0; const bw = new Float64Array(nb);
-        for (let q = 0; q < 4; q++) { bx += ws[q] * m.rest[vs[q] * 2]; by += ws[q] * m.rest[vs[q] * 2 + 1]; for (let k = 0; k < nb; k++) bw[k] += ws[q] * m.wt[vs[q] * nb + k]; }
+        for (let q = 0; q < 3; q++) {
+          const v = vertices[q], weight = weights[q];
+          bx += weight * m.rest[v * 2];
+          by += weight * m.rest[v * 2 + 1];
+          for (let k = 0; k < nb; k++) bw[k] += weight * m.wt[v * nb + k];
+        }
         let kb = 0; for (let k = 1; k < nb; k++) if (bw[k] > bw[kb]) kb = k;
         const bone = m.bones[kb], key = j + "/" + bone;
         let s = segKey.get(key);
         if (s === undefined) { s = segs.length; segKey.set(key, s); segs.push({ j, part: p.name, bone, boneName: tpl.skel.names[bone], glow: GLOW_PART.test(p.name), n: 0 }); }
         segs[s].n++;
-        S.push({ j, a, fu, fv, seg: s, bx, by });
+        S.push({ j, vertices, weights, seg: s, bx, by });
       }
     }
   });
@@ -180,10 +194,10 @@ function makeProbe(a, tpl, S, segs, g) {
     if (SDBG.alpha * SDBG.oAlpha < 0.35) return;   // 淡出到看不清（death 尾段、生成前）的帧不量
     for (let j = 0; j < inst.length; j++) skinMesh(inst[j], W, null);
     for (const i of idx) {
-      const s = S[i], m = tpl.parts[s.j].mesh, P = inst[s.j].pos, C1 = m.cols + 1, v = s.a;
-      const w0 = (1 - s.fu) * (1 - s.fv), w1 = s.fu * (1 - s.fv), w2 = (1 - s.fu) * s.fv, w3 = s.fu * s.fv;
-      PX[i] = w0 * P[v * 2] + w1 * P[(v + 1) * 2] + w2 * P[(v + C1) * 2] + w3 * P[(v + C1 + 1) * 2];
-      PY[i] = w0 * P[v * 2 + 1] + w1 * P[(v + 1) * 2 + 1] + w2 * P[(v + C1) * 2 + 1] + w3 * P[(v + C1 + 1) * 2 + 1];
+      const s = S[i], P = inst[s.j].pos;
+      const [a, b, c] = s.vertices, [wa, wb, wc] = s.weights;
+      PX[i] = wa * P[a * 2] + wb * P[b * 2] + wc * P[c * 2];
+      PY[i] = wa * P[a * 2 + 1] + wb * P[b * 2 + 1] + wc * P[c * 2 + 1];
     }
     for (const gr of groups) {
       let gap = Infinity;
@@ -240,12 +254,23 @@ async function scanOne(r, id, o) {
   a.place({ x: 0, y: 0, s: 1, face: 1, figH: FIGH[cls] || 200 });
   const g = Math.max(3, Math.round(tpl.figRef / 140));
   const { S, segs } = samplesOf(tpl, g);
+  if (!S.length) {
+    a.destroy();
+    r.release([id]);
+    throw new Error("没有采到实心像素");
+  }
   const u0 = () => (FIGH[cls] * tpl.fitK * (a.variant ? a.variant.k : 1)) / tpl.figRef;
   // 连通距离 = 动态阈值（--thr 设计px 换算成 ref px，至少 1.5 格）：离身体超过 thr 的件都算漂浮件，静态缝和动态缝同一把尺
   const isl = islands(S, segs, g, Math.max(1.5 * g, o.thr / u0())).map((x) => ({ ...x, dist: x.dist * u0() }));
   const P = makeProbe(a, tpl, S, segs, g);
   const DT = 1 / 60, acts = tpl.rig.actions || {};
-  const step = (tag, sec, dt = DT) => { let t = 0; for (; t < sec; t += dt) { a._update(dt); P.measure(tag, t, u0()); } };
+  const step = (tag, sec) => {
+    const frames = Math.ceil(sec / DT);
+    for (let frame = 1; frame <= frames; frame++) {
+      a._update(DT);
+      P.measure(tag, frame * DT, u0());
+    }
+  };
   const play = (name, opts, tag = name, maxT = 5) => {
     let done = false; a.playAction(name, opts).then(() => { done = true; }, () => { done = true; });
     let t = 0; a._update(0); P.measure(tag, 0, u0());
@@ -253,7 +278,7 @@ async function scanOne(r, id, o) {
   };
   const runAll = (pre) => {
     a.setState("idle");
-    step(pre + "idle", Math.max(6, (acts.idle && acts.idle.dur) || 0), 1 / 30);
+    step(pre + "idle", Math.max(6, (acts.idle && acts.idle.dur) || 0));
     for (const n of Object.keys(acts)) {
       if (n === "idle" || n === "down" || n === "revive" || n === "move") continue;
       a.setState("idle");
@@ -262,19 +287,19 @@ async function scanOne(r, id, o) {
       else play(n, {}, pre + n);
     }
     a.setState("idle");
-    if (acts.down) { play("down", {}, pre + "down"); step(pre + "星魂待机", 2.5, 1 / 30); if (acts.revive) play("revive", {}, pre + "revive"); }
+    if (acts.down) { play("down", {}, pre + "down"); step(pre + "星魂待机", 2.5); if (acts.revive) play("revive", {}, pre + "revive"); }
     a.setState("idle");
   };
   runAll("");
   const ip = (acts.idle && acts.idle.p) || {};
   if (ip.levels && ip.levels.length) {
     const lv = ip.levelRange || [0, Math.max(...ip.levels.map((L) => Math.max(L.a, L.b ?? L.a + 1)))];
-    for (const v of [Math.min(...lv), Math.max(...lv)]) { a.react("level", { v, snap: true }); step("idle[level " + v + "]", 4, 1 / 30); play("attack", {}, "attack[level " + v + "]"); a.setState("idle"); }
+    for (const v of [Math.min(...lv), Math.max(...lv)]) { a.react("level", { v, snap: true }); step("idle[level " + v + "]", 4); play("attack", {}, "attack[level " + v + "]"); a.setState("idle"); }
     a.react("level", { v: 0, snap: true });
   }
-  for (const m of Object.keys(ip.modes || {})) { a.react("mode", { name: m }); step("idle[" + m + "]", 4, 1 / 30); play("attack", {}, "attack[" + m + "]"); a.setState("idle"); a.react("mode", { name: null }); step("出" + m, 0.6); }
-  a.react("aim", { on: true, x: -600, y: -120 }); step("前倾瞄准", 1.5, 1 / 30); a.react("aim", { on: false });
-  a.react("vitals", { low: true }); step("低血喘息", 3, 1 / 30); a.react("vitals", { low: false });
+  for (const m of Object.keys(ip.modes || {})) { a.react("mode", { name: m }); step("idle[" + m + "]", 4); play("attack", {}, "attack[" + m + "]"); a.setState("idle"); a.react("mode", { name: null }); step("出" + m, 0.6); }
+  a.react("aim", { on: true, x: -600, y: -120 }); step("前倾瞄准", 1.5); a.react("aim", { on: false });
+  a.react("vitals", { low: true }); step("低血喘息", 3); a.react("vitals", { low: false });
   // 个体微差两端（壮 / 瘦）：只有有变体规格的基础种（普通敌人）
   if (o.jitter && a.variant && tpl.cls !== "B") {
     for (const sgn of [1, -1]) {
@@ -295,18 +320,36 @@ function allowed(id, names) {
   return names.every((n) => res.some((re) => re.test(n.replace(/\(.*\)$/, "")) || re.test((n.match(/\((.*)\)$/) || [])[1] || "")));
 }
 
-const main = async () => {
-  const o = args(process.argv.slice(2));
-  const warn0 = console.warn; console.warn = (...x) => { if (o.verbose) warn0(...x); };   // 假环境读不了遮罩图的提示（node 里没有 createImageBitmap，换色不影响几何）
-  const all = fs.readdirSync(ADIR).filter((d) => fs.existsSync(path.join(ADIR, d, "rig.json"))).sort();
-  let ids = o.ids.length ? o.ids : all;
+// 程序纹理是单张身体图，骨名无法辨认鱼群或光点。只登记已对照原画的静态连通域；
+// 比较绑定坐标的四条边（留一格采样误差）和最大占比，逐帧动作缝仍逐一检查。
+const paintedIslands = {
+  glintFish: [
+    { box: [333, 137, 508, 292], maxPct: 35, name: '独立游动的鱼群' },
+  ],
+  abyssVeil: [
+    { box: [319, 197, 323, 227], maxPct: 1, name: '左侧光丝上段' },
+    { box: [319, 272, 328, 292], maxPct: 1, name: '左侧光丝下段' },
+    { box: [644, 92, 654, 97], maxPct: 1, name: '右上光点' },
+  ],
+  veilMote: [
+    { box: [396, 112, 411, 122], maxPct: 2, name: '左上环星' },
+    { box: [537, 122, 552, 137], maxPct: 2, name: '右上环星' },
+    { box: [372, 312, 387, 327], maxPct: 2, name: '左下环星' },
+    { box: [513, 327, 528, 337], maxPct: 2, name: '右下环星' },
+  ],
+};
+
+export async function scanJoints(all, source, argv) {
+  const o = args(argv);
+  const ids = o.ids.length ? o.ids : all;
   snapOn = o.shots; snapThr = o.thr;
   const jobs = ids.map((id) => ({ id, jitter: o.variants, shots: o.shots }));
   if (o.variants && !o.ids.length) {
     for (const k of Object.keys(LOOKS)) { const b = k.split("~")[0]; if (all.includes(b)) { jobs.push({ id: k, shots: o.shots }); jobs.push({ id: k + "^2", shots: o.shots }); } }
     for (const b of Object.keys(SPECS)) if (all.includes(b)) jobs.push({ id: b + "^2", shots: o.shots });
   }
-  const r = createActorRenderer(fakeCanvas(fakeGL()), { source: variantSource(disk, { palette: PALETTE }), env: fakeEnv() });
+  const actorSource = source.variant ? source : variantSource(source, { palette: PALETTE });
+  const r = createActorRenderer(fakeCanvas(fakeGL()), { source: actorSource, env: fakeEnv() });
   const rep = [], fails = [], warns = [], t0 = Date.now();
   for (const J of jobs) {
     let res;
@@ -314,7 +357,10 @@ const main = async () => {
     rep.push(res);
     const bad = [];
     for (const x of res.islands) {
-      const ok = allowed(J.id, x.names);
+      const painted = paintedIslands[J.id.split(/[~^]/)[0]]?.find(p =>
+        x.pct <= p.maxPct && x.box.every((v, i) => Math.abs(v - p.box[i]) <= res.g));
+      if (painted) x.design = painted.name;
+      const ok = painted || allowed(J.id, x.names);
       const line = `${ok ? "  漂浮(登记)" : "FAIL 漂浮件"} ${x.names.join("+")}  占 ${x.pct.toFixed(1)}%  离身体 ${x.dist.toFixed(1)} 设计px  绑定框 ${x.box.join(",")}`;
       if (!ok) { bad.push(line); fails.push(`${J.id}：${line.trim()}`); } else if (o.verbose) bad.push(line);
     }
@@ -340,6 +386,13 @@ const main = async () => {
     fs.mkdirSync(path.dirname(path.resolve(o.json)), { recursive: true });
     fs.writeFileSync(o.json, JSON.stringify(rep.map((x) => ({ id: x.id, cls: x.cls, islands: x.islands, groups: x.groups.map((g) => ({ a: x.segs[g.A].part + "/" + x.segs[g.A].boneName, b: x.segs[g.B].part + "/" + x.segs[g.B].boneName, same: g.same, worst: +g.worst.toFixed(2), at: g.at })), drift: x.drift.map((d) => ({ bone: d.name, worst: +d.worst.toFixed(2), at: d.at })) })), null, 1));
   }
-  process.exitCode = fails.length ? 1 : 0;
-};
-main().catch((e) => { console.error(e); process.exitCode = 2; });
+  return { scanned: rep.map((x) => x.id), fails, warns };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argv = process.argv.slice(2);
+  if (!argv.includes("--verbose")) console.warn = () => {};   // 假环境的纹理遮罩提示与几何检查无关
+  const all = fs.readdirSync(ADIR).filter((d) => fs.existsSync(path.join(ADIR, d, "rig.json"))).sort();
+  scanJoints(all, disk, argv).then(({ fails }) => { process.exitCode = fails.length ? 1 : 0; })
+    .catch((e) => { console.error(e); process.exitCode = 2; });
+}

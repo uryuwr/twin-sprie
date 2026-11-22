@@ -372,7 +372,7 @@ export function createVfx(o) {
     if (w >= SP_MAX) return;
     const o = w * SP_FL;
     SP[o] = J.x; SP[o + 1] = J.y; SP[o + 2] = J.sx; SP[o + 3] = J.sy;
-    SP[o + 4] = J.rot; SP[o + 5] = J.cell; SP[o + 6] = J.row + 16 * J.row2; SP[o + 7] = J.flags;
+    SP[o + 4] = J.rot; SP[o + 5] = J.cell; SP[o + 6] = J.row + RAMP_ROWS * J.row2; SP[o + 7] = J.flags;
     SP[o + 8] = J.r; SP[o + 9] = J.g; SP[o + 10] = J.b; SP[o + 11] = J.a;
     SP[o + 12] = J.ero; SP[o + 13] = J.edge; SP[o + 14] = J.outline; SP[o + 15] = J.core;
     SP[o + 16] = J.heatOff; SP[o + 17] = J.heatK; SP[o + 18] = J.noiseK; SP[o + 19] = J.add;
@@ -421,7 +421,7 @@ export function createVfx(o) {
   function vtx(s, x, y, u, v, hw, ero, a, age, len) {
     const o = sv * ST_FL;
     ST[o] = x; ST[o + 1] = y; ST[o + 2] = u; ST[o + 3] = v;
-    ST[o + 4] = hw; ST[o + 5] = s.row + 16 * s.row2; ST[o + 6] = s.flags; ST[o + 7] = ero;
+    ST[o + 4] = hw; ST[o + 5] = s.row + RAMP_ROWS * s.row2; ST[o + 6] = s.flags; ST[o + 7] = ero;
     ST[o + 8] = s.tr; ST[o + 9] = s.tg; ST[o + 10] = s.tb; ST[o + 11] = a;
     ST[o + 12] = s.heatOff; ST[o + 13] = s.heatK; ST[o + 14] = s.noiseK; ST[o + 15] = s.add;
     ST[o + 16] = age; ST[o + 17] = s.seed; ST[o + 18] = len; ST[o + 19] = s.scroll;
@@ -495,18 +495,21 @@ export function createVfx(o) {
       pushJ();
     }
   }
-  /** 易伤的世界层部分（易伤 v2，战斗视觉岗 2026-11-22）：脚下一道压扁的冷紫细环（慢转），环前半圈立着 n 枚紫色碎晶 = 层数（u.vuln，5 封顶）。
+  /** 易伤的世界层部分（易伤 v2，战斗视觉岗 2026-11-22）：脚下一道水平的冷紫细环，环前半圈立着 n 枚紫色碎晶 = 层数（u.vuln，5 封顶）。
    *  身上只有上半身外缘一线冷紫光（演员着色器），不再画整身裂纹噪点。和灼烧分开：灼烧暖色、从下往上；易伤冷紫、从上往下、碎晶在地上。 */
-  function vulnSprites(u, ref, t, qs, s) {
+  function vulnSprites(u, ref, t, qs, s, hy) {
     if (!anchorFn(ref, 'foot', AP2)) return;
-    const n = Math.min(5, Math.max(1, u.vuln | 0)), RX = 60 * s, RY = 17 * s;
-    J.cell = CELL_OF.brushRing; J.x = AP2.x; J.y = AP2.y; J.sx = 64 * s; J.sy = 19 * s; J.rot = t * 0.4;
+    const fh = Math.max(60, AP2.y - hy), hs = Math.max(0.7, Math.min(1.8, fh / 200));   // 环和碎晶随体型（身高）放大，首领不至于脚下一个小圈
+    const n = Math.min(5, Math.max(1, u.vuln | 0)), RX = 60 * s * hs, RY = 17 * s * hs;
+    // 三枚占满前侧扇区；更多碎晶在同一段弧上均分，避免两端绕到脚后。
+    const angleStep = Math.PI * 0.84 / Math.max(2, n - 1);
+    J.cell = CELL_OF.brushRing; J.x = AP2.x; J.y = AP2.y; J.sx = 64 * s * hs; J.sy = 19 * s * hs; J.rot = 0;   // 不转：压扁的环一转就立起来成一道竖弧（旧版 rot = t·0.4 的毛病）
     J.row = J.row2 = R.vuln; J.flags = F.CEL3; J.a = (0.75 + 0.15 * Math.sin(t * 2.6)) * qs; J.outline = 1.2; J.core = 0; J.add = 0.1; J.t = t; J.seed = 0.7;
     pushJ();
     for (let j = 0; j < n; j++) {
-      const an = Math.PI * (0.5 + (j - (n - 1) / 2) * 0.42);   // 前半圈（下方 = 靠镜头）居中排开
+      const an = Math.PI / 2 + (j - (n - 1) / 2) * angleStep;
       const bob = 1.5 * s * Math.sin(t * 2.2 + j * 1.3);
-      J.cell = CELL_OF.shard0; J.x = AP2.x + Math.cos(an) * RX; J.y = AP2.y + Math.sin(an) * RY - 9 * s + bob; J.sx = J.sy = 9 * s; J.rot = -Math.PI / 2;
+      J.cell = CELL_OF.thorn; J.x = AP2.x + Math.cos(an) * RX; J.y = AP2.y + Math.sin(an) * RY - 8 * s * hs + bob; J.sx = J.sy = 14 * s * hs; J.rot = -Math.PI / 2;   // 立着的紫晶刺
       J.row = J.row2 = R.vuln; J.flags = F.CEL3; J.a = qs; J.outline = 1.2; J.core = 0.8; J.add = 0.12; J.t = t; J.seed = (j * 0.23) % 1;
       pushJ();
     }
@@ -568,7 +571,7 @@ export function createVfx(o) {
           J.row = J.row2 = R.block; J.flags = F.CEL3; J.a = (0.55 + 0.1 * Math.sin(t * 2.2)) * qs; J.outline = 1.4; J.core = 0; J.add = 0.1; J.t = t; J.seed = 0.4;
           pushJ();
         }
-      } else if (u.vuln > 0) vulnSprites(u, ref, t, qs, s);
+      } else if (u.vuln > 0) vulnSprites(u, ref, t, qs, s, hy);
     }
   }
 
@@ -688,7 +691,18 @@ export function createVfx(o) {
     /** 导演时钟：onWarp(fn) 订阅顿帧 / 慢放变化（fn({ freeze 秒, slow 秒, k })，返回退订）；warp() 当前剩余；wallOf(导演秒) → 墙钟秒。 */
     onWarp(fn) { warpFns.push(fn); return () => { const i = warpFns.indexOf(fn); if (i >= 0) warpFns.splice(i, 1); }; },
     warp: warpState, wallOf,
-    busy, hasStatus() { return units.size > 0 || charges.size > 0; },
+    busy,
+    hasStatus() {
+      // syncUnits 也登记零状态单位。图集就绪时，只为正在显示的常驻精灵补画。
+      for (const u of units.values()) {
+        if (u.burn > 0 || u.vuln > 0 || u.weak > 0 || u.p1 > 0 || u.p2 > 0 ||
+            u.block > 0 || u.ward > 0 || u.dazed) return true;
+      }
+      for (const charge of charges.values()) {
+        if (charge.n <= 2) return true;
+      }
+      return false;
+    },
     chargeTell, chargeOf,
     anchor(ref, part, out) { return anchorFn ? anchorFn(ref, part, out) : false; },
     scaleOf(ref) { return scaleFn ? scaleFn(ref) || 1 : 1; },
@@ -766,10 +780,15 @@ function compile(gl, vs, fs, name) {
   for (let i = 0; i < n; i++) { const inf = gl.getActiveUniform(p, i); u[inf.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, inf.name); }
   return { p, u };
 }
+// 演员贴图上传会开启预乘。特效图集的 A 单独存细节，R 存距离场，上传时要保留两个通道的原值。
+function bindDataTexture(gl, texture) {
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+}
 function tex2(gl, w, h, data, repeat, mip) {
   const t = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  bindDataTexture(gl, t);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
   const wr = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr);
@@ -898,8 +917,21 @@ export function createVfxGL(gl, vfx) {
   return {
     /** 每帧先 upload 一次（打包 + 传缓冲），再按段 draw。 */
     upload() {
-      if (!atlasLoaded && (vfx.atlasReady || vfx.counts.live > 0)) { const d = vfx.atlasData(); if (d) { gl.bindTexture(gl.TEXTURE_2D, T.atlas); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ATLAS, ATLAS, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindTexture(gl.TEXTURE_2D, null); } atlasLoaded = true; }
-      if (rampRev !== vfx.rampRev) { rampRev = vfx.rampRev; gl.bindTexture(gl.TEXTURE_2D, T.ramp); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RAMP_W, RAMP_ROWS, gl.RGBA, gl.UNSIGNED_BYTE, vfx.rampData()); gl.bindTexture(gl.TEXTURE_2D, null); }
+      if (!atlasLoaded && (vfx.atlasReady || vfx.counts.live > 0)) {
+        const data = vfx.atlasData();
+        if (data) {
+          bindDataTexture(gl, T.atlas);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ATLAS, ATLAS, gl.RGBA, gl.UNSIGNED_BYTE, data);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          atlasLoaded = true;
+        }
+      }
+      if (rampRev !== vfx.rampRev) {
+        bindDataTexture(gl, T.ramp);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RAMP_W, RAMP_ROWS, gl.RGBA, gl.UNSIGNED_BYTE, vfx.rampData());
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        rampRev = vfx.rampRev;
+      }
       packed = vfx.pack();
       const n = packed.nUnder + packed.nLow + packed.nHigh;
       if (n > 0) { gl.bindBuffer(gl.ARRAY_BUFFER, spV.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, packed.sp, 0, n * SP_FL); }
@@ -965,10 +997,11 @@ float fSolid(float a){ return smoothstep(0.4, 0.8, a); }
 // 离脚底的相对高度（0 = 脚底，1 = 头顶）；头部遮罩（脸上不放状态效果）
 float bHy(vec2 P){ return uStatGeo.y > 0.0 ? (uStatGeo.x - P.y) / uStatGeo.y : 0.5; }
 float bHeadOff(vec2 P){ float r = uStatGeo.y*0.2; return uStatGeo.y > 0.0 ? smoothstep(r*0.8, r*1.2, length(P - uStatGeo.zw)) : 1.0; }
-// 剪影内缘（离边 px 以内的实心像素）
+// 剪影内缘（离边 px 以内的实心像素）：按实心阈值取剪影——原始 α 判会在半透明门扇 / 帷幕上、抗锯齿边上也画一圈（burn_edges 量到衡 1199 px 出剪影）
 float innerRim(float a0, float px){
-  float aIn = min(min(tap(vec2(px, 0.0)).a, tap(vec2(-px, 0.0)).a), min(tap(vec2(0.0, px)).a, tap(vec2(0.0, -px)).a));
-  return step(0.3, clamp(a0 - aIn, 0.0, 1.0));
+  float aIn = min(min(fSolid(tap(vec2(px, 0.0)).a), fSolid(tap(vec2(-px, 0.0)).a)), min(fSolid(tap(vec2(0.0, px)).a), fSolid(tap(vec2(0.0, -px)).a)));
+  float s0 = fSolid(a0);
+  return step(0.3, clamp(s0 - aIn, 0.0, 1.0)) * s0;
 }
 float burnTop(){ return 0.3 + 0.5*max(uStat.x, 0.35*uStat.y) + 0.15*uStat.y; }   // 热往上爬多高（相对身高；层数越高越高，引燃那一下窜高）
 vec4 burnFx(vec2 P, float a0){
@@ -1009,10 +1042,10 @@ vec4 statusFx(vec2 P, float a0){
   }
   if (vulnOn > 0.5) {                                                                // 易伤：上半身外缘内侧一线冷紫光，从上往下淡（和灼烧的"从下往上"反向），头部不画
     float hy = bHy(P);
-    float up = smoothstep(0.25, 0.6, hy) * bHeadOff(P);
-    float rim = innerRim(a0, 2.5*uStatPx) * up;
-    float va = rim * (0.7 + 0.2*sin(uStatT*2.6));
-    o.rgb += uVulnCol * va; o.a += va*0.55;
+    float up = smoothstep(0.22, 0.55, hy) * bHeadOff(P);
+    float rim = innerRim(a0, 3.5*uStatPx) * up;
+    float va = rim * (0.95 + 0.15*sin(uStatT*2.6));
+    o.rgb += mix(uVulnCol, vec3(1.0), 0.2) * va; o.a += va*0.8;
   }
   return o;
 }`;

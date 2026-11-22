@@ -8,7 +8,7 @@
  *   ③ 战斗：node 侧用自动通关的同一个决策（tools/autoplay/brain.mjs battleDecide）逐条 dispatch 打到结束（speed 0）；
  *      打输了就改走 flow.battleWon 的假战果继续查奖励（只验界面，不验难度）
  *   ④ 奖励：先星匣（标题"星匣 · 星蚀之夜"）→ 再卡牌（标题"星蚀之夜胜利 · 稀有卡三选一"，两人的选项都是稀有）
- *   ⑤ ？事件「蚀光裂隙」：事件屏的纹章位是星蚀图标、三个选项按钮点得到、整页不滚动
+ *   ⑤ ？事件「蚀光裂隙」：事件插画加载、三个选项按钮点得到、整页不滚动
  *   ⑥ 全程 __errors 为空
  * 截图：work/shots/anomaly_<W>x<H>_*.png（看完即可）。 */
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hoverSel, hitPoint } from './battle_lib.mjs';
@@ -135,8 +135,16 @@ export default async function (page, c) {
   });
   check(`${TAG} 蚀光裂隙：事件屏`, await waitScreen(page, 'event', 8000), await scr(page));
   await page.waitForTimeout(450);
-  const ev = await page.evaluate(() => ({ emb: !!document.querySelector('.rn-ev-art .si-n-eclipse, .rn-ev-art [class*="n-eclipse"]'), txt: (document.getElementById('rn-scr') || document.body).textContent }));
-  check(`${TAG} 蚀光裂隙：纹章位是星蚀图标`, ev.emb, ev.emb);
+  const ev = await page.evaluate(async () => {
+    const img = document.querySelector('[data-ts="runEvArt"] img');
+    const { eventArt } = await import('/src/run/ui/event_art.js');
+    if (img) await img.decode();
+    return {
+      art: !!img && img.naturalWidth > 0 && img.src === new URL(eventArt(15), document.baseURI).href,
+      txt: (document.getElementById('rn-scr') || document.body).textContent,
+    };
+  });
+  check(`${TAG} 蚀光裂隙：已加载对应的事件插画`, ev.art, ev.art);
   check(`${TAG} 蚀光裂隙：三个选项写清（挑战 / 撬蚀晶 / 离开）`, /下去挑战/.test(ev.txt) && /只撬一块蚀晶/.test(ev.txt) && /离开/.test(ev.txt) && /稀有卡三选一/.test(ev.txt), ev.txt.slice(0, 200));
   const btns = await page.evaluate(() => [...document.querySelectorAll('#rn-scr [data-act]')].filter((b) => /^(A|B|C)$/.test(b.dataset.arg || '') || /evOpt|evPick|evVote/.test(b.dataset.act)).map((b) => `[data-act="${b.dataset.act}"][data-arg="${b.dataset.arg}"]`));
   let reach = 0;

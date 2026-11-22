@@ -76,7 +76,7 @@ section("首领池：boss2 = 衡 / 环暮 / 千灯");
   // 三位同档：阶段一总生命 300（× hpMult 1.4）、阶段二 250、合体技 = 250 × 22% = 55、第二幕起各付 1 能量
   for (const [id, body] of [["B2b", "huanmu"], ["B2c", "qiandeng"]]) {
     const S = mk(id).state, e = boss(S, body);
-    ok(e.maxHp === Math.round(ENEMIES[body].hp[0] * 1.4 * (RULES.actHp ? RULES.actHp[2] : 1)), `${id} 阶段一生命 = 基础 × hpMult 1.4 × 第二幕倍率（v1.8 actHp）`, e.maxHp);
+    ok(e.maxHp === Math.round(ENEMIES[body].hp[0] * (RULES.hpMult * (RULES.actHp?.[2] || 1))), `${id} 阶段一生命 = 基础 × hpMult 1.4 × 第二幕倍率（v1.8 actHp）`, e.maxHp);
     const S2 = p2State(id), e2 = boss(S2, body);
     ok(e2.maxHp === Math.round(ENEMIES[body].phase2.hp * 1.4 * (RULES.actHp ? RULES.actHp[2] : 1)) && e2.phase === 2, `${id} 阶段二生命 = 基础 × 1.4 × 第二幕倍率`, [e2.maxHp, e2.phase]);
     const c = ENEMIES[body].constellation.combo;

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { scene, PLAN, ECLS } from '../../layout.js';
 import { UI, EV } from '../../contracts.js';
 import { formation, lookOf } from '../formation.js';
-import { gazePlan, intentNumber, lungeOffset, bend } from '../geom.js';
+import { gazePlan, intentKey, intentNumber, lungeOffset, bend } from '../geom.js';
 import { createStage } from '../index.js';
 import { makeDoc, findAll, byAttr, one } from './domstub.mjs';
 
@@ -153,6 +153,12 @@ test('凝视线绕开别的敌人的意图牌：点名 / 横扫 / "？"分叉的
 test('意图数字与前冲落点', () => {
   assert.equal(intentNumber({ dmg: 9, hits: 1 }), '9');
   assert.equal(intentNumber({ dmg: 3, hits: 2 }), '3×2');
+  const ice = { dmg: 3, hits: 2, target: 'both', iceDamage: [0, 4] };
+  assert.equal(intentNumber(ice), '0/4');
+  assert.equal(intentNumber({ ...ice, iceDamage: [0, 0] }), '0');
+  assert.equal(intentNumber({ ...ice, target: 'p2', iceDamage: [3] }), '3');
+  assert.notEqual(intentKey(ice, true), intentKey({ ...ice, iceDamage: [2, 4] }, true));
+  assert.notEqual(intentKey({ kind: 'none' }, true), intentKey({ kind: 'none', frozen: true }, true));
   assert.equal(intentNumber({ block: 6 }), '6');
   assert.equal(intentNumber({ kind: 'buff' }), '');
   const ef = formation([E('e1', 'jelly')], SC1).get('e1').fig;

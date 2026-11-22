@@ -29,7 +29,7 @@ export const TIER_KEYS = Object.freeze(Object.keys(TIER));
 for (const k of TIER_KEYS) if (!RARITY[k]) throw new Error('vfx TIER 键不在 RARITY 里：' + k);
 
 /** 角色 → 缺省主题。 */
-export const THEME_OF = Object.freeze({ lutia: 'star', gunner: 'fire', nova: 'astro', colorless: 'neutral', duo: 'duo', token: 'neutral', curse: 'none', status: 'neutral', any: 'auto' });
+export const THEME_OF = Object.freeze({ lutia: 'star', gunner: 'fire', nova: 'astro', rin: 'ice', colorless: 'neutral', duo: 'duo', token: 'neutral', curse: 'none', status: 'neutral', any: 'auto' });
 
 /* ───────── 配方表 ───────── */
 const SPEC = {
@@ -53,6 +53,13 @@ const SPEC = {
   stepUp: 'cast: dial | block: shield',
   haloCounter: 'cast: thornRing | block: shield',
   shieldBash: 'hit: bash+glint',
+  starOath: 'cast: trapSet | flip: trapFlip+halo | block: shield',
+  shieldBurst: 'cast: halo | aoe: ringSweep | hit: bash',
+  toothForTooth: 'cast: thornRing+dial',
+  rockHeart: 'cast: cast | block: shield',
+  starEdge: 'cast: aura+risingBlades | mark: fly',
+  markChamber: 'cast: cylinder+scopeSelf | mark: fly',
+  dawnPact: 'cast: trapSet | flip: trapFlip+mote',
   starThorn: 'cast: trapSet | flip: trapFlip+thornRing',
   inspire: 'cast: cast+mote | block: shield',
   gatherStar: 'cast: gather | block: shield',
@@ -143,6 +150,57 @@ const SPEC = {
   standGround: 'cast: cylinder+scopeSelf',
   gunForest: 'cast: gunFlame+forestRite@2',   // 枪林（稀有专属展开：身前竖起七支枪管依次开火）
   sunWind: 'cast: heatWave@1 | aoe: barrage | hit: consume+flameHit | status: ignite',
+
+  /* 凛：碎冰用细斩与棱光，重剑用宽月弧，霜铠用收束的盾环。仅在对应结算节拍出招。 */
+  coldEdge: 'hit: slash+glint | mark: fall',
+  iceCleave: 'hit: slash+glint | det: shatter',
+  cleaveMountain: 'hit: crescent(size=1.35)+glint',
+  frostGuard: 'cast: gather | block: shield',
+  iai: 'cast: trapSet | flip: trapFlip | hit: frostBlade(size=1.1)',
+  frostFlurry: 'hit: pierce+glint | final: stardust@1',
+  rimeTide: 'cast: ringSweep | block: halo',
+  rimeCut: 'hit: slash+stardust',
+  coldWake: 'cast: glint+mote',
+  shatter: 'hit: pierce+glint | final: stardust',
+  glacierBlade: 'hit: slash+glint | final: crescent@1',
+  frostVine: 'cast: spread+mote | block: halo',
+  rimeSight: 'cast: gather+glint',
+  iceLock: 'cast: gather+thornRing',
+  frostHeart: 'cast: aura+glint',
+  winterComing: 'cast: aura+spread+stardust',
+  thousandFrost: 'aoe: ringSweep | hit: slash+glint | final: stardust',
+  glacierFall: 'aoe: spread | hit: pierce+glint | final: meteor@2',
+  whiteSilence: 'cast: aura+halo+stardust',
+  swordRest: 'cast: gather | block: shield',
+  fullArc: 'hit: crescent+glint',
+  stillBreath: 'cast: gather+glint | block: shield',
+  sunderPeak: 'hit: slash(size=1.4)+crescent',
+  crescent: 'cast: trapSet | flip: trapFlip | hit: frostBlade',
+  whetEdge: 'cast: glint | hit: slash',
+  drawBlade: 'cast: risingBlades+glint',
+  chargeSlash: 'cast: trapSet | flip: trapFlip | hit: frostBlade(size=1.4)',
+  stillWater: 'cast: aura+gather',
+  winterSever: 'hit: crescent(size=1.5)+glint | final: pierce',
+  snowHorizon: 'hit: crescent+slash | final: stardust',
+  moonReservoir: 'cast: gather+halo | block: shield',
+  frostPlate: 'cast: gather | block: halo',
+  guardPartner: 'cast: mote+halo | block: shield',
+  iceParry: 'hit: slash+glint | final: halo',
+  rimeShell: 'cast: aura+thornRing',
+  iceVest: 'cast: halo+gather',
+  iceRampart: 'cast: aura+shield',
+  armorBloom: 'aoe: ringSweep | hit: pierce+glint | final: stardust',
+  mirrorWall: 'cast: aura+halo+thornRing',
+  whiteFortress: 'cast: ringSweep | block: shield',
+  frostMark: 'hit: slash+glint | mark: fly',
+  iceSpur: 'hit: pierce+glint | mark: fall',
+  coldLight: 'hit: slash+glint | final: stardust@1',
+  breakIce: 'hit: crescent+glint | det: shatter',
+  unsealOne: 'cast: gather+halo',
+  coldOpening: 'hit: pierce+slash',
+  silentNight: 'cast: gather+mote | block: halo',
+  threeRings: 'cast: aura+thornRing+gather',
+  starfallIce: 'aoe: spread | hit: slash+glint | mark: fall | final: stardust@2',
 
   /* —— 诺瓦（暂用无色主题；本次闭环不出场） —— */
   stargaze: 'cast: cast | mark: fall',

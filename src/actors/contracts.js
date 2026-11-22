@@ -14,7 +14,7 @@
 
 /** 原型的演员 id = assets/actors/<id>/ 目录名。敌人 id = core 敌人 key = stage ENEMY_LOOK 的 shape 键。 */
 export const ACTOR_IDS = Object.freeze({
-  heroes: Object.freeze(['gunner', 'lutia']),
+  heroes: Object.freeze(['gunner', 'lutia', 'rin']),
   enemies: Object.freeze(['crystal', 'stalker', 'spore']),
 });
 

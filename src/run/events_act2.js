@@ -3,6 +3,8 @@
  * id：第二幕 201–211，伏击 220（第一幕占 1–14、20）。台词按"当前这一对"现取：露缇亚沉稳认真、菲尔活泼傲娇（"本小姐"）、诺瓦清冷。
  * 层窗口（§4）：前段 2–5、后段 5–9、通用 2–9；本幕的地貌：1–3 外城阶地 / 干河床，4–5 灯市街区，7–9 上城阶台 / 改建遗迹。 */
 
+import { RIN_EVENTS } from './rin_events.js';
+
 /** 第二幕事件固定给的遗物（core 有同 key 就用 core 的文案和效果）。 */
 export const EVENT_RELICS_2 = Object.freeze({
   sorenKey: { key: 'sorenKey', name: '索伦的发条钥匙', res: true, rarity: 'common', text: '每场战斗第 1 回合，两人各获得 4 格挡' },
@@ -12,6 +14,7 @@ export const EVENT_RELICS_2 = Object.freeze({
 });
 
 export const EVENTS_2 = [
+  RIN_EVENTS.lamp,
   { id: 201, act: 2, name: '长暮祭的灯谜', loc: '灯市街区', st: 'secret', secret: 'same', cols: [2, 5], w: 10,
     text: '长暮祭前夜，灯谜摊主把三盏灯推到你们面前："各提一盏，不许商量。提到同一盏，谜底就归你们。"',
     talk: { lutia: '……我想，你会提那一盏。', gunner: '灯谜？本小姐一眼就看穿了！', nova: '谜面不难。难的是猜你。' },

@@ -1,0 +1,70 @@
+// 角色_凛_v1 的定稿牌与各层过渡牌。统一交给 cards.js 的 def 冻结、派生关键词。
+export function rinCards(def) {
+  const cards = {};
+  const add = (id, name, type, cost, rarity, pool, route, effects, up) => {
+    const target = effects.aoe ? 'allEnemies' : type === 'attack' ? 'enemy' : type === 'trap' ? 'player' : 'self';
+    const art = type === 'attack' ? 'starMark' : type === 'trap' ? 'guardStar' : 'defend';
+    cards[id] = def({ id, name, char: 'rin', type, cost, rarity, pool, route, starter: !pool,
+      target, art, fx: type === 'attack' ? 'slash' : 'cast', ...effects, ...effects.power, up: { ...up, ...up.power } });
+  };
+  const A = 'attack', S = 'skill', T = 'trap', P = 'power';
+  const C = 'common', U = 'uncommon', R = 'rare';
+  add('coldEdge', '寒锋', A, 1, C, null, null, { dmg: 5, mark: 2 }, { dmg: 7, frost: 2 });
+  add('iceCleave', '断冰', A, 1, C, null, null, { dmg: 6, det: 3 }, { dmg: 8, detFrost: 2 });
+  add('cleaveMountain', '劈山', A, 2, C, null, null, { dmg: 12 }, { dmg: 15, retain: true });
+  add('frostGuard', '凝霜护体', S, 1, C, null, null, { block: 5, armor: 1, signature: true }, { block: 7, armor: 2, keepArmor: true });
+  add('iai', '横剑反击', T, 1, C, null, null, { trap: { when: 'attacked', dmg: 6, armor: 2, dawn: { armor: 2, block: 3 } } },
+    { trap: { when: 'attacked', dmg: 8, armor: 2, both: true, dawn: { armor: 2, block: 3 } } });
+
+  add('frostFlurry', '霜屑连斩', A, 1, C, 'T0', 'R1', { dmg: 4, hits: 2, frostHit: 1 }, { hits: 3 });
+  add('rimeTide', '寒潮', S, 1, C, 'T0', 'R1', { block: 6, frostAll: 2 }, { frostAll: 3, frostCap: 1 });
+  add('rimeCut', '雪切', A, 1, C, 'T0', 'R1', { dmg: 7, frost: 2 }, { dmg: 10, frost: 3 });
+  add('coldWake', '寒流', S, 1, U, 'T0', 'R1', { target: 'enemy', frost: 3, draw: 1 }, { frost: 4, block: 3 });
+  add('shatter', '碎冰', A, 1, C, 'T1a', 'R1', { dmg: 5, shatter: 2, shatterBlock: 1 }, { dmg: 8, retain: true });
+  add('glacierBlade', '积霜之刃', A, 1, C, 'T1a', 'R1', { dmg: 7, frost: 2, growFrost: 1 }, { dmg: 4, hits: 2, frost: 0, frostHit: 2 });
+  add('frostVine', '霜蔓', S, 1, U, 'T1a', 'R1', { target: 'enemy', spreadFrost: true, block: 4, draw: 1 }, { draw: 2 });
+  add('rimeSight', '寒眸', S, 0, U, 'T1a', 'R1', { findFrost: 1, retain: true }, { findFrost: 2 });
+  add('iceLock', '凝冰锁', S, 1, U, 'T1b', 'R1', { target: 'enemy', frost: 4, freezeEase: 2, draw: 1, signature: true }, { cost: 0 });
+  add('frostHeart', '寒心', P, 1, U, 'T1b', 'R1', { power: { onFreeze: 1 } }, { cost: 0 });
+  add('winterComing', '凛冬将至', P, 1, R, 'T2', 'R1', { power: { frostLimit: 4, frostSpill: 2 } }, { cost: 0 });
+  add('thousandFrost', '千霜葬', A, 2, R, 'T2', 'R1', { dmg: 9, aoe: true, shatter: 3, frozenShatter: true }, { frost: 3 });
+  add('glacierFall', '冰原坠雪', A, 2, R, 'T3', 'R1', { dmg: 8, aoe: true, frost: 4 }, { dmg: 11, frost: 5 });
+  add('whiteSilence', '雪国无声', P, 2, R, 'T3', 'R1', { power: { frostLimit: 3, frostSpill: 2 } }, { cost: 1 });
+
+  add('swordRest', '纳剑', S, 1, U, 'T0', 'R2', { block: 8, draw: 1 }, { block: 11 });
+  add('fullArc', '斩月', A, 2, C, 'T0', 'R2', { dmg: 15 }, { dmg: 19, retain: true });
+  add('stillBreath', '屏息', S, 1, C, 'T1a', 'R2', { block: 5, edge: 2 }, { edge: 3, retain: true });
+  add('sunderPeak', '断岳', A, 2, C, 'T1a', 'R2', { dmg: 10, heavy: 4 }, { dmg: 13, halfEdge: true });
+  add('crescent', '残月架势', T, 1, C, 'T1a', 'R2', { trap: { when: 'attacked', dmg: 7, edge: 1, dawn: { edge: 2, block: 4 } } },
+    { trap: { when: 'attacked', dmg: 9, edge: 1, both: true, dawn: { edge: 2, block: 4 } } });
+  add('whetEdge', '磨锋', A, 1, C, 'T1a', 'R2', { dmg: 8, grow: { n: 3, cap: 12 } }, { dmg: 5, hits: 2 });
+  add('drawBlade', '拔刀', S, 0, U, 'T1a', 'R2', { findHeavy: 1, retain: true }, { edge: 1 });
+  add('chargeSlash', '蓄力斩·霜月', T, 2, U, 'T1b', 'R2', { signature: true, trap: { when: 'dawn', dawn: { iceSlash: 16, heavy: 3 } } },
+    { trap: { when: 'dawn', dawn: { iceSlash: 20, heavy: 3, edgeCap: 2 } } });
+  add('stillWater', '止水', P, 1, U, 'T1b', 'R2', { power: { quietEdge: 2 } }, { cost: 0 });
+  add('winterSever', '凛冬一断', A, 3, R, 'T2', 'R2', { dmg: 14, heavy: 4, killEnergy: 2 }, { dmg: 18, edgeCap: 2 });
+  add('snowHorizon', '雪际一线', A, 2, R, 'T3', 'R2', { dmg: 13, heavy: 5 }, { dmg: 18, retain: true });
+  add('moonReservoir', '映月', S, 1, R, 'T3', 'R2', { block: 8, edge: 3, draw: 1 }, { edge: 4, block: 10 });
+
+  add('frostPlate', '凝甲', S, 1, C, 'T0', 'R3', { block: 4, armor: 4 }, { armorAlly: 2 });
+  add('guardPartner', '霜护同袍', S, 1, C, 'T0', 'R3', { block: 3, armor: 3, armorAlly: 3 }, { armor: 4, armorAlly: 4, retain: true });
+  add('iceParry', '折霜', A, 1, C, 'T0', 'R3', { dmg: 7, armor: 2 }, { dmg: 9, armor: 3 });
+  add('rimeShell', '冰壳反照', P, 1, U, 'T1a', 'R3', { power: { reflectFrost: 3 }, signature: true }, { cost: 0 });
+  add('iceVest', '冰衣', S, 1, U, 'T1a', 'R3', { armor: 4, keepArmor: true }, { armor: 5, draw: 1 });
+  add('iceRampart', '冰垣', P, 1, U, 'T1b', 'R3', { armor: 3, power: { armorLimit: 3, armorDraw: 1 } }, { cost: 0 });
+  add('armorBloom', '碎铠·冰華', A, 2, R, 'T2', 'R3', { dmg: 6, aoe: true, armorBurst: 4 }, { retain: true });
+  add('mirrorWall', '霜镜之壁', P, 2, R, 'T3', 'R3', { armor: 3, power: { armorLimit: 3, reflectFrost: 2 } }, { cost: 1 });
+  add('whiteFortress', '白雪孤城', S, 2, U, 'T3', 'R3', { blockBoth: 8, armor: 3, armorAlly: 3 }, { blockBoth: 11, retain: true });
+
+  add('frostMark', '霜纹标记', A, 1, C, 'T0', null, { dmg: 6, mark: 2, frost: 1 }, { dmg: 8, frost: 2 });
+  add('iceSpur', '冰棱刺', A, 1, C, 'T0', null, { dmg: 5, hits: 2, mark: 1 }, { markHit: 1, mark: 1 });
+  add('coldLight', '寒光', A, 1, C, 'T0', null, { dmg: 7, plusIfPartnerMark: 3 }, { dmg: 9, plusIfPartnerMark: 5 });
+  add('breakIce', '破冰斩', A, 2, U, 'T1a', null, { dmg: 9, det: 5 }, { dmg: 13, retain: true });
+  add('unsealOne', '一环解封', S, 0, C, 'T1b', null, { unseal: 3, allCaps: 1, draw: 1 }, { allCaps: 2 });
+  add('coldOpening', '趁寒', A, 1, U, 'T2', null, { dmg: 9, linkFrost: 2, draw: 1 }, { dmg: 12, linkFrost: 3 });
+  add('silentNight', '长夜', S, 1, U, 'T2', null, { blockBoth: 7, draw: 1 }, { blockBoth: 9, draw: 2 });
+  add('threeRings', '三环尽解', P, 1, R, 'T3', null, { power: { allLimits: 3, noIceDecay: 1, iceBacklash: 2 } },
+    { power: { allLimits: 3, noIceDecay: 1, iceBacklash: 1 } });
+  add('starfallIce', '星落霜庭', A, 2, R, 'T3', null, { dmg: 9, aoe: true, mark: 2 }, { dmg: 12, mark: 3 });
+  return cards;
+}

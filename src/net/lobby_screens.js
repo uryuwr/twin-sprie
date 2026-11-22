@@ -157,12 +157,13 @@ const lanSelect = {
       const why = N.session.lobbyPick(k);
       if (why) A.toast(why, true);
     },
+    rinPast(A) { if (A.net?.role === 'host') sel.act.rinPast(A); },
     ascDown(A) { if (A.net && A.net.role === 'host') sel.act.ascDown(A); },   // 进阶只由主机选（局外成长岗 2026-11-21）
     ascUp(A) { if (A.net && A.net.role === 'host') sel.act.ascUp(A); },
     startRun(A) {
       const N = A.net;
       if (!N || N.role !== 'host') { A.toast('等主机点出发', true); return; }
-      const why = N.session.startRun({ asc: pickedAsc(A) });
+      const why = N.session.startRun({ asc: pickedAsc(A), rinMended: !!A.menu.rinMended });
       if (why) A.toast(why, true);
     },
   },

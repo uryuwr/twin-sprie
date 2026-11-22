@@ -62,6 +62,10 @@
 :where(.ts-hud-ic-none, .ts-hud-ic-unknown) { color: var(--text-on-indigo-dim); }
 /* 闭环 v1.2：灼烧用警示暖色（沿用 --danger）；挺身 / 反击按增益；直取按攻击；转轮 / 输送按金色 */
 :where(.ts-hud-ic-burn, .ts-hud-ic-fixedAim) { color: var(--danger); }
+:where(.ts-hud-ic-frostWound, .ts-hud-ic-frozen) { color: var(--fx-foe-frost); }
+:where(.ts-hud-ic-iceCrack) { color: var(--debuff); }
+:where(.ts-hud-ic-armor) { color: var(--block); }
+:where(.ts-hud-ic-edge) { color: var(--gold-bright); }
 :where(.ts-hud-ic-taunt, .ts-hud-ic-thorns) { color: var(--buff); }
 :where(.ts-hud-ic-ammo, .ts-hud-ic-transfer) { color: var(--gold-bright); }
 /* 首领星位盘（星座与合体技岗）：压制 / 星座减半 / 星位盘按金色；日夜交错按攻击；天平 / 孤秤按增益 */

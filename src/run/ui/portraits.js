@@ -5,6 +5,7 @@ const u = (f) => new URL(`../../../assets/ui/select/${f}.webp`, import.meta.url)
 export const PORTRAIT = Object.freeze({
   lutia: Object.freeze({ card: u('lutia_card'), bust: u('lutia_bust') }),
   gunner: Object.freeze({ card: u('gunner_card'), bust: u('gunner_bust') }),
+  rin: Object.freeze({ card: u('rin_card'), bust: u('rin_bust') }),
   nova: Object.freeze({ card: u('nova_card'), bust: null }),
   wind: Object.freeze({ card: null, bust: null }),
 });

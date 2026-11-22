@@ -9,6 +9,9 @@
 .cst-L1 { --cst: var(--cst-L1); }
 .cst-L2 { --cst: var(--cst-L2); }
 .cst-L3 { --cst: var(--cst-L3); }
+.cst-R1 { --cst: var(--cst-R1); }
+.cst-R2 { --cst: var(--cst-R2); }
+.cst-R3 { --cst: var(--cst-R3); }
 .cst-G1 { --cst: var(--cst-G1); }
 .cst-G2 { --cst: var(--cst-G2); }
 .cst-G3 { --cst: var(--cst-G3); }

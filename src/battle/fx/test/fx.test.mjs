@@ -537,6 +537,13 @@ await (async () => {
     env.advance(2500); await flushMicro();
   }
 
+  {
+    await fx.play({ type: 'thornsHit', pid: 'p1', eid: 'e1', dmg: 5 }, vm);
+    const label = layer.children.find((c) => /is-label/.test(c.className) && [...c.children].some((s) => s.textContent === '荆棘回刺'));
+    check(!!label, '反击时在出手者身旁标出荆棘回刺');
+    env.advance(2500); await flushMicro();
+  }
+
   // v1.8 迎击：对撞点跳"迎击 −N"（格挡色），节拍 220 ms
   {
     const p = fx.play({ type: 'intercept', pid: 'p2', eid: 'e1', dmg: 5 }, vm);

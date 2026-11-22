@@ -19,9 +19,10 @@ export default async function (page) {
     }, !!process.env.CONTROL);
     let ready = -1, f0 = 0;
     for (let i = 0; i < 80; i++) {
-      const v = await page.evaluate(() => ({ r: window.__tsStage.vfx.atlasReady, f: window.__tsStage.stats().frames }));
+      // 每次轮询都把状态重挂一次：战斗的特效视图会按真实状态（e1 本来没状态）同步回去，hasStatus() 只认正在显示的状态
+      const v = await page.evaluate(() => { const g = window.__tsStage, ref = window.__ap.ref; if (ref && !g.vfx.atlasReady) g.vfx.setUnit(ref, { burn: 3, vuln: 2 }); return { r: g.vfx.atlasReady, f: g.stats().frames }; });
       if (v.r) { ready = Date.now() - t0; f0 = v.f; break; }
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(30);
     }
     await page.waitForTimeout(800);
     const after = await page.evaluate(() => {

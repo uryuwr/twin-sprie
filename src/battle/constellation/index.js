@@ -2,7 +2,7 @@
  * createConstView(opts?) → ViewModule { mount, update, play, destroy, stats }，排在 fx 之后、cutin 之前（cutin 自己认 comboFire 放双人切入）。
  *   世界层：统一渲染时由全局舞台的 'over' 世界层画星位与连线（board_layer.js）；没有全局舞台（?render=legacy / 无 WebGL2 / node 桩）时
  *           用同一份几何画一层 SVG 兜底。星位下方的费用字（1 / 2 / 攻 / 技 / 爆）是 DOM（世界层 #ts-world 里，随震屏）。
- *   界面层：右上角星位盘面板（盘名、连星进度、每个连星的效果、合体技按钮与两人确认状态）。
+ *   界面层：星盘左边的合体配方卡，盘名悬停可查各图形的效果，按钮沿用双人确认。
  *   预览：本机选中的牌 → 静态虚线环标出会点亮的星位；已指向目标时用精确预览（selectors.starPreview，空闲时才算），
  *         没指向时用不看目标的提示（selectors.starHint）；这张牌会连成的连星，连线变成金色虚线。
  * 发出：ctx.dispatch({type:'combo', pid, on})。热座（一人操控两名角色）点一下替两人都按下；局域网只按本机，另一人的按下状态从规则状态读。
@@ -11,6 +11,7 @@ import { EV_EXTRA } from '../../core/index.js';
 import { REJECT_TEXT } from '../contracts.js';
 import { getGlobalStage } from '../../render/index.js';
 import { createBoardLayer } from './board_layer.js';
+import { createRecipeCard } from './recipe_card.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** 面板位置（设计坐标；A 布局搭档面板永远在左上，右上空着）。 */
@@ -53,6 +54,7 @@ export function createConstView(opts) {
   const setAttr = (el, a, v) => put(el, '@' + a, v, () => { if (v == null) el.removeAttribute(a); else el.setAttribute(a, v); });
   const setStyle = (el, p, v) => put(el, 's' + p, v, () => { el.style[p] = v; });
   let boardK = '', geoK = '', pvK = '', geo = null, view = null, lastVm = null;
+  let recipe, recipeState = null, recipeData = null, recipeDirty = true, recipeSeat = '', panelX = PANEL.x, offLunge;
   let cols = { p1: [0.5, 0.88, 0.94], p2: [0.94, 0.7, 0.35], gold: [0.91, 0.79, 0.5], dim: [0.85, 0.86, 0.9], blk: [0.78, 0.5, 0.82] };
 
   function el(tag, cls, parent) { const e = doc.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
@@ -79,6 +81,8 @@ export function createConstView(opts) {
     pTitle = el('span', 'ts-const-title', head);
     pProg = el('span', 'ts-const-prog', head);
     pList = el('div', 'ts-const-list', panel);
+    recipe = createRecipeCard(panel);
+    offLunge = c.on?.('stage:lunge', fadeForLunge);
     pKind = el('div', 'ts-const-kind', panel);   // v1.8：配色条 + 现在会放的招式 + 换招提示
     pKind.setAttribute('data-ts', 'comboKind');
     // 配色条（局内 UI 岗 2026-11-22 按 v2 重排）：两人各一段 = 名字（识别色）+ 识别色星点（不用字符当图标）；下面一行"现在会放 · 招式名"，再一行换招提示
@@ -92,7 +96,7 @@ export function createConstView(opts) {
     pSub = el('div', 'ts-const-sub', panel);
     pBtn.addEventListener('click', onCombo);
     // 悬停盘名：先一张三步图示（出牌点亮 → 连成连星 → 两人都按），再两条关键词（局内查看岗 2026-11-21，制作人 #16）
-    head.addEventListener('pointerenter', () => { const t = ctx.services && ctx.services.tip; if (t) t.show({ x: PANEL.x, y: PANEL.y, w: PANEL.w, h: 30 }, null, { lines: helpLines() }); });
+    head.addEventListener('pointerenter', () => { const t = ctx.services && ctx.services.tip; if (t) t.show({ x: panelX, y: recipeData ? 150 : PANEL.y, w: recipeData ? 504 : PANEL.w, h: 30 }, null, { lines: helpLines() }); });
     head.addEventListener('pointerleave', () => { const t = ctx.services && ctx.services.tip; if (t) t.hide(); });
     try { gs = getGlobalStage ? getGlobalStage() : null; } catch (e) { gs = null; }
     if (gs && gs.addLayer) {
@@ -100,10 +104,18 @@ export function createConstView(opts) {
     }
   }
   function report(e) { if (ctx && ctx.report) ctx.report('constellation', e); }
-  /** 星位盘的悬停说明：图示一行 + 星位盘 / 合体技两条关键词（文案只来自 core 的关键词表）。 */
+  /** 星位盘的悬停说明同时保留每种连星的效果和本回合限制。 */
   function helpLines() {
     const kw = (k) => { const f = ctx.rules && ctx.rules.keyword; const r = typeof f === 'function' ? f(k) : null; return { name: r && r.name ? r.name : TERM.board, text: r && r.text ? r.text : '' }; };
-    return [{ name: '', text: HELP_SVG }, kw('constBoard'), kw('combo')];
+    const shapes = (view?.shapes || []).map(sh => ({ name: sh.name + (sh.done ? ' · 已连成' : view.only != null && sh.only ? ' · 本回合指定' : ''), text: sh.text || '' }));
+    return [{ name: '', text: HELP_SVG }, kw('constBoard'), kw('combo'), ...shapes];
+  }
+
+  function fadeForLunge({ box, dx, dy, dur }) {
+    if (!recipeData || !panel.animate || !dur) return;
+    if (box.x + Math.max(0, dx) + box.w <= panelX || box.x + Math.min(0, dx) >= panelX + 504 ||
+        box.y + Math.max(0, dy) + box.h <= 150 || box.y + Math.min(0, dy) >= 150 + panel.offsetHeight) return;
+    panel.animate([{ opacity: 1 }, { opacity: 0.35, offset: 0.2 }, { opacity: 0.35, offset: 0.8 }, { opacity: 1 }], { duration: dur * 2, easing: 'ease-in-out' });
   }
 
   /** 合体按钮：热座替两人按下（另一人已倒下 / 已按下的跳过）；局域网只按本机。再点 = 取消（只取消本机）。 */
@@ -137,17 +149,18 @@ export function createConstView(opts) {
   }
 
   /** 保护区（合体技引导 v2 · Q3）：星位盘（含费用字）+ 首领框 + 头顶意图牌一块，登记给 services.guard；浮窗 / 啾比气泡都不进。值没变不重登。 */
-  let zoneK = '';
+  let zoneK = '', bossLeft = null;
   function guardZone(g, v) {
     const gd = ctx.services && ctx.services.guard;
-    if (!gd) return;
-    if (!g) { if (zoneK) { zoneK = ''; gd.set('constBoard', null); } return; }
+    if (!g) { bossLeft = null; if (zoneK) { zoneK = ''; gd?.set('constBoard', null); } return; }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const add = (ax, ay, bx, by) => { x0 = Math.min(x0, ax); y0 = Math.min(y0, ay); x1 = Math.max(x1, bx); y1 = Math.max(y1, by); };
     for (const st of g.stars) add(st.x - ZONE_PAD, st.y - ZONE_PAD, st.x + ZONE_PAD, st.y + ZONE_PAD);
-    const f = ctx.services.figOf ? ctx.services.figOf(v.eid) : null;
+    const f = ctx.services?.figOf ? ctx.services.figOf(v.eid) : null;
     if (f && f.box) add(f.box.x, Math.min(f.box.y, f.head ? f.head.y - ZONE_INTENT : f.box.y), f.box.x + f.box.w, f.y + 4);
     const k = [x0, y0, x1, y1].map(Math.round).join(',');
+    bossLeft = x0;
+    if (!gd) return;
     if (k === zoneK && gd.has('constBoard')) return;
     zoneK = k;
     gd.set('constBoard', { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) });
@@ -210,7 +223,7 @@ export function createConstView(opts) {
     const v = ctx.rules.constellationView ? ctx.rules.constellationView(vm.state) : null;
     view = v;
     if (!v) {
-      if (boardK) { boardK = ''; geoK = ''; setStyle(world, 'display', 'none'); setStyle(panel, 'display', 'none'); if (layer) layer.set(null); }
+      if (boardK) { boardK = ''; geoK = ''; setStyle(world, 'display', 'none'); setStyle(panel, 'display', 'none'); if (layer) layer.set(null); recipe.reset(); recipeState = recipeData = null; recipeDirty = true; }
       guardZone(null);
       return;
     }
@@ -221,6 +234,17 @@ export function createConstView(opts) {
     const lk = gk + '|' + g.stars.map((s) => (s.hidden ? 'h' : s.blocked ? 'x' : s.lit || '-') + (s.perm ? '*' : '')).join('');
     if (gk !== geoK) { geo = g; geoK = gk; rebuildDom(v); }
     guardZone(g, v);
+    const seat = vm.local + '/' + vm.mode;
+    if (recipeState !== vm.state || recipeDirty || recipeSeat !== seat) {
+      recipeState = vm.state; recipeDirty = false; recipeSeat = seat;
+      recipeData = ctx.rules.comboRecipes?.(vm.state) || null;
+      recipe.update(recipeData, v, vm);
+    }
+    panelX = recipeData ? Math.min(510, (bossLeft ?? 1030) - 516) : PANEL.x;
+    setStyle(panel, 'left', panelX + 'px');
+    setStyle(panel, 'top', (recipeData ? 150 : PANEL.y) + 'px');
+    setStyle(panel, 'width', (recipeData ? 504 : PANEL.w) + 'px');
+    setAttr(panel, 'data-recipe', recipeData ? '' : null);
     if (lk !== boardK) { boardK = lk; geo = g; if (layer) layer.set(g); }
     // DOM 兜底（以及费用字）：亮灭
     g.stars.forEach((s, i) => {
@@ -285,11 +309,12 @@ export function createConstView(opts) {
         put(kPips[q], 'n', n, () => { kPips[q].innerHTML = '<i></i>'.repeat(Math.min(n, 6)) + (n > 6 ? `<em>+${n - 6}</em>` : '') + (n ? '' : '<em>0</em>'); });   // 星点 = 识别色小圆（CSS），超过 6 颗写 +N
       }
       setText(kNow, `现在会放 · ${cv.kindName}`);
+      if (recipeData && (mode === 'ready' || mode === 'partner')) label = `发动 · ${cv.kindName}`;
       const alt = !cv.used && cv.alt && cv.alt.length ? '换招：' + cv.alt.map((a) => `${nm(a.pid)}再点 1 颗 → ${a.name}`).join(' · ') : '';
       setText(kAlt, alt);
-      setStyle(kAlt, 'display', alt ? '' : 'none');
+      setStyle(kAlt, 'display', alt && !recipeData ? '' : 'none');
       setAttr(pKind, 'data-kind', cv.kind);
-      setStyle(pKind, 'display', cv.used ? 'none' : '');
+      setStyle(pKind, 'display', cv.used || (recipeData && !cv.unlocked) ? 'none' : '');
       if (cv.unlocked && !cv.used && cv.holdLeft != null) sub += `\n可保留 ${cv.holdLeft} 回合 · 星障每回合 +${ctx.rules.RULES && ctx.rules.RULES.ward ? ctx.rules.RULES.ward.regrow : 10}%`;
     } else setStyle(pKind, 'display', 'none');
     setAttr(pBtn, 'data-mode', mode);
@@ -300,6 +325,8 @@ export function createConstView(opts) {
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   function play(ev, vm) {
+    recipeDirty = true;  // applyEvent 原地改呈现状态。指针移动触发的 update 则复用上次计算。
+    if (ev.type === 'battleStart' && recipe) recipe.reset();
     if (!mounted || !vm || vm.speed === 0) return;
     const k = 1 / (vm.speed || 1);
     switch (ev.type) {
@@ -346,6 +373,7 @@ export function createConstView(opts) {
 
   function destroy() {
     mounted = false;
+    if (typeof offLunge === 'function') offLunge();
     if (layer) layer.destroy();
     layer = null;
     if (world) world.remove();

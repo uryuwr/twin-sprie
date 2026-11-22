@@ -3,14 +3,15 @@
  *   canPlay cardTargets cardView intentOf statusList incoming trapGuard soulOptions canRevive pile keyword passives trapView
  * 结算类（读规则内部数据，只在空闲时调，此时呈现状态 = 真状态）：check preview */
 import { PIDS, REJECT } from '../battle/contracts.js';
-import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, ammoCapOf, breakAtOf, isCharged } from './engine.js';
+import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, ammoCapOf, breakAtOf, isCharged, checkOf, isCheckMove } from './engine.js';
 import { clone } from './serial.js';
 import { KEYWORDS } from './data/keywords.js';
 import { ENEMIES } from './data/enemies.js';
 import { RELICS } from './data/relics.js';
-import { CARDS } from './data/cards.js';
+import { CARDS, CARDS_UP } from './data/cards.js';
 import { RULES } from './rules.js';
-import { boardView, boardCfg, planLights, chooseSlot, isHidden, comboKindOf } from './constellation.js';
+import { afterIceDefense } from './engine.js';
+import { boardView, boardCfg, planLights, chooseSlot, isHidden, comboKindOf, shapeOk, matchCard } from './constellation.js';
 import { isDetCard } from './data/cards.js';
 import { ITEMS, itemFx } from './data/items.js';   // v1.8 星露
 
@@ -178,11 +179,43 @@ function fallbackText(f, cmp) {
   return '';
 }
 
+const K2 = (cmp, s) => (cmp ? '' : s);
+/** v1.9 伏星开局兑现的文案。 */
+function dawnText(D, cmp) {
+  if (!D) return '';
+  const o = [];
+  if (D.armor) o.push('霜铠 ' + N(D.armor));
+  if (D.edge) o.push('凝锋 ' + N(D.edge));
+  if (D.iceSlash) o.push('最高意图敌人受 ' + N(D.iceSlash) + ' 伤，重斩每层 +' + N(D.heavy));
+  if (D.edgeCap) o.push('本场凝锋上限 +' + N(D.edgeCap));
+  if (D.energy) o.push(`+${N(D.energy)} 能量`);
+  if (D.draw) o.push(`抽 ${N(D.draw)}`);
+  if (D.drawBoth) o.push(cmp ? `两人各抽${N(D.drawBoth)}` : `两人各抽 ${N(D.drawBoth)}`);
+  if (D.block) o.push(cmp ? `格挡${N(D.block)}` : `格挡 ${N(D.block)}`);
+  if (D.blockBoth) o.push(cmp ? `两人各格挡${N(D.blockBoth)}` : `两人各格挡 ${N(D.blockBoth)}`);
+  if (D.thorns) o.push(cmp ? `反击${N(D.thorns)}` : `反击 ${N(D.thorns)}`);
+  if (D.keepBlock) o.push(cmp ? '格挡只减半' : '这回合结束格挡只减半');
+  if (D.load) o.push(cmp ? `装填${N(D.load)}` : `装填 ${N(D.load)}`);
+  if (D.ammoCapUp) o.push(cmp ? `转轮上限+${N(D.ammoCapUp)}` : `本场转轮上限 +${N(D.ammoCapUp)}`);
+  if (D.burnCapUp) o.push(cmp ? `灼烧上限+${N(D.burnCapUp)}` : `本场灼烧上限 +${N(D.burnCapUp)}`);
+  if (D.markCapUp) o.push(cmp ? `星痕上限+${N(D.markCapUp)}` : `本场你的星痕上限 +${N(D.markCapUp)}`);
+  if (D.detBoost) o.push(cmp ? `引爆每层+${N(D.detBoost)}` : `下一次引爆每层 +${N(D.detBoost)}`);
+  if (D.burnLowest) o.push(cmp ? `最低生命敌人灼烧${N(D.burnLowest)}` : `生命最低的敌人灼烧 ${N(D.burnLowest)}`);
+  return o.join('、');
+}
 /* 伏星：卡牌类型行已经写着"伏星"，正文从触发条件写起。"身前角色" = 伏星位所在的角色（盖给谁，就由谁触发 / 给谁效果）；"你" = 盖牌人。
  * "同一目标" = 出手后类伏星：身前角色刚打出的那张攻击牌的目标（全体攻击取第一个存活敌人，关键词浮窗写明）。 */
-function trapText(T, cmp) {
-  const when = TRAP_WHEN[T.when] || '条件满足时';
+function trapText(card, cmp) {
+  const T = card.trap;
+  if (card.id === 'iai') {
+    const guard = `被攻击时反斩来敌${N(T.dmg)}伤，身前霜铠${N(T.armor)}`;
+    const next = TERM('下回合开局：') + dawnText(T.dawn, cmp);
+    return T.both ? TERM('兼得') + '。' + guard + '。' + next : guard + '。未触发则' + next;
+  }
+  const when = cmp && T.when === 'enemyTurn' ? '敌方开局' : TRAP_WHEN[T.when] || '条件满足时';
   const fx = [];
+  if (T.armor) fx.push((cmp ? '霜铠 ' : '身前霜铠 ') + N(T.armor));
+  if (T.edge) fx.push('你凝锋 ' + N(T.edge));
   if (T.redirect) fx.push(cmp ? '改打你' : '这次攻击改打你');
   if (T.block) fx.push(cmp ? `身前+${N(T.block)}格挡` : `身前角色 +${N(T.block)} 格挡`);
   if (T.blockBoth) fx.push(`两人各 +${N(T.blockBoth)} 格挡`);
@@ -193,7 +226,7 @@ function trapText(T, cmp) {
   if (T.burn) fx.push(`攻击者灼烧 ${N(T.burn)}`);
   if (T.shot) fx.push((cmp ? `同一目标受${N(T.shot)}伤害` : `对同一目标造成 ${N(T.shot)} 伤害`) + (T.shotBurn ? (cmp ? `、灼烧${N(T.shotBurn)}` : `、灼烧 ${N(T.shotBurn)}`) : ''));
   else if (T.shotBurn) fx.push(`同一目标灼烧 ${N(T.shotBurn)}`);
-  if (T.snipe) fx.push(cmp ? `意图伤害最高的敌人受${N(T.snipe)}伤害` : `对意图伤害最高的敌人造成 ${N(T.snipe)} 伤害`);
+  if (T.snipe) fx.push(cmp ? `意图伤害最高者受${N(T.snipe)}伤害` : `对意图伤害最高的敌人造成 ${N(T.snipe)} 伤害`);
   if (T.load) fx.push(`你装填 ${N(T.load)}` + (T.spill ? (cmp ? `，满溢每发对同一目标${N(T.spill)}伤害` : `（满溢的每发改为对同一目标造成 ${N(T.spill)} 伤害）`) : ''));
   if (T.thorns) fx.push(cmp ? `反击+${N(T.thorns)}` : `身前角色本回合反击 +${N(T.thorns)}`);
   if (T.markTarget) fx.push(cmp ? `同一目标刻印${N(T.markTarget)}` : `对同一目标刻印 ${N(T.markTarget)}`);
@@ -203,8 +236,9 @@ function trapText(T, cmp) {
     if (T.draw) e.push(`抽 ${N(T.draw)}`);
     fx.push((cmp ? '身前' : '身前角色 ') + e.join('、') + (T.over && T.over.block ? (cmp ? `（已收满改+${N(T.over.block)}格挡）` : `（能量已收满时改为 +${N(T.over.block)} 格挡）`) : ''));
   }
-  const fb = fallbackText(T.fallback, cmp);
-  return `${when}：${fx.join('，')}` + (fb ? `。${TERM('兜底：')}${fb}` : '');
+  const fb = fallbackText(T.fallback, cmp), dw = dawnText(T.dawn, cmp);
+  const head = (T.when === 'never' || T.when === 'dawn') ? '' : (T.both && T.when !== 'enemyTurn' ? TERM('兼得') + '。' : '') + `${when}：${fx.join('，')}`;   // v1.9 兼得：触发了也照样开局兑现（敌方回合开始必定触发的不写）
+  return head + (dw ? (head ? '。' : '') + `${TERM('下回合开局：')}${dw}` + (head && !T.both ? K2(cmp, '（没被触发时）') : '') : '') + (fb ? `。${TERM('兜底：')}${fb}` : '');
 }
 
 /* 卡面只写结果（短句）；规则解释（伏星保留几回合、引爆只认搭档色、回响、灼烧怎么烧、射出怎么算）交给关键词浮窗（KEYWORDS）。 */
@@ -219,7 +253,36 @@ function cardText(c, p, R, cmp) {
   if (c.unplayable) parts.push('不能打出');
   if (c.endInHandHp && !st) parts.push(K(`回合结束时在手：失去 ${N(c.endInHandHp)} 生命`, `回合结束在手：失去${N(c.endInHandHp)}生命`));
   if (c.endInHandClog) parts.push(K(`回合结束时在手：下回合少抽 ${N(c.endInHandClog)}`, `回合结束在手：下回合少抽${N(c.endInHandClog)}`));
-  if (c.trap) parts.push(trapText(c.trap, cmp));
+  if (c.frost) parts.push(each + '冻伤 ' + N(c.frost));
+  if (c.frostHit) parts.push('每段冻伤 ' + N(c.frostHit));
+  if (c.detFrost) parts.push('引爆后冻伤 ' + N(c.detFrost));
+  if (c.linkFrost) parts.push('连携：冻伤 ' + N(c.linkFrost));
+  if (c.frostAll) parts.push('全体冻伤 ' + N(c.frostAll));
+  if (c.growFrost) parts.push('每用一次冻伤 +' + N(c.growFrost) + '，至多 +4');
+  if (c.freezeEase) parts.push('本回合目标冻结线 −' + N(c.freezeEase));
+  if (c.shatter) parts.push('碎冰：每层 +' + N(c.shatter) + ' 伤' + (c.shatterBlock ? '、你得 ' + N(c.shatterBlock) + ' 格挡' : '') + (c.frozenShatter ? '，冻结时加伤翻倍' : ''));
+  if (c.spreadFrost) parts.push('其余敌人各得与目标同层冻伤');
+  if (c.edge) parts.push('凝锋 ' + N(c.edge));
+  if (c.heavy) parts.push('重斩：每层 +' + N(c.heavy) + ' 伤' + (c.halfEdge ? '，保留半数凝锋' : ''));
+  if (c.findHeavy || c.findFrost) parts.push('检索 ' + N(c.findHeavy || c.findFrost) + ' 张' + (c.findHeavy ? '重斩牌' : '冻伤牌'));
+  if (c.armor) parts.push('霜铠 ' + N(c.armor));
+  if (c.armorAlly) parts.push('搭档霜铠 ' + N(c.armorAlly));
+  if (c.keepArmor) parts.push('下回合霜铠不减半');
+  if (c.armorBurst) parts.push('耗尽霜铠：每层全体 +' + N(c.armorBurst) + ' 伤，各冻伤半数层');
+  if (c.killEnergy) parts.push('首次击杀 +' + N(c.killEnergy) + ' 能量／回合');
+  if (c.unseal) parts.push('解封：失去 ' + N(c.unseal) + ' 生命');
+  if (c.allCaps || c.allLimits) parts.push('三项冰系上限 +' + N(c.allCaps || c.allLimits));
+  if (c.frostCap || c.frostLimit) parts.push('冻伤上限 +' + N(c.frostCap || c.frostLimit));
+  if (c.armorLimit) parts.push('霜铠上限 +' + N(c.armorLimit));
+  if (c.edgeCap) parts.push('凝锋上限 +' + N(c.edgeCap));
+  if (c.frostSpill) parts.push('冻伤满溢每层 ' + N(c.frostSpill) + ' 伤');
+  if (c.onFreeze) parts.push('每回合首次冻结：抽 1，+1 能量');
+  if (c.quietEdge) parts.push('回合末未出攻击：凝锋 ' + N(c.quietEdge) + '。开局满锋：+1 能量');
+  if (c.reflectFrost) parts.push('霜铠挡下每招：攻击者冻伤 ' + N(c.reflectFrost) + '，首次霜铠 +1／回合');
+  if (c.armorDraw) parts.push('每回合霜铠首次挡下攻击：抽 ' + N(c.armorDraw));
+  if (c.noIceDecay) parts.push('冰系层数不再减半');
+  if (c.iceBacklash) parts.push('回合开始失去 ' + N(c.iceBacklash) + ' 生命');
+  if (c.trap) parts.push(trapText(c, cmp));
   // v1.7 破限：本场累计（先写，这张牌自己的刻印 / 灼烧 / 装填已按新上限算）与常驻（能力）
   if (c.markCapUp) parts.push(`${TERM('破限：')}` + K(`本场你的星痕上限 +${N(c.markCapUp)}`, `本场你的星痕上限+${N(c.markCapUp)}`));
   if (c.burnCapUp) parts.push(`${TERM('破限：')}` + K(`本场灼烧上限 +${N(c.burnCapUp)}`, `本场灼烧上限+${N(c.burnCapUp)}`));
@@ -234,6 +297,11 @@ function cardText(c, p, R, cmp) {
   if (c.detCapUp) parts.push(`${TERM('破限：')}` + K(`本场每个敌人每回合可被你引爆的次数 +${N(c.detCapUp)}（至多 +${N(R.detCapMax || 2)}）`, `本场引爆次数上限+${N(c.detCapUp)}`));
   if (c.keepBlock) parts.push(`${TERM('破限：')}` + K(`回合开始时格挡不清空，至多保留 ${N(c.keepBlock)}`, `格挡不清空，至多保留${N(c.keepBlock)}`));
   if (c.block) parts.push(`获得 ${N(c.block)} 格挡`);
+  if (c.keepHalf) parts.push(K('这回合结束你的格挡只减半', '回合末格挡只减半'));
+  if (c.drawIfBlock) parts.push(K(`格挡 ≥ ${N(c.drawIfBlock.at)} 时：抽 ${N(c.drawIfBlock.n)}`, `格挡≥${N(c.drawIfBlock.at)}：抽${N(c.drawIfBlock.n)}`));
+  if (c.blockBurst) parts.push(K(`消耗你 ${N(c.blockBurst)}% 的格挡，对所有敌人造成等量伤害`, `消耗${N(c.blockBurst)}%格挡，全体等量伤害`));
+  if (c.thornsDouble) parts.push(K(`反击翻倍（至多 +${N(c.thornsDouble)}）`, `反击翻倍（至多+${N(c.thornsDouble)}）`));
+  if (c.tauntIfBlock) parts.push(K(`格挡 ≥ ${N(c.tauntIfBlock)} 时：嘲讽 1`, `格挡≥${N(c.tauntIfBlock)}：嘲讽1`));
   if (c.blockDouble) parts.push(K(`格挡翻倍（至多 +${N(c.blockDouble)}）`, `格挡翻倍（至多+${N(c.blockDouble)}）`));
   if (c.blockAny) parts.push(K(`任选一名角色获得 ${N(c.blockAny)} 格挡`, `任选一名角色+${N(c.blockAny)}格挡`)
     + (c.blockPerTrap ? K(`，该角色身前每张伏星再 +${N(c.blockPerTrap)}`, `，其身前每张伏星再+${N(c.blockPerTrap)}`) : ''));
@@ -243,6 +311,8 @@ function cardText(c, p, R, cmp) {
   if (c.taunt) parts.push(`${TERM('挺身：')}` + (c.taunt > 1
     ? K(`本回合接下来 ${N(c.taunt)} 次打向搭档的单体攻击改打你`, `本回合接下来${N(c.taunt)}次打搭档的单体攻击改打你`)
     : K('本回合下一次打向搭档的单体攻击改打你', '本回合下一次打搭档的单体攻击改打你')));
+  if (c.thornsIfThorns) parts.push(K(`若你已有反击：反击再 +${N(c.thornsIfThorns)}`, `已有反击：再+${N(c.thornsIfThorns)}`));
+  if (c.thornsBlock) parts.push(K(`你每次回刺：获得 ${N(c.thornsBlock)} 格挡`, `回刺：+${N(c.thornsBlock)}格挡`));
   if (c.thorns) parts.push(`反击 ${N(c.thorns)}`);
   if (c.thornsMark) parts.push(K(`之后你的反击每次触发时，再对攻击者刻印 ${N(c.thornsMark)}`, `之后反击每次触发：攻击者刻印${N(c.thornsMark)}`));
   if (c.str) parts.push(`获得 ${N(c.str)} 力量`);
@@ -279,6 +349,9 @@ function cardText(c, p, R, cmp) {
   if (c.echoAll) parts.push(K('这次引爆的回响 = 被引爆的层数', '回响 = 被引爆的层数'));
   if (c.echoUp) parts.push(K(`这次引爆的回响 +${N(c.echoUp)} 层`, `回响+${N(c.echoUp)}层`));
   if (c.detEach) parts.push(`${TERM('连锁：')}` + K('其余每个有搭档星痕的敌人也各引爆一次（只算引爆加成）', '其余敌人也各引爆一次'));
+  if (c.onDet) { const o = c.onDet, t = [];
+    if (o.draw) t.push(`抽 ${N(o.draw)}`); if (o.energy) t.push(K(`+${N(o.energy)} 能量（每回合 1 次）`, `+${N(o.energy)}能量`)); if (o.burnCapUp) t.push(K(`本场灼烧上限 +${N(o.burnCapUp)}`, `灼烧上限+${N(o.burnCapUp)}`)); if (o.load) t.push(K(`装填 ${N(o.load)}`, `装填${N(o.load)}`));
+    parts.push(K('引爆了：', '引爆了：') + t.join('、')); }
   if (c.hitsIfTaunt) parts.push(K(`你有嘲讽时改为 ${N(c.hitsIfTaunt)} 段`, `有嘲讽时${N(c.hitsIfTaunt)}段`));
   if (c.grow) parts.push(K(`每打出一次，本场这张牌 +${N(c.grow.n)} 伤害（至多 +${N(c.grow.cap)}）`, `每打出一次本场+${N(c.grow.n)}伤害（至多+${N(c.grow.cap)}）`));
   if (c.intercept) parts.push(`${TERM('迎击')} ${N(c.intercept)}`);
@@ -346,6 +419,7 @@ function cardText(c, p, R, cmp) {
     `每个敌方回合首次打搭档的单体攻击改打你，攻击者刻印${N(c.oath.mark)}`));
   if (c.ember) parts.push(K(`敌人出手前：灼烧最高、且没有你的星痕的敌人被刻印 ${N(c.ember)}`, `敌人出手前：灼烧最高且没有你的星痕的敌人刻印${N(c.ember)}`));
   if (c.turnLoad) parts.push(`每回合开始时装填 ${N(c.turnLoad)}`);
+  if (c.atkMark) parts.push(K(`你的攻击牌命中后：目标刻印 ${N(c.atkMark)}（每张牌一次；可叠加）`, `你的攻击命中后刻印${N(c.atkMark)}（可叠加）`));
   if (c.capEnergy) parts.push(K(`每回合你第一次把一个敌人身上你的星痕刻到上限：+${N(c.capEnergy)} 能量`, `每回合首次刻满星痕+${N(c.capEnergy)}能量`));
   if (c.detDraw) parts.push(K(`每回合你第一次引爆后，抽 ${N(c.detDraw)}`, `每回合首次引爆后抽${N(c.detDraw)}`));
   if (c.interceptTurn) parts.push(K(`每个敌方回合开始，按转轮里的焰弹数获得迎击（至多 ${N(c.interceptTurn)}）`, `敌方回合开始按焰弹数获得迎击（至多${N(c.interceptTurn)}）`));
@@ -410,21 +484,21 @@ function findAnyInst(s, pid, uid) {
 
 const intentOf = (s, eid) => { const e = enemyOf(s, eid); return e ? e.intent : null; };
 
-const BUFF_KEYS = { str: 1, plating: 1, lock: 1, taunt: 1, thorns: 1, nextPlus: 1, bell: 1, high: 1, day: 1, lamps: 1, mimic: 1, biteUp: 1, exam: 1 };
+const BUFF_KEYS = { armor: 1, edge: 1, iceCrack: 1, str: 1, plating: 1, lock: 1, taunt: 1, thorns: 1, nextPlus: 1, bell: 1, high: 1, day: 1, lamps: 1, mimic: 1, biteUp: 1, exam: 1 };
 /** 终幕：值是字符串 / 题号的状态按值换成各自的显示键（各有图标与说明）：潮汐 tide → tideEbb / tideFlood，考题 exam → exam1–exam6。 */
 const STATUS_SHOW = { tide: (v) => (v === 'flood' ? 'tideFlood' : 'tideEbb'), exam: (v) => 'exam' + v };
 /** 状态行：只列非零 / 非空的状态键；label 来自 KEYWORDS。 */
 function statusList(s, ref) {
   const u = unitOf(s, ref);
   if (!u) return [];
-  const keys = ref === 'p1' || ref === 'p2' ? ['pickDiscard', 'str', 'weak', 'weakNext', 'vuln', 'clog', 'taunt', 'thorns', 'intercept', 'drag', 'frost'] : ['burn', 'str', 'weak', 'vuln', 'plating', 'lock', 'nextPlus', 'bell', 'suppressed', 'ward', 'dazed', 'high', 'grounded', 'lamps', 'day', 'dayOff', 'nightDet', 'mimic', 'biteUp',
+  const keys = ref === 'p1' || ref === 'p2' ? ['pickDiscard', 'str', 'weak', 'weakNext', 'vuln', 'clog', 'taunt', 'thorns', 'intercept', 'drag', 'frost', 'armor', 'edge'] : ['frost', 'frozen', 'iceCrack', 'burn', 'str', 'weak', 'vuln', 'plating', 'lock', 'nextPlus', 'bell', 'suppressed', 'ward', 'dazed', 'rage', 'high', 'grounded', 'lamps', 'day', 'dayOff', 'nightDet', 'mimic', 'biteUp',
     'tide', 'tideDet', 'exam', 'examOk', 'turnMarks', 'dualHalf', 'segs'];   // 终幕：星潮潮汐 / 吞没进度、梭长考题 / 合格、经的双色刻印 / 断经被压、归途星图段数   // 第二幕：加持（下一招 +N）/ 钟数；首领轮换：千灯灯数、环暮昼面（value = 'p1'|'p2'）/ 昼鳞失效 / 日落被压
   const out = [];
   for (const key of keys) {
     const v = u[key];
     if (!v) continue;
     const kind = key === 'str' ? (v > 0 ? 'buff' : 'debuff') : BUFF_KEYS[key] ? 'buff' : 'debuff';
-    const sk = STATUS_SHOW[key] ? STATUS_SHOW[key](v) : key;
+    const sk = key === 'frost' && ref !== 'p1' && ref !== 'p2' ? 'frostWound' : STATUS_SHOW[key] ? STATUS_SHOW[key](v) : key;
     out.push({ key: sk, value: v, label: keyword(sk).name, kind });
   }
   return out;
@@ -439,7 +513,7 @@ function incoming(s, pid, includeUnknown = true) {
     const v = e.alive ? e.intent : null;
     if (!v || !v.dmg) continue;
     const hit = v.target === pid || v.target === 'both' || (includeUnknown && v.target === '?' && (v.cands || []).includes(pid));
-    if (hit) sum += Math.floor(v.dmg * (p.vuln > 0 ? 1.5 : 1)) * (v.hits || 1);
+    if (hit) sum += afterIceDefense(s, e, p, Math.floor(v.dmg * (p.vuln > 0 ? 1.5 : 1)), v.hits || 1);
   }
   return sum;
 }
@@ -468,7 +542,7 @@ function trapGuard(s, pid) {
     return n;
   };
   // 冻结时刻：盖牌人本场还剩几次"留在原位"；第一次翻开就扣掉（不管后面还有没有攻击来再翻它）
-  const budget = {}, canStay = (t) => { const by = s.players[t.by]; return !!by && !by.down && budget[t.by] > 0 && !(by.bc && by.bc.stay && by.bc.stay[t.uid] != null); };   // 盖牌人有冻结时刻、这张还没留过
+  const budget = {}, canStay = (t) => { const by = s.players[t.by]; return !!by && !by.down && !trapDefOf(s, t)?.both && budget[t.by] > 0 && !(by.bc && by.bc.stay && by.bc.stay[t.uid] != null); };   // 盖牌人有冻结时刻、这张还没留过
   for (const k of PIDS) { const p = s.players[k]; budget[k] = p ? Math.max(0, relicNum(s, p, 'trapStay') - ((p.bc && p.bc.trapStay) || 0)) : 0; }
   const order = (o) => (a, b) => (o.traps[b].age - o.traps[a].age) || (a - b);
   const owners = [];
@@ -478,7 +552,7 @@ function trapGuard(s, pid) {
     const cover = [], hit = [];
     o.traps.forEach((t, i) => {
       const T = trapDefOf(s, t);
-      if (!T) return;
+      if (!T || s.players[t.by]?.bc?.fired?.[t.uid]) return;
       if (T.when === 'attackedSingle' && T.redirect && t.by !== ok) cover.push(i);
       else if (T.when === 'attacked') hit.push(i);
     });
@@ -540,8 +614,13 @@ function trapView(s, ref) {
   const p = i > 0 ? s.players[ref.slice(0, i)] : null;
   const t = p && p.traps ? p.traps[+ref.slice(i + 2)] : null;
   if (!t) return null;
-  const d = defOf(s, t.id), T = d && d.trap;   // when：界面按触发条件换说明（敌方回合开始时 = 这个敌方回合必定翻开，没有兜底）
-  return { id: t.id, by: t.by, age: t.age, left: Math.max(0, s.rules.trapKeep + 1 - t.age), when: T ? T.when : null };
+  const d = t.up ? CARDS_UP[t.id] || defOf(s, t.id) : defOf(s, t.id), T = d && d.trap;   // when：界面按触发条件换说明（敌方回合开始时 = 这个敌方回合必定翻开，没有兜底）
+  const v = { id: t.id, by: t.by, age: t.age, left: Math.max(0, s.rules.trapKeep + 1 - t.age), when: T ? T.when : null };
+  if (T && T.dawn) {   // v1.9 开局兑现预告（"下回合开局将获得…"）；fired = 兼得的已经触发过、只等开局
+    const b = s.players[t.by];
+    v.dawn = dawnText(T.dawn, false); v.both = !!T.both; v.fired = !!(b && b.bc && b.bc.fired && b.bc.fired[t.uid]);
+  }
+  return v;
 }
 
 /** 星魂之助三选一（只有星魂本人有）。 */
@@ -619,6 +698,7 @@ function relicView(id) {
   const r = RELICS[id];
   if (!r) return null;
   const t = [];
+  if (r.iceText) t.push(r.iceText.replace(/。$/, ''));
   if (r.startMarkAll) t.push(`每场战斗开始时，对所有敌人刻印 ${r.startMarkAll}`);
   if (r.firstAttack) t.push(`每场你打出的第一张攻击牌：第一段伤害 +${r.firstAttack.dmg}，结算后对目标刻印 ${r.firstAttack.mark}`);
   if (r.firstDetEnergy) t.push(`每场你第一次引爆时，获得 ${r.firstDetEnergy} 能量`);
@@ -651,7 +731,7 @@ function relicView(id) {
   else if (r.energyPlus) t.push(`每回合 +${r.energyPlus} 能量`);
   if (r.trapStay) t.push(`每场战斗${r.trapStay > 1 ? `前 ${r.trapStay} 次` : '一次'}：你盖的伏星被触发后留在原位，再保留一个敌方回合（可以再触发一次）`);
   if (r.constKeep) t.push(`首领战：星位盘上点亮的星多保留 ${r.constKeep} 个敌方回合`);
-  if (r.noDecay) t.push(`规则改写：你的星痕不再减半，但在每个敌人身上最多只叠 ${r.ownMarkCap} 层（「破限」照常往上加）`);   // 原"每色上限 N"读不懂（制作人 #17）；平时上限见关键词「星痕」；v1.7 破限加在这个基础上
+  if (r.noDecay) t.push(r.ownMarkCap ? `规则改写：你的星痕不再减半，但在每个敌人身上最多只叠 ${r.ownMarkCap} 层（「破限」照常往上加）` : '你的星痕不再减半');   // v1.9 星座大成·流星连斩不带上限   // 原"每色上限 N"读不懂（制作人 #17）；平时上限见关键词「星痕」；v1.7 破限加在这个基础上
   if (r.partnerOnly) t.push(`规则改写：你只能把伏星盖在搭档身前；你盖的伏星被触发后回到你的手牌（每回合 ${r.trapReturn} 张，兜底翻开的不回）`);
   if (r.halfDet) t.push('规则改写：你的引爆只消耗目标身上一半的搭档星痕（向上取整），按消耗的层数兑现');
   if (r.keepHand) t.push(`规则改写：回合结束时，自动保留你手里费用最高的至多 ${r.keepHand} 张牌` + (r.drawMinus ? `；你每回合少抽 ${r.drawMinus} 张（不低于 ${RULES.drawFloor} 张）` : ''));
@@ -702,6 +782,8 @@ function relicView(id) {
     t.push(`一次性：拿到时${fx.join('、')}，然后碎裂`);
   }
   if (r.detBurnPer) t.push(`你的引爆每层再让目标灼烧 ${r.detBurnPer}`);
+  if (r.keepBlockPct || r.keepThornsPct) t.push([r.keepBlockPct ? `回合开始你的格挡${r.keepBlockPct >= 100 ? '不消失' : `只减到 ${r.keepBlockPct}%`}` : '', r.keepThornsPct ? `反击${r.keepThornsPct >= 100 ? '不消失' : `只减到 ${r.keepThornsPct}%`}` : ''].filter(Boolean).join('，'));
+  if (r.burnNoDecay) t.push('灼烧不再减半');
   if (r.thinEnergy) t.push(`牌组不超过 ${r.thinEnergy.max} 张时，每场战斗第一回合 +${r.thinEnergy.n} 能量`);
   if (r.markTutor) t.push(`每回合你第一次刻印后，若搭档手里没有引爆牌，搭档从抽牌堆检索 ${r.markTutor} 张引爆牌（算输送抽牌）`);
   if (r.decayOne) t.push(`你的星痕在敌人出手前只减 ${r.decayOne} 层，不再减半`);
@@ -762,7 +844,7 @@ function comboView(s, pid) {
   // 两档合体技（归途星径）：现在放 dmg、等全部图形都成立放 dmgFull；note 是按钮下的一句话
   // v1.8：本场连星配色 → 招式；"再由谁多点 1 颗就换招"；攒着时剩余回合；首领星障
   if (v.combo.kind) {
-    const K = s.rules.comboKinds, kn = { lock: 'comboLock', burst: 'comboBurst', duo: 'comboDuo' };
+    const K = s.rules.comboKinds, kn = { lock: 'comboLock', burst: 'comboBurst', duo: 'comboDuo', rimeSeal: 'comboRimeSeal', iceFire: 'comboIceFire' };
     const t = v.tally || { p1: 0, p2: 0 }, kOf = (a, b) => comboKindOf(s, { tally: { p1: a, p2: b } });
     const alt = [];
     for (const q2 of ['p1', 'p2']) { const k2 = kOf(t.p1 + (q2 === 'p1' ? 1 : 0), t.p2 + (q2 === 'p2' ? 1 : 0)); if (k2 !== v.combo.kind) alt.push({ pid: q2, kind: k2, name: K[k2].name }); }
@@ -775,6 +857,162 @@ function comboView(s, pid) {
     out.note = v.combo.full ? `四段全亮：现在放 ${v.combo.dmgNow}` : `现在放 ${v.combo.dmgNow}，等第 ${v.segMax} 段放 ${v.combo.dmgFull}`;
   }
   return out;
+}
+
+/* ---------- v1.9 合体技配方（局内 UI 岗：星位盘旁的"还差什么"清单）---------- */
+const RECIPE_TYPE = { attack: '攻击', skill: '技能', power: '能力', trap: '伏星' };
+/** 星位条件 → 玩家读得懂的一句（"1 费牌" / "攻击牌" / "引爆" / "刻印"）；暗星盘没显形 = '?'。 */
+function recipeLabel(m) {
+  if (!m) return '?';
+  if (m.det) return '引爆';
+  if (m.mark) return '刻印';
+  if (m.any) return '任意牌';
+  if (m.cost != null) return `${m.cost} 费牌`;
+  if (m.costMin != null || m.costMax != null) return m.costMax == null ? `${m.costMin} 费以上` : !m.costMin ? `${m.costMax} 费以下` : `${m.costMin}–${m.costMax} 费`;
+  if (m.type) return `${RECIPE_TYPE[m.type] || m.type}牌`;
+  if (m.notType) return `非${RECIPE_TYPE[m.notType] || m.notType}牌`;
+  return '?';
+}
+/** 手里有几张能点这颗星（粗算：费用按现价 / X 费按当前能量；引爆星 = 引爆牌；刻印星 = 带刻印关键词的牌）。没显形 = null。 */
+function recipeHave(s, p, m) {
+  if (!m || !p) return null;
+  let n = 0;
+  for (const inst of p.hand) {
+    const c = cardOf(s, inst);
+    if (!c) continue;
+    if (m.det) { if (isDetCard(c)) n++; continue; }
+    if (m.mark) { if (c.kw && c.kw.includes('mark')) n++; continue; }
+    if (matchCard(m, { paid: c.x ? p.energy : costOf(s, p, c), type: cardType(c) })) n++;
+  }
+  return n;
+}
+/** v1.9 合体技配方（显示类，只读；对呈现状态也能调）。不是首领星位盘 / 盘没配合体技 → null。
+ *  返回 {formed, comboAt, more: 解锁还差几个连星, unlocked, used, tally: {p1, p2}|null, holdLeft, now: 现在按下是哪种,
+ *        kinds: [{kind: 'duo'|'lock'|'burst'|null(旧口径), name, by: 要多点的一方 'p1'|'p2'|'both'|null(duo),
+ *                 now: 现在的配色就是它, ready: 现在就能按出它, reachable, shapes: 还要连几个连星才能按出它（含解锁）|null,
+ *                 shape: {id, name}|null 建议先连的图形, progress: {lit, need} 这个图形亮了几颗 / 共几颗,
+ *                 perPlayer: {p1: [{label, n, have}], p2: [...]} 这个图形里每人还要点的星（label 条件、n 颗、have 手里能点的张数）,
+ *                 order: 顺序要求（一句）, hint: 一句话总结}]}
+ *  简化口径（写给玩家看的，和结算的差别）：
+ *   ① 每种招式只规划"下一个连星"：在还能连的图形里挑离目标配色最近、空位最少的一个（并列取靠前的）；还要连几个按"每个都照这个配色"估（shapes）。
+ *   ② 招式按"连成后的配色记账"判定（结算按按下那一刻的记账；之后再连星还会改）。
+ *   ③ 不模拟每回合连星上限（perTurn / twins）、轮转盘下回合的转动、经纬盘"本回合指定图形"；本回合已连满时 hint 提示下回合再连。
+ *   ④ 星位落点由点亮规则自动挑（chooseSlot），配方只按条件分人；have 只按费用 / 类型 / 引爆牌 / 刻印关键词粗算，不看能力让攻击附带刻印、星屑带出的相邻星。
+ *   ⑤ 被占位的星位要先引爆清掉：label 后缀"（先引爆清占位）"；暗星盘没显形的星位 label '?'、have null。 */
+function comboRecipes(s) {
+  const v = boardView(ENEMIES, s);
+  if (!v || !v.combo) return null;
+  const R = s.rules || RULES, KD = R.comboKinds || {}, lean = (R.ward && R.ward.lean) || 2, LN = R.comboLean || {};
+  const t = v.tally ? { p1: v.tally.p1, p2: v.tally.p2 } : null;
+  const d0 = t ? t.p1 - t.p2 : 0;
+  const nm = (pid) => (s.players[pid] && s.players[pid].name) || (pid === 'p1' ? '1P' : '2P');
+  const oth = (pid) => (pid === 'p1' ? 'p2' : 'p1');
+  const now = t ? comboKindOf(s, { tally: t }) : null;
+  const more = Math.max(0, v.comboAt - v.formed);
+  const holdLeft = v.unlocked && !v.used ? Math.max(0, (v.holdMax || 0) - (v.hold || 0)) : null;
+  const list = [];
+  if (t) {
+    list.push({ kind: comboKindOf(s, { tally: { p1: 0, p2: 0 } }), by: null });
+    for (const pid of PIDS) {
+      const k = LN[pid];
+      if (!k || !KD[k] || k === 'duo') continue;
+      const ex = list.find((x) => x.kind === k);
+      if (ex) ex.by = 'both'; else list.push({ kind: k, by: pid });
+    }
+  } else list.push({ kind: null, by: null });
+  // 配色离目标还差多少：≥ 0 = 已达标（越大越稳）
+  const score = (k, d) => (k.kind === null ? 0 : k.by === null ? (lean - 1) - Math.abs(d) : k.by === 'both' ? Math.abs(d) - lean : (k.by === 'p1' ? d : -d) - lean);
+  // 候选：还能连的图形 × 空位的每种分人（按图形模式判能不能成立）
+  const cands = [];
+  v.shapes.forEach((sh, j) => {
+    if (sh.done) return;
+    const idx = sh.slots;
+    if (idx.some((i) => v.slots[i].closed)) return;
+    const free = idx.filter((i) => !v.slots[i].lit);
+    if (free.length > 10) return;
+    const mode = v.modes ? v.modes[j] : undefined;
+    const base = idx.map((i) => v.slots[i].lit);
+    const asg = [];
+    for (let mask = 0; mask < 1 << free.length; mask++) {
+      const cols = base.slice();
+      free.forEach((i, b) => { cols[idx.indexOf(i)] = mask & (1 << b) ? 'p2' : 'p1'; });
+      if (!shapeOk({ mode }, cols, true)) continue;
+      asg.push({ cols, g: cols.filter((c) => c === 'p1').length - cols.filter((c) => c === 'p2').length });
+    }
+    if (asg.length) cands.push({ j, sh, idx, free, mode, base, asg });
+  });
+  const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+  const kinds = list.map((k) => {
+    const name = k.kind ? KD[k.kind].name : v.combo.name;
+    const sc0 = score(k, d0);
+    let best = null;
+    for (const c of cands) for (const a of c.asg) {
+      const sc = score(k, d0 + a.g);
+      const key = [-Math.min(sc, 0), c.free.length, -sc, c.j];
+      if (!best || cmp(key, best.key) < 0) best = { key, c, a, sc };
+    }
+    const out = { kind: k.kind, name, by: k.by, now: k.kind === now, ready: !!(v.unlocked && !v.used && k.kind === now), reachable: false, shapes: null,
+      shape: null, progress: { lit: 0, need: 0 }, perPlayer: { p1: [], p2: [] }, order: '', hint: '' };
+    // 还要连几个：配色已达标 → 只看解锁；一个图形就达标 → 1；否则按每个图形同样的推进量估
+    let need = null;
+    if (sc0 >= 0) need = 0;
+    else if (best && best.sc >= 0) need = 1;
+    else if (best && best.sc > sc0) need = 1 + Math.ceil(-best.sc / (best.sc - sc0));
+    if (need != null && !v.used) { out.reachable = true; out.shapes = Math.max(more, need); }
+    if (best) {
+      const { c, a } = best;
+      out.shape = { id: c.sh.id, name: c.sh.name };
+      out.progress = { lit: c.idx.length - c.free.length, need: c.idx.length };
+      for (const pid of PIDS) {
+        const g = new Map();
+        for (const i of c.free) {
+          if (a.cols[c.idx.indexOf(i)] !== pid) continue;
+          const sl = v.slots[i], label = (sl.hidden ? '?' : recipeLabel(sl.match)) + (sl.blocked ? '（先引爆清占位）' : '');
+          const it = g.get(label) || { label, n: 0, have: sl.hidden ? null : recipeHave(s, s.players[pid], sl.match) };
+          it.n++;
+          g.set(label, it);
+        }
+        out.perPlayer[pid] = [...g.values()];
+      }
+      // 顺序（缺省模式）：最后一颗不能让整个图形只有一种颜色 → 已亮的只有 C 色时，另一位要先点，C 才能补最后一颗
+      const lit = new Set(c.base.filter(Boolean));
+      const mine = (pid) => c.free.filter((i) => a.cols[c.idx.indexOf(i)] === pid).length;
+      const C = lit.size === 1 ? [...lit][0] : null;
+      out.order = c.mode === 'each2' ? '两人各至少点 2 颗'
+        : c.mode === 'alt' ? '三颗一线：两端同一人点，中间换另一人'
+        : lit.size >= 2 ? '顺序随意'
+        : C ? (mine(C) ? `${nm(oth(C))}要先点，${nm(C)}才能补最后一颗` : `剩下的都由${nm(oth(C))}点`)
+        : '两人都要点：先点的那位补不上最后一颗';
+    }
+    const hs = [];
+    if (v.used) hs.push('本场合体技已用过');
+    else {
+      if (k.by === null && k.kind) hs.push(Math.abs(d0) < lean ? `两人点得差不多（相差小于 ${lean} 颗）就是${name}` : `${nm(d0 > 0 ? 'p2' : 'p1')}要多点 ${Math.abs(d0) - lean + 1} 颗追平`);
+      else if (k.by === 'both') hs.push(sc0 >= 0 ? `配色已偏向一方：保持住` : `任一人比搭档多点 ${-sc0} 颗`);
+      else if (k.by) hs.push(sc0 >= 0 ? `配色已偏向${nm(k.by)}：保持住` : `${nm(k.by)}要比${nm(oth(k.by))}多点 ${-sc0} 颗`);
+      if (more > 0) hs.push(`还差 ${more} 个连星解锁`);
+      if (v.turnFormed >= (v.perTurn || 1)) hs.push('本回合的连星次数已用完，下回合再连');
+      if (!out.reachable && k.kind) hs.push('剩下的图形配不出这种配色');
+    }
+    out.hint = hs.join('；');
+    // —— 界面草图要的字段（局内 UI 岗 合体技引导_v2 第 6 页）——
+    const kn = { lock: 'comboLock', burst: 'comboBurst', duo: 'comboDuo', rimeSeal: 'comboRimeSeal', iceFire: 'comboIceFire' };
+    out.dmg = k.kind && KD[k.kind] && v.combo.dmgNow != null && now && KD[now] ? Math.floor(v.combo.dmgNow / (KD[now].mul || 1) * (KD[k.kind].mul || 1)) : v.combo.dmgNow;   // 现在按下这种的伤害（含幕比例 × 招式倍率）
+    out.fx = k.kind && kn[k.kind] ? [keyword(kn[k.kind]).text] : [v.combo.text || ''];
+    out.cond = hs[0] || '';
+    out.when = v.turnFormed >= (v.perTurn || 1) ? 'next' : 'now';
+    out.slots = {};
+    if (best) for (const i of best.c.free) out.slots[v.slots[i].id] = best.a.cols[best.c.idx.indexOf(i)];
+    out.orderCode = !best ? 'free' : best.c.mode === 'each2' ? 'each2' : best.c.mode === 'alt' ? 'alt' : /顺序随意|剩下的都由/.test(out.order) ? 'free' : 'lastBy';
+    out.plan = best ? [{ shape: out.shape.id, name: out.shape.name, when: out.when, by: out.perPlayer, slots: out.slots }] : [];
+    out.alt = null;
+    if (t && k.kind && !out.now && v.unlocked && !v.used) for (const q of PIDS) { const k2 = comboKindOf(s, { tally: { p1: t.p1 + (q === 'p1' ? 1 : 0), p2: t.p2 + (q === 'p2' ? 1 : 0) } }); if (k2 === k.kind) { out.alt = { to: k.kind, who: q, n: 1 }; break; } }
+    return out;
+  });
+  const owner = s.enemies.find((e) => e.id === v.eid);
+  const byKind = {};
+  for (const k of kinds) if (k.kind) byKind[k.kind] = k;
+  return { formed: v.formed, comboAt: v.comboAt, more, unlocked: v.unlocked, used: v.used, tally: t, holdLeft, now, cur: now, ready: !!(v.unlocked && !v.used), ward: owner ? owner.ward || 0 : 0, kinds, byKind };
 }
 
 /** 战斗里遗物的触发计数（显示类，只读；局内 UI 岗 2026-11-21：顶栏遗物排的浮签写"本场还剩几次"）。
@@ -803,24 +1041,87 @@ function relicCounters(s, pid) {
   return out;
 }
 
+/** v1.9 锻星：升级前后对照（锻星 / 奖励"已升级"界面用）。null = 没有升级版。
+ *  {id, name, before: {cost}, after: {cost}, tags: [{k, label}]（质变，去重）, nums: [{k, from, to}]（数值变化）, big（有质变）, basic（起始打击 / 防御：只有 +3）, aoe（升级后是全体）} */
+function upgradeDiff(id) {
+  const a = CARDS[id], b = CARDS_UP[id];
+  if (!a || !a.up || !b) return null;
+  const tags = [], add = (k, label) => { if (!tags.some((x) => x.k === k)) tags.push({ k, label }); };
+  const hits = (c) => (typeof c.hits === 'number' ? c.hits : 1);
+  if (b.cost < a.cost) add('cost', `费用 −${a.cost - b.cost}`);
+  if (typeof b.hits === 'number' && hits(b) > hits(a)) add('hits', `多段 ${hits(a)}→${hits(b)}`);
+  if ((b.hitsIfTaunt || 0) > (a.hitsIfTaunt || 0)) add('hits', `嘲讽时 ${a.hitsIfTaunt || 1}→${b.hitsIfTaunt} 段`);
+  if (b.target === 'allEnemies' && a.target !== 'allEnemies') add('aoe', '变全体');
+  if (b.retain && !a.retain) add('retain', '保留');
+  if (a.exhaust && !b.exhaust) add('exhaust', '不再消耗');
+  const cap = ['markCapUp', 'burnCapUp', 'ammoCapUp', 'detCapUp', 'markCapPlus', 'burnCapPlus', 'ammoCapPlus'].reduce((n, k) => n + Math.max(0, (b[k] || 0) - (a[k] || 0)), 0);
+  if (cap) add('cap', `破限 +${cap}`);
+  if (b.spill && !a.spill) add('spill', '满溢');
+  if (b.onDet && !a.onDet) add('det', '引爆加成');
+  if (b.fuse && !a.fuse) add('fuse', '引信');
+  if (b.trap && b.trap.both && !(a.trap && a.trap.both)) add('both', '兼得');
+  if (b.keepHalf && !a.keepHalf) add('keep', '留存');
+  if (b.thorns && !a.thorns) add('thorns', '加反击');
+  if ((b.blockBoth && !a.blockBoth) || (b.allyDetBoost && !a.allyDetBoost) || (b.drawAlly && !a.drawAlly) || (b.cleanseBoth && !a.cleanseBoth)) add('duo', '惠及搭档');
+  if (b.detRefund && a.detRefund && b.detRefund.energy > a.detRefund.energy) add('free', '引爆满即免费');
+  if (b.echoUp && !a.echoUp) add('echo', '回响');
+  if (b.xPlus && !a.xPlus) add('x', 'X +1');
+  if (b.draw && !a.draw) add('draw', '加抽牌');
+  if (b.vuln && !a.vuln) add('vuln', '加易伤');
+  if (a.char === 'rin') {
+    if (b.keepArmor && !a.keepArmor) add('keepArmor', '保留霜铠');
+    if (b.halfEdge && !a.halfEdge) add('halfEdge', '保留半数凝锋');
+    const fields = { frost: '冻伤', detFrost: '引爆冻伤', frostCap: '冻伤上限', edgeCap: '凝锋上限', armorAlly: '搭档霜铠', allCaps: '冰系上限', linkFrost: '连携冻伤', findFrost: '检索冻伤牌', edge: '凝锋' };
+    for (const [key, label] of Object.entries(fields)) {
+      const diff = (b[key] || 0) - (a[key] || 0);
+      if (diff > 0) add(key, label + ' +' + diff);
+    }
+    if (b.trap?.dawn?.edgeCap && !a.trap?.dawn?.edgeCap) add('edgeCap', '凝锋上限 +' + b.trap.dawn.edgeCap);
+    if (b.iceBacklash < a.iceBacklash) add('iceBacklash', '反噬减轻');
+    if (b.draw > a.draw) add('draw', '多抽 ' + (b.draw - a.draw) + ' 张');
+    if (b.markHit && !a.markHit) add('markHit', '每段刻印');
+  }
+  const nums = [];
+  for (const k of ['dmg', 'block', 'blockAny', 'blockBoth', 'blockAlly', 'blockDouble', 'blockPerTrap', 'thorns', 'det', 'mark', 'markHit', 'burn', 'burnHit', 'burnAll', 'load', 'draw', 'drawAlly', 'vuln', 'str', 'keepBlock', 'blockBurst', 'thornsDouble', 'intercept', 'trapBonus', 'linkBlock', 'linkMark', 'detBoost', 'allyDetBoost', 'purge', 'pickDiscard', 'spill', 'armor', 'frostHit', 'frostAll', 'edge', 'plusIfPartnerMark'])
+    if (typeof a[k] === 'number' && typeof b[k] === 'number' && a[k] !== b[k]) nums.push({ k, from: a[k], to: b[k] });
+  return { id, name: a.name, before: { cost: a.cost }, after: { cost: b.cost }, tags, nums, big: tags.length > 0, basic: id === 'strike' || id === 'defend', aoe: b.target === 'allEnemies' };
+}
+/** v1.9 格挡 / 反击的保留比例（守势破限的界面标识）：{block, thorns}（0 / 50 / 100）。 */
+function keepInfo(s, pid) {
+  const p = s.players[pid];
+  if (!p) return { block: 0, thorns: 0 };
+  return { block: Math.min(100, relicNum(s, p, 'keepBlockPct')), thorns: Math.min(100, relicNum(s, p, 'keepThornsPct')) };
+}
+/** v1.9 检定失败后果的显示：{kind, n, text}（数字按当前阶段生命现算）。 */
+function failInfo(f, e, s) {
+  if (f.rage) return { kind: 'rage', n: f.rage, text: `狂暴：之后的打断值 +${Math.ceil((e.maxHp || 0) / ((s.rules.actHp && s.rules.actHp[s.act || 1]) || 1) * (s.rules.rageStep || 0) * f.rage)}` };   // v1.9 与 breakAtOf 同口径
+  if (f.block) { const n = Math.ceil(e.maxHp * f.block); return { kind: 'block', n, text: `护盾：获得 ${n} 格挡` }; }
+  if (f.heal) { const n = Math.ceil(e.maxHp * f.heal); return { kind: 'heal', n, text: `回复 ${n} 生命` }; }
+  return null;
+}
 /** v1.8 打断口径（统一，只读）：这名敌人这回合的招式能不能被打断、怎么打断、进度。界面显示蓄力 / 打断进度用。
  *  ways：damage（蓄力招：本玩家回合累计受到 ≥ need 伤害，含被格挡的，换成 broken 招）| shield（星盾招：先把它的格挡打光，这一招减半）| lock（合体技「星锁」：整招作废）。
  *  虚弱只削弱、不打断。返回 null = 没有意图。 */
 function interruptInfo(s, eid) {
   const e = enemyOf(s, eid);
   if (!e || !e.alive || !e.intentId) return null;
+  if (e.frozen) return { canInterrupt: false, frozen: true, charged: false, window: 'none', ways: [], need: 0, progress: 0, next: null };
   if (e.dazed) return { canInterrupt: false, dazed: true, charged: false, window: 'none', ways: [], need: 0, progress: 0, next: null };
   const def = ENEMIES[e.key], m = def && def.moves ? def.moves[e.intentId] : null;
   if (!m) return null;
   const ways = [], bk = breakAtOf(s, e, m);
   if (bk) ways.push({ kind: 'damage', need: bk, progress: Math.min(bk, e.chargeDmg || 0), to: 'daze' });
   if (m.halveIfShieldBroken) ways.push({ kind: 'shield', need: e.block || 0, progress: 0, broken: !!e.shieldBroken });
+  { const c0 = isCheckMove(e, e.intentId) ? checkOf(e.key) : null;   // v1.9 清场检定：还剩几个部件（清光 = 打断）
+    if (c0 && c0.adds) { const n = s.enemies.filter((x) => x.alive && x.owner === e.id && x.key === c0.adds).length; if (n) ways.push({ kind: 'clear', need: n, progress: 0, adds: c0.adds, name: ENEMIES[c0.adds] ? ENEMIES[c0.adds].name : '', to: 'daze' }); } }
   const st = s.const;
   if (st && st.eid === e.id && st.unlocked && !st.used && comboKindOf(s, st) === 'lock') ways.push({ kind: 'lock', need: 1, progress: 1 });
   // 读条预告：下一招（循环里的下一步；有条件换招 pickMove 的敌人推不出 → null）
   const loop = e.phase === 2 && def.phase2 && def.phase2.loop ? def.phase2.loop : def.loop || [];
   const nid = !def.pickMove && loop.length && !e.transition ? loop[((e.step || 0) + 1) % loop.length] : null, nm = nid ? def.moves[nid] : null;
-  return { canInterrupt: ways.length > 0, dazed: false, charged: isCharged(m), window: s.phase === 'player' ? 'player' : 'none', ways, need: ways[0] ? ways[0].need : 0, progress: ways[0] ? ways[0].progress : 0,
+  const ck = isCheckMove(e, e.intentId) ? checkOf(e.key) : null;   // v1.9 压力检定：打不断的失败后果
+  const fail = ck ? failInfo(ck.fail, e, s) : null;
+  return { canInterrupt: ways.length > 0, dazed: false, charged: isCharged(m) || !!ck, fail, forgeDetPer: ck?.forgeDetPer || 0, window: s.phase === 'player' ? 'player' : 'none', ways, need: ways[0] ? ways[0].need : 0, progress: ways[0] ? ways[0].progress : 0,
     next: nm ? { move: nid, label: nm.label, charged: isCharged(nm), in: 2 } : null };
 }
 
@@ -959,6 +1260,6 @@ export const selectors = Object.freeze({
   itemView, itemTargets, powerList,
   canPlay, cardTargets, check, preview, cardView, intentOf, statusList, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
   passives, trapView, ammoView, transferView, transferHint, relicView,
-  constellationView, starHint, starPreview, comboView, interruptInfo, relicCounters,
+  constellationView, starHint, starPreview, comboView, comboRecipes, interruptInfo, keepInfo, upgradeDiff, relicCounters,
 });
 

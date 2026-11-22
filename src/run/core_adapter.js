@@ -108,9 +108,9 @@ export function relicDef(id) {
   return { id, name: d.name, text: d.text, rarity: d.rarity || 'common', res: !!d.res, boss: d.source === 'boss', start: false, core: false, requires: d.requires || null };
 }
 /** 遗物池（星匣 / 商店 / 事件）：core 允许进池的 + 设计表补位的普通池；boss = 首领遗物池（v1.3：core 的首领遗物）。 */
-export function relicPool(chars, boss, act) {
+export function relicPool(chars, boss, act, rinBond) {
   if (boss) return core.relicPoolIds(chars, { boss: true, act }).concat(Object.keys(EXTRA).filter((id) => EXTRA[id].source === 'boss'));
-  const out = core.relicPoolIds(chars, { act });   // act：fromAct 更晚的遗物不进池（第三幕起的遗物；第一、二幕的池逐位不变）
+  const out = core.relicPoolIds(chars, { act, rinBond });   // act：fromAct 更晚的遗物不进池（第三幕起的遗物；第一、二幕的池逐位不变）
   const design = { lu: 'lutia', no: 'nova', gun: 'gunner' };
   for (const id of Object.keys(EXTRA)) {
     const d = EXTRA[id];
@@ -174,6 +174,7 @@ export function battleConfig(run, enc, seed) {
   const cfg = core.battleConfig({
     enc, seed: seed >>> 0, chars: { p1: run.P.p1.ch, p2: run.P.p2.ch },
     decks: { p1: toCoreDeck(run.P.p1.deck), p2: toCoreDeck(run.P.p2.deck) },
+    rinRings: run.flags?.rinRings || 0, rinBond: run.flags?.rinBond, rinBacklashPerRing: run.flags?.rinBacklashPerRing,
     hp, relics: coreRelics(run), firstBattle: run.battlesDone === 0, subs,
     items: { p1: itemsOf(run.P.p1), p2: itemsOf(run.P.p2) },   // v1.8 星露瓶位（战斗里用掉的随战果写回 run）
   });
@@ -194,4 +195,4 @@ export const encName = (id) => (core.ENCOUNTERS[id] ? core.ENCOUNTERS[id].name :
 export const RARITY_ORDER = core.RARITY_ORDER;
 export const rarityName = (k) => (core.RARITY[k] ? core.RARITY[k].name : '');
 export const typeName = (k) => (k === 'curse' ? '诅咒' : core.CARD_TYPES[k] ? core.CARD_TYPES[k].name : '');
-export const OWNER_NAME = Object.freeze({ any: '起始', lutia: '露缇亚', nova: '诺瓦', gunner: '菲尔', colorless: '通用', duo: '双人', curse: '诅咒' });
+export const OWNER_NAME = Object.freeze({ any: '起始', lutia: '露缇亚', nova: '诺瓦', gunner: '菲尔', rin: '凛', colorless: '通用', duo: '双人', curse: '诅咒' });

@@ -154,12 +154,12 @@ export const ENEMIES = {
       throw:  { label: '投岩', dmg: 14, target: 'one',
         dmgFn(e, S) { return rocksOf(S, e).length > 0 ? 14 : 8; },
         custom(e, H) { const r = rocksOf(H.S, e)[0]; if (r) H.kill(r); } },
-      regrow: { label: '积岩', block: 8, custom(e, H) { if (rocksOf(H.S, e).length < 3) H.spawn('rock', { owner: e.id }); } },
+      regrow: { label: '积岩', block: 8, custom(e, H) { while (rocksOf(H.S, e).length < 3) H.spawn('rock', { owner: e.id }); } },   // v1.9 清场检定：补满 3 块（原 +1）
       crush:  { label: '碾压', dmg: 14, target: 'one' },
     },
-    // 岩荫：回合结束时每块浮岩给本体 3 格挡。震怒：每 3 个敌方回合 +2 力量，封顶 +4
+    // 岩荫：回合结束时每块浮岩给本体 2 格挡（v1.9：3 → 2）。震怒：每 3 个敌方回合 +2 力量，封顶 +4
     endTurn(e, H) {
-      H.addBlock(e, 3 * rocksOf(H.S, e).length, e.id, 'passive');
+      H.addBlock(e, 2 * rocksOf(H.S, e).length, e.id, 'passive');   // v1.9 岩荫 3 → 2（积岩改成补满 3 块）
       e.t += 1; if (e.t % 3 === 0) H.setStatus(e, 'str', Math.min(e.str + 2, 4), e.id);
     },
     onDeath(e, H) { for (const r of rocksOf(H.S, e)) H.kill(r); },

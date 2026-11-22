@@ -172,7 +172,12 @@ export default async function (page, c) {
   await page.mouse.move(2, VH - 2);
   await page.waitForTimeout(800);
   const gp = await artCheck(page, `程序 / 双人卡全量图鉴 ${np} 张`, '#ca-gallery');
-  check(`${TAG} 默认卡面全量图鉴：没有纹章兜底、没有人物图`, !gp.kinds.emblem && (gp.kinds.glyph || 0) + (gp.kinds.duo || 0) === np, gp.kinds);
+  const rinCardCount = await page.evaluate(async () => {
+    const { CARDS } = await import('/src/core/index.js');
+    return Object.values(CARDS).filter(c => c.char === 'rin').length;
+  });
+  check(`${TAG} 默认卡面全量图鉴：程序卡面、凛 C3 与双人图覆盖全卡池`,
+    gp.kinds.c3 === rinCardCount && (gp.kinds.glyph || 0) + gp.kinds.c3 + (gp.kinds.duo || 0) === np, gp.kinds);
   await c.shot('gallery_prog');
   await page.evaluate(() => document.getElementById('ca-gallery').remove());
   await checkErrors(page, `${TAG} 程序 / 双人卡全量图鉴`);

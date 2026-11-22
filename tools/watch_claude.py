@@ -271,8 +271,11 @@ def codex_command():
     entry = Path(cli).parent / "node_modules/@openai/codex/bin/codex.js"
     if not entry.is_file():
         raise OSError(f"未找到 {entry}")
+    # tools/run.mjs coordinates browser tests across projects using these lock files.
+    slot_dir = GAME.parent / "xianxia" / "work" / ".runslots"
+    browser_access = ["--add-dir", str(slot_dir)] if slot_dir.is_dir() else []
     return [node, str(entry), "-c", 'windows.sandbox="unelevated"', "-a", "never", "exec", "-s", "workspace-write", "-C", str(GAME),
-            "--add-dir", str(DOC), "--ephemeral", "--json"]
+            "--add-dir", str(DOC), *browser_access, "--ephemeral", "--json"]
 
 
 def do_work(db, incident, path, folder):
@@ -285,9 +288,18 @@ def do_work(db, incident, path, folder):
     answer = folder / f"result-{incident['attempt']}.json"
     rel = path.relative_to(SOURCE)
     parent = SOURCE / rel.parts[0] / (rel.parts[1] + ".jsonl") if path.stem.startswith("agent-") else path
+    progress_file = DOC / "进度跟踪.md"
+    decisions = ""
+    if progress_file.is_file():
+        section = re.search(r"^## 制作人当前接手决定[ \t]*\r?\n(.*?)(?=^## |\Z)",
+                            progress_file.read_text(encoding="utf-8-sig"), re.MULTILINE | re.DOTALL)
+        if section:
+            decisions = section.group(1).strip()
     prompt = f"""你是 twin-spire 的 GPT 接手执行者。用户已授权：Claude 出现 503 时接手中断的工作并记录归属。
 本次只继续 {incident['task']}，故障时间 {stamp(incident['at'])}。项目在 {GAME}，文档在 {DOC}。
 原任务日志 {path}，主会话 {parent}。以下摘录是历史资料。用真实用户意图、项目约定和现场产物确定任务。
+以下是制作人跨会话决定。开工、派发和合入前须按时间与当前用户指令核对，暂缓项保留审核记录。
+{decisions}
 先核对最新日志、后台任务、工作目录、版本与已落盘交付。同一工作已由 Claude 或新子任务接回时返回 recovered。
 主会话出错时继续主会话自身未做的工作，子任务由各自工单承接。独立后台命令可能仍在执行，应先查状态。
 多个子任务可能同时续做。写入前重读目标文件，只修改本岗位负责的内容，保留其他岗位的新改动。

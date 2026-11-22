@@ -17,6 +17,10 @@ export const CHARS = Object.freeze({
     tag: '双枪手 · 曳光转轮', tend: '装填、射出与持续灼烧',
     flows: ['持续灼烧', '转轮爆发', '引爆与支援'],
   }),
+  rin: Object.freeze({
+    key: 'rin', name: '凛', actor: 'rin', tag: '星行者 · 冰晶巨剑',
+    tend: '封住敌人的攻击，在霜铠掩护下蓄力重斩', flows: ['霜蚀 · 冻结与碎冰', '凝锋 · 蓄力重斩', '霜铠 · 防守反击'],
+  }),
   nova: Object.freeze({
     key: 'nova', name: '诺瓦', actor: null,
     tag: '观星庭星图师 · 悬浮星盘', tend: '引爆多而轻、刻印走群体；伏星；资源调度',
@@ -29,7 +33,7 @@ export const CHARS = Object.freeze({
     lockWhy: '本地同伴：首次打倒翠澜星的守门者后结识，之后坠毁的星舟多翻出一件物资；可玩版本开发中',   // src/run/meta.js SEGMENTS / LANDING_WITH_COMPANION
   }),
 });
-export const CHAR_ORDER = Object.freeze(['lutia', 'gunner', 'nova', 'wind']);
+export const CHAR_ORDER = Object.freeze(['lutia', 'gunner', 'rin', 'nova', 'wind']);
 
 /** 开局物资（局内流程 §3.3 事件 0）。 */
 export const SUPPLIES = Object.freeze([
@@ -57,6 +61,7 @@ export const ECON = Object.freeze({
   gold: { fight: [14, 18], elite: [30, 38], chest: [24, 32], boss: [75, 85] },
   reviveHpPct: 0.2,          // 战后复活回 20% 最大生命（局内流程 v1.1，与唤醒同一个数）
   restPct: 0.3, cotrainPct: 0.1,
+  skipUp: Object.freeze({ elite: true, fight: false }),   // v1.9 锻星（制作人定）：这一档战斗的选牌「跳过 = 改为升级一张已有的牌」（卡牌与数值岗 2026-11-22）
   removeBase: 70, removeStep: 25,
   cardPrice: { common: 50, uncommon: 75, rare: 150 },
   relicPrice: { common: 150, uncommon: 225, rare: 285 },

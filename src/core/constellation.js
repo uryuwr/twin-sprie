@@ -104,8 +104,8 @@ export function slotAt(cfg, st, i) {
 }
 const slotMatch = (cfg, st, i) => slotAt(cfg, st, i).match;
 
-/** 牌的属性类匹配。 */
-function matchCard(m, info) {
+/** 牌的属性类匹配（v1.9 导出给 selectors.comboRecipes 数手牌）。 */
+export function matchCard(m, info) {
   if (m.any) return true;
   if (m.cost != null) return info.paid === m.cost;
   if (m.costMin != null || m.costMax != null) return info.paid >= (m.costMin ?? 0) && info.paid <= (m.costMax ?? 99);
@@ -251,7 +251,7 @@ export function wardOf(S, cfg) {
 export function comboKindOf(S, st) {
   if (!st || !st.tally) return null;
   const w = S.rules.ward, d = st.tally.p1 - st.tally.p2, L = S.rules.comboLean || {};
-  const k = d >= w.lean ? L.p1 : d <= -w.lean ? L.p2 : 'duo';
+  const k = d >= w.lean ? L.p1 : d <= -w.lean ? L.p2 : S.rules.rinBond === 'mended' ? 'iceFire' : 'duo';
   return S.rules.comboKinds && S.rules.comboKinds[k] ? k : 'duo';
 }
 
@@ -513,8 +513,14 @@ export function doCombo(X, K, ENEMIES, p, on, EVN) {
     K.emit(X, CONST_EV.GUARD_BREAK, { eid: owner.id, kind, vuln: KD.vuln || 0, weak: KD.weak || 0, daze: KD.daze || 0 });
     if (KD.vuln) K.setStatus(X, owner, 'vuln', (owner.vuln || 0) + KD.vuln, null);
     if (KD.weak) K.setStatus(X, owner, 'weak', (owner.weak || 0) + KD.weak, null);
+    if (kind === 'rimeSeal') {
+      const rin = S.players[S.rules.rinPid];
+      K.setStatus(X, owner, 'frost', K.iceCap(S, rin, 'frost'), rin.id);
+      K.setStatus(X, owner, 'frozen', 1, rin.id);
+    }
     if (KD.daze) K.setStatus(X, owner, 'dazed', 1, null);
   }
+  if (kind === 'iceFire') for (const enemy of S.enemies) K.meltIce(X, enemy);
 }
 
 /** 合体技伤害：固定 dmg，或当前阶段最大生命 × 比例；v1.8 再 × 这一种招式的倍率（向下取整）。 */

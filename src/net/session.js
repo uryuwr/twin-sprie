@@ -168,7 +168,7 @@ export function createHostSession(o) {
       if (!L.chars.p1 || !L.chars.p2) return '两个人都要选好角色';
       if (!S.peer) return '搭档还没连上';
       const seed = o.seed ? o.seed() : testRunSeed() || 1 + Math.floor(Math.random() * 999999);   // ?runseed=N：测试固定种子（src/run/test_seed.js）
-      S.run = cloneRun(initStory(flow.newRun(seed, { p1: L.chars.p1, p2: L.chars.p2 }, 'net', opts && opts.asc ? { asc: opts.asc } : undefined)));   // 真入口开局：带剧情（src/story/gate.js initStory）
+      S.run = cloneRun(initStory(flow.newRun(seed, { p1: L.chars.p1, p2: L.chars.p2 }, 'net', opts)));   // 真入口开局：带剧情（src/story/gate.js initStory）
       S.seq = 0;
       if (o.save) o.save(S.run, 'host');
       send({ k: 'rsnap', seq: 0, run: S.run });

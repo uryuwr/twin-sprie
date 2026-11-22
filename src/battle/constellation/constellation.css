@@ -94,3 +94,27 @@
 .ts-const-hg-d1 { fill: var(--c-p1); }
 .ts-const-hg-d2 { fill: var(--c-p2); }
 .ts-const-hg-t { fill: var(--text-on-indigo); font: var(--fw-body, 400) var(--fs-xs) var(--font-ui); }
+
+/* 配方卡沿首领星盘左侧排版。同一块面板保留原合体按钮、键盘焦点、费用与双人确认。 */
+.ts-const-panel[data-recipe] { padding: 11px 14px; }
+.ts-const-panel[data-recipe] .ts-const-list { display: none; }
+.ts-const-panel[data-recipe] .ts-const-head { justify-content: flex-start; }
+.ts-recipe-ward { margin-left: auto; color: var(--text-on-indigo-dim); font-size: var(--fs-xs); }
+.ts-recipe { margin: 7px 0; font: var(--fw-body, 400) var(--fs-xs)/1.35 var(--font-ui); }
+.ts-recipe [hidden], .ts-recipe[hidden] { display: none; }
+.ts-recipe-tabs { display: flex; border-block: 1px solid var(--indigo-2); gap: 4px; }
+.ts-recipe-tab { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px; min-height: 32px;
+  cursor: pointer; font: inherit; color: var(--text-on-indigo-dim); background: transparent; border: 0; border-bottom: 2px solid transparent; }
+.ts-recipe-tab[aria-pressed="true"] { color: var(--gold-bright); background: var(--indigo-2); border-bottom-color: var(--gold-bright); }
+.ts-recipe-tab:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+.ts-recipe-tag { color: var(--text-on-indigo-dim); }
+.ts-recipe-body { display: grid; gap: 4px; padding-top: 6px; }
+.ts-recipe-heading, .ts-recipe-player, .ts-recipe-effect { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; }
+.ts-recipe-title, .ts-recipe-damage { color: var(--gold-bright); }
+.ts-recipe-progress { margin-left: auto; }
+.ts-recipe-who, .ts-recipe-lit { color: var(--pc); }
+.ts-recipe-chip { padding: 1px 5px; border-radius: var(--radius-s); background: var(--indigo-2); }
+.ts-recipe-hand { margin-left: 5px; font: inherit; color: var(--pc); }
+.ts-recipe-muted, .ts-recipe-progress, .ts-recipe-hint { color: var(--text-on-indigo-dim); }
+.ts-recipe-effect { border-top: 1px solid var(--indigo-2); padding-top: 4px; }
+.ts-const-panel[data-recipe] .ts-const-kind { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }

@@ -273,6 +273,27 @@ check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia'
     check('精英：掉率 +25%（0.75 + 0.25 = 必掉）', [r2.step].concat(r2.steps).some((x) => x && x.kind === 'item'));
     check('旧战果（没有 items）：瓶位不变', JSON.stringify(r2.P.p1.items) === '[null,null]');
   }
+  // v1.9 锻星：精英战选牌跳过 = 改为升级一张已有的牌（普通战不给）；两人一跳一拿 → 只给跳过的人插锻星步骤
+  {
+    const r = fresh(912); r.step = { t: 'battle', enc: 'L1', kind: 'elite' };
+    const c = battleConfig(r, 'L1', 1);
+    flow.battleWon(r, { won: true, hp: c.hp, down: { p1: false, p2: false }, passed: c.hp }, fx);
+    const all = [r.step].concat(r.steps).filter(Boolean), card = all.find((x) => x.t === 'reward' && x.kind === 'card');
+    check('精英战：卡牌奖励带 skipUp', card && card.skipUp === true, card && Object.keys(card));
+    r.steps = r.steps.filter((x) => x !== card); r.step = card;
+    check('跳过（p1）', cmd(r, { t: 'rskip', pid: 'p1', who: 'p1' }).ok);
+    check('选牌（p2）', cmd(r, { t: 'rpick', pid: 'p2', who: 'p2', ref: 0 }).ok);
+    const d0 = r.P.p1.deck.filter((x) => x.up).length;
+    check('继续', cmd(r, { t: 'rnext', pid: 'p1' }).ok);
+    check('跳过的人：插一步锻星（mode upgrade，pid p1）', r.step && r.step.t === 'pick' && r.step.mode === 'upgrade' && r.step.pid === 'p1' && !r.steps.some((x) => x && x.t === 'pick' && x.pid === 'p2'), r.step);
+    const it = r.P.p1.deck.find((x) => flow.upgradable(r, x));
+    check('锻星一张', it && cmd(r, { t: 'pkSel', pid: 'p1', u: it.u }).ok && cmd(r, { t: 'pkGo', pid: 'p1' }).ok && it.up && r.P.p1.deck.filter((x) => x.up).length === d0 + 1, it);
+    const r3 = fresh(913); r3.step = { t: 'battle', enc: 'E1', kind: 'fight' };
+    const c3 = battleConfig(r3, 'E1', 1);
+    flow.battleWon(r3, { won: true, hp: c3.hp, down: { p1: false, p2: false }, passed: c3.hp }, fx);
+    check('普通战：不带 skipUp（制作人只点名精英战）', [r3.step].concat(r3.steps).filter(Boolean).every((x) => !x.skipUp));
+    void d0;
+  }
   // 商店：每人货架 2 瓶（价格按品级）；买 'itp1'（满了可带 replace；不带进待处理）
   {
     run = fresh(909);

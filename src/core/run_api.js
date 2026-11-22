@@ -39,7 +39,7 @@ export const BASE_WORDS = Object.freeze(['block', 'vuln', 'weak', 'str', 'exhaus
 export const CORE_PIECES = Object.freeze({
   lutia: Object.freeze({
     L1: Object.freeze(['meteorSlash', 'starDance', 'multiply', 'galaxyArray', 'fullMoon', 'starRing', 'starChase', 'starGrant', 'starKeep', 'starBrand', 'starSea']),   // v1.3 +星芒追刺（普通堆层件）；v1.5 +星辉授予、星河不息（T3）；v1.7 +星辰烙印（普通破限）、星海无垠（质变件）
-    L2: Object.freeze(['stepUp', 'haloCounter', 'watchOath', 'morningOath', 'oathHalo', 'starThorn', 'shieldBash', 'thornAura', 'thornSigil', 'oathCrown', 'starBastion', 'shieldVerdict']),   // v1.5 +星棘光纹、万星守誓
+    L2: Object.freeze(['stepUp', 'haloCounter', 'watchOath', 'morningOath', 'oathHalo', 'starThorn', 'shieldBash', 'thornAura', 'thornSigil', 'oathCrown', 'starBastion', 'shieldVerdict', 'shieldBurst', 'toothForTooth', 'starOath']),   // v1.9 +盾爆（收割）、以牙还牙（反击翻倍）   // v1.5 +星棘光纹、万星守誓
     L3: Object.freeze(['riftPierce', 'fallingStar', 'dawnStrike', 'meteorRain', 'auroraPierce', 'swordMomentum', 'gatherStar', 'dawnCombo', 'heavenFall', 'meteorFall']),   // v1.5 +破晓连锋、回天星陨
   }),
   gunner: Object.freeze({
@@ -47,6 +47,7 @@ export const CORE_PIECES = Object.freeze({
     G2: Object.freeze(['reloadCover', 'fireLine', 'openingShot', 'ammoBelt', 'coBurn', 'volley', 'fullBarrage', 'roseBloom', 'starShells', 'ammoNest', 'crossFire', 'quickLoad', 'gunForest']),   // v1.8 +速装（小回能）、枪林（迎击方向的质变件；交锋射击 / 以攻代守是迎击的过渡件，不进星座）   // v1.5 +连环弹巢、交叉火力
     G3: Object.freeze(['ignite', 'blastShell', 'flowBarrage', 'heartBlast', 'starSpark', 'steadyAim', 'beaconShell', 'fuseShell', 'flareEcho', 'chainFuse', 'chainBlast']),   // v1.8 +连爆引信（破限；火控标定是抽牌引擎，不进星座）   // v1.3 +标定弹（给搭档喂 2 层）；v1.5 +星火引信、星火回响；v1.7 +连锁引信（质变件）
   }),
+  rin: Object.freeze(Object.fromEntries(['R1', 'R2', 'R3'].map((r) => [r, Object.freeze(Object.values(CARDS).filter((c) => c.route === r).map((c) => c.id))]))),
   nova: Object.freeze({}),
 });
 
@@ -54,11 +55,13 @@ const idOf = (it) => (it && typeof it === 'object' ? it.id : it);
 
 /** v1.7 星座加护（卡牌与数值岗 2026-11-22）：流派星座点亮 formedAt 颗 = 成型（加护 a）、fullAt 颗 = 圆满（再加 b）。遗物 id 在 data/relics.js（source 'cst'）。 */
 export const CST_BONUS = Object.freeze({
+  R1: Object.freeze(['cstR1a', 'cstR1b', 'cstR1c']), R2: Object.freeze(['cstR2a', 'cstR2b', 'cstR2c']), R3: Object.freeze(['cstR3a', 'cstR3b', 'cstR3c']),
   L1: Object.freeze(['cstL1a', 'cstL1b', 'cstL1c']), L2: Object.freeze(['cstL2a', 'cstL2b', 'cstL2c']), L3: Object.freeze(['cstL3a', 'cstL3b', 'cstL3c']),   // v1.8 第三件 = 大成
   G1: Object.freeze(['cstG1a', 'cstG1b', 'cstG1c']), G2: Object.freeze(['cstG2a', 'cstG2b', 'cstG2c']), G3: Object.freeze(['cstG3a', 'cstG3b', 'cstG3c']),
 });
 /** 每个流派的质变件（规则改写 / 缩放类核心件）：星座加护要求成型时至少有 1 张、圆满时至少 2 张——只堆面板数字凑满的星座不给加护（「数值派」拿不到）。 */
 export const KEYSTONES = Object.freeze({
+  R1: ['iceLock', 'frostHeart', 'winterComing'], R2: ['chargeSlash', 'stillWater', 'winterSever'], R3: ['rimeShell', 'iceRampart', 'mirrorWall'],
   L1: Object.freeze(['starSea', 'galaxyArray', 'multiply', 'starKeep', 'fullMoon', 'starGrant']),
   L2: Object.freeze(['watchOath', 'morningOath', 'thornAura', 'thornSigil', 'shieldVerdict']),
   L3: Object.freeze(['swordMomentum', 'auroraPierce', 'heavenFall', 'meteorFall']),
@@ -68,6 +71,7 @@ export const KEYSTONES = Object.freeze({
 });
 /** v1.8 破限件（成型三档的"大成"要求至少 1 张）：抬高本流派上限的牌。 */
 export const CAP_PIECES = Object.freeze({
+  R1: ['winterComing', 'rimeTide', 'unsealOne', 'threeRings'], R2: ['chargeSlash', 'winterSever', 'unsealOne', 'threeRings'], R3: ['iceRampart', 'unsealOne', 'threeRings'],
   L1: Object.freeze(['starBrand', 'starSea', 'galaxyArray']), L2: Object.freeze(['starBastion']), L3: Object.freeze(['meteorFall']),
   G1: Object.freeze(['stoke', 'furnaceHeart']), G2: Object.freeze(['fullBarrage', 'ammoBelt', 'starShells', 'gunForest']), G3: Object.freeze(['chainBlast']),
 });
@@ -140,10 +144,16 @@ export function battleConfig(o) {
       if (key) (cfg.firstHand ||= {})[pid] = { id: key.id, up: true };
     }
   }
+  if (Object.values(o.chars).includes('rin')) {
+    cfg.rules = { ...(o.rules || {}), rinPid: o.chars.p1 === 'rin' ? 'p1' : 'p2',
+      rinBacklashPerRing: o.rinBacklashPerRing ?? 2,
+      rinRings: Math.max(0, Math.min(3, o.rinRings | 0)),
+      rinBond: Object.values(o.chars).includes('gunner') ? o.rinBond || 'rift' : null };
+  }
   if (o.hp) cfg.hp = { ...o.hp };
   if (o.firstBattle) cfg.firstHand = { p1: c1.firstDet, p2: c2.firstDet };
   if (o.items) cfg.items = { p1: (o.items.p1 || []).slice(), p2: (o.items.p2 || []).slice() };   // v1.8 星露瓶位（局内 run.P[pid].items；没给就不写）
-  if (o.rules) cfg.rules = o.rules;
+  if (o.rules && !cfg.rules) cfg.rules = o.rules;
   // v1.8 合体技：偏向哪一方的招式按角色定（露缇亚 = 星锁、菲尔 = 焚星；没登记的角色 = 双星合击）。只在和缺省不同时写进 rules（配置逐位不变）
   { const L = RULES.charLean || {}, lean = { p1: L[o.chars.p1] || 'duo', p2: L[o.chars.p2] || 'duo' };
     if (RULES.comboLean && (lean.p1 !== RULES.comboLean.p1 || lean.p2 !== RULES.comboLean.p2)) cfg.rules = Object.assign({}, cfg.rules || {}, { comboLean: lean }); }
@@ -312,6 +322,8 @@ export function relicAllowed(relicId, chars, opts = {}) {
   const r = RELICS[relicId];
   if (!r || r.starter) return false;
   if (r.source !== (opts.boss ? 'boss' : opts.shop ? 'shop' : 'pool')) return false;   // v1.4：opts.shop = 商店专属池
+  if (r.party && !r.party.every((k) => chars.includes(k))) return false;
+  if (r.bond && opts.rinBond !== 'mended') return false;
   if (r.fromAct && (opts.act || 1) < r.fromAct) return false;
   if (r.onlyWith && !chars.includes(r.onlyWith)) return false;
   if (r.char && !r.shared && !chars.includes(r.char)) return false;

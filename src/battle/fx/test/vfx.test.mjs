@@ -7,6 +7,7 @@
  *   ⑤ 稀有收尾：屏幕级量（闪光、推镜）出现过，之后归零；stopFloor 只给稀有卡的收尾段。
  * 运行：node src/battle/fx/test/vfx.test.mjs（SELFCHECK=1 故意造一条失败）。 */
 import { createVfx, K } from '../../../render/vfx.js';
+import { RAMP_ROWS } from '../../../render/fx2/atlas.js';
 import { createVfxPlayer } from '../vfx_play.js';
 import { recipeFor, RECIPE_IDS, TIER, parseRecipe, specOf } from '../vfx_recipes.js';
 import { MOTIFS } from '../vfx_motifs.js';
@@ -106,6 +107,39 @@ for (const id in CARDS) {
   }
 }
 /* ③ 档位越高粒子越多（典型卡） */
+// 精灵与条带都要能传两条独立渐变。敌方冰色是第 18 行，旧的 16 行打包会将其读成火色。
+{
+  const engine = createVfx({ quality: 'mid', prepare: false });
+  const rows = Object.values(engine.R);
+  for (const [i, row] of rows.entries()) {
+    const row2 = rows[rows.length - 1 - i];
+    engine.clear();
+    engine.spawn({ cell: 'dot', x: 50, y: 50, s: 10, row, row2, life: 1 });
+    engine.strip({ segs: 1, row, row2, width: () => 4, path(s, age, u, out) { out.x = 40 * s; out.y = 50; } });
+    engine.step(0.05);
+    const data = engine.pack();
+    const packed = [data.sp[6], data.st[5]];
+    ok(data.over === 1 && data.nStrip > 0 && packed.every(p => p % RAMP_ROWS === row && Math.floor(p / RAMP_ROWS) === row2),
+      '精灵和条带的渐变行可分别还原 ' + row + ' / ' + row2, packed);
+  }
+}
+// 友方翻牌只揭开封印，霜刃由实际伤害事件在敌人身上独立播放。
+{
+  const engine = createVfx({ quality: 'mid', prepare: false }), cues = [];
+  const pl = createVfxPlayer(engine, makeHost());
+  engine.onCue(c => cues.push(c));
+  for (const [id, by, foe] of [['iai','p1','e2'], ['crescent','p2','e1'], ['chargeSlash','p2','e3']]) {
+    const owner = by === 'p1' ? 'p2' : 'p1';
+    const before = engine.counts.strips;
+    pl.trapFlip({ id, by, owner, slot: 0, cause: 'dawn' });
+    ok(engine.counts.strips === before && cues.at(-1).recipe.flip.map(f => f.m).join() === 'trapFlip', id + ' 友方开局翻牌只显示封印');
+    pl.hit({ kind: 'thorns', trapCard: id, src: by, target: foe, amount: 8, hpLoss: 8, hit: 1, hits: 1 }, 0);
+    const cue = cues.at(-1), [x, y] = POS[foe].chest;
+    ok(engine.counts.strips === before + 2 && cue.at.x === x && cue.at.y === y && cue.theme === 'ice' && cue.ev.src === by,
+      id + ' 在实际敌人的胸前生成两条冰色剑刃，并保留施法者');
+    engine.clear();
+  }
+}
 for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon', 'breakStar']) {
   const p = peaks[id];
   ok(p && p.common < p.uncommon && p.uncommon < p.rare, '③ 档位递增 ' + id, p);
@@ -129,7 +163,7 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
   ok(v.setUnit('e1', { burn: 2, p1: 1 }) === true, '④ 第一次 setUnit 返回 true');
   ok(v.setUnit('e1', { burn: 2, p1: 1 }) === false, '④ 值没变返回 false');
   const f = v.unitFx('e1');
-  ok(f && f.burn > 0.4 && f.burn <= 1 && f.ignite === 1, '④ 灼烧 → 边缘火 + 引燃脉冲', f && { burn: f.burn, ig: f.ignite });
+  ok(f && f.burn > 0.4 && f.burn <= 1 && f.ignite === 1, '④ 灼烧 → 热染 + 引燃脉冲', f && { burn: f.burn, ig: f.ignite });
   for (let i = 0; i < 40; i++) v.step(1 / 30);
   ok(v.unitFx('e1').ignite === 0, '④ 引燃脉冲 0.45 秒内归零');
   ok(!v.busy(), '④ 常驻附着不让 busy');
@@ -138,6 +172,47 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
   ok(finite(v.inst, (pk.under + pk.over) * v.stride) < 0, '④ 常驻实例无 NaN');
   const t0 = v.statusTime; v.step(0.1, 0); ok(v.statusTime === t0, '④ 省电（statusDt = 0）时常驻时间不走');
   v.setUnit('e1', { burn: 0 }); ok(v.unitFx('e1') === null, '④ 状态清零 → unitFx null');
+}
+
+/* 图集就绪时，战斗中登记了单位，也可能没有任何常驻精灵要补画。 */
+{
+  const v = createVfx({ quality: 'mid', prepare: false });
+  v.setAnchor(host.anchor);
+  v.setUnit('p1', { block: 0 });
+  v.setUnit('e1', { burn: 0, vuln: 0 });
+  ok(!v.hasStatus(), '④ 空状态开局省去图集就绪补画');
+  for (const field of ['burn', 'vuln', 'weak', 'p1', 'p2', 'block', 'ward', 'dazed']) {
+    v.setUnit('e1', { [field]: 1 });
+    ok(v.hasStatus(), '④ 出牌前的常驻精灵需要图集就绪补画', field);
+  }
+  v.setUnit('e1', {});
+  ok(!v.hasStatus(), '④ 图集就绪前已清除状态，省去补画');
+  v.chargeTell('e1', { n: 3 });
+  ok(!v.hasStatus(), '④ 蓄力尚未显示常驻星芒，省去补画');
+  v.chargeTell('e1', { n: 2 });
+  ok(v.hasStatus(), '④ 蓄力星芒已显示，需要补画');
+}
+
+/* 脚下紫环曾随时间转成竖弧。两状态共存时同时检查地环朝向与各自的层数。 */
+{
+  const v = createVfx({ quality: 'mid', prepare: false });
+  v.setAnchor(host.anchor);
+  for (const [burn, vuln, embers, crystals] of [[1, 1, 5, 1], [3, 2, 8, 2], [3, 3, 8, 3], [3, 4, 8, 4], [6, 5, 12, 5], [9, 8, 12, 5]]) {
+    v.setUnit('e1', { burn, vuln });
+    v.step(1 / 30);
+    const packed = v.pack();
+    ok(packed.over === embers && packed.under === 1 + crystals, '④ 热染余烬与脚下碎晶独立计层', { burn, vuln });
+    // 地环在演员下方批次的首位。实例依次存 x、y、横半径、纵半径与旋角。
+    const [x, y, rx, ry, angle] = v.inst;
+    ok(x === POS.e1.foot[0] && y === POS.e1.foot[1] && rx > ry && angle === 0, '④ 地环随脚点固定在地面');
+    const bases = Array.from({ length: crystals }, (_, j) => {
+      const offset = (j + 1) * v.stride;
+      // 碎晶中心比落脚点高半枚晶体，保留它自身的上下浮动。
+      return { x: v.inst[offset], y: v.inst[offset + 1] + v.inst[offset + 3] * 8 / 14 };
+    });
+    ok(bases.every((p, j) => p.y >= y && (j === 0 || bases[j - 1].x > p.x)),
+      '④ 易伤碎晶依次排在脚前，层数增加时两端仍可数', { vuln, bases });
+  }
 }
 
 /* ⑤ 稀有收尾 */

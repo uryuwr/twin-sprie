@@ -73,7 +73,7 @@ export function statusShown(ev) {
 /** 增益 / 减益（决定浮字颜色）。 */
 export function statusTone(key, delta) {
   if (key === 'str') return delta < 0 ? 'debuff' : 'buff';
-  if (key === 'plating') return 'buff';
+  if (key === 'plating' || key === 'armor' || key === 'edge' || key === 'iceCrack') return 'buff';
   return 'debuff';
 }
 

@@ -31,9 +31,10 @@ export const MOTIF = {
   flameTracer: ['bt.flameWhoosh', 0, 0.8], flareShell: ['bt.flare', 0, 1], tracer: null,
   // —— hit ——
   slash: ['bt.slashLight', 0, 1], pierce: ['bt.pierce', 0, 1], bash: ['bt.bash', 0, 1], crescent: ['bt.crescent', 0, 1],
+  frostBlade: ['bt.slashHeavy', 0, 1],
   meteor: ['bt.meteor', KEYS.meteorLand, 1], dawn: ['bt.radiant', 0, 0.9], aurora: ['bt.radiant', 0, 1], flameHit: ['bt.flameHit', 0, 1],
   blast: ['bt.blast', 0, 1], consume: ['bt.burn', 0, 0.7], duo: ['bt.duoStrike', 0, 1],
-  glint: null, flash: null, stardust: ['bt.stardust', 0, 0.7], scope: null, petals: null, ignite: null,
+  glint: null, flash: null, stardust: ['bt.stardust', 0, 0.7], scope: null, petals: null, ignite: null, shield: null, // 格挡到账时播放 bt.block
   // —— final ——
   fullMoon: ['bt.fullMoon', 0, 1], rose: ['bt.rose', 0, 1], rays: ['bt.radiant', 0, 0.8], starburst: ['bt.starburst', 0, 1],
   brand: ['bt.brand', 0, 1], purify: ['bt.purify', 0, 0.9], duoBurst: ['bt.duoBurst', 0, 1],
@@ -64,7 +65,7 @@ const CACHE = new Map();
 /**
  * 一张卡的音效配方。
  * @param {object} card    卡表定义（cards.js）
- * @param {string} charId  出牌人角色键（lutia / gunner / nova）
+ * @param {string} charId  出牌人角色键
  * @returns {{ id, rarity, ord, attack, shot, lead, cast, launch, travel, hit, final, aoe, det, flip, weaponFallback }}
  *   每个阶段是 [[音效, at 秒, 音量], …]（已按品级档过滤：母题@n 只在 ord ≥ n 时出声，和特效一致）
  */
@@ -75,10 +76,13 @@ export function cardSfx(card, charId) {
   const rec = recipeFor(card, charId);
   const ord = TIER[rec.rarity] ? TIER[rec.rarity].ord : 0;
   const attack = card.type === 'attack';
+  // 一段动作可以既有斩线又有月牙。出手或命中阶段选一个武器音；收尾的武器图形只作视觉点缀。
+  const weapon = attack && [...rec.launch, ...rec.hit].find(it => WEAPON.has(it.m) && it.min <= ord);
   const pick = (list) => {
     const out = [];
     for (const it of list || []) {
       if (ord < it.min) continue;
+      if (attack && WEAPON.has(it.m) && it !== weapon) continue;
       let m = MOTIF[it.m];
       if (!m) continue;
       if (it.m === 'slash' && ((it.a && it.a.size >= HEAVY_SIZE) || ord >= 2 || (+card.cost || 0) >= 2 || (card.dmg || 0) >= 12)) m = ['bt.slashHeavy', 0, 1];
@@ -96,12 +100,9 @@ export function cardSfx(card, charId) {
     flip: pick(rec.flip),
     weaponFallback: null,
   };
-  if (attack) {
-    const has = [rec.launch, rec.hit].some((l) => l.some((it) => WEAPON.has(it.m) && ord >= it.min));
-    if (!has) {
-      const gun = charId === 'gunner' || (charId !== 'lutia' && card.fx === 'shot');
-      out.weaponFallback = gun ? ['bt.shot', 0, 1] : [ord >= 2 ? 'bt.slashHeavy' : 'bt.slashLight', 0, 1];
-    }
+  if (attack && !weapon) {
+    const gun = charId === 'gunner' || (charId !== 'lutia' && card.fx === 'shot');
+    out.weaponFallback = gun ? ['bt.shot', 0, 1] : [ord >= 2 ? 'bt.slashHeavy' : 'bt.slashLight', 0, 1];
   }
   CACHE.set(key, Object.freeze(out));
   return out;

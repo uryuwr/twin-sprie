@@ -77,6 +77,8 @@ export const reward = {
     const okMark = `<span class="rn-slot-ok"><span class="rn-okc">${ic('check', 16)}</span>${IT ? '已收下（放进瓶位）' : '已选 · 再点取消'}</span>`;   // 星露拿了就进瓶位，不能再改
     const col = (p, x) => {
       const c = st.cols[p], o = other(p), c2 = st.cols[o];
+      const skipUpgrade = L && st.skipUp && run.P[p].deck.some((card) => flow.upgradable(run, card));
+      const skipLabel = skipUpgrade ? '跳过 · 改为升级一张牌' : '跳过';
       const pickedName = c.pick && c.pick !== 'skip' ? (L ? cardName(c.pick) : IT ? itemView(c.pick).name : (relicDef(c.pick) || {}).name) : '';   // 星露：名字读 ui/items.js itemView（规则 selectors.itemView）
       const status = c.none ? '本次没有奖励' : c.done ? (c.pick === 'skip' ? '已跳过' : (IT ? '已收下：' : '已选：') + pickedName) + (IT ? '' : ' · 继续前可改') : IT ? '点星露收下（瓶位满了会让你选换哪一瓶），或跳过' : `选 1 ${unit}，或跳过`;
       const gaveAny = c.opts.some((y) => y.gave);
@@ -97,7 +99,7 @@ export const reward = {
 <div class="rn-slot-b">${isPick ? okMark : `<span class="rn-slot-tag ts-${c.recv.from}"><i class="rn-dot"></i>${swap ? `${esc(nm(A, c.recv.from))}送来的：点它换成这${unit}` : `${esc(nm(A, c.recv.from))}送来的`}</span>`}</div></div>`);
       }
       return `<div class="rn-rcol rn-onscene ts-${p}" style="left:${x}px" data-ts="rewardCol" data-pid="${p}"><div class="rn-rcol-h">${nameChip(p, nm(A, p), p === 'p1' ? '1P' : '2P')}<span class="rn-rstatus${c.done ? ' is-done' : ''}">${esc(status)}</span></div>
-<div class="rn-rslots">${slots.join('')}</div><div class="rn-rcol-f">${c.none ? '' : btn(c.pick === 'skip' ? '已跳过 · 再点取消' : '跳过', 'rskip', p, { sm: true, on: c.pick === 'skip' })}${c.none || c.pick === 'skip' ? '' : '<span class="rn-dim">无补偿</span>'}</div></div>`;
+<div class="rn-rslots">${slots.join('')}</div><div class="rn-rcol-f">${c.none ? '' : btn(c.pick === 'skip' ? '已跳过 · 再点取消' : skipLabel, 'rskip', p, { sm: true, on: c.pick === 'skip' })}${c.none || c.pick === 'skip' || skipUpgrade ? '' : '<span class="rn-dim">无补偿</span>'}</div></div>`;
     };
     const ready = PIDS.every((p) => st.cols[p].done || st.cols[p].none);
     const waiting = PIDS.filter((p) => !st.cols[p].done && !st.cols[p].none).map((p) => nm(A, p)).join('、');
@@ -201,9 +203,9 @@ export const pick = {
     const sel = list.find((c) => c.u === st.sel);
     let cmp = `<div class="rn-pk-ph pv-pk-ph">${isvg('deck', { size: 48 })}<span>从左边选一张</span></div>`;
     if (sel) {
-      if (st.mode === 'upgrade') cmp = `<div class="rn-pk-two"><div><span>升级前（现在）</span>${cardHTML(sel.id, false, { s: 0.92 })}</div>${ic('arrowR', 30)}<div><span>升级后</span>${cardHTML(sel.id, true, { s: 0.92 })}</div></div>`;
+      if (st.mode === 'upgrade') cmp = `<div class="rn-pk-two"><div><span>升级前（现在）</span>${cardHTML(sel.id, false, { s: 0.92, for: st.pid })}</div>${ic('arrowR', 30)}<div><span>升级后</span>${cardHTML(sel.id, true, { s: 0.92, for: st.pid })}</div></div>`;
       else if (st.mode === 'give') cmp = `<div class="rn-pk-two"><div><span>交出去</span>${cardHTML(sel.id, sel.up, { s: 0.92, for: st.pid })}</div>${ic('arrowR', 30)}<div><span>到${esc(nm(A, other(st.pid)))}牌组时（自动升级）</span>${cardHTML(sel.id, true, { s: 0.92, for: other(st.pid), own: true })}</div></div>`;
-      else cmp = `<div class="rn-pk-two"><div><span>移除这张</span>${cardHTML(sel.id, sel.up, { s: 0.92 })}</div></div>`;
+      else cmp = `<div class="rn-pk-two"><div><span>移除这张</span>${cardHTML(sel.id, sel.up, { s: 0.92, for: st.pid })}</div></div>`;
     }
     const verb = { upgrade: '确认升级', remove: '确认删除', give: '交给' + nm(A, other(st.pid)), swap: '换掉这张' }[st.mode];
     return `${veil()}${topBar(run, '选牌')}<div class="rn-hdr is-light is-left"><h2>${esc(st.title)}</h2><p>${esc(st.sub || '')} · ${esc(nm(A, st.pid))}的牌组 ${list.length} 张</p></div>
@@ -310,7 +312,7 @@ export const result = {
         + `<div class="pv-res-row"><span class="pv-res-k">最近遗物</span><div class="pv-tags">${relics || '<span class="pv-none">没有遗物</span>'}</div>${btn('查看行囊', 'deck', p + ':relic', { sm: true, icon: 'deck', title: '查看' + nm(A, p) + '的全部遗物、牌组和物资' })}</div></div>`;
     };
     const title = R.win ? (R.allClear ? `通关 · 已走完全部 ${R.act} 幕 · ${esc(flow.bossName(run))}倒下了` : `第${CN[R.act] || R.act}幕通过 · ${esc(flow.bossName(run))}倒下了`) : `旅程中断 · ${actName(R.act || run.act)} 第 ${R.floor != null ? R.floor : run.floor} 层`;
-    const sub = `${run.story && run.story.ending ? `结局 · ${esc(ENDING_NAME[run.story.ending.end] || '')} · ` : ''}${R.allClear ? '这是当前版本的最后一幕 · ' : ''}星图点已记进归途星图`;
+    const sub = `${run.story && run.story.ending ? `结局 · ${esc(ENDING_NAME[run.story.ending.end] || '')} · ` : ''}${R.allClear ? '这是当前版本的最后一幕 · ' : ''}星图点已记进归途星图${R.rinLoss ? ' · 心结已解，下一次一起赢回来。' : run.flags.rinBossWin ? ' · 成就「冰释」' : ''}`;
     const coop = [['赠予出去 / 被搭档收下', `${S.gifts.p1 + S.gifts.p2} / ${S.giftTaken.p1 + S.giftTaken.p2}`], ['替搭档付钱', S.buyFor.p1 + S.buyFor.p2], ['合购共鸣遗物', S.coBuy], ['守夜 / 共修', `${S.watch} / ${S.cotrain}`]];
     return `${veil()}<div class="rn-hdr is-light pv-res-hdr${R.win ? ' is-win' : ''}"><h2>${title}</h2><p>${sub}</p></div>
 <div class="rn-res-l pv-res-l" data-ts="runResult">${per('p1')}${per('p2')}</div>

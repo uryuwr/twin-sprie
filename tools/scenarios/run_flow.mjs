@@ -90,7 +90,7 @@ export default async function (page, c) {
     arts: [...document.querySelectorAll('.sl-card')].map((e) => e.dataset.ch + ':' + (e.querySelector('img.sl-art') ? 'img' : e.querySelector('.sl-sil') ? 'sil' : '-') + (e.classList.contains('is-lock') ? ':lock' : '')),
     ph: /立绘位/.test(document.getElementById('rn-scr').textContent) }));
   check('选角：背景是全局舞台 page 场景、没有 act1 生图底', sel0.scene === 'page' && !sel0.oldBg, sel0);
-  check('选角：四张卡 = 露缇亚 / 菲尔立绘 + 诺瓦锁定剪影 + 牧风人程序剪影，无"立绘位"', sel0.arts.join(',') === 'lutia:img,gunner:img,nova:img:lock,wind:sil:lock' && !sel0.ph, sel0.arts);
+  check('选角：五张卡 = 露缇亚 / 菲尔 / 凛立绘 + 诺瓦锁定立绘 + 牧风人程序剪影，无"立绘位"', sel0.arts.join(',') === 'lutia:img,gunner:img,rin:img,nova:img:lock,wind:sil:lock' && !sel0.ph, sel0.arts);
   await c.shot('select_empty');
   await clickSel(page, '[data-ts="runChar"][data-ch="nova"]');
   check('诺瓦锁定、点了说原因', /诺瓦/.test(await toastText(page)), await toastText(page));

@@ -18,13 +18,14 @@ export const FRAME = Object.freeze({ w: 400, h: 480, eyeX: 200, eyeY: 170, K: 90
  * 诺瓦只有全身立绘：一律借 nova_calm（压暗剪影以外的正常态，从全身图裁出）。
  */
 export const CHAR_FACES = Object.freeze({
+  rin: Object.freeze({ calm: 'rin_calm', resolute: 'rin_resolute', happy: 'rin_happy', surprised: 'rin_surprised', hurt: 'rin_hurt', worried: 'rin_worried' }),
   lutia: Object.freeze({ calm: 'lutia_calm', resolute: 'lutia_resolute', happy: 'lutia_happy', surprised: 'lutia_surprised', hurt: 'lutia_hurt', worried: 'lutia_worried' }),
   gunner: Object.freeze({ calm: 'gunner_smug' /* 借 */, smug: 'gunner_smug', tsundere: 'gunner_tsundere', surprised: 'gunner_surprised', hurt: 'gunner_hurt', happy: 'gunner_happy', resolute: 'gunner_resolute', worried: 'gunner_worried' }),
   nova: Object.freeze({ calm: 'nova_calm', smile: 'nova_calm' /* 借 */, serious: 'nova_calm' /* 借 */, surprised: 'nova_calm' /* 借 */, worried: 'nova_calm' /* 借 */ }),
 });
-export const CHAR_DEFAULT_FACE = Object.freeze({ lutia: 'calm', gunner: 'calm', nova: 'calm' });
+export const CHAR_DEFAULT_FACE = Object.freeze({ lutia: 'calm', gunner: 'calm', rin: 'calm', nova: 'calm' });
 /** 烘焙出来的文件（tools/story_bake.mjs 的产物清单；单测核对文件都在）。 */
-export const BAKED = Object.freeze(['lutia_happy', 'lutia_resolute', 'lutia_surprised', 'lutia_hurt', 'gunner_smug', 'gunner_tsundere', 'gunner_surprised', 'gunner_hurt', 'nova_calm', 'chubi', 'npc_windChild',
+export const BAKED = Object.freeze(['rin_calm', 'rin_resolute', 'rin_happy', 'rin_surprised', 'rin_hurt', 'rin_worried', 'lutia_happy', 'lutia_resolute', 'lutia_surprised', 'lutia_hurt', 'gunner_smug', 'gunner_tsundere', 'gunner_surprised', 'gunner_hurt', 'nova_calm', 'chubi', 'npc_windChild',
   'npc_soren', 'npc_soren_happy', 'npc_soren_worried', 'npc_mahe', 'npc_merchant2', 'npc_lampbearer',   // 第二幕 NPC（第二幕技术美术 2026-11-21）
   'lutia_calm', 'lutia_worried', 'gunner_happy', 'gunner_resolute', 'gunner_worried', 'npc_windElder', 'npc_windTrader',   // 第一幕剧情美术（2026-11-21）
   'npc_lan', 'npc_lan_happy', 'npc_lan_surprised', 'npc_ige', 'npc_trader3', 'npc_vegaRec', 'npc_hawk', 'npc_frostHunter',   // 第三幕 NPC（第三幕技术美术接入 2026-11-22）

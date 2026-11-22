@@ -17,6 +17,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const SRC = {
   lutiaFull: { file: "锚点_v1/anchor_lutia_01_alpha_silver.png", eye: [701, 313], chin: 387 },
   gunnerFull: { file: "角色_v1/gunner/gunner_final.png", eye: [672, 326], chin: 406 },   // 定稿（红短外套）；不用 gunner_final_01_a 旧版
+  rinFull: { file: "角色_凛_v1/rin_final.png", eye: [820, 291], chin: 373 },
+  rinFace: { file: "角色_凛_v1/expressions/calm.png", eye: [855, 552], chin: 750 },
   novaFull: { file: "角色_v1/nova/nova_full_01.png", eye: [687, 166], chin: 238 },
   lutiaFace: { file: "角色_v1/lutia/lutia_face_happy_silver.png", eye: [800, 468], chin: 705 },   // v2 定稿
   gunnerFace: { file: "角色_v1/gunner/gunner_face_smug.png", eye: [740, 652], chin: 840 },
@@ -29,6 +31,8 @@ const BUST = { w: 128, h: 128, K: 34, ax: 64, ay: 56 };
 const JOBS = [
   { out: "lutia_card", src: "lutiaFull", ...CARD },
   { out: "gunner_card", src: "gunnerFull", ...CARD },
+  { out: "rin_card", src: "rinFull", ...CARD },
+  { out: "rin_bust", src: "rinFace", ...BUST },
   { out: "nova_card", src: "novaFull", ...CARD, dark: true },
   { out: "lutia_bust", src: "lutiaFace", ...BUST },
   { out: "gunner_bust", src: "gunnerFace", ...BUST },

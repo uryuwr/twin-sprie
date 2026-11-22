@@ -85,6 +85,8 @@ const camp = {
   title: '最后一夜', where: '织星者核心 · 最后一夜', set: 'camp4',
   steps: [
     CUT('a4_event_lastNight', '最后的篝火。火光照不到星界的尽头。', { set: 'camp4', k: 1 }),
+    W({ pair: 'gunner+rin' }, [W({ flag: 'rinBond', is: 'mended' }, [K('gunner', '别动。蝴蝶结歪了……还是我来系吧。', 'happy'), K('rin', '好。', 'happy'), W({ flag: 'rinBacklashPerRing', is: 0 }, [NK('暖意落进三道环纹。凛的环不再反噬。')])])]),
+    W({ flag: 'rinBacklashPerRing', is: 1 }, [K('lutia', '把手搭在星盘上。我和你一起稳住它。', 'resolute'), NK('三道环纹渐渐平静，反噬减半。')]),
     L('chubi', '啾……我去给织机站岗。你们聊。'),
     P({
       'lutia+gunner': [
@@ -174,6 +176,7 @@ const end = {
         'gunner+nova': [K('gunner', '回家！回家！', 'happy'), K('nova', '……嗯。回家。', 'smile')],
       }),
       K('vega', '我留下。这一次，我不是一个人——星径连着四颗星球，谁都能来看我。', 'happy'),
+      W({ has: 'rin' }, [K('rin', '……回家。一起。', 'happy')]),
       CUT('a4_end_homeward', '两人回到了艾瑟拉。观星庭的新星图上，多了一条连起四颗星球的星径。', { set: 'home', k: 1 }),
     ]),
     W({ ending: 'stay' }, [
@@ -184,6 +187,7 @@ const end = {
         'gunner+nova': [K('gunner', '你留我也留！', 'smug'), K('nova', '……我本来就打算留下。', 'smile')],
       }),
       K('vega', '……谢谢你们。我替你们，把六十年的日志带回艾瑟拉。'),
+      W({ has: 'rin' }, [K('rin', '我握住这一股。你牵另一股。', 'resolute')]),
       CUT('a4_end_twinThread', '两人成了新的守线人。四颗星球的门，一扇接一扇稳稳地亮起。', { set: 'loom4', k: 1 }),
     ]),
     W({ ending: 'pact' }, [
@@ -196,6 +200,7 @@ const end = {
         'gunner+nova': [L('gunner', '你要是敢忘了换班……', 'tsundere'), L('nova', '我会准时。', 'smile')],
       }),
       K('vega', '织机的这一头，又是两股线了。'),
+      W({ has: 'rin' }, [K('rin', '这一次，你知道我为什么留下这道环了。', 'calm')]),
       CUT('a4_end_promise', '星径的两端，各有一个人举起星盘。', { set: 'promise', k: 1 }),
     ]),
     W({ pick: 'a3.camp#lan', is: 'tell' }, [L('chubi', '啾——第一件事，把路告诉澜！')], [W({ pick: 'a3.camp#lan', is: 'back' }, [L('chubi', '啾——说好要回去看澜的！')])]),

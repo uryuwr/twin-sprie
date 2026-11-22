@@ -84,7 +84,7 @@ for (const n of [1, 2, 3]) {
   check(`第 ${n} 幕 界面信息`, actInfo(n).n === A.name && actInfo(n).region.length === A.regions.length);
 }
 check('第二幕上限按 core RULES.actCaps[2]', J(core.RULES.actCaps && core.RULES.actCaps[2]) === J({ normal: 17, elite: 23, boss: 27 }), core.RULES.actCaps);
-check('第二幕事件 11 个 + 伏击', EVENTS_2.length === 11 && AMBUSH_2.ambush && eventsOfAct(2) === EVENTS_2 && ambushOf(2) === AMBUSH_2);
+check('第二幕事件 11 个常规 + 凛同行事件 + 伏击', EVENTS_2.length === 12 && EVENTS_2.some((e) => e.id === 212) && AMBUSH_2.ambush && eventsOfAct(2) === EVENTS_2 && ambushOf(2) === AMBUSH_2);
 check('事件 id 全局不重复', new Set(ALL_EVENTS.map((e) => e.id).concat([20, 220, 320])).size === ALL_EVENTS.length + 3);
 check('第三幕事件 11 个 + 伏击', EVENTS_3.length === 11 && AMBUSH_3.ambush && eventsOfAct(3) === EVENTS_3 && ambushOf(3) === AMBUSH_3);
 check('第三幕事件台词：露缇亚 / 菲尔都有', EVENTS_3.concat([AMBUSH_3]).every((e) => e.talk.lutia && e.talk.gunner));
@@ -205,8 +205,8 @@ console.log('步骤覆盖：', J(seen));
   };
   const a1 = cnt(1), a2 = cnt(2);
   check('第二幕普通战稀有率高于第一幕（7% vs 3%）', a2.rare > a1.rare, [a1.rare, a2.rare]);
-  check('第一幕没有已升级奖励卡', a1.up === 0, a1.up);
-  check('第二幕已升级奖励卡约 10%', a2.up > 0.05 && a2.up < 0.16, a2.up);
+  check('第一幕已升级奖励卡约 25%', Math.abs(a1.up - 0.25) < 0.05, a1.up);
+  check('第二幕已升级奖励卡约 20%', Math.abs(a2.up - 0.20) < 0.05, a2.up);
   check('core REWARD.byAct[2]', J(core.REWARD.byAct[2].normal) === J([55, 38, 7]));
 }
 

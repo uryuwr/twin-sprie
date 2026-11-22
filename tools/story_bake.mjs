@@ -19,6 +19,12 @@ const FRAME = { w: 400, h: 480, ax: 200, ay: 170, K: 90 };   // 与 src/story/as
 const X = 2;
 /* 源图读数（2026-11-21，work/story/w_*.png 网格图读的：两眼中点、下巴最低点） */
 const JOBS = [
+  { out: "rin_calm", file: "角色_凛_v1/expressions/calm.png", eye: [855, 552], chin: 750 },
+  { out: "rin_resolute", file: "角色_凛_v1/expressions/resolute.png", eye: [661, 477], chin: 692 },
+  { out: "rin_happy", file: "角色_凛_v1/expressions/happy.png", eye: [813, 483], chin: 714 },
+  { out: "rin_hurt", file: "角色_凛_v1/expressions/hurt.png", eye: [822, 485], chin: 710 },
+  { out: "rin_surprised", file: "角色_凛_v1/expressions/surprised.png", eye: [853, 485], chin: 710 },
+  { out: "rin_worried", file: "角色_凛_v1/expressions/worried.png", eye: [660, 537], chin: 752 },
   { out: "lutia_happy", file: "角色_v1/lutia/lutia_face_happy.png", eye: [768, 493], chin: 707 },        // v2 定稿
   { out: "lutia_resolute", file: "角色_v1/lutia/lutia_face_resolute.png", eye: [693, 518], chin: 721 },  // v2 定稿
   { out: "lutia_surprised", file: "角色_v1/lutia/lutia_face_surprised.png", eye: [777, 560], chin: 836 },

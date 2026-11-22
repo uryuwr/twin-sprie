@@ -13,6 +13,8 @@ const land = {
       'lutia+nova': [L('lutia', '好安静。', 'worried'), L('nova', '冰下有东西在游。不是安静，是在听。', 'serious'), L('lutia', '那我们说话小声点。', 'calm')],
       'gunner+nova': [L('gunner', '这里也太黑了吧！', 'worried'), L('nova', '极夜。太阳要很久以后才会出来。', 'calm'), L('gunner', '……那本小姐就是这里的太阳。', 'smug')],
     }),
+    W({ pair: 'gunner+rin' }, [N('凛把外套搭在菲尔肩上。'), K('rin', '……穿上。', 'calm')]),
+    W({ pair: 'lutia+rin' }, [K('lutia', '这里比白穹岛还冷。', 'worried'), L('rin', '……嗯。像家。', 'calm')]),
     K('chubi', '信标的编号……是前辈们的船。'),
   ],
 };
@@ -36,6 +38,7 @@ const chest = {
     CUT('a3_vegaRecording', '冰棱山脊之间，半埋着深灰石板的殖民塔。塔里的终端，还亮着一盏小灯。', { set: 'tower3', k: 1 }),
     K('vegaRec', '"我是船长维迦。我们穿过冰下的门，去找所有门的源头。"'),
     L('vegaRec', '"我们走后，门的守护者会冻住这片海。殖民地……就拜托你们了。"'),
+    W({ has: 'rin' }, [K('chubi', '找到了，第七训练厅封存报告。爆燃前的冰墙，是围着菲尔长出来的。'), K('rin', '我只求过一件事。别让她从此不敢开枪。', 'worried')]),
     K('vegaRec', '"归途星图的第三段，我们留给了孩子们。"'),
     P({
       'lutia+gunner': [L('gunner', '七十年……可我们离开艾瑟拉才几个月啊。', 'worried'), K('lutia', '虫洞两头的时间不一样。他们在这里，过了一辈子。', 'worried')],

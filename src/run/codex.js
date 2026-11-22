@@ -142,7 +142,7 @@ export function unlockedSet() {
 /** 页签：三位角色（诺瓦锁定）+ 通用 + 双人 + 敌人。角色是否开放读 core 的 poolReady（和选角同一个判定）。 */
 export function codexTabs() {
   const ch = (k) => ({ k, kind: 'char', name: core.CHARACTERS[k] ? core.CHARACTERS[k].name : k, locked: !(core.CHARACTERS[k] && core.CHARACTERS[k].poolReady) });
-  return [ch('lutia'), ch('gunner'), ch('nova'), { k: 'common', kind: 'common', name: '通用', locked: false }, { k: 'duo', kind: 'duo', name: '双人', locked: false },
+  return [ch('lutia'), ch('gunner'), ch('rin'), ch('nova'), { k: 'common', kind: 'common', name: '通用', locked: false }, { k: 'duo', kind: 'duo', name: '双人', locked: false },
     { k: 'relics', kind: 'relics', name: '遗物', locked: false },   // 遗物（2026-11-22）：数据 codex_relics.js，界面 menu/codex_relic.js；不进卡牌合计
     { k: 'items', kind: 'items', name: '星露', locked: false },   // 星露（v1.8 一次性道具，2026-11-22）：界面 menu/codex_items.js；不进卡牌合计
     { k: 'enemy', kind: 'enemy', name: '敌人', locked: false },   // 敌人页（2026-11-21）：数据 codex_enemies.js，界面 menu/codex_enemy.js；不进卡牌合计
@@ -216,7 +216,7 @@ export const POOL_TEXT = Object.freeze({ T0: '第 1 场起', T1a: '第 4 场起'
 export function sourceText(id) {
   const c = core.CARDS[id];
   if (!c) return '';
-  if (c.starter) return c.char === 'any' ? '三人共有的起始牌' : '起始牌组';
+  if (c.starter) return c.char === 'any' ? '各角色共有的起始牌' : '起始牌组';
   if (c.char === 'curse') return '事件（诅咒）：可以在商店删掉';
   const who = c.char === 'colorless' ? '通用卡' : c.char === 'duo' ? '双人卡' : `${core.CHARACTERS[c.char] ? core.CHARACTERS[c.char].name : ''}的卡池`;
   const share = c.char === 'colorless' ? core.REWARD.sources.colorless : c.char === 'duo' ? core.REWARD.sources.duo : core.REWARD.sources.char;

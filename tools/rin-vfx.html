@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>凛 · 技能特效预览</title>
+<style>
+html,body { margin:0; height:100%; background:#151c30; }
+#review { position:fixed; inset:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(240px,22%); color:#232e47; font:15px/1.55 TSSans,"Microsoft YaHei",sans-serif; }
+#review #app { position:relative; inset:auto; width:100%; height:100%; min-width:0; overflow:hidden; pointer-events:none; }
+#review aside { box-sizing:border-box; padding:clamp(16px,2.3vw,36px); background:#fbf7f0; border-left:1px solid #c7bcab; overflow:auto; }
+#review header,#review section { border-bottom:1px solid #d9d2c4; padding-bottom:20px; margin-bottom:20px; }
+#review h1,#review h2 { color:#212d4a; font-family:TSSerif,serif; line-height:1.25; margin:0 0 10px; }
+#review h1 { font-size:clamp(20px,2vw,30px); } #review h2 { font-size:21px; }
+#review p { margin:9px 0; } #review small,#review output { color:#526076; }
+#review label { display:block; margin:12px 0; } #review select,#review button { font:inherit; }
+#review select { display:block; width:100%; padding:7px 9px; background:#fffdf9; border:1px solid #bab5a9; color:#18253e; border-radius:4px; }
+#review button { padding:7px 20px; border:0; border-radius:4px; background:#283b5d; color:white; cursor:pointer; }
+#review button:disabled { opacity:.65; } #review img { width:min(100%,168px); aspect-ratio:336/280; object-fit:contain; border-radius:5px; }
+#review [hidden] { display:none!important; } #review output { display:block; margin-top:10px; min-height:1.55em; }
+@media(max-width:720px) { #review { grid-template-columns:1fr; grid-template-rows:minmax(230px,48%) 1fr; } #review aside { padding:14px 18px; } #review header,#review section { padding-bottom:12px;margin-bottom:12px; } #review img { float:right;width:95px;margin-left:12px; } }
+</style>
+</head>
+<body><main id="review">
+<div id="app" aria-label="战斗演示"></div>
+<aside><header><h1>凛 · 技能特效</h1><small>GPT 完成，待 Claude 审核</small></header>
+<section><label>选择技能<select id="skill"></select></label>
+<label><input type="checkbox" id="upgrade"> 升级版</label>
+<label id="branchLabel" hidden>伏星触发方式<select id="branch"><option value="attack">身前角色被攻击</option><option value="dawn">等到下回合开局</option></select></label>
+<label>播放速度<select id="rate"><option value="1">原速</option><option value=".5">半速</option></select></label>
+<button type="button" id="play" disabled>重播</button><output id="status" aria-live="polite">载入战场…</output></section>
+<img id="art" alt=""><h2 id="name"></h2><p id="text"></p>
+</aside></main>
+<script type="module" src="./rin-vfx.js"></script>
+</body></html>

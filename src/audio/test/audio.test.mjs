@@ -140,8 +140,9 @@ eq(names({ type: EV.CARD_PLAY, pid: 'p2', uid: 'c2', id: 'strike', target: 'e1' 
   for (const c of Object.values(CARDS)) {
     if (c.type !== 'attack' || c.token) continue;
     const who = owners[c.char] ? [owners[c.char]] : [owners.lutia, owners.gunner];
+    if (c.char === 'rin' || c.char === 'any') who.push(['p1', 'rin']);
     for (const [pid, ch] of who) {
-      const r = createRouter({ cards: CARDS, chars: () => ({ p1: 'lutia', p2: 'gunner' }), now: () => 1e6 });
+      const r = createRouter({ cards: CARDS, chars: () => ({ p1: 'lutia', p2: 'gunner', [pid]: ch }), now: () => 1e6 });
       const st = { phase: 'player', players: S.players, enemies: [{ id: 'e1', key: 'jelly', maxHp: 300, alive: true }, { id: 'e2', key: 'jelly', maxHp: 300, alive: true }] };
       const hits = Math.max(1, c.hits | 0), targets = c.aoe ? ['e1', 'e2'] : ['e1'];
       const atPlay = r.event({ type: EV.CARD_PLAY, pid, uid: 'u' + n, id: c.id, target: 'e1' }, st);
@@ -203,6 +204,11 @@ eq(run({ type: EV.BLOCK, target: 'p1', delta: 5, value: 5, cause: 'card', src: '
 eq(run({ type: EV.BLOCK, target: 'p2', delta: 5, value: 5, cause: 'card', src: 'p1' }).map((x) => [x[0], x[1].at]), [['bt.block', SHIELD_MATE]], '给搭档格挡：等星芒飞到');
 eq(names({ type: EV.BLOCK, target: 'p1', delta: 8, value: 8, cause: 'trap' }), [], '伏星给的格挡由伏星触发声代替');
 eq(names({ type: EV.TRAP_FLIP, owner: 'p1', slot: 0, cause: 'trigger', id: 'guardStar', by: 'p1' }), ['bt.trapTrigger'], '伏星触发');
+for (const id of ['iai', 'crescent', 'chargeSlash']) {
+  eq(names({ type: EV.TRAP_FLIP, owner: 'p2', slot: 0, cause: 'dawn', id, by: 'p1' }), ['bt.trapTrigger'], id + ' 翻牌本身只有伏星音');
+  const hit = names({ type: EV.DAMAGE, trapCard:id, src:'p1', target:'e1', amount:6, hpLoss:6, blocked:0, block:0, hit:1, hits:1, kind:'trap' });
+  eq(hit.filter(n => WEAPON_SFX.includes(n)), ['bt.slashHeavy'], id + ' 伤害落点发出一次重剑声');
+}
 eq(names({ type: EV.INTENT, eid: 'e1', intent: { kind: 'attack', charged: true } }), ['bt.enemyCharge'], '敌人蓄力');
 eq(names({ type: EV.INTENT, eid: 'e1', intent: { kind: 'attack', charged: true, dmg: 9 } }), [], '蓄力意图数值变化不重复响');
 eq(names({ type: EV.ENEMY_ACT, eid: 'e1', kind: 'attack' }), ['bt.enemyAttack'], '敌人攻击（前摇）');

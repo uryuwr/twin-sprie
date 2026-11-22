@@ -1,13 +1,13 @@
-/* 战斗原型 v1 · 星魂、唤醒、伏星离场与兜底（测试岗 2026-11-20）
+/* 战斗原型 v1 · 星魂、唤醒、伏星离场与开局兑现（测试岗 2026-11-20）
  * 运行：node tools/run.mjs battle_soul
  * 做法：指令序列在 node 侧用同一份 src/core 现算（结果确定），浏览器里按 __ts.dispatch 逐条回放，
  *       顺带核对"node 算出的校验和 = 浏览器里的校验和"（局域网对账的前提）。
  * 覆盖：
- *   ① H2 seed 2（v1.4 敌人重标后由 seed 10 改来，卡牌与数值岗 2026-11-21；种子用 work/core_v14/find_soul_seed.mjs 找）：1P 什么都不打（两人的护星都盖给 1P），2P 只打防御 → 1P 在敌方回合倒下，
+ *   ① H2 seed 23：1P 什么都不打（两人的护星都盖给 1P），2P 只打防御 → 1P 在敌方回合倒下，
  *      倒下时身前还有一张没翻开的护星 → 立即离场（trapClear + cardMove 进盖牌人弃牌堆，不翻开、不兜底）。
  *      倒下那次敌方回合用 speed 1 真播，截"倒下瞬间"；之后：切到星魂 → 没有手牌、星魂之助三选一 → 星印选敌 → 再点星魂之助被拒（已经用过）
  *      → 切到 2P → 唤醒（2 能量，回 15 生命）→ 被唤醒者当回合没有手牌、也要准备 → 下回合正常抽 5。
- *   ② E3 seed 2：护星盖给没被点名的人 → 两个敌方回合都没触发 → 第 3 回合开始兜底翻开（cause fallback，+3 格挡）。
+ *   ② E3 seed 2：护星盖给没被点名的人 → 敌方回合未触发，下一回合开局翻开（cause dawn，抽 1、格挡 4）。
  */
 import * as core from '../../src/core/index.js';
 import { REJECT_TEXT } from '../../src/battle/contracts.js';
@@ -54,13 +54,13 @@ function planSoul(enc, seed) {
   return { cmds, fatal, sumBefore, sumAfter, p2alive: !S.players.p2.down };
 }
 
-/** ② 的指令序列：护星盖给没被点名的人，直到出现兜底翻开。 */
-function planFallback(enc, seed) {
+/** ② 的指令序列：护星盖给没被点名的人，直到下一回合开局翻开。 */
+function planDawn(enc, seed) {
   const S = core.createBattle({ seed, enc, decks: decks(), names: names() }).state;
   const cmds = [];
   let hit = -1;
   const tgtOf = () => { const t = { p1: 0, p2: 0 }; for (const e of S.enemies) if (e.alive && e.intent && e.intent.dmg > 0) { const x = e.intent.target; if (x === 'p1' || x === 'p2') t[x]++; else { t.p1++; t.p2++; } } return t; };
-  const tryCmd = (c) => { const r = core.apply(S, c); if (r.ok) { cmds.push(c); if (hit < 0 && r.events.some((e) => e.type === 'trapFlip' && e.cause === 'fallback')) hit = cmds.length - 1; } return r; };
+  const tryCmd = (c) => { const r = core.apply(S, c); if (r.ok) { cmds.push(c); if (hit < 0 && r.events.some((e) => e.type === 'trapFlip' && e.cause === 'dawn')) hit = cmds.length - 1; } return r; };
   for (let t = 0; t < 8 && S.phase === 'player' && hit < 0; t++) {
     const tg = tgtOf(); const safe = tg.p1 <= tg.p2 ? 'p1' : 'p2';
     for (const pid of ['p1', 'p2']) for (const c of S.players[pid].hand.slice()) if (c.id === 'guardStar' && !tg[safe]) tryCmd({ type: 'setTrap', pid, uid: c.uid, owner: safe });
@@ -85,9 +85,9 @@ export default async function (page, c) {
   const con = watchConsole(page);
 
   /* ---------------- ① 倒下、星魂、唤醒 ---------------- */
-  const P = planSoul('H2', 2);
-  check('node 侧规划：H2 seed 2 有 1P 倒下且 2P 存活', P.fatal > 0 && P.p2alive, { cmds: P.cmds.length, fatal: P.fatal });
-  await open(page, 'enc=H2&seed=2&speed=0');
+  const P = planSoul('H2', 23);
+  check('node 侧规划：H2 seed 23 有 1P 倒下且 2P 存活', P.fatal > 0 && P.p2alive, { cmds: P.cmds.length, fatal: P.fatal });
+  await open(page, 'enc=H2&seed=23&speed=0');
   const bad = await replay(page, P.cmds.slice(0, P.fatal));
   check(`浏览器回放前 ${P.fatal} 条指令全部被接受`, !bad, bad);
   const sum0 = await page.evaluate(() => window.__ts.checksum());
@@ -220,15 +220,15 @@ export default async function (page, c) {
   check('① 回放校验一致', rc.ok, rc);
   await checkErrors(page, '① 星魂');
 
-  /* ---------------- ② 伏星兜底翻开 ---------------- */
-  const F = planFallback('E3', 2);
-  check('node 侧规划：E3 seed 2 出现兜底翻开', F.hit > 0, { cmds: F.cmds.length, hit: F.hit });
+  /* ---------------- ② 伏星开局翻开 ---------------- */
+  const F = planDawn('E3', 2);
+  check('node 侧规划：E3 seed 2 出现开局翻开', F.hit > 0, { cmds: F.cmds.length, hit: F.hit });
   await open(page, 'enc=E3&seed=2&speed=0');
   const bad2 = await replay(page, F.cmds.slice(0, F.hit));
   check(`浏览器回放前 ${F.hit} 条指令全部被接受`, !bad2, bad2);
   S = await state(page);
   const pending = ['p1', 'p2'].map((pid) => S.players[pid].traps.map((t, i) => t && { owner: pid, slot: i, age: t.age, by: t.by })).flat().filter(Boolean);
-  check('兜底前：有一张已经熬过一个敌方回合的护星（age 1）', pending.some((t) => t.age === 1), pending);
+  check('黎明前：受保护者身上有一张本回合盖下的护星', pending.some((t) => t.age === 0), pending);
   await park(page);
   await c.shot('08_before_fallback');
   await page.evaluate(() => window.__ts.speed(1));
@@ -237,7 +237,7 @@ export default async function (page, c) {
   await sampStart(page);
   await page.evaluate(() => { const v = window.__tsStage && window.__tsStage.vfx; window.__sigil0 = v ? v.spawned().SIGIL : 0; });
   await page.evaluate((cmd) => window.__ts.dispatch(cmd), F.cmds[F.hit]);
-  // 同一次敌方回合里可能先有"被攻击时"的翻开：等到新回合（呈现状态 turn 变了）之后的那次翻开才是兜底
+  // 同一次敌方回合里可能先有"被攻击时"的翻开：等到新回合（呈现状态 turn 变了）之后的那次翻开才是开局兑现
   // 翻开特效：旧路径是 DOM .ts-fx-flip；统一渲染在时画在舞台画布里（GPU 特效层，按生成的刻印符计数）
   const okFlip = await waitCond(page, (t) => window.__ts.vm().state.turn > t && ([...document.querySelectorAll('.ts-fx-flip')].some((e) => getComputedStyle(e).display !== 'none')
     || (window.__tsStage && window.__tsStage.vfx && window.__tsStage.vfx.spawned().SIGIL > window.__sigil0)), turnF, 12000);
@@ -246,17 +246,17 @@ export default async function (page, c) {
   const smp2 = await sampStop(page);
   S = await state(page);
   const fe = (await events(page)).slice(nF);
-  const fb = fe.find((e) => e.type === 'trapFlip' && e.cause === 'fallback');
+  const fb = fe.find((e) => e.type === 'trapFlip' && e.cause === 'dawn');
   const fbBlk = fb && fe.find((e, i) => e.type === 'block' && e.cause === 'trap' && e.target === fb.owner && i > fe.indexOf(fb));
-  check('第 3 回合开始兜底翻开（trapFlip cause fallback）', !!fb && done2, fb);
-  check('兜底效果：+3 格挡（卡表 trap.fallback）', fbBlk && fbBlk.delta === 3, fbBlk);
-  check('兜底翻开有特效（.ts-fx-flip 或 GPU 特效层）', okFlip && ((smp2.max.flip || 0) + (smp2.max.gpuFlip || 0)) >= 1, smp2.max);
-  check('兜底的牌进盖牌人的弃牌堆', fe.some((e) => e.type === 'cardMove' && fb && e.from === fb.owner + '#t' + fb.slot && e.pid === fb.by && e.to === 'discard'));
+  check('下一回合开始兑现护星（trapFlip cause dawn）', !!fb && done2 && S.turn === turnF + 1, fb);
+  check('护星在开局提供卡表规定的格挡', fbBlk && fbBlk.delta === core.CARDS.guardStar.trap.dawn.block, fbBlk);
+  check('开局翻开有特效（.ts-fx-flip 或 GPU 特效层）', okFlip && ((smp2.max.flip || 0) + (smp2.max.gpuFlip || 0)) >= 1, smp2.max);
+  check('开局兑现的牌进盖牌人的弃牌堆', fe.some((e) => e.type === 'cardMove' && fb && e.from === fb.owner + '#t' + fb.slot && e.pid === fb.by && e.to === 'discard'));
   await park(page);
   await c.shot('10_after_fallback');
   const rc2 = await page.evaluate(() => window.__ts.replayCheck());
   check('② 回放校验一致', rc2.ok, rc2);
-  await checkErrors(page, '② 兜底');
+  await checkErrors(page, '② 开局兑现');
 
   check('全程没有节拍超时告警', con.beat.length === 0, con.beat.slice(0, 3));
   if (con.warn.length) warn(`控制台警告 ${con.warn.length} 条`, con.warn.slice(0, 5));
