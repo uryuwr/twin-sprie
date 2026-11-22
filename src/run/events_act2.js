@@ -14,7 +14,7 @@ export const EVENT_RELICS_2 = Object.freeze({
 });
 
 export const EVENTS_2 = [
-  RIN_EVENTS.lamp,
+  RIN_EVENTS.lamp, RIN_EVENTS.lampClaim,   // 灯库失火：菲尔 + 凛 = 各选各的（212）；其他搭档 + 凛 = 一人出面（213）
   { id: 201, act: 2, name: '长暮祭的灯谜', loc: '灯市街区', st: 'secret', secret: 'same', cols: [2, 5], w: 10,
     text: '长暮祭前夜，灯谜摊主把三盏灯推到你们面前："各提一盏，不许商量。提到同一盏，谜底就归你们。"',
     talk: { lutia: '……我想，你会提那一盏。', gunner: '灯谜？本小姐一眼就看穿了！', nova: '谜面不难。难的是猜你。' },

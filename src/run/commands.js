@@ -34,7 +34,8 @@ import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / st
  *  7：星露（v1.8，卡牌与数值岗 2026-11-22）：itemTake / itemDrop / itemUseOut；奖励 kind 'item'；商店星露货架 buy where 'it' + pid（可带 replace）。
  *  8：删卡"先付钱、后挑牌"（玩法系统 2026-11-22）：分头行动 splitRemove 点下就扣钱、记删卡次数，汇合后必须挑一张（不再扣钱）；
  *     局域网替搭档付删卡在"收下"时扣钱；车道里还有一张没挑完的商店删卡时，同一副牌组不能再删。 */
-export const RUN_REV = 10;   // v1.9 锻星：精英战跳过选牌可升级一张已有的牌（skipUp），已升级奖励卡的概率见各幕 upReward。
+export const RUN_REV = 11;   // 审核 1123（卡牌与数值岗 2026-11-23）：灯库失火按设计第 3–7 列、菲尔 + 凛各选各的（212）/ 其他搭档一人出面（213）、进去的人 −6 生命得普通遗物（组合 keepEach 不再顶替个人效果）；星匣附赠位给未选的和解信物 ×3 同档权重。
+// 10：v1.9 锻星：精英战跳过选牌可升级一张已有的牌（skipUp），已升级奖励卡的概率见各幕 upReward。
 
 const { other, PIDS } = flow;
 const isPid = (p) => p === 'p1' || p === 'p2';

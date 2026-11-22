@@ -449,11 +449,27 @@ export function selfLayers(S, p, e) {
   return own ? Math.ceil(own * sd.pct / 100) : 0;
 }
 
-// 锻星的双色收益只来自这次确实引爆的搭档星痕。双色引爆另外计入自己的层数。
-function forgedDetBonus(S, p, c, e, layers) {
-  if (!c.upgraded || !layers) return 0;
-  const partner = partnerMarks(S, p, e);
-  const used = relicNum(S, p, 'halfDet') ? Math.ceil(partner / 2) : partner;
+/** 这次引爆后目标身上搭档星痕的变化 {old, left}（detonate 扣层与锻星分项共用这一份算式，CORE_REV 25）。
+ *  半月棱镜：只扣一半（向上取整，按封顶后的层数）；keepHalf（极光贯星）：剩一半（向下取整）；星河不息（搭档的能力）：至少留 N 层（不足 N 层则不扣）。 */
+export function partnerDetLeft(S, p, e, keepHalf) {
+  const q = otherOf(S, p);
+  if (!q) return { old: 0, left: 0 };
+  const old = e.marks[q.id] || 0;
+  const half = relicNum(S, p, 'halfDet') > 0;
+  const lq = half ? Math.ceil(Math.min(old, markCapOf(S, q.id)) / 2) : 0;
+  let left = keepHalf ? Math.floor(old / 2) : half ? old - lq : 0;
+  const keepN = !q.down ? powerSum(S, q, 'markKeep') : 0;   // 星河不息（v1.5）：留 N 层（不足 N 层则不消耗）
+  if (keepN) left = Math.max(left, Math.min(old, keepN));
+  return { old, left };
+}
+
+// 锻星的双色收益只来自这次确实扣掉的搭档星痕（CORE_REV 25：原来按"可兑现层数"算，极光贯星+ 遇 5 层只扣 3 层、星河不息留 2 层扣 0 层，
+// 加成却按 5 / 2 层给，终幕检定窗口每层 21 时多出 42）。双色引爆另外计入自己的层数；独奏引爆不扣搭档的，没有锻星分项。
+// keepHalf 由调用方按这一次引爆的口径传（主目标 = 牌的 detKeepHalf；连锁引爆的副目标 = false，与 detonate 一致）。
+function forgedDetBonus(S, p, c, e, layers, keepHalf) {
+  if (!c.upgraded || !layers || !partnerMarks(S, p, e)) return 0;
+  const { old, left } = partnerDetLeft(S, p, e, keepHalf);
+  const used = Math.max(0, old - left);
   const exposed = !e.frozen && !e.dazed && isCheckMove(e, e.intentId)
     ? (checkOf(e.key).forgeDetPer || 0) : 0;
   return Math.min(layers, used) * ((S.rules.forgeDetPer || 0) + exposed);
@@ -465,7 +481,7 @@ export function detExtra(S, p, c, e) {
   if (!n) return 0;
   const hilt = relicObj(S, p, 'bigDetPlus');
   const per = (c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + (hilt && n >= hilt.min && !(p.tc && p.tc.hilt) ? hilt.per : 0) + relicNum(S, p, 'detPer');   // v1.7 星座加护：引爆每层 +N
-  return n * per + forgedDetBonus(S, p, c, e, n);
+  return n * per + forgedDetBonus(S, p, c, e, n, !!c.detKeepHalf);
 }
 
 /** 出牌者每段伤害（力量、联动、虚弱；extra = 并入这一段的加成）。 */
@@ -815,7 +831,7 @@ function addFrost(X, e, n, by) {
   setStatus(X, e, 'frost', Math.min(cap, raw), by.id);
   const spill = powerSum(S, by, 'frostSpill') + relicNum(S, by, 'frostSpill');
   if (raw > cap && spill) hurtEnemy(X, e, (raw - cap) * spill, 'spill');
-  const threshold = (e.part ? 6 : S.tier === 'boss' ? 10 : S.tier === 'elite' ? 8 : 6) - (e.freezeEase || 0) - relicNum(S, by, 'freezeEase');
+  const threshold = (e.part ? 6 : S.tier === 'boss' ? 10 : S.tier === 'elite' ? 8 : 6) - (e.freezeEase || 0) - relicNum(S, by, 'freezeEase') - powerSum(S, by, 'freezeLine');   // CORE_REV 25 雪国无声：你造成的冻结线 −N
   if (!e.alive || e.frozen || e.iceCrack || e.frost < threshold) return;
   S.stats.freeze = (S.stats.freeze || 0) + 1;
   setStatus(X, e, 'frozen', 1, by.id);
@@ -913,10 +929,8 @@ function detonate(X, p, e, extra, opt) {
   const lq0 = Math.min(e.marks[q.id] || 0, markCapOf(S, q.id)), lq = half ? Math.ceil(lq0 / 2) : lq0;   // v1.7：上限可被提高
   const lp = o.both ? Math.min(e.marks[p.id] || 0, markCapOf(S, p.id)) : 0;
   emit(X, EV.DETONATE, { by: p.id, target: e.id, color: q.id, layers: lq + lp, bonus: extra });
-  const old = e.marks[q.id] || 0;
-  e.marks[q.id] = o.keepHalf ? Math.floor(old / 2) : half ? old - lq : 0;
-  const keepN = q && !q.down ? powerSum(S, q, 'markKeep') : 0;   // 星河不息（v1.5）：留 N 层（不足 N 层则不消耗）
-  if (keepN) e.marks[q.id] = Math.max(e.marks[q.id], Math.min(old, keepN));
+  const { old, left } = partnerDetLeft(S, p, e, !!o.keepHalf);   // 扣层与锻星分项同一份算式（半月棱镜 / 极光贯星 / 星河不息）
+  e.marks[q.id] = left;
   emit(X, EV.MARK, { target: e.id, color: q.id, delta: e.marks[q.id] - old, value: e.marks[q.id], by: p.id, cause: 'consume' });
   const o2 = e.marks[p.id] || 0;
   if (o.both) {
@@ -1339,6 +1353,7 @@ function flipTrap(X, owner, slot, cause, src, ctx) {
   const sp0 = [X.spill, X.spillBy, X.spillTgt];   // v1.7 满溢：伏星的 spill 只管它自己翻开时的装填 / 刻印 / 灼烧（目标 = 同一目标或攻击者）
   X.spill = cause !== 'fallback' ? T.spill || 0 : 0; X.spillBy = t.by; X.spillTgt = (ctx && (ctx.target || ctx.attacker)) || null;
   emit(X, EV.TRAP_FLIP, { owner: owner.id, slot, uid: t.uid, id: t.id, by: t.by, cause, src: src || null });
+  const flipEv = X.ev[X.ev.length - 1];
   // 牧风人的信笛（v1.4）：你盖的伏星翻开时，搭档下次抽牌多抽（每回合 1 次、每场 cap 次；己方回合里翻开就当场抽）
   const fl = by && !by.down ? relicObj(S, by, 'flipAllyDraw') : null;
   if (fl && !by.tc.flute && (by.bc.flute || 0) < fl.cap) {
@@ -1386,7 +1401,7 @@ function flipTrap(X, owner, slot, cause, src, ctx) {
   }
   X.spill = sp0[0]; X.spillBy = sp0[1]; X.spillTgt = sp0[2];
   // v1.9 锻星「兼得」：伏星升级版被触发后留在原位，下一个己方回合开局照样兑现（盖牌人 bc.fired[uid]；不会再被触发）
-  if (cause === 'trigger' && T.both && T.dawn && by && owner.traps[slot] === t && !owner.down) { (by.bc.fired || (by.bc.fired = {}))[t.uid] = 1; return; }
+  if (cause === 'trigger' && T.both && T.dawn && by && owner.traps[slot] === t && !owner.down) { (by.bc.fired || (by.bc.fired = {}))[t.uid] = 1; flipEv.fired = true; return; }   // CORE_REV 25：trapFlip 带 fired，呈现状态据此同步（trapView.fired 在演出期间也对）
   // 冻结时刻（第三幕首领遗物）：每场前 N 次，你盖的伏星被触发（不含兜底）后留在原位，再保留一个敌方回合（可再触发一次）。
   // 停留记在盖牌人 bc.stay[uid] = 保留到第几回合的敌方回合（规则内部；伏星位里的实例不变，显示字段不用改）
   const ts = cause !== 'fallback' && by && !by.down && owner.traps[slot] === t ? relicNum(S, by, 'trapStay') : 0;
@@ -1531,8 +1546,9 @@ function goDown(X, p) {
 /** 本回合计数（己方回合开始清零；规则内部）。 */
 const freshTc = () => ({});
 
-/** 己方回合开始：两人 ready / soulAidUsed / revealed 清零；每名存活玩家（p1 整套做完再 p2，与模拟同序）
- *  清格挡 → 能量 → 虚弱 = 下回合虚弱 → 反击清零（荆棘光环再给）→ 伏星兜底 → 抽 5 − 少抽（不低于 4，P12）→ 少抽清零 → 弹链装填 → "回合开始时"伏星；
+/** 己方回合开始：两人 ready / soulAidUsed / revealed 清零；先对每名存活玩家（p1 再 p2）
+ *  清格挡 → 能量 → 虚弱 = 下回合虚弱 → 反击清零（荆棘光环再给）→ 伏星开局兑现 / 兜底；两人都兑现完（CORE_REV 25）再逐人
+ *  抽 5 − 少抽（不低于 4，P12）→ 少抽清零 → 弹链装填 → "回合开始时"伏星；
  *  两人都做完后结算延迟能量（星潮涌动）；各敌人本回合引爆次数清零。 */
 function startTurn(X) {
   const S = X.S, R = S.rules;
@@ -1540,6 +1556,7 @@ function startTurn(X) {
   S.turn++;
   emit(X, EV.TURN_START, { turn: S.turn });
   for (const p of playersOf(S)) { p.ready = false; p.soulAidUsed = false; p.revealed = false; }
+  const echoedBy = {};   // 星尘沙漏：上个己方回合搭档引爆过你的星痕（tc 在第一段清零，第二段起手后才读）
   for (const p of playersOf(S)) {
     if (p.down) {
       // 「下个己方回合」仍会到来。星魂没有起手抽牌，但少抽和延迟虚弱都按原定回合到期。
@@ -1551,7 +1568,7 @@ function startTurn(X) {
     }
     if (p.armor && !p.tc.keepArmor && !powerSum(S, p, 'noIceDecay') && !relicNum(S, p, 'keepArmor')) setStatus(X, p, 'armor', Math.floor(p.armor / 2), p.id);
     iceCost(X, p, powerSum(S, p, 'iceBacklash'));
-    const echoed = !!(p.tc && p.tc.echoed);   // 星尘沙漏：上个己方回合搭档引爆过你的星痕
+    echoedBy[p.id] = !!(p.tc && p.tc.echoed);   // 星尘沙漏：上个己方回合搭档引爆过你的星痕
     const kpb = Math.max(Math.min(100, relicNum(S, p, 'keepBlockPct')), p.tc && p.tc.dawnKeep ? 50 : 0);   // v1.9 星垣誓约（伏星开局兑现）：这回合结束只减半   // v1.9 守势破限：中成留一半、大成全留（星座加护；不设上限）
     const kb = p.block ? Math.max(Math.min(p.block, powerSum(S, p, 'keepBlock')), Math.floor(p.block * kpb / 100)) : 0;   // v1.8 星垣：格挡不清空、至多保留 N（先清后补，事件成对）
     if (p.block) { p.block = 0; emit(X, EV.BLOCK_RESET, { targets: [p.id] }); }
@@ -1573,6 +1590,11 @@ function startTurn(X) {
       if (cardOf(S, t) && cardOf(S, t).trap && cardOf(S, t).trap.dawn) { const fd = firedT(S, t); if (fd) delete S.players[t.by].bc.fired[t.uid]; if (t.age >= 1 || fd) flipTrap(X, p, i, 'dawn', null, null); continue; }   // v1.9 开局兑现：盖下后的第一个己方回合开局
       if (t.age > R.trapKeep) flipTrap(X, p, i, 'fallback', null, null);
     }
+  }
+  // CORE_REV 25：两席的开局兑现（含「双星结界」两人各多抽）都先结算完，再分别起手抽牌。原来 p1 整套做完再 p2，
+  // 盖在 p2 身前的双星结界+ 给 p1 的 2 张要拖到下一回合（P1 位开局两人各 7 张，P2 位开局 5 / 7）。
+  for (const p of playersOf(S)) {
+    if (p.down) continue;
     const n = R.handDraw - p.clog - relicNum(S, p, 'drawMinus');   // 星盘守望：每回合少抽（同少抽，不低于 4）
     const h0 = p.hand.length, base = Math.max(n, Math.min(R.drawFloor, R.handDraw)) + (p.nextDraw || 0);
     drawN(X, p, base);
@@ -1596,7 +1618,7 @@ function startTurn(X) {
     triggerTurnStart(X, p);
     const etd = S.turn % 2 === 0 ? relicNum(S, p, 'evenTurnDraw') : 0;   // 星尘沙漏 v1.6：偶数回合单打也有的抽牌（兜底）
     if (etd) drawN(X, p, etd);
-    const hg = echoed && S.turn % 2 === 0 ? relicObj(S, p, 'evenTurnEcho') : null;
+    const hg = echoedBy[p.id] && S.turn % 2 === 0 ? relicObj(S, p, 'evenTurnEcho') : null;
     if (hg) { if (hg.energy) giveEnergy(X, p, p, hg.energy, null); if (hg.draw) drawN(X, p, hg.draw); }
   }
   for (const p of playersOf(S)) {
@@ -2240,7 +2262,7 @@ function resolveAttack(X, p, c, target, paid, link) {
     const hiltPer = hilt && layers >= hilt.min && !p.tc.hilt ? hilt.per : 0;
     if (hiltPer) p.tc.hilt = 1;
     const cstPer = layers ? relicNum(S, p, 'detPer') : 0;   // v1.7 星座加护（引爆流成型）：引爆每层 +N
-    const forgeBonus = forgedDetBonus(S, p, c, e, layers);
+    const forgeBonus = forgedDetBonus(S, p, c, e, layers, !!c.detKeepHalf);
     const detPart0 = forgeBonus + layers * ((c.det || 0) + (c.detBoth || 0) + (p.detBoost || 0) + hiltPer + cstPer);
     // 终幕·星潮（敌人定义 detPct）：涨潮回合对它的引爆每层加成 ×1.5（整次引爆加成取整一次，向下）；没配置时 = 原值
     const dpct = layers && ENEMIES[e.key].detPct ? ENEMIES[e.key].detPct(e) : 100;
@@ -2295,8 +2317,10 @@ function resolveAttack(X, p, c, target, paid, link) {
       if (p.detBoost) boostUsed = true;
     }
     const total = hits + (single ? shells : 0);
+    let bodyHit = false;   // 这个目标至少吃到一段本体攻击（星刻之刃 / 标定弹膛的刻印条件）
     for (let h = 0; h < hits; h++) {
       if (!e.alive) break;
+      bodyHit = true;
       let d = h === 0 ? ph0 : ph;
       if (xBig && h === hits - 1) d = perHitOf(S, p, c, (h === 0 ? extra : 0) + xBig);
       // 坠星剑穗：多段攻击的最后一段改为引爆（目标身上有搭档星痕时；算一次引爆、留回响）
@@ -2338,14 +2362,7 @@ function resolveAttack(X, p, c, target, paid, link) {
     }
     if (layers > 0 && c.detAoeBurn) for (const o of aliveEnemies(S)) addBurn(X, o, layers * c.detAoeBurn, p);
     if (e.alive && c.mark && !R.noCoop) addMark(X, e, p.id, c.mark, p.id, 'card');
-    { const am = !replay && !R.noCoop ? powerSum(S, p, 'atkMark') : 0; if (am && e.alive) addMark(X, e, p.id, am, p.id, 'atk'); }   // v1.9 星刻之刃 / 标定弹膛：攻击命中后刻 N（不点亮星位盘的"刻印"星）
-    if (layers > 0 && c.onDet && !replay) {   // v1.9 引爆的机制加成：只要引爆了就给
-      const od = c.onDet;
-      if (od.draw && S.phase === 'player') drawN(X, p, od.draw);
-      if (od.energy && !p.tc.detE) { p.tc.detE = 1; giveEnergy(X, p, p, od.energy, null); }
-      if (od.burnCapUp) p.bc.burnCapUp = (p.bc.burnCapUp || 0) + od.burnCapUp;
-      if (od.load) loadAmmo(X, p, od.load);
-    }
+    { const am = !replay && !R.noCoop && bodyHit ? powerSum(S, p, 'atkMark') : 0; if (am && e.alive) addMark(X, e, p.id, am, p.id, 'atk'); }   // v1.9 星刻之刃 / 标定弹膛：攻击命中后刻 N（不点亮星位盘的"刻印"星）；CORE_REV 25：这个目标至少有一段本体攻击出手才刻（0 能量的 X 费牌 0 段不刻；被格挡照刻）
     if (e.alive && c.markIfOwn && hadOwn && !R.noCoop) addMark(X, e, p.id, c.markIfOwn, p.id, 'card');
     if (e.alive && c.markIfBurn && e.burn > 0 && !R.noCoop) addMark(X, e, p.id, c.markIfBurn, p.id, 'card');
     if (e.alive && c.linkMark && link && !R.noCoop) addMark(X, e, p.id, c.linkMark, p.id, 'card');
@@ -2390,9 +2407,11 @@ function resolveAttack(X, p, c, target, paid, link) {
     if (!n) continue;
     const per = (c.det || 0) + (p.detBoost || 0) + relicNum(S, p, 'detPer');
     const hadPartner = !!mate && partnerMarks(S, p, o) > 0;
-    const ev = detonate(X, p, o, n * per, { echoUp: c.echoUp || 0 });
-    const ab = X.bd ? vulnParts(o, { d: n * per, parts: [{ k: 'det', label: `连锁引爆 ${n} 层 × ${per}`, v: n * per }] }) : null;
-    dealDamage(X, o, Math.floor(n * per * (o.vuln > 0 ? 1.5 : 1)), p.id, 1, 1, undefined, ab && ab.parts);
+    // CORE_REV 25：副目标的锻星分项按它自己的扣层与检定窗口单独算（原来副目标没有锻星分项：连锁引信+ 第二幕两目标各 3 层，主 30、副 9）
+    const fb = forgedDetBonus(S, p, c, o, n, false);
+    const ev = detonate(X, p, o, n * per + fb, { echoUp: c.echoUp || 0 });
+    const ab = X.bd ? vulnParts(o, { d: n * per + fb, parts: [{ k: 'det', label: `连锁引爆 ${n} 层 × ${per}`, v: n * per }, fb ? { k: 'forge', label: '锻星引爆搭档星痕', v: fb } : null].filter(Boolean) }) : null;
+    dealDamage(X, o, Math.floor((n * per + fb) * (o.vuln > 0 ? 1.5 : 1)), p.id, 1, 1, undefined, ab && ab.parts);
     if (!o.alive) ev.lethal = true;
     detAny++; if (n > detMax) detMax = n; if (hadPartner) consumedPartner = true;
     detList.push({ layers: n, consumed: hadPartner });
@@ -2401,6 +2420,15 @@ function resolveAttack(X, p, c, target, paid, link) {
   if (boostUsed) p.detBoost = 0;
   if (shard && !R.noCoop) for (const o of aliveEnemies(S)) addMark(X, o, p.id, shard, p.id, 'relic');
   if (detAny) {
+    // v1.9 引爆的机制加成：这张牌只要有一次实际引爆就给，整张牌统一结算一次（CORE_REV 25：原来只看主目标，
+    // 织星者棱镜连锁到副目标的引爆、坠星剑穗末段的引爆都不给，「破晓一击」星痕只在副目标时有引爆却抽 0 张）
+    if (c.onDet) {
+      const od = c.onDet;
+      if (od.draw && S.phase === 'player') drawN(X, p, od.draw);
+      if (od.energy && !p.tc.detE) { p.tc.detE = 1; giveEnergy(X, p, p, od.energy, null); }
+      if (od.burnCapUp) p.bc.burnCapUp = (p.bc.burnCapUp || 0) + od.burnCapUp;
+      if (od.load) loadAmmo(X, p, od.load);
+    }
     // 织星者棱镜：全体引爆对每个敌人各算 1 次"引爆"（每张牌最多 N 次）；否则按牌算 1 次（P8）
     const each = c.aoe ? relicNum(S, p, 'aoeDetEach') : 0;
     if (each && detList.length > 1) for (const d of detList.slice(0, each)) afterDetonate(X, p, d.layers, d.consumed);

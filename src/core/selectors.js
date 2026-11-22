@@ -276,6 +276,7 @@ function cardText(c, p, R, cmp) {
   if (c.armorLimit) parts.push('霜铠上限 +' + N(c.armorLimit));
   if (c.edgeCap) parts.push('凝锋上限 +' + N(c.edgeCap));
   if (c.frostSpill) parts.push('冻伤满溢每层 ' + N(c.frostSpill) + ' 伤');
+  if (c.freezeLine) parts.push('你造成的冻结线 −' + N(c.freezeLine));   // CORE_REV 25 雪国无声
   if (c.onFreeze) parts.push('每回合首次冻结：抽 1，+1 能量');
   if (c.quietEdge) parts.push('回合末未出攻击：凝锋 ' + N(c.quietEdge) + '。开局满锋：+1 能量');
   if (c.reflectFrost) parts.push('霜铠挡下每招：攻击者冻伤 ' + N(c.reflectFrost) + '，首次霜铠 +1／回合');
@@ -605,8 +606,8 @@ function passives(s, ref) {
 }
 
 /**
- * 伏星位的显示信息（ref = 'p1#t0'）：{id, by, age, left} 或 null（空位）。
- * left = 还能被触发的敌方回合数（含即将到来的这一个）；之后在己方回合开始时兜底翻开。由 age 与 rules.trapKeep 算，界面不另算。
+ * 伏星位的显示信息（ref = 'p1#t0'）：{id, by, age, left, when[, dawn, dawnShort, both, fired]} 或 null（空位）。
+ * left = 还能被触发的敌方回合数（含即将到来的这一个）；之后在己方回合开始时兜底翻开（带开局兑现的：下个己方回合开局兑现）。由 age 与 rules.trapKeep 算，界面不另算。
  */
 function trapView(s, ref) {
   if (typeof ref !== 'string') return null;
@@ -618,7 +619,9 @@ function trapView(s, ref) {
   const v = { id: t.id, by: t.by, age: t.age, left: Math.max(0, s.rules.trapKeep + 1 - t.age), when: T ? T.when : null };
   if (T && T.dawn) {   // v1.9 开局兑现预告（"下回合开局将获得…"）；fired = 兼得的已经触发过、只等开局
     const b = s.players[t.by];
-    v.dawn = dawnText(T.dawn, false); v.both = !!T.both; v.fired = !!(b && b.bc && b.bc.fired && b.bc.fired[t.uid]);
+    v.dawn = dawnText(T.dawn, false); v.dawnShort = dawnText(T.dawn, true); v.both = !!T.both; v.fired = !!(b && b.bc && b.bc.fired && b.bc.fired[t.uid]);
+    // CORE_REV 25：带开局兑现的伏星在盖下后的第一个己方回合开局就翻开（不走兜底），只等得了 1 个敌方回合；已触发的兼得不会再被触发
+    v.left = v.fired ? 0 : Math.max(0, 1 - t.age);
   }
   return v;
 }

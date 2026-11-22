@@ -4,6 +4,7 @@ import * as flow from '../../src/run/flow.js';
 import { applyRunCmd } from '../../src/run/commands.js';
 import { RIN_EVENTS, rinCampEvent } from '../../src/run/rin_events.js';
 import { eventAllowed } from '../../src/run/events.js';
+import { rollRelics } from '../../src/run/rules_local.js';
 import { battleConfig } from '../../src/run/core_adapter.js';
 import { createClientSession } from '../../src/net/session.js';
 import { runSum } from '../../src/net/protocol.js';
@@ -115,4 +116,71 @@ test('客机从快照补记线索与冰释，重复收包保留原有局外进�
   assert.equal(runSum(client.run), runSum(run));
   sync(2);
   assert.deepEqual(flow.loadMeta(), unlocked);
+});
+
+// RUN_REV 11（审核 1123 §2）：灯库失火按设计落地；星匣附赠位给未选的和解信物 ×3 同档权重。
+test('审核 1123：灯库失火按搭档分结构、第 3–7 列，进去的人 −6 生命并各得普通遗物', () => {
+  storage.clear();
+  const g = make();
+  flow.nextAct(g);
+  assert.deepEqual([2, 3, 7, 8].map((c) => eventAllowed(g, RIN_EVENTS.lamp, c)), [false, true, true, false]);
+  assert.equal(eventAllowed(g, RIN_EVENTS.lampClaim, 4), false, '菲尔 + 凛不出一人出面版');
+  const snap = (run) => Object.fromEntries(['p1', 'p2'].map((p) => [p, { hp: run.P[p].hp, n: run.P[p].relics.length }]));
+  for (const [a, b] of [['in', 'in'], ['in', 'out'], ['out', 'in'], ['out', 'out']]) {
+    const run = structuredClone(g);
+    const s0 = snap(run);
+    run.step = flow.mkEvent(RIN_EVENTS.lamp);
+    vote(run, a, b);
+    for (const [p, k] of [['p1', a], ['p2', b]]) {
+      const got = run.P[p].relics.slice(s0[p].n);
+      assert.equal(run.P[p].hp, k === 'in' ? s0[p].hp - 6 : s0[p].hp, `${a}+${b} ${p} 生命`);
+      assert.equal(got.length, k === 'in' ? 1 : 0, `${a}+${b} ${p} 遗物`);
+      for (const r of got) assert.equal(flow.relicItem(r.id).rarity, 'common');
+    }
+    assert.equal(!!run.flags.rinLamp, a === 'in' && b === 'in', '两人都进去才记 rinLamp（组合不再顶替个人效果）');
+  }
+  for (const chars of [{ p1: 'lutia', p2: 'rin' }, { p1: 'rin', p2: 'lutia' }]) {
+    const l = make(chars);
+    flow.nextAct(l);
+    assert.equal(eventAllowed(l, RIN_EVENTS.lamp, 4), false);
+    assert.equal(eventAllowed(l, RIN_EVENTS.lampClaim, 4), true);
+    for (const who of ['p1', 'p2']) {
+      const run = structuredClone(l), s0 = snap(run);
+      run.step = flow.mkEvent(RIN_EVENTS.lampClaim);
+      cmd(run, 'evPick', 'p1', { k: 'in', who });
+      const o = who === 'p1' ? 'p2' : 'p1';
+      assert.equal(run.P[who].hp, s0[who].hp - 6);
+      assert.equal(run.P[who].relics.length, s0[who].n + 1);
+      assert.deepEqual([run.P[o].hp, run.P[o].relics.length], [s0[o].hp, s0[o].n], '露缇亚队由一人认领：搭档不变');
+    }
+  }
+});
+
+test('审核 1123：星匣附赠位给未选的和解信物 ×3 同档权重（二选一、已拥有、去重）', () => {
+  storage.clear();
+  const run = make();
+  assert.equal(flow.bondTokenBoost(run), null, '误会期没有加权');
+  run.flags.rinBond = 'mended';
+  assert.equal(flow.bondTokenBoost(run), null, '还没选信物');
+  for (const [mine, left] of [['sharedEmberFrost', 'rimePromise'], ['rimePromise', 'sharedEmberFrost']]) {
+    const r = structuredClone(run);
+    flow.addRelic(r, 'p1', flow.relicItem(mine));
+    assert.deepEqual(flow.bondTokenBoost(r), { [left]: 3 });
+    // 附赠位（共鸣、1 件）同档候选里，未选的那件按 3 倍权重抽：用一个记录权重的随机源看候选
+    let seen = null;
+    const R = { rnd: () => 0.5, pick: (s, a) => a[0], wpick: (s, pairs) => { if (pairs.some(([k]) => k === left)) seen = pairs; return (pairs.find(([, v]) => v > 0) || pairs[0])[0]; }, shuffle: (s, a) => a };
+    const want = flow.relicItem(left).rarity === 'common' ? [1, 0, 0] : [0, 1, 0];
+    const own = ['p1', 'p2'].flatMap((p) => r.P[p].relics.map((x) => x.id || x.key));
+    rollRelics(r, R, 1, want, 1, own, flow.bondTokenBoost(r));
+    assert.ok(seen, '池里有未选信物时走加权抽');
+    const w = Object.fromEntries(seen);
+    assert.equal(w[left], 3);
+    assert.ok(Object.entries(w).every(([k, v]) => k === left || v === 1));
+    assert.ok(!(mine in w), '已拥有的那件不在候选里');
+    flow.addRelic(r, 'p1', flow.relicItem(left));
+    assert.equal(flow.bondTokenBoost(r), null, '两件都有了：不再加权');
+  }
+  const lutia = make({ p1: 'lutia', p2: 'rin' });
+  lutia.flags.rinBond = 'mended';
+  assert.equal(flow.bondTokenBoost(lutia), null, '露缇亚队没有和解信物');
 });

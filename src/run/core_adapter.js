@@ -68,6 +68,15 @@ export function upText(id) {
   const v = cardView(id, true);
   return v ? v.text.replace(/<[^>]+>/g, '') : '';
 }
+/** v1.9 锻星：升级前后对照（core selectors.upgradeDiff）+ 数值项的显示名（CORE_REV 25 接进选牌器的升级比较）。 */
+export const upgradeDiff = (id) => core.selectors.upgradeDiff(id);
+export const UP_NUM_NAME = Object.freeze({
+  dmg: '伤害', block: '格挡', blockAny: '格挡', blockBoth: '两人各格挡', blockAlly: '搭档格挡', blockDouble: '格挡翻倍', blockPerTrap: '每张伏星格挡',
+  thorns: '反击', det: '引爆每层', mark: '刻印', markHit: '每段刻印', burn: '灼烧', burnHit: '每段灼烧', burnAll: '全体灼烧', load: '装填',
+  draw: '抽牌', drawAlly: '搭档抽牌', vuln: '易伤', str: '力量', keepBlock: '格挡保留', blockBurst: '盾爆', thornsDouble: '反击翻倍',
+  intercept: '迎击', trapBonus: '每张伏星加伤', linkBlock: '连携格挡', linkMark: '连携刻印', detBoost: '下次引爆每层', allyDetBoost: '搭档下次引爆每层',
+  purge: '拂除', pickDiscard: '选弃', spill: '满溢每层', armor: '霜铠', frostHit: '每段冻伤', frostAll: '全体冻伤', edge: '凝锋', plusIfPartnerMark: '有负面加伤',
+});
 export const plainText = (id, up) => { const v = cardView(id, up); return v ? String(v.text).replace(/<[^>]+>/g, '') : ''; };
 
 /** 构筑概览（刻 / 爆 / 伏 / 防）：读 core 的效果字段。 */

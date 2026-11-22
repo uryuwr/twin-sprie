@@ -22,7 +22,7 @@ import { charOfState } from './art/index.js';
 import { registerInspector, inspect, bindLongPress } from '../inspect.js';
 import {
   TEXT, fmt, isTargeted, partnerOf, refOwner, isTrapRef, legalRef,
-  decideClick, decidePick, buildCmd, hintText, previewTag, aoeTags,
+  decideClick, decidePick, buildCmd, hintText, previewTag, aoeTags, trapNoteText,
 } from './targeting.js';
 
 const CW = HUD.card.w, CH = HUD.card.h;
@@ -770,7 +770,7 @@ export function createCards() {
     // 剩余回合（selectors.trapView：由 age 与 trapKeep 算，界面不另算）
     let tv = null;
     try { tv = R.trapView ? R.trapView(vm.state, ref) : null; } catch (e) { report('trapView', e); }
-    w.text(trapNote.__span, tv ? (tv.when === 'enemyTurn' ? TEXT.trapEnemyTurn : tv.left > 0 ? fmt(TEXT.trapLeft, { n: tv.left }) : TEXT.trapLast) : '');   // 预判射击（v2）：敌方回合开始时必定翻开
+    w.text(trapNote.__span, tv ? trapNoteText(tv) : '');   // 预判射击（v2）：敌方回合开始时必定翻开；v1.9 开局兑现 / 兼得 / 已触发（CORE_REV 25）
     show(trapNote, !!tv);
     let y = a.y - TRAP.h / 2 - 10 - CH;
     if (y < HUD.topbar.h + 8) y = HUD.topbar.h + 8;

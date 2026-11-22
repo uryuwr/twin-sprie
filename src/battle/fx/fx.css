@@ -104,7 +104,9 @@
   opacity: 0.28;
 }
 .ts-fx-sl-body { fill: var(--fx-hit); }
-.ts-fx-slash.is-frost-blade { --pc: var(--fx-foe-frost); --fx-slash: var(--fx-foe-frost); }
+/* 凛的冰（特效美术 2026-11-23）：剑弧刃口 / 施法环取冰色令牌（--ice-*），不随出牌席位变成 1P 青 / 2P 金 */
+.ts-fx-slash.is-ice, .ts-fx-slash.is-frost-blade { --pc: var(--ice-deep); --fx-slash: var(--ice-mid); }
+.ts-fx-ring.is-ice { --pc: var(--ice-mid); }
 .ts-fx-sl-edge {
   fill: none;
   stroke: var(--pc, var(--fx-slash));
@@ -180,3 +182,29 @@
   border: 2px solid var(--pc, var(--gold));
   background: var(--trap-up-bg);
 }
+
+/* —— 凛的冰系状态 · DOM 回退（ice_dom.js；世界层不在画时用）：静态 SVG，没有动画；颜色只用 --ice-* 令牌 ——
+ * 元素 240×320，胸口在 (120, 140)；JS 只写 translate / scale / --foot（胸口到脚底）与 data-frost（霜斑数 0–5）/ data-frozen（0 / 1）/ data-armor（冰片数 0–3）。 */
+.ts-fx-ice {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 240px;
+  height: 320px;
+  margin: -140px 0 0 -120px;
+  transform-origin: 120px 140px;
+  display: none;
+  pointer-events: none;
+}
+.ts-fx-ice svg { display: block; overflow: visible; }
+.ts-fx-ice .ic { fill: color-mix(in srgb, var(--ice-mid) 40%, transparent); stroke: var(--ice-deep); stroke-width: 1.6px; stroke-linejoin: round; }
+.ts-fx-ice .ic-hi { fill: none; stroke: var(--ice-light); stroke-width: 1.4px; stroke-linecap: round; opacity: 0.85; }
+.ts-fx-ice .a .ic { fill: color-mix(in srgb, var(--ice-mid) 78%, transparent); }
+.ts-fx-ice .fk-o { fill: none; stroke: var(--ice-deep); stroke-width: 3.6px; stroke-linecap: round; }
+.ts-fx-ice .fk-i { fill: none; stroke: var(--ice-light); stroke-width: 1.7px; stroke-linecap: round; }
+.ts-fx-ice .z, .ts-fx-ice .f > g, .ts-fx-ice .a > g { display: none; }
+.ts-fx-ice[data-frozen="1"] .z { display: inline; }
+.ts-fx-ice .z { transform: translateY(var(--foot, 100px)); }
+.ts-fx-ice[data-frost="1"] .f > g:nth-child(-n+1), .ts-fx-ice[data-frost="2"] .f > g:nth-child(-n+2), .ts-fx-ice[data-frost="3"] .f > g:nth-child(-n+3),
+.ts-fx-ice[data-frost="4"] .f > g:nth-child(-n+4), .ts-fx-ice[data-frost="5"] .f > g { display: inline; }
+.ts-fx-ice[data-armor="1"] .a > g:nth-child(-n+1), .ts-fx-ice[data-armor="2"] .a > g:nth-child(-n+2), .ts-fx-ice[data-armor="3"] .a > g { display: inline; }

@@ -52,7 +52,7 @@ export function createCutinView(opts) {
       star: v('--fx-star-glow', '#a6e4ff'), starDeep: v('--fx-star-deep', '#3f9de6'), fire2: v('--fx-fireB-2', '#ff9b3a'), fire3: v('--fx-fireB-3', '#ff5f8a') };   // v1.8 合体技种类的交汇配色（星锁 / 焚星）
     for (const k in CHAR_TINT) colors.tint[k] = CHAR_TINT[k].map((n, i) => v(n, ['#fff6e4', '#e7c97f', '#d6ccaa'][i]));
     colors.tint.nova = [PALETTE.global.core, colors.gold, PALETTE.global.gold];
-    colors.tint.rin = [v('--ice-light', '#e1f5ff'), v('--ice-mid', '#95cadd'), v('--ice-deep', '#678ca5')];
+    colors.tint.rin = [v('--ice-light', '#dbecf8'), v('--ice-mid', '#95b3d2'), v('--ice-deep', '#51688c')];   // 令牌在 tokens.css 正式定义（2026-11-23）；后备色与令牌同值
     return colors;
   }
   const cfg = () => { try { return (ctx && ctx.config && ctx.config()) || {}; } catch (e) { return {}; } };
@@ -130,7 +130,9 @@ export function createCutinView(opts) {
     if (d.kind === 'combo') {
       const L = vm.local === 'p2' ? 'p2' : 'p1', R = L === 'p1' ? 'p2' : 'p1';   // 本机在左（两人同时按下，没有"出牌人"）
       // v1.8：comboFire 带 kind（duo 双星合击 / lock 星锁 / burst 焚星）与 kindName；交汇的冲击星 / 月牙刃按种类换色（面板仍是两人识别色）
-      const kc = ev.kind === 'lock' ? [C.star, C.starDeep] : ev.kind === 'burst' ? [C.fire2, C.fire3] : [C[L], C[R]];
+      // 冰火交织 / 霜封（凛 × 菲尔，特效美术 2026-11-23）：交汇按角色取冰（--ice-mid）/ 火（--fx-fireB-2），霜封两道都是冰色（--ice-light / --ice-deep）
+      const elem = (pid) => (charsOf()[pid] === 'rin' ? C.tint.rin[1] : C.fire2);
+      const kc = ev.kind === 'lock' ? [C.star, C.starDeep] : ev.kind === 'burst' ? [C.fire2, C.fire3] : ev.kind === 'iceFire' ? [elem(L), elem(R)] : ev.kind === 'rimeSeal' ? [C.tint.rin[0], C.tint.rin[2]] : [C[L], C[R]];
       return run({ kind: 'combo', seed: seedOf(ev), kicker: '合 体 技', title: ev.kindName || ev.name || '合体技', sub: nameOf(L) + ' × ' + nameOf(R), colorA: C[L], colorB: C[R], meetA: kc[0], meetB: kc[1], a: sideFor(L), b: sideFor(R) }, vm, t0);
     }
     const card = ctx.data.CARDS[ev.id] || {};

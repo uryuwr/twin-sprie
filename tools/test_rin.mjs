@@ -133,3 +133,51 @@ test('所有 49 张凛牌的基础和升级版都可从正式指令打出', () =
     if (d.trap) end(s);
   }
 });
+// CORE_REV 25（审核 1123 §3）：补写牌的突出预算偏差、雪国无声的独立用途、锻星质变落到实发。
+test('审核 1123：补写牌预算回到 0.85–1.15 带，雪际一线峰值不超稀有峰值', () => {
+  // 口径同审核报告 §3：B = (4 + 7 × 费) × 品级倍率；冻伤 1.15 / 凝锋 3 / 霜铠 1.54 / 抽牌 3.5 / 格挡 1.2 / 双人格挡 1.92 / 全体 × 1.5 / 不减半的霜铠 × 1.25
+  const B = (c) => (4 + 7 * c.cost) * { common: 1, uncommon: 1.15, rare: 1.3 }[c.rarity];
+  const V = {
+    coldWake: (c) => c.frost * 1.15 + c.block * 1.2 + c.draw * 3.5,
+    glacierFall: (c) => (c.dmg + c.frost * 1.15) * 1.5,
+    moonReservoir: (c) => c.block * 1.2 + c.edge * 3 + c.draw * 3.5,
+    iceVest: (c) => c.armor * 1.54 * 1.25 + c.block * 1.2,
+    silentNight: (c) => c.blockBoth * 1.92 + c.draw * 3.5,
+    snowHorizon: (c) => 0.3 * c.dmg + 0.7 * (c.dmg + 3 * c.heavy),
+  };
+  for (const [id, f] of Object.entries(V)) {
+    const vb = f(CARDS[id]) / B(CARDS[id]);
+    assert(vb >= 0.85 && vb <= 1.15, `${CARDS[id].name} V/B ${vb.toFixed(3)}`);
+  }
+  // 雪际一线：6 层凝锋一次兑现，基础 / 升级 ≤ 原稀有峰值 38.5 / 42.4（原来 43 / 48）
+  for (const up of [false, true]) {
+    const s = battle(), p = s.players.p1, e = s.enemies[0];
+    e.hp = e.maxHp = 300; e.block = 0; p.edge = 6; p.bc.firstAttack = 1;   // first attack relic used up: card-only peak
+    const hp0 = e.hp;
+    play(s, 'p1', 'snowHorizon', e.id, up);
+    assert(hp0 - e.hp <= (up ? 42.4 : 38.5), `雪际一线${up ? '+' : ''} 6 层打了 ${hp0 - e.hp}`);
+  }
+});
+test('审核 1123：雪国无声 = 冻结线 −2、不再给满溢；锻星质变实发', () => {
+  // 首领冻结线 10 → 8；超出上限不再满溢伤害（原来与凛冬将至各给满溢 2，叠加护每层 6）
+  const s = createBattle(battleConfig({ enc: 'B1', seed: 702, chars: { p1: 'rin', p2: 'gunner' } })).state;
+  const boss = s.enemies.find((e) => e.alive && !e.part);
+  play(s, 'p1', 'whiteSilence');
+  boss.frost = 0; boss.frozen = 0; boss.iceCrack = 0;
+  play(s, 'p1', 'iceLock', boss.id);   // 冻伤 4，本回合目标冻结线 −2 → 10 − 2 − 2 = 6，没到
+  assert.equal(boss.frozen, 0);
+  const hp0 = boss.hp;
+  play(s, 'p1', 'coldWake', boss.id);   // 再 3 → 7 ≥ 6 冻结
+  assert.equal(boss.frozen, 1);
+  assert.equal(hp0, boss.hp, '雪国无声不再给满溢伤害');
+  const t = battle(), p = t.players.p1, q = t.players.p2, e = t.enemies[0];
+  play(t, 'p1', 'iceParry', e.id, true);
+  assert.equal(q.armor, 2, '折霜+：搭档霜铠 2');
+  const [a, b] = t.enemies.filter((x) => x.alive);
+  a.hp = a.maxHp = 200; b.hp = b.maxHp = 200; a.frost = b.frost = 0;
+  play(t, 'p1', 'starfallIce', null, true);
+  assert.deepEqual([a.frost, b.frost], [2, 2], '星落霜庭+：全体冻伤 2');
+  for (const id of ['swordRest', 'coldLight', 'coldWake', 'silentNight']) assert.equal(CARDS_UP[id].retain, true, id + '+ 保留');
+  assert.equal(CARDS_UP.glacierFall.hits, 2);
+  void p;
+});

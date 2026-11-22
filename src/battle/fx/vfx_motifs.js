@@ -61,6 +61,16 @@ function shards(C, x, y, n, ang, half, o) {
       s: (o.s || 12) * C.s * lerp(0.8, 1.3, C.rnd()), rot: a, vrot: (C.rnd() - 0.5) * 18, row: o.row != null ? o.row : C.rw.main, flags: F.CEL3, outline: 1.4, core: 0, e1: 1.05, es: 0.55, fo: 0.7, tag: 'spark', seed: C.rnd() });
   }
 }
+/** 冰屑（凛）：冰棱碎片沿方向崩出、尖朝飞行方向、受重力落下（不用弯刃碎片、不用余烬）。 */
+function iceShards(C, x, y, n, ang, half, o) {
+  o = o || {};
+  const N = C.n(n);
+  for (let i = 0; i < N; i++) {
+    const a = ang + (C.rnd() * 2 - 1) * half, v = lerp(o.sp0 || 240, o.sp1 || 520, C.rnd()) * C.s;
+    sp(C, { cell: 'icicle', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, k: 2.5, gy: o.gy != null ? o.gy : 700, life: (o.life || 0.45) * lerp(0.8, 1.2, C.rnd()), delay: o.delay || 0,
+      s: (o.s || 11) * C.s * lerp(0.7, 1.25, C.rnd()), align: true, row: o.row != null ? o.row : R.ice, flags: F.CEL3, outline: 1.3, core: 0.6, e1: 1.05, es: 0.55, fo: 0.72, tag: 'spark', seed: C.rnd() });
+  }
+}
 /** 余韵屑：小星芒 / 圆点 / 余烬片慢慢上飘、闪着散。 */
 function motes(C, x, y, n, o) {
   o = o || {};
@@ -68,7 +78,7 @@ function motes(C, x, y, n, o) {
   for (let i = 0; i < N; i++) {
     const a = C.rnd() * TAU, v = lerp(o.sp0 || 30, o.sp1 || 140, C.rnd()) * C.s, r = (o.r || 18) * C.rnd() * C.s;
     sp(C, { cell: o.cell || 'glint', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.7, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - (o.up || 40), k: o.k || 2, gy: o.gy != null ? o.gy : -40,
-      s: (o.s || 6) * C.s * lerp(0.7, 1.3, C.rnd()), rot: o.cell === 'ember' ? C.rnd() * TAU : 0, vrot: o.vrot ? (C.rnd() - 0.5) * o.vrot : 0, life: (o.life || 0.7) * lerp(0.75, 1.25, C.rnd()),
+      s: (o.s || 6) * C.s * lerp(0.7, 1.3, C.rnd()), rot: o.cell === 'ember' || o.cell === 'frost' ? C.rnd() * TAU : 0, vrot: o.vrot ? (C.rnd() - 0.5) * o.vrot : 0, life: (o.life || 0.7) * lerp(0.75, 1.25, C.rnd()),
       delay: (o.delay || 0) + C.rnd() * (o.stagger || 0.08), row: o.row != null ? o.row : C.rw.light, flags: o.flags != null ? o.flags : F.CEL3, outline: o.outline != null ? o.outline : 1, core: o.core != null ? o.core : 0.8,
       e1: 1.05, es: 0.5, fi: 0.1, fo: 0.5, add: o.add || 0, tag: o.tag || 'spark', seed: C.rnd() });
   }
@@ -116,7 +126,7 @@ function flash(C, x, y, r, o) {
 /** 星芒。 */
 function star(C, x, y, r, o) {
   o = o || {};
-  return shp(C, 'glint', x, y, r * C.s * 0.5, Object.assign({ s1: r * C.s, sp: 5, life: o.life || 0.24, delay: o.delay || 0, rot: o.rot || 0, vrot: o.vrot || 0, row: o.row != null ? o.row : C.rw.light, core: 1.6, outline: 2, es: 0.55, fo: 0.6, tag: 'shape' }, o.p || {}));
+  return shp(C, o.cell || 'glint', x, y, r * C.s * 0.5, Object.assign({ s1: r * C.s, sp: 5, life: o.life || 0.24, delay: o.delay || 0, rot: o.rot || 0, vrot: o.vrot || 0, row: o.row != null ? o.row : C.rw.light, core: 1.6, outline: 2, es: 0.55, fo: 0.6, tag: 'shape' }, o.p || {}));
 }
 
 /* —— 条带 —— */
@@ -227,32 +237,33 @@ function live(C, ref, part, fb) {
   return (out) => { if (!ref || !C.vfx.anchor(ref, part, out)) { out.x = fb.x; out.y = fb.y; } return out; };
 }
 const _H = { x: 0, y: 0 }, _T = { x: 0, y: 0 };
-/** 露缇亚：星光沿剑身从剑柄流到剑尖 → 剑尖迸出四角星芒；罕见剑身拖星屑；稀有剑尖星芒更大 + 星屑绕剑身一周后收进剑尖。 */
+/** 露缇亚：星光沿剑身从剑柄流到剑尖 → 剑尖迸出四角星芒；罕见剑身拖星屑；稀有剑尖星芒更大 + 星屑绕剑身一周后收进剑尖。
+ *  凛（o.ice）：同一套节拍换成冰——寒光沿大剑流到剑尖 → 剑尖一枚六角霜晶；罕见剑身落霜晶屑；稀有霜晶绕剑身一周收进剑尖（色行只用 R.ice / R.iceLt）。 */
 function swordGlow(C, pid, o) {
   o = o || {};
-  const ord = o.ord != null ? o.ord : C.ord, s = C.s;
+  const ord = o.ord != null ? o.ord : C.ord, s = C.s, ice = !!o.ice, rowB = ice ? R.ice : R.star, rowL = ice ? R.iceLt : R.star, cell = ice ? 'frost' : 'glint';
   const chest = { x: C.src.x, y: C.src.y };
   const H = live(C, pid, 'hand', chest), Tp = live(C, pid, 'tip', { x: chest.x + 60 * C.face, y: chest.y + 40 });
   const blade = (f, out) => { H(_H); Tp(_T); out.x = _H.x + (_T.x - _H.x) * f; out.y = _H.y + (_T.y - _H.y) * f; return out; };
   const k = 1 + 0.25 * ord;
   // ① 剑身流光：一道细光沿剑刃从柄流到尖（条带，跟着剑走）
-  C.vfx.strip({ segs: 14, life: 0.46, row: R.star, flags: F.CEL3, heatOff: 0.2, es: 0.5, e1: 1.05, fo: 0.8, tag: 'core', seed: C.rnd(), fam: 'ARC',
+  C.vfx.strip({ segs: 14, life: 0.46, row: rowB, flags: F.CEL3, heatOff: 0.2, es: 0.5, e1: 1.05, fo: 0.8, tag: 'core', seed: C.rnd(), fam: 'ARC',
     path: (t, age, u, out) => { const hd = Math.min(1, u / 0.5), tl = Math.max(0, hd - 0.45); if (hd - tl < 0.01) return false; blade(0.12 + 0.88 * (tl + (hd - tl) * t), out); return true; },
-    width: (t) => 3.4 * k * s * Math.pow(Math.sin(Math.PI * t), 0.6) });
-  // ② 剑尖星芒
-  sp(C, { cell: 'glint', path: (u, out) => Tp(out), life: 0.36, delay: 0.2, s: 10 * s, s1: (26 + 10 * ord) * s * (ord >= 2 ? 1.25 : 1), sp: 5, row: R.star, flags: F.CEL3, outline: 1.8, core: 1.6, es: 0.55, fo: 0.6, tag: 'shape', seed: C.rnd() });
-  if (ord >= 1) {   // ③ 剑身拖出星屑
+    width: (t) => (ice ? 4.2 : 3.4) * k * s * Math.pow(Math.sin(Math.PI * t), 0.6) });
+  // ② 剑尖星芒（凛：霜晶）
+  sp(C, { cell, path: (u, out) => Tp(out), life: 0.36, delay: 0.2, s: 10 * s, s1: (ice ? 20 + 7 * ord : 26 + 10 * ord) * s * (ord >= 2 ? 1.25 : 1), sp: 5, rot: ice ? 0.26 : 0, vrot: ice ? 1.2 : 0, row: rowL, flags: F.CEL3, outline: 1.8, core: 1.6, es: 0.55, fo: 0.6, tag: 'shape', seed: C.rnd() });
+  if (ord >= 1) {   // ③ 剑身拖出星屑（凛：霜晶屑往下落，冷气下沉）
     for (let i = 0; i < C.n(4); i++) {
       const f = 0.3 + 0.65 * C.rnd(), p0 = blade(f, { x: 0, y: 0 });
-      sp(C, { cell: 'glint', x: p0.x, y: p0.y, vx: (C.rnd() - 0.5) * 60, vy: -30 - C.rnd() * 50, k: 2, life: 0.5 + C.rnd() * 0.2, delay: 0.12 + f * 0.25, s: 6 * s, s1: 3 * s,
-        row: R.star, flags: F.CEL3, outline: 1, core: 0.8, fi: 0.1, fo: 0.5, tag: 'spark', seed: C.rnd() });
+      sp(C, { cell, x: p0.x, y: p0.y, vx: (C.rnd() - 0.5) * 60, vy: ice ? 10 + C.rnd() * 30 : -30 - C.rnd() * 50, k: 2, gy: ice ? 60 : 0, life: 0.5 + C.rnd() * 0.2, delay: 0.12 + f * 0.25, s: 6 * s, s1: 3 * s,
+        rot: ice ? C.rnd() * TAU : 0, row: rowL, flags: F.CEL3, outline: 1, core: 0.8, fi: 0.1, fo: 0.5, tag: 'spark', seed: C.rnd() });
     }
   }
   if (ord >= 2) {   // ④ 星屑绕剑身一周后收进剑尖
     const n = C.n(6);
     for (let i = 0; i < n; i++) {
       const a0 = (i / n) * TAU;
-      sp(C, { cell: 'glint', life: 0.62, delay: 0.1, s: 7 * s, row: R.star, flags: F.CEL3, outline: 1, core: 0.8, fi: 0.1, fo: 0.85, tag: 'spark', seed: C.rnd(),
+      sp(C, { cell, life: 0.62, delay: 0.1, s: 7 * s, row: rowL, flags: F.CEL3, outline: 1, core: 0.8, fi: 0.1, fo: 0.85, tag: 'spark', seed: C.rnd(),
         path: (u, out) => { const m = blade(0.55, { x: 0, y: 0 }), a = a0 + u * TAU, r = 30 * s * (u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3); if (u < 0.7) { out.x = m.x + Math.cos(a) * r; out.y = m.y + Math.sin(a) * r * 0.45; } else { Tp(_T); const w = (u - 0.7) / 0.3, cx = m.x + Math.cos(a) * r, cy = m.y + Math.sin(a) * r * 0.45; out.x = cx + (_T.x - cx) * w; out.y = cy + (_T.y - cy) * w; } } });
     }
   }
@@ -293,7 +304,7 @@ function weaponReact(C, pid, ord, o) {
   const ch = pid === C.pid ? C.char : pid === C.mateId ? C.mateChar : null;
   const Cx = pid === C.pid ? C : Object.assign({}, C, { src: C.mate || C.src });
   if (ch === 'gunner') gunBlaze(Cx, pid, Object.assign({ ord }, o));
-  else swordGlow(Cx, pid, Object.assign({ ord }, o));
+  else swordGlow(Cx, pid, Object.assign({ ord, ice: ch === 'rin' }, o));
 }
 
 /* ───────── 母题 ───────── */
@@ -306,19 +317,23 @@ M.slash = (C, a) => {
   const s = (a && a.size) || 1, alt = (C.hit | 0) % 2 === 0 ? 1 : -1, x = C.at.x, y = C.at.y;
   const g = alt > 0 ? { cx: x - 10, cy: y - 8, r: 92 * s, a0: -2.7, sw: 2.55, rot: -0.3, sy: 0.62, W: 13 * s, life: 0.3 } : { cx: x + 8, cy: y - 6, r: 88 * s, a0: 2.65, sw: -2.5, rot: 0.35, sy: 0.6, W: 13 * s, life: 0.3 };
   slashArc(C, g);
-  if (C.ord >= 1) slashArc(C, Object.assign({}, g, { r: g.r * 1.16, W: 4.5 * s, delay: 0.035, life: 0.34 }), { row: R.thread, inner: false });
+  if (C.ord >= 1) slashArc(C, Object.assign({}, g, { r: g.r * 1.16, W: 4.5 * s, delay: 0.035, life: 0.34 }), { row: subRow(C), inner: false });   // 副弧：露缇亚淡金线 / 凛霜白（主题 sub 行）
   if (C.ord >= 2) slashArc(C, Object.assign({}, g, { r: g.r * 1.32, W: 6 * s, delay: 0.02, life: 0.36, sw: g.sw * 1.05 }), { row: C.rw.light, inner: false });
   if (C.ord >= 1) M.stardust(C, { n: 5, spread: 70 * s });
 };
+/** 副弧行：主题的 sub（凛 = 霜白 R.iceLt），老上下文没有就退回淡金线。 */
+function subRow(C) { return C.rw && C.rw.sub != null ? C.rw.sub : R.thread; }
+/** 主题形状：星芒 / 余韵屑（凛 = 六角霜晶）。 */
+const cellOf = (C, k) => (C.cl && C.cl[k]) || 'glint';
 /** 星屑：细小星芒飘散（余韵）。 */
 M.stardust = (C, a) => {
   const sprd = (a && a.spread) || 60;
-  motes(C, C.at.x, C.at.y, (a && a.n) || 8, { r: sprd, s: 7, sp0: 30, sp1: 110, life: 0.55, up: 60, row: C.rw.light, stagger: 0.06 });
+  motes(C, C.at.x, C.at.y, (a && a.n) || 8, { cell: cellOf(C, 'dust'), r: sprd, s: 7, sp0: 30, sp1: 110, life: 0.55, up: 60, row: C.rw.light, stagger: 0.06 });
 };
 /** 星芒：命中点一颗星芒 + 一个朝攻击方向的小冲击星。 */
 M.glint = (C, a) => {
   const sz = (a && a.size) || 1, x = C.at.x + (C.rnd() - 0.5) * 12, y = C.at.y - 8 + (C.rnd() - 0.5) * 10;
-  star(C, x, y, (34 + 8 * C.ord) * sz, { rot: (C.rnd() - 0.5) * 0.3 });
+  star(C, x, y, (34 + 8 * C.ord) * sz * (C.cl && C.cl.star === 'frost' ? 0.82 : 1), { rot: (C.rnd() - 0.5) * 0.3, cell: cellOf(C, 'star') });
   flash(C, C.at.x, C.at.y, (24 + 6 * C.ord) * sz, { cell: 'burstDir', rot: C.face > 0 ? 0 : Math.PI, life: 0.14 });
   if (C.ord >= 1) sparks(C, C.at.x, C.at.y, 3, C.face > 0 ? 0 : Math.PI, 0.6, { s: 10 });
 };
@@ -326,14 +341,14 @@ M.glint = (C, a) => {
 M.frostBlade = (C, a) => {
   const size = a.size || 1, x = C.at.x, y = C.at.y;
   slashArc(C, { cx: x, cy: y, r: 98 * size, a0: 2.9, sw: -2.85, rot: -0.1, sy: 0.42, W: 21 * size, life: 0.35 });
-  shards(C, x, y, 4, -0.16, 0.45, { row: C.rw.main, s: 9, sp0: 210, sp1: 440 });
+  iceShards(C, x, y, 4, -0.16, 0.45, { s: 9, sp0: 210, sp1: 440, gy: 500 });
 };
 /** 月牙（满月斩每段）：更宽的月牙刃 + 月尘；罕见起外加一道淡金细弧。 */
 M.crescent = (C, a) => {
   const alt = (C.hit | 0) % 2 ? -1 : 1, R0 = (100 + 10 * C.ord) * ((a && a.size) || 1), x = C.at.x, y = C.at.y - 6;
   const g = { cx: x, cy: y, r: R0, a0: alt > 0 ? 3.35 : -0.2, sw: alt > 0 ? 3.1 : -3.1, rot: alt * -0.5, sy: 0.8, W: 15, life: 0.34, reveal: 0.22 };
   slashArc(C, g);
-  if (C.ord >= 1) slashArc(C, Object.assign({}, g, { r: R0 * 1.17, W: 4, delay: 0.04, life: 0.38 }), { row: R.thread, inner: false });
+  if (C.ord >= 1) slashArc(C, Object.assign({}, g, { r: R0 * 1.17, W: 4, delay: 0.04, life: 0.38 }), { row: subRow(C), inner: false });
   M.stardust(C, { n: 5, spread: R0 * 0.7 });
 };
 /** 满月（满月斩收尾，稀有母题）：一轮三阶满月（月相冷影、环形山）在目标身后升起 → 一刀横断 → 速度线 + 冲击星 + 碎刃 + 卡通烟 + 地裂。 */
@@ -356,7 +371,7 @@ M.pierce = (C, a) => {
   const dir = C.face, len = 210 * ((a && a.size) || 1) * C.s, y = C.at.y - 4;
   const x0 = C.at.x - dir * len * 0.62, x1 = C.at.x + dir * len * 0.45;
   beam(C, x0, y + 8, x1, y - 6, 9 + 1.5 * C.ord, 0.26, { reveal: 0.28, tailAt: 0.38, headBias: 0.85 });
-  star(C, x1, y - 6, 26 + 6 * C.ord, {});
+  star(C, x1, y - 6, 26 + 6 * C.ord, { cell: cellOf(C, 'star') });
   if (C.ord >= 1) sparks(C, C.at.x, y, 5, dir > 0 ? 0 : Math.PI, 0.4, { s: 12 });
 };
 /** 坠星：一道刃光从上方斜落到目标（落地闪 0.14 秒）；罕见加星屑。 */
@@ -434,7 +449,7 @@ M.gather = (C) => {
   const n = C.n(10);
   for (let i = 0; i < n; i++) {
     const an = C.rnd() * TAU, d = 90 + C.rnd() * 40;
-    sp(C, { cell: i % 3 ? 'dot' : 'glint', x: C.src.x + Math.cos(an) * d, y: C.src.y + Math.sin(an) * d * 0.7, vx: -Math.cos(an) * d / 0.3, vy: -Math.sin(an) * d * 0.7 / 0.3,
+    sp(C, { cell: i % 3 ? 'dot' : cellOf(C, 'dust'), x: C.src.x + Math.cos(an) * d, y: C.src.y + Math.sin(an) * d * 0.7, vx: -Math.cos(an) * d / 0.3, vy: -Math.sin(an) * d * 0.7 / 0.3,
       life: 0.3, delay: C.rnd() * 0.1, s: (i % 3 ? 5 : 9) * C.s, s1: 3 * C.s, row: C.rw.light, flags: F.CEL3, outline: 1, core: 1, fo: 0.85, tag: 'spark', seed: C.rnd() });
   }
   if (C.vfx.rim && C.pid) C.vfx.rim(C.pid, 1);
@@ -456,14 +471,14 @@ M.thornRing = (C) => {
   const f = C.srcFoot, n = C.n(8);
   for (let i = 0; i < n; i++) {
     const an = (i / n) * TAU;
-    sp(C, { cell: 'thorn', x: f.x + Math.cos(an) * 30 * C.s, y: f.y - 30 + Math.sin(an) * 12 * C.s, vx: Math.cos(an) * 130, vy: Math.sin(an) * 50, k: 4, life: 0.44, s: 16 * C.s, rot: an,
+    sp(C, { cell: (C.cl && C.cl.shard) || 'thorn', x: f.x + Math.cos(an) * 30 * C.s, y: f.y - 30 + Math.sin(an) * 12 * C.s, vx: Math.cos(an) * 130, vy: Math.sin(an) * 50, k: 4, life: 0.44, s: 16 * C.s, rot: an,
       row: C.rw.main, flags: F.CEL3, outline: 1.4, core: 0, e1: 1.05, es: 0.5, tag: 'shape', seed: C.rnd() });
   }
 };
 /** 光点飞向搭档（星辉鼓舞、输送）。 */
 M.mote = (C) => {
   if (!C.mate) return;
-  travel(C, C.src.x, C.src.y, C.mate.x, C.mate.y, 0.22, { bulge: 50, head: { cell: 'glint', s: 16 }, trail: { W: 4, row: C.rw.light } });
+  travel(C, C.src.x, C.src.y, C.mate.x, C.mate.y, 0.22, { bulge: 50, head: { cell: cellOf(C, 'star'), s: 16 }, trail: { W: 4, row: C.rw.light } });
   flash(C, C.mate.x, C.mate.y, 30, { cell: 'burst8', life: 0.16, delay: 0.22, row: C.rw.light });
 };
 
@@ -645,7 +660,7 @@ M.fireWall = (C) => {
 M.cast = (C) => {
   const f = C.srcFoot;
   decal(C, 'sigil', f.x, f.y, 92, { s: 40 * C.s, life: 0.42, vrot: 1.5, outline: 0.8 });
-  motes(C, f.x, f.y - 10, 3, { r: 60, s: 5, sp0: 10, sp1: 30, up: 200, gy: -200, life: 0.5, row: C.rw.light });
+  motes(C, f.x, f.y - 10, 3, { cell: cellOf(C, 'dust'), r: 60, s: 5, sp0: 10, sp1: 30, up: 200, gy: -200, life: 0.5, row: C.rw.light });
 };
 /** 能力光环：施放 + 一道竖直光刃从脚下升起。 */
 M.aura = (C) => {
@@ -657,7 +672,7 @@ M.aura = (C) => {
 M.orbit = (C) => {
   // 环绕星芒（星辉呼应 / 星河不息）：几颗星芒绕剑身转一圈后收进剑尖（不再绕人身）
   if (C.char === 'gunner') { gunBlaze(C, C.pid, { ord: Math.max(1, C.ord) }); return; }
-  swordGlow(C, C.pid, { ord: 2 });
+  swordGlow(C, C.pid, { ord: 2, ice: C.char === 'rin' });
 };
 /** 升起的剑影（星辉剑势）。 */
 M.risingBlades = (C) => {
@@ -808,10 +823,10 @@ M.echo = (C, a) => {
 /** 格挡护盾：目标身前一面六角框弹出；来自搭档时先飞一颗出牌者色星芒。 */
 M.shield = (C, a) => {
   const t = C.at, dl = C.mate && a.fromMate ? 0.18 : 0;
-  if (dl) travel(C, C.src.x, C.src.y, t.x, t.y, 0.18, { bulge: 40, head: { cell: 'glint', s: 14 }, trail: { W: 3, row: C.rw.light } });
+  if (dl) travel(C, C.src.x, C.src.y, t.x, t.y, 0.18, { bulge: 40, head: { cell: cellOf(C, 'star'), s: 14 }, trail: { W: 3, row: C.rw.light } });
   const fx = t.x + (a.face || 1) * 42 * C.s;
   shp(C, 'hex', fx, t.y, 30 * C.s, { s1: (56 + 6 * C.ord) * C.s, sy: 1.3, sp: 6, life: 0.46, delay: dl, row: R.block, outline: 1.6, core: 0, es: 0.55, tag: 'shape' });
-  if (C.ord >= 1) motes(C, fx, t.y, 4, { s: 8, row: R.block, sp0: 40, sp1: 120, life: 0.42, delay: dl + 0.05 });
+  if (C.ord >= 1) motes(C, fx, t.y, 4, { cell: cellOf(C, 'dust'), s: 8, row: R.block, sp0: 40, sp1: 120, life: 0.42, delay: dl + 0.05 });
   if (C.ord >= 2) shock(C, fx, t.y, 30, 72, { sy: 1.3, life: 0.36, delay: dl, row: R.block });
 };
 /** 伏星盖下：一枚小刻环落进伏星位。 */
@@ -1382,32 +1397,36 @@ M.dewShare = (C, a) => {
 
 /* —— v1.8 三种合体技（comboFire.kind，特效美术 2026-11-22）：duo 双星合击 = 两色交汇大爆发（上面那组）；lock 星锁 = 青蓝星链锁缚（偏露缇亚：1P 青 + 星辉蓝）；
  *    burst 焚星 = 粉橙火力（偏菲尔：橙黄 + 粉红火，点缀 2P 琥珀）。三种的预兆 / 冲击 / 破防都换形，屏幕级同一档（vfx_play COMBO）。 —— */
-/** 星锁预兆：两人武器起反应 + 三道星链从两人武器甩向首领（链节六角），首领脚下一枚星辉刻环。 */
-M.comboTellLock = (C) => {
+/** 星锁预兆：两人武器起反应 + 三道星链从两人武器甩向首领（链节六角），首领脚下一枚星辉刻环。a = { rowA, rowB, link }：霜封（凛偏色）换成冰色链、冰棱链节。 */
+M.comboTellLock = (C, a) => {
+  a = a || {};
+  const rA = a.rowA != null ? a.rowA : R.p1, rB = a.rowB != null ? a.rowB : R.star, link = a.link || 'hex';
   M.comboTell(C);
   const pids = [C.pid || 'p1', C.mateId || 'p2'];
   pids.forEach((pid, i) => {
     const t0 = comboTip(C, pid), heads = headsBut(C, null);
     for (let k = 0; k < 2; k++) {
       const x1 = C.at.x + (k ? 30 : -20) * C.s, y1 = C.at.y + (k ? -30 : 20) * C.s, mx = (t0.x + x1) / 2, my = avoidHeads(heads, t0.x, t0.y, mx, (t0.y + y1) / 2 + (k ? -70 : 50), x1, y1, 7);
-      C.vfx.strip({ segs: 26, life: 0.4, delay: 0.1 + 0.05 * (k + i), row: k ? R.star : R.p1, flags: F.CEL3, heatOff: 0.1, es: 0.45, e1: 1.05, fo: 0.85, tag: 'core', seed: C.rnd(), fam: 'ARC',
+      C.vfx.strip({ segs: 26, life: 0.4, delay: 0.1 + 0.05 * (k + i), row: k ? rB : rA, flags: F.CEL3, heatOff: 0.1, es: 0.45, e1: 1.05, fo: 0.85, tag: 'core', seed: C.rnd(), fam: 'ARC',
         path: bezPath(t0.x, t0.y, mx, my, x1, y1, { reveal: 0.45, hide0: 0.7 }), width: (t) => 5.5 * C.s * Math.pow(Math.sin(Math.PI * t), 0.6) });
-      for (let j = 1; j <= 3; j++) { const u = j / 4, iu = 1 - u; shp(C, 'hex', iu * iu * t0.x + 2 * iu * u * mx + u * u * x1, iu * iu * t0.y + 2 * iu * u * my + u * u * y1, 6 * C.s, { s1: 9 * C.s, sy: 1.25, sp: 5, life: 0.3, delay: 0.14 + u * 0.12 + 0.05 * (k + i), row: R.star, outline: 1.2, es: 0.5, tag: 'shape' }); }
+      for (let j = 1; j <= 3; j++) { const u = j / 4, iu = 1 - u; shp(C, link, iu * iu * t0.x + 2 * iu * u * mx + u * u * x1, iu * iu * t0.y + 2 * iu * u * my + u * u * y1, 6 * C.s, { s1: 9 * C.s, sy: link === 'hex' ? 1.25 : 1, sp: 5, rot: link === 'hex' ? 0 : Math.atan2(y1 - t0.y, x1 - t0.x), life: 0.3, delay: 0.14 + u * 0.12 + 0.05 * (k + i), row: rB, outline: 1.2, es: 0.5, tag: 'shape' }); }
     }
   });
-  decal(C, 'sigil', C.atFoot.x, C.atFoot.y, 150, { row: R.star, life: 0.8, vrot: -1.6, outline: 0.9, delay: 0.1 });
+  decal(C, 'sigil', C.atFoot.x, C.atFoot.y, 150, { row: rB, life: 0.8, vrot: -1.6, outline: 0.9, delay: 0.1 });
 };
-/** 星锁冲击：三圈星链收紧锁住首领（压扁环带，青 / 星辉蓝交替）+ 链节迸开 + 交叉刃光 + 星芒放射。 */
-M.comboHitLock = (C) => {
-  const x = C.at.x, y = C.at.y;
+/** 星锁冲击：三圈星链收紧锁住首领（压扁环带，青 / 星辉蓝交替）+ 链节迸开 + 交叉刃光 + 星芒放射。a 同 comboTellLock（霜封 = 冰色锁缚 + 冰棱崩散 + 霜晶）。 */
+M.comboHitLock = (C, a) => {
+  a = a || {};
+  const x = C.at.x, y = C.at.y, rA = a.rowA != null ? a.rowA : R.p1, rB = a.rowB != null ? a.rowB : R.star, icy = a.link === 'icicle';
   M.comboCross(C, { dur: 0.16 });
   C.vfx.emit({ delay: 0.16, dur: 0.0001, tick() {
     shp(C, 'blast', x, y, 40 * C.s, { s1: 100 * C.s, sp: 6, life: 0.4, row: R.ink, flags: F.CEL3, outline: 0, a: 0.3, layer: 'low', tag: 'glow' });
-    for (let i = 0; i < 3; i++) ringStrip(C, x, y + (i - 1) * 34 * C.s, 190 - i * 20, 64, { sy: 0.32, life: 0.5, delay: i * 0.05, W: 7, sp: 2.2, row: i % 2 ? R.star : R.p1 });
-    flash(C, x, y, 90, { cell: 'burst8', row: R.p1, life: 0.24 });
-    shp(C, 'glint', x, y, 20 * C.s, { s1: 70 * C.s, sp: 5, life: 0.34, row: R.star, core: 2.5, outline: 2.4, es: 0.55, tag: 'core' });
-    for (let i = 0; i < C.n(10); i++) { const an = (i / 10) * TAU, v = lerp(240, 480, C.rnd()) * C.s; sp(C, { cell: 'hex', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.7, k: 3, gy: 300, s: 7 * C.s, s1: 5 * C.s, sy: 1.25, life: 0.5, rot: an, vrot: 6, row: R.star, flags: F.CEL3, outline: 1.2, core: 0, es: 0.5, tag: 'spark', seed: C.rnd() }); }
-    shock(C, x, y, 30, 190, { life: 0.44, row: R.p1, dist: 12 });
+    for (let i = 0; i < 3; i++) ringStrip(C, x, y + (i - 1) * 34 * C.s, 190 - i * 20, 64, { sy: 0.32, life: 0.5, delay: i * 0.05, W: 7, sp: 2.2, row: i % 2 ? rB : rA });
+    flash(C, x, y, 90, { cell: 'burst8', row: rA, life: 0.24 });
+    shp(C, icy ? 'frost' : 'glint', x, y, 20 * C.s, { s1: 70 * C.s, sp: 5, life: 0.34, row: rB, core: 2.5, outline: 2.4, es: 0.55, tag: 'core' });
+    if (icy) iceShards(C, x, y, 10, 0, Math.PI, { s: 11, sp0: 240, sp1: 480, gy: 400, life: 0.5 });
+    else for (let i = 0; i < C.n(10); i++) { const an = (i / 10) * TAU, v = lerp(240, 480, C.rnd()) * C.s; sp(C, { cell: 'hex', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.7, k: 3, gy: 300, s: 7 * C.s, s1: 5 * C.s, sy: 1.25, life: 0.5, rot: an, vrot: 6, row: rB, flags: F.CEL3, outline: 1.2, core: 0, es: 0.5, tag: 'spark', seed: C.rnd() }); }
+    shock(C, x, y, 30, 190, { life: 0.44, row: rA, dist: 12 });
     return false;
   } });
 };
@@ -1485,6 +1504,204 @@ M.dazeBurst = (C, a) => {
   shock(C, x, hy, 12, 60, { life: 0.3, delay: d, row: R.moon, sy: 0.4 });
 };
 
+/* ───────── 凛：冰系专属母题（特效美术 2026-11-23；审核 doc/twin-spire/dev/审核_凛特效卡面演员_1123.md）─────────
+ * 色行只用 R.ice（冰棱主体：暗部 → 冰蓝 → 剑身亮）/ R.iceLt（霜晶、副弧、寒雾拖尾）/ R.smoke（冷灰雾）；形状只用 icicle 冰棱 / frost 六角霜晶 / crack 冰裂 / puff 寒雾，
+ * 不出 flame / ember / 暖烟 / 四角星芒 / 淡金线（vfx.test ⑧ 逐张牌三档核对）。 */
+/** 霜蔓 / 凛冬将至 / 冰原坠雪 / 星落霜庭的扩散：冰棱弹头（尖朝飞行方向）沿弧线从目标飞向其余敌人，身后一道霜白拖尾 + 几团冷雾，落点一枚霜晶炸开 + 碎冰片。
+ *  没有目标（能力牌）时从凛身上出发飞向全部敌人。 */
+M.frostSpread = (C) => {
+  const src = C.at, s = C.s, dur = 0.24, bulge = 90;
+  C.foes().forEach((f, j) => {
+    if (Math.abs(f.x - src.x) < 4 && Math.abs(f.y - src.y) < 4) return;
+    const dl = j * 0.04, mx = (src.x + f.x) / 2, my = (src.y + f.y) / 2 - bulge;
+    travel(C, src.x, src.y, f.x, f.y, dur, { delay: dl, bulge, head: { cell: 'icicle', s: 23, row: R.ice, align: true, core: 0.8, outline: 1.8 }, trail: { W: 6.5, row: R.iceLt, tail: 0.45, linger: 0.12 } });
+    for (let i = 1; i <= 2; i++) {   // 寒雾拖尾：沿弧线留下的淡冷雾，被吃掉而不是淡出
+      const u = i / 3, w = 1 - u, px = w * w * src.x + 2 * w * u * mx + u * u * f.x, py = w * w * src.y + 2 * w * u * my + u * u * f.y;
+      sp(C, { cell: 'puff' + (i % 2), x: px, y: py, vy: -14, k: 1, life: 0.42, delay: dl + u * dur, s: 8 * s, s1: 15 * s, sp: 2, rot: C.rnd() * TAU, row: R.iceLt, flags: F.CEL3, outline: 0.8, core: 0, a: 0.5,
+        e1: 1.05, es: 0.3, fo: 0.6, layer: 'low', tag: 'smoke', seed: C.rnd() });
+    }
+    shp(C, 'frost', f.x, f.y, 10 * s, { s1: 34 * s, sp: 6, rot: C.rnd(), life: 0.24, delay: dl + dur, row: R.iceLt, core: 1.4, outline: 1.8, es: 0.5, tag: 'core' });
+    iceShards(C, f.x, f.y, 4, -Math.PI / 2, 1.2, { delay: dl + dur, s: 8, sp0: 160, sp1: 320, gy: 600 });
+  });
+};
+/** 重剑蓄势（cast 阶段 = 演员起手到落刃前）：寒气沿大剑从剑柄凝到剑尖、四周霜晶收向剑身，剑尖一枚霜晶亮起停住——"蓄势停顿"，落刃前散掉。 */
+M.frostCharge = (C) => {
+  const pid = C.pid;
+  if (!pid) return;
+  const s = C.s, chest = { x: C.src.x, y: C.src.y };
+  const H = live(C, pid, 'hand', chest), Tp = live(C, pid, 'tip', { x: chest.x + 60 * C.face, y: chest.y + 40 });
+  const H0 = { x: 0, y: 0 }, T0 = { x: 0, y: 0 };
+  const blade = (f, out) => { H(H0); Tp(T0); out.x = H0.x + (T0.x - H0.x) * f; out.y = H0.y + (T0.y - H0.y) * f; return out; };
+  C.vfx.strip({ segs: 12, life: 0.3, row: R.iceLt, flags: F.CEL3, heatOff: 0.12, es: 0.72, e1: 1.05, fo: 0.9, tag: 'core', seed: C.rnd(), fam: 'ARC',
+    path: (t, age, u, out) => { const hd = Math.min(1, u / 0.55); if (hd < 0.03) return false; blade(0.1 + 0.9 * hd * t, out); return true; },
+    width: (t) => (4 + 1.5 * C.ord) * s * Math.pow(Math.sin(Math.PI * t), 0.6) });
+  for (let i = 0, n = C.n(6); i < n; i++) {
+    const f = 0.35 + 0.6 * C.rnd(), an = C.rnd() * TAU, d = (60 + C.rnd() * 30) * s;
+    sp(C, { cell: 'frost', life: 0.22, delay: C.rnd() * 0.05, s: 7 * s, s1: 3 * s, rot: an, row: R.iceLt, flags: F.CEL3, outline: 1, core: 0.8, fi: 0.15, fo: 0.8, tag: 'spark', seed: C.rnd(),
+      path: (u, out) => { blade(f, out); const k = 1 - u; out.x += Math.cos(an) * d * k; out.y += Math.sin(an) * d * 0.7 * k; } });
+  }
+  sp(C, { cell: 'frost', path: (u, out) => Tp(out), life: 0.15, delay: 0.13, s: 8 * s, s1: (16 + 4 * C.ord) * s, sp: 5, rot: 0.3, vrot: 1, row: R.iceLt, flags: F.CEL3, outline: 1.6, core: 1.4, es: 0.6, fo: 0.75, tag: 'shape', seed: C.rnd() });
+};
+/** 重剑落刃（斩月 / 断岳 / 雪际一线 / 劈山 / 凛冬一断 / 破冰斩）：一道宽弧从目标身后上方猛劈到身前下方（宽 22、头重、0.05 秒扫完，配合导演顿帧）
+ *  → 落刃处朝下的冲击星 + 霜晶迸开 → 冰屑往上崩、受重力四溅 → 地面冰裂 + 一圈贴地寒雾（重量落到地上）。罕见加一道霜白副弧，稀有加地面霜环。 */
+M.frostCleave = (C, a) => {
+  const sz = (a && a.size) || 1, s = C.s, x = C.at.x, y = C.at.y, f = C.atFoot, d = C.face >= 0 ? 1 : -1;
+  const a0 = d > 0 ? -2.45 : Math.PI + 2.45, sw = d > 0 ? 2.95 : -2.95;
+  const g = { cx: x - 6 * d, cy: y - 14, r: 110 * sz, a0, sw, rot: 0, sy: 0.82, W: 19 * sz, life: 0.38, reveal: 0.14, tail: 0.95 };
+  slashArc(C, g, { inner: false });   // 重剑只要一道宽刃（不加内侧细副刃：宽刃本身就比普通剑弧多一倍填充）
+  if (C.ord >= 1) slashArc(C, Object.assign({}, g, { r: g.r * 1.15, W: 4.5 * sz, delay: 0.03, life: 0.4 }), { row: subRow(C), inner: false });
+  shp(C, 'burstDir', x + 8 * d * s, y + 16 * s, 12 * s * sz, { s1: 28 * s * sz, sp: 7, rot: d > 0 ? 1.15 : Math.PI - 1.15, life: 0.15, row: R.iceLt, core: 2.2, es: 0.45 });   // 朝下的落刃冲击
+  shp(C, 'frost', x, y, 8 * s * sz, { s1: 20 * s * sz, sp: 6, rot: C.rnd(), life: 0.2, row: R.iceLt, core: 1.6, outline: 1.8, es: 0.5, tag: 'core' });   // 命中处一枚霜晶（重剑配方不再叠 glint）
+  iceShards(C, x + 6 * d * s, y + 12 * s, 5 + 2 * C.ord, -Math.PI / 2 + 0.35 * d, 1.0, { s: 11 * sz, sp0: 260, sp1: 560, gy: 950, life: 0.5 });
+  decal(C, 'crack', f.x + 10 * d * s, f.y, 56 * sz, { row: R.iceLt, life: 0.9 });
+  smoke(C, f.x, f.y - 6 * s, 2 + (C.ord >> 1), { s: 15 * sz, row: R.iceLt, ang: -Math.PI / 2, half: 1.35, sp0: 40, sp1: 130, gy: -16, life: 0.5, r: 30 });
+  C.light(x, y, C.th.glow, 0.9 + 0.2 * C.ord, 240, 300);
+};
+/** 雪际一线（稀有收尾）：一道横贯全部敌人的霜白长线（地平线高度的寒光）+ 每个敌人脚下一排冰棱破地而出 + 胸口霜晶。 */
+M.frostLine = (C) => {
+  const foes = C.foes();
+  if (!foes.length) return;
+  const s = C.s;
+  let x0 = Infinity, x1 = -Infinity, yy = 0;
+  for (const f of foes) { x0 = Math.min(x0, f.x); x1 = Math.max(x1, f.x); yy += f.y; }
+  yy /= foes.length;
+  beam(C, x0 - 160 * s, yy + 6, x1 + 160 * s, yy - 6, 7, 0.42, { reveal: 0.22, tailAt: 0.55, headBias: 0.4, row: R.iceLt, segs: 24 });
+  foes.forEach((f, j) => {
+    for (let i = 0; i < 2; i++) {
+      const u = i - 0.5;
+      sp(C, { cell: 'icicle', x: f.fx + u * 40 * s, y: f.fy - 22 * s, s: 6 * s, s1: 24 * s, sp: 5, rot: -Math.PI / 2 + u * 0.3, life: 0.5, delay: 0.1 + j * 0.04 + Math.abs(u) * 0.03, hold: HOLD,
+        row: R.ice, flags: F.CEL3, outline: 1.6, core: 0.8, e1: 1.05, es: 0.55, fo: 0.8, tag: 'shape', seed: C.rnd() });
+    }
+    shp(C, 'frost', f.x, yy, 10 * s, { s1: 30 * s, sp: 6, rot: C.rnd(), life: 0.24, delay: 0.08 + j * 0.04, row: R.iceLt, core: 1.4, outline: 1.6, tag: 'core' });
+  });
+};
+/** 冰原坠雪（稀有收尾）：三根大冰棱从斜上方坠落砸在目标身上 → 霜晶炸开 + 碎冰四溅 + 地面冰裂。 */
+M.iceFall = (C) => {
+  const s = C.s, x = C.at.x, y = C.at.y;
+  for (let i = 0; i < 3; i++) {
+    const ox = (i - 1) * 40 * s, x1 = x + ox, y1 = y - 4 * s + Math.abs(i - 1) * 12 * s, x0 = x1 + 90 * s, y0 = y1 - 330 * s, dl = i * 0.05;
+    travel(C, x0, y0, x1, y1, 0.16, { delay: dl, head: { cell: 'icicle', s: i === 1 ? 30 : 22, row: R.ice, align: true, core: 0.9, outline: 1.8 }, trail: { W: 5, row: R.iceLt, tail: 0.5 } });
+    shp(C, 'frost', x1, y1, 8 * s, { s1: 26 * s, sp: 6, rot: C.rnd(), life: 0.22, delay: dl + 0.16, row: R.iceLt, core: 1.6, outline: 1.8, tag: 'core' });
+    iceShards(C, x1, y1, 3, -Math.PI / 2, 1.1, { delay: dl + 0.16, s: 9, sp0: 200, sp1: 420, gy: 900 });
+  }
+  decal(C, 'crack', C.atFoot.x, C.atFoot.y, 80, { row: R.iceLt, life: 1.0, delay: 0.16 });
+  C.light(x, y, C.th.glow, 1.1, 300, 380);
+};
+/** 碎冰（收割冻伤那一段，vfx_play 按规则的冻伤清零事件触发）：目标身上的霜一下胀开成霜晶 → 冰棱碎片四面崩散 + 霜屑 + 一道霜白环；层数越多碎得越多。 */
+M.iceShatter = (C, a) => {
+  const n = Math.max(1, (a && a.n) | 0), k = Math.min(1.5, 0.8 + 0.08 * n), x = C.at.x, y = C.at.y, s = C.s;
+  shp(C, 'frost', x, y, 10 * s * k, { s1: 32 * s * k, sp: 7, rot: C.rnd(), life: 0.2, row: R.iceLt, core: 2, outline: 2, es: 0.35, tag: 'core' });
+  iceShards(C, x, y, 4 + Math.min(5, n), 0, Math.PI, { s: 12 * k, sp0: 240, sp1: 560, gy: 700, life: 0.55 });
+  motes(C, x, y, 2 + Math.min(3, n >> 1), { cell: 'frost', s: 7, row: R.iceLt, sp0: 120, sp1: 300, gy: 400, life: 0.5, up: 0 });
+};
+
+/* ───────── 冰火（凛 × 菲尔）：冷热冲击 / 融化 / 冰火交织合招。冰蓝（R.ice / R.iceLt）与橙红（R.fire）并置，中间是白汽 ───────── */
+/** 冷热冲击（裂隙：冰火相消的直接伤害）/ 融化（和解 + 融雪之约：灼烧结算时冰火对消）：冰棱从左上、火泪从右上斜着对冲，交汇在目标胸口 →
+ *  一朵往左崩的冰色冲击星 + 一朵往右崩的火色冲击星（冷热各占一边）+ 冰屑 / 火花分两侧 + 中间腾起白汽；融化更大，再加冰 / 火两道环。 */
+M.iceFireClash = (C, a) => {
+  const melt = !!(a && a.melt), k = melt ? 1.25 : 1, x = C.at.x, y = C.at.y, s = C.s, dur = 0.1, t = dur + 0.02;
+  for (let i = 0; i < (melt ? 3 : 2); i++) {
+    const dy = (i - (melt ? 1 : 0.5)) * 24 * s;
+    travel(C, x - 120 * s * k, y - 70 * s + dy, x - 4 * s, y + dy * 0.3, dur, { delay: i * 0.025, bulge: 18, head: { cell: 'icicle', s: 15 * k, row: R.ice, align: true, core: 0.8 }, trail: { W: 4, row: R.iceLt, tail: 0.6 } });
+    travel(C, x + 120 * s * k, y - 70 * s - dy, x + 4 * s, y - dy * 0.3, dur, { delay: i * 0.025, bulge: 18, head: { cell: 'tear', s: 16 * k, row: R.fire, align: true, core: 1.2 }, trail: { W: 4, row: R.fire, tail: 0.6 } });
+  }
+  shp(C, 'burstDir', x, y, 14 * s * k, { s1: 34 * s * k, sp: 7, rot: Math.PI, life: 0.17, delay: t, row: R.ice, core: 2.2, es: 0.45 });
+  shp(C, 'burstDir', x, y, 14 * s * k, { s1: 34 * s * k, sp: 7, rot: 0, life: 0.17, delay: t, row: R.fire, core: 2.2, es: 0.45 });
+  iceShards(C, x, y, 4, Math.PI - 0.2, 0.8, { delay: t, s: 10 * k, sp0: 200, sp1: 420, gy: 600 });
+  sparks(C, x, y, 4, -0.2, 0.8, { delay: t, s: 11 * k, row: R.fire, sp0: 260, sp1: 520 });
+  smoke(C, x, y - 10 * s, melt ? 4 : 2, { delay: t + 0.02, s: melt ? 20 : 15, row: R.smoke, ang: -Math.PI / 2, half: 0.8, sp0: 30, sp1: 90, gy: -70, life: melt ? 0.75 : 0.5, r: 16 });
+  C.light(x - 20, y, C.pal.ice2 || C.th.glow, 0.8 * k, 200, 260);
+};
+const isIcePid = (C, pid) => (pid === C.pid ? C.char : pid === C.mateId ? C.mateChar : null) !== 'gunner';
+/** 脸的避让点（比 headsBut 保守）：头挂点可能在头顶（凛的 Q 版大头），脸在头顶往下约半个"头到胸"的距离——每人给两个伪头点，
+ *  avoidHeads 的固定框就从头顶一直盖到下巴（冰火交织的两股贯穿全场，两人都可能挡在路上）。 */
+function facesBut(C, except) {
+  const out = [], h = { x: 0, y: 0 }, c = { x: 0, y: 0 };
+  for (const r of ['p1', 'p2']) {
+    if (r === except || !C.vfx.anchor(r, 'head', h)) continue;
+    const s = C.vfx.scaleOf ? C.vfx.scaleOf(r) || 1 : 1, cy = C.vfx.anchor(r, 'chest', c) ? c.y : h.y + 90 * s, d = Math.max(20 * s, cy - h.y);
+    out.push({ x: h.x, y: h.y, s }, { x: h.x, y: h.y + d * 0.55, s });
+  }
+  return out;
+}
+/** 冰火交织预兆：两人武器起反应（凛的剑结霜、菲尔的枪冒火）+ 脚下冰 / 火两色刻环 + 霜晶与火泪从武器往首领汇（不过脸）。 */
+M.comboTellIceFire = (C) => {
+  const pids = [C.pid || 'p1', C.mateId || 'p2'], o = { x: 0, y: 0 };
+  pids.forEach((pid, i) => {
+    const ice = isIcePid(C, pid), ord = ice ? 2 : 1, opt = ice ? undefined : { size: 1.3 };
+    if (i === 0) weaponReact(C, pid, ord, opt); else C.vfx.emit({ delay: 0.06, dur: 0.0001, tick() { weaponReact(C, pid, ord, opt); return false; } });
+    if (C.vfx.anchor(pid, 'foot', o)) decal(C, 'sigil', o.x, o.y, 110, { row: ice ? R.ice : R.fire, life: 0.7, vrot: ice ? 2 : -2, outline: 0.8, delay: i * 0.06 });
+    const t0 = comboTip(C, pid), heads = headsBut(C, null), n = C.n(5);
+    for (let k = 0; k < n; k++) {
+      const x0 = t0.x + (C.rnd() - 0.5) * 30, y0 = t0.y + (C.rnd() - 0.5) * 30, mx = (x0 + C.at.x) / 2, my0 = (y0 + C.at.y) / 2 - 60 - 80 * C.rnd();
+      const my = avoidHeads(heads, x0, y0, mx, my0, C.at.x, C.at.y, 6);
+      travel(C, x0, y0, C.at.x, C.at.y, 0.26, { delay: 0.12 + k * 0.03 + i * 0.05, bulge: (y0 + C.at.y) / 2 - my,
+        head: ice ? { cell: 'frost', s: 12, row: R.iceLt, rot: C.rnd() } : { cell: 'tear', s: 13, row: R.fire, align: true }, trail: { W: 3, row: ice ? R.ice : R.fire } });
+    }
+  });
+  shp(C, 'frost', C.at.x - 8 * C.s, C.at.y, 8 * C.s, { s1: 30 * C.s, sp: 4, life: 0.32, delay: 0.36, row: R.iceLt, core: 2, outline: 2, es: 0.6, tag: 'shape' });
+  shp(C, 'burstDir', C.at.x + 8 * C.s, C.at.y, 8 * C.s, { s1: 30 * C.s, sp: 4, rot: 0, life: 0.3, delay: 0.38, row: R.fire, core: 2, outline: 2, es: 0.6, tag: 'shape' });
+};
+/** 冰火交织冲击：冰与火两股从两人武器出发，先汇到两人前方的同一点，再沿同一条中轴拧成双股螺旋（相位差半圈）钻向首领 → 在首领胸口对冲：
+ *  暗托 + 冰 / 火两朵相错的八向冲击星 + 中心大霜晶 + 冰棱往冰的那一侧崩、火花往火的那一侧崩 + 冰 / 火两道环带 + 白汽 + 地面冰裂。 */
+M.comboHitIceFire = (C, a) => {
+  const dur = (a && a.dur) || 0.16, x = C.at.x, y = C.at.y, s = C.s, pids = [C.pid || 'p1', C.mateId || 'p2'], heads = facesBut(C, null);
+  const tips = pids.map((pid) => comboTip(C, pid));
+  // 汇合点：站在前面那人的武器再往首领方向走 30%（两股都在两人身前汇合，不往回绕），高度取两件武器的平均再低一点；落在谁的脸前就压到下巴以下
+  const avgX = (tips[0].x + tips[1].x) / 2, dir = x >= avgX ? 1 : -1, front = dir > 0 ? Math.max(tips[0].x, tips[1].x) : Math.min(tips[0].x, tips[1].x);
+  const Mx = front + (x - front) * 0.3;
+  let My = (tips[0].y + tips[1].y) / 2 + 12;
+  for (const hd of heads) if (Mx > hd.x - 70 * hd.s && Mx < hd.x + 70 * hd.s && My > hd.y - 60 * hd.s && My < hd.y + 50 * hd.s) My = hd.y + 50 * hd.s + 8;
+  // 中轴 = 汇合点 → 首领的二次贝塞尔，控制点按螺旋外沿（半宽 26 + 余量）避开所有人的头（不从凛 / 菲尔脸前过）
+  const qx = (Mx + x) / 2, qy = avoidHeads(heads, Mx, My, qx, (My + y) / 2, x, y, 70);
+  // 每股 = 一条三次贝塞尔（武器尖 → 汇合点 → 中轴控制点 → 首领，切线连续，不在汇合点折角）+ 后半程沿法线的正弦摆动；冰 / 火相位差半圈 → 交缠。
+  // 摆幅按中轴长度封顶（曲率半径 ≥ 条带半宽，条带不折成"蝴蝶结"，vfx_edges 查轮廓）
+  const amp0 = Math.min(20 * s, Math.hypot(x - Mx, y - My) * 0.06);
+  let iceSide = -1;
+  pids.forEach((pid, i) => {
+    const ice = isIcePid(C, pid), t0 = tips[i], ph = ice ? 0 : Math.PI;
+    const p1y = avoidHeads(heads, t0.x, t0.y, Mx, My, qx, qy, 12);
+    const at = (t, out) => {
+      const it = 1 - t, a0 = it * it * it, a1 = 3 * it * it * t, a2 = 3 * it * t * t, a3 = t * t * t;
+      const bx = a0 * t0.x + a1 * Mx + a2 * qx + a3 * x, by = a0 * t0.y + a1 * p1y + a2 * qy + a3 * y;
+      const tx = 3 * it * it * (Mx - t0.x) + 6 * it * t * (qx - Mx) + 3 * t * t * (x - qx), ty = 3 * it * it * (p1y - t0.y) + 6 * it * t * (qy - p1y) + 3 * t * t * (y - qy), l = Math.hypot(tx, ty) || 1;
+      const w = Math.min(1, Math.max(0, (t - 0.35) / 0.25)), amp = amp0 * w * w * (3 - 2 * w) * (1 - 0.7 * t), sw = Math.sin((t - 0.35) * Math.PI * 3 + ph);
+      out.x = bx - (ty / l) * amp * sw; out.y = by + (tx / l) * amp * sw; return out;
+    };
+    for (const [row, W, dl] of ice ? [[R.ice, 11, 0], [R.iceLt, 4, 0.02]] : [[R.fire, 11, 0], [R.rose, 4, 0.02]]) {
+      C.vfx.strip({ segs: 48, life: dur + 0.24, delay: dl + i * 0.02, row, flags: F.CEL3, heatOff: 0.1, es: 0.5, e1: 1.05, fo: 0.88, tag: W > 6 ? 'core' : 'shape', seed: C.rnd(), fam: 'ARC',
+        path: (sv, age, u, out) => { const k = dur / (dur + 0.24), hd = 1 - Math.pow(1 - Math.min(1, u / k), 2), tl = u > 0.6 ? Math.pow((u - 0.6) / 0.4, 1.3) * hd : Math.max(0, hd - 0.75); if (hd - tl < 0.004) return false; at(tl + (hd - tl) * sv, out); return true; },
+        width: (t) => W * s * Math.pow(Math.sin(Math.PI * Math.min(1, t)), 0.6) * (0.45 + 0.55 * t) });
+    }
+  });
+  C.vfx.emit({ delay: dur, dur: 0.0001, tick() {
+    shp(C, 'blast', x, y, 40 * s, { s1: 110 * s, sp: 6, life: 0.4, row: R.ink, flags: F.CEL3, outline: 0, a: 0.32, layer: 'low', tag: 'glow' });
+    flash(C, x, y, 92, { cell: 'burst8', row: R.ice, life: 0.26 });
+    flash(C, x, y, 78, { cell: 'burst8', row: R.fire, life: 0.24, rot: Math.PI / 8, delay: 0.02 });
+    shp(C, 'frost', x, y, 18 * s, { s1: 66 * s, sp: 5, rot: C.rnd(), life: 0.34, row: R.iceLt, core: 2.2, outline: 2.4, es: 0.55, tag: 'core' });
+    iceShards(C, x, y, 9, iceSide < 0 ? Math.PI : 0, 1.0, { s: 13, sp0: 300, sp1: 620, gy: 500, life: 0.55 });
+    sparks(C, x, y, 9, iceSide < 0 ? 0 : Math.PI, 1.0, { s: 14, row: R.fire, sp0: 320, sp1: 700 });
+    ringStrip(C, x, y, 40, 200, { life: 0.46, row: R.ice, W: 7 });
+    ringStrip(C, x, y, 40, 236, { life: 0.5, delay: 0.05, row: R.fire, W: 6 });
+    shock(C, x, y, 20, 120, { life: 0.3, delay: 0.02, row: R.iceLt, dist: 14 });
+    smoke(C, x, y - 20 * s, 5, { s: 34, row: R.smoke, ang: -Math.PI / 2, half: 1.0, sp0: 40, sp1: 140, gy: -80, life: 0.85, delay: 0.05, r: 30 });
+    decal(C, 'crack', C.atFoot.x, C.atFoot.y, 170, { life: 1.2, row: R.iceLt, delay: 0.02 });
+    return false;
+  } });
+};
+/** 冰火交织余韵：冰 / 火两条飘带在首领身后反向螺旋升起（演员之下）+ 白汽慢慢上升 + 霜屑与火泪各自飘散。 */
+M.comboAfterIceFire = (C) => {
+  const x = C.at.x, y = C.at.y;
+  [[R.ice, 1], [R.fire, -1]].forEach(([row, sg], i) => {
+    C.vfx.strip({ segs: 30, life: 0.9, delay: 0.04 * i, row, flags: F.CEL3, heatOff: 0.15, es: 0.4, e1: 1.05, fo: 0.8, tag: 'shape', seed: C.rnd(), layer: 'under', fam: 'ARC',
+      path: (t, age, u, out) => { const hd = Math.min(1, u / 0.55), tl = Math.max(0, hd - 0.5); if (hd - tl < 0.01) return false; const k = tl + (hd - tl) * t, an = sg * k * 5.2 + i * Math.PI; out.x = x + Math.cos(an) * 70 * C.s * (1 - 0.3 * k); out.y = y + 50 * C.s - k * 220 * C.s + Math.sin(an) * 18 * C.s; return true; },
+      width: (t) => 5.5 * C.s * Math.pow(Math.sin(Math.PI * t), 0.7) });
+  });
+  smoke(C, x, y - 30 * C.s, 3, { s: 24, row: R.smoke, ang: -Math.PI / 2, half: 0.7, sp0: 20, sp1: 60, gy: -40, life: 0.9, delay: 0.1, r: 30 });
+  motes(C, x, y, 6, { cell: 'frost', s: 8, row: R.iceLt, sp0: 40, sp1: 140, up: 40, gy: 60, life: 0.9, delay: 0.1 });
+  sparks(C, x, y, 5, -Math.PI / 2, 1.2, { s: 10, row: R.fire, sp0: 120, sp1: 260, gy: -120, life: 0.5, delay: 0.14 });
+};
+
 /** 敌人出手的样式表（按敌人种类键；第一幕全部 + 首领）：claw 爪痕三道 / crush 撞击 + 碎晶 / spore 孢团 / beam 光束 / zap 电刺 / gate 门环星光。没有登记的走 claw。 */
 const ENEMY_STYLE = {
   stalker: 'claw', behemoth: 'crush', rock: 'crush', hunter: 'beam', hawk: 'claw', skywing: 'claw',
@@ -1544,6 +1761,27 @@ M.statusPop = (C, a) => {
   if (key === 'vuln') { shards(C, x, y, 5, 0, Math.PI, { s: 11, row: R.vuln, sp0: 110, sp1: 230, gy: 120 }); shock(C, x, y, 20, 74, { life: 0.32, row: R.vuln }); }
   else if (key === 'weak' || key === 'weakNext') smoke(C, x, y - 40, 3, { s: 12, row: R.weak, ang: Math.PI / 2, half: 0.5, sp0: 20, sp1: 50, gy: 160, life: 0.6 });
   else if (key === 'str') sparks(C, x, y + 20, 5, -Math.PI / 2, 0.3, { s: 14, row: R.slash, sp0: 200, sp1: 380, gy: -300, life: 0.4 });
+  else if (key === 'frost') {   // 冻伤：几粒霜晶落到身上、一下结霜（不往上飘：和灼烧的余烬相反）
+    shp(C, 'frost', x, y + 6 * C.s, 8 * C.s, { s1: 26 * C.s, sp: 5, rot: C.rnd(), life: 0.24, row: R.iceLt, core: 1.2, outline: 1.6, es: 0.5, tag: 'shape' });
+    motes(C, x, y, 2 + Math.min(4, a.n | 0), { cell: 'frost', r: 46, s: 8, sp0: 10, sp1: 40, up: 0, gy: 40, life: 0.45, row: R.iceLt, core: 0.6 });
+  } else if (key === 'frozen') {   // 冻结：脚下一圈冰棱"咔"地立起（有限动画）+ 地面霜环，接上常驻的冰壳
+    const f = C.atFoot, s = C.s;
+    for (let i = 0; i < 6; i++) {
+      const u = i / 5 - 0.5;
+      sp(C, { cell: 'icicle', x: f.x + u * 120 * s, y: f.y - 24 * s, s: 6 * s, s1: (30 - 14 * Math.abs(u)) * s, sp: 6, rot: -Math.PI / 2 + u * 0.5, life: 0.4, delay: Math.abs(u) * 0.06, hold: HOLD,
+        row: R.ice, flags: F.CEL3, outline: 1.6, core: 0.6, e1: 1.05, es: 0.6, fo: 0.8, tag: 'shape', seed: C.rnd() });
+    }
+    ringStrip(C, f.x, f.y, 20, 110, { ground: true, life: 0.42, row: R.iceLt, W: 5 });
+    flash(C, x, y + 20 * s, 34, { cell: 'burst8', row: R.iceLt, life: 0.16 });
+  } else if (key === 'armor') {   // 霜铠：三片冰棱从两侧收到身前，拼成冰片
+    const fd = C.ref === 'p1' || C.ref === 'p2' ? 1 : -1, tx = x + fd * 70 * C.s, ty = y + 30 * C.s;
+    for (let i = 0; i < 3; i++) {
+      const an = -Math.PI / 2 + (i - 1) * 1.1, d = 64 * C.s, x0 = tx + Math.cos(an) * d, y0 = ty + Math.sin(an) * d * 0.7;
+      sp(C, { cell: 'icicle', x: x0, y: y0, vx: (tx - x0) / 0.2, vy: (ty - y0) / 0.2, k: 3, life: 0.26, delay: i * 0.03, s: 13 * C.s, s1: 9 * C.s, rot: -Math.PI / 2 + fd * (i - 1) * 0.4,
+        row: R.ice, flags: F.CEL3, outline: 1.3, core: 0.6, fi: 0.1, fo: 0.8, tag: 'shape', seed: C.rnd() });
+    }
+    shp(C, 'frost', tx, ty, 6 * C.s, { s1: 20 * C.s, sp: 5, life: 0.2, delay: 0.2, row: R.iceLt, core: 1.2, outline: 1.4, tag: 'shape' });
+  }
 };
 
 /** 母题清单（规范表格、单测用）：名字 → 分组（与 v1 相同的名字集合）。 */
@@ -1566,7 +1804,9 @@ export const MOTIF_GROUP = Object.freeze({
   dewHeal: '星露', dewGuard: '星露', dewBoost: '星露', dewSplash: '星露', dewShare: '星露',
   chargeBreak: '机制', shieldEdge: '露缇亚', verdict: '露缇亚', meteorStrike: '露缇亚', meteorFinale: '露缇亚', forestRite: '菲尔', interceptClash: '菲尔',
   enemyHit: '敌人', blockedHit: '机制', death: '机制', down: '机制', revive: '机制', statusPop: '机制',
+  frostBlade: '凛', frostSpread: '凛', frostCharge: '凛', frostCleave: '凛', frostLine: '凛', iceFall: '凛', iceShatter: '凛',
+  iceFireClash: '冰火', comboTellIceFire: '合体技', comboHitIceFire: '合体技', comboAfterIceFire: '合体技',
 });
 void clamp01;
 /** 拼装小件（敌人 / 首领母题库 vfx_enemy.js 复用同一套 A 风格原语：形状 / 火花 / 碎片 / 余韵屑 / 卡通烟 / 冲击环 / 贴花 / 条带路径 / 弹道）。 */
-export const KIT = Object.freeze({ sp, shp, sparks, shards, motes, smoke, shock, ringStrip, decal, flash, star, arcPath, linePath, bezPath, bladeW, slashArc, beam, travel, bullet, live, dewFly, HOLD, BIG });
+export const KIT = Object.freeze({ sp, shp, sparks, shards, iceShards, motes, smoke, shock, ringStrip, decal, flash, star, arcPath, linePath, bezPath, bladeW, slashArc, beam, travel, bullet, live, dewFly, HOLD, BIG });

@@ -543,5 +543,26 @@ for (const fxOn of [true, false]) {
   T.ctrl.destroy();
 }
 
+/* CORE_REV 25（审核 1123）：伏星悬停卡上方那一行读 trapView 的开局收益 / 兼得 / 已触发（原来只写"还能等 2 个敌方回合 · 之后兜底翻开"，开局兑现类其实只等 1 个）
+ * ——起一场 1P 牌组全是星棘+ 的战斗，盖给自己 → 悬停伏星位 → 文字写兼得与开局收益（已触发的 fired 同步在 test_core「CORE_REV 25」段测）。 */
+{
+  const deck = Array.from({ length: 10 }, () => ({ id: 'starThorn', up: 1 }));
+  const T = boot({ cfg: { enc: 'E1', seed: 3, decks: { p1: deck, p2: core.STARTER_DECK.p2 } }, speed: 0 });
+  const { ctrl, api } = T;
+  await api.idle();
+  const S0 = ctrl.vm().state, c = S0.players.p1.hand.find((x) => x.id === 'starThorn');
+  ctrl.ctx.dispatch({ type: CMD.SET_TRAP, pid: 'p1', uid: c.uid, owner: 'p1' });
+  await api.idle();
+  const ref = 'p1#t' + ctrl.vm().state.players.p1.traps.findIndex((t) => t && t.id === 'starThorn');
+  const note = () => { const el = T.app.querySelector('.ts-card-trapnote'); return el && !el.hasAttribute('hidden') ? String(el.textContent || '') : ''; };
+  ctrl.emit(UI.HOVER, { ref });
+  await api.idle();
+  const t0 = note(), tv0 = R.trapView(ctrl.vm().state, ref);
+  ok(/兼得/.test(t0) && /开局/.test(t0) && t0.includes(String(core.CARDS_UP.starThorn.trap.dawn.thorns)) && !/兜底/.test(t0) && tv0.left === 1, '伏星悬停：兼得伏星写开局收益（不再写"之后兜底翻开"），trapView.left = 1', { t0, tv0 });
+  ctrl.emit(UI.HOVER, { ref: null });
+  checkIdle(T, '伏星悬停（开局兑现）');
+  T.ctrl.destroy();
+}
+
 console.log((fail ? 'FAIL' : 'PASS') + ' 战斗整合测试：通过 ' + pass + '，失败 ' + fail);
 process.exit(fail ? 1 : 0);

@@ -289,6 +289,25 @@ shape('scope', false, (c) => {
   for (let i = 0; i < 4; i++) blade(c, i * TAU / 4 + Math.PI, -0.78, -0.3, 0.045, 0.2);
   c.moveTo(0.06, 0); c.arc(0, 0, 0.06, 0, TAU);
 }, () => 0.75, (x, y, n) => clamp01(0.5 + Math.atan2(y, x) / TAU * 0.5 + n * 0.3));
+/* —— 凛的冰（特效美术 2026-11-23）：冰系专属弹头 / 碎片 / 霜斑，不借火舌、余烬、星芒 —— */
+/* 冰棱（朝 +x）：一根主棱（根部圆收、尖端锐）+ 侧上方一根短棱；细节 = 沿棱脊的一道刻面高光。热度：棱脊亮、两侧暗；侵蚀从尖和侧棱先散。
+ * 圆的绕向和刃一致（逆时针），nonzero 填充时重叠处不抠洞。 */
+shape('icicle', false, (c) => {
+  blade(c, 0, -0.5, 0.8, 0.17, 0.1);
+  blade(c, -0.62, -0.08, 0.42, 0.075, 0.12);
+  c.moveTo(-0.5 + 0.17, 0); c.arc(-0.5, 0, 0.17, 0, -TAU, true);
+}, (x, y) => clamp01(0.25 + along(x) * 0.35 + (0.12 - Math.abs(y + 0.03)) * 3),
+  (x, y, n) => clamp01(0.85 - along(x) * 0.45 - n * 0.3 + (y < -0.1 ? -0.15 : 0)),
+  (x, y) => sstep(0.035, 0.0, Math.abs(y + 0.03)) * sstep(-0.55, -0.3, x) * sstep(0.72, 0.45, x) * 0.85);
+/* 霜晶（六角雪晶）：六根主臂 + 六根短臂，主臂中段各两根小枝（"先弧再尖"的刃）；热度中心亮、臂梢冷；侵蚀臂梢先散。 */
+shape('frost', false, (c) => {
+  starBurst(c, 6, () => ({ len: 0.76, w: 0.085, bulge: 0.22 }), -Math.PI / 2);
+  starBurst(c, 6, () => ({ len: 0.34, w: 0.07, bulge: 0.3 }), -Math.PI / 2 + Math.PI / 6);
+  for (let i = 0; i < 6; i++) {
+    const a = -Math.PI / 2 + (i / 6) * TAU, bx = Math.cos(a) * 0.46, by = Math.sin(a) * 0.46;
+    for (const sg of [-1, 1]) { c.save(); c.translate(bx, by); blade(c, a + sg * 1.0, -0.02, 0.22, 0.05, 0.25); c.restore(); }
+  }
+}, (x, y) => clamp01(1 - radial(x, y) / 0.8), (x, y, n) => clamp01(1 - radial(x, y) * 0.95 - n * 0.2 + 0.12));
 
 export const SHAPES = Object.freeze(S_.map((s) => s.name));
 /** 复用（卡面程序插画等）：在 Canvas2D 上下文里按单位坐标（[-1,1]，x 右 y 下，方向形朝 +x、火舌朝 −y）画一个形状的路径（只 beginPath + 路径，不填充）。 */

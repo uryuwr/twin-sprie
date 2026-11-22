@@ -23,6 +23,7 @@ import { createParticles, PRESET } from './particles.js';
 import { createDomFx, shakeFrames } from './dom.js';
 import { stopOf, DET, detSide, detHitOf } from '../director.js';
 import { createVfxPlayer } from './vfx_play.js';
+import { createIceDom } from './ice_dom.js';   // 凛的冰系状态：世界层不在画时的 DOM 回退（特效美术 2026-11-23）
 import { createCutinGate } from '../cutin_gate.js';   // 出牌那一刻的特效等切入播完（同 stage 的出招，特效美术 2026-11-22）
 import { worldOf, easeOf } from '../world_view.js';
 import { HIT } from '../director.js';
@@ -43,6 +44,8 @@ const CANVAS_MAX_K = 1.25;  // 特效画布像素比上限（特效可以低于�
 
 const PCLS = { p1: 'ts-p1', p2: 'ts-p2' };
 function pcls(pid) { return PCLS[pid] || ''; }
+/** 刃口 / 施法环的颜色类：凛取冰色（is-ice，--ice-* 令牌），不随出牌席位变成 1P 青 / 2P 金；其他角色照旧用识别色（审核_凛特效卡面演员_1123 第 7 项）。 */
+const ICE_CHARS = new Set(['rin']);
 
 function defaultEnv() {
   const g = globalThis;
@@ -69,7 +72,8 @@ export function createFx(opts) {
   const parts = createParticles();
   const enabled = readEnabled();
 
-  let ctx = null, layer = null, dom = null, world = null;
+  let ctx = null, layer = null, dom = null, world = null, ice = null;
+  const seatCls = (pid) => (ICE_CHARS.has(charOf(pid)) ? 'is-ice' : pcls(pid));
   let kd = 1;               // 时长倍数 = 1 / vm.speed
   let slow = 1;             // fx 自己的慢放倍率（≥ 1 变慢）
   let gen = 0;              // 清场序号：延时回调核对它，清场后不再落下迟到的特效
@@ -432,7 +436,7 @@ export function createFx(opts) {
     if (cur.fx === 'cast' && ev.slot == null) {
       // 施放（技能 / 能力）：出牌者胸口一圈识别色微光；伏星牌的飞行归 cards
       const a = anchorOf(ev.pid, 'chest', vm);
-      if (a) dom.ring(a.x, a.y, 44 * scaleOf(ev.pid, vm), pcls(ev.pid), false, 0);
+      if (a) dom.ring(a.x, a.y, 44 * scaleOf(ev.pid, vm), seatCls(ev.pid), false, 0);
     }
     return 0;
   };
@@ -483,7 +487,7 @@ export function createFx(opts) {
         if (ev.trapCard && cardDef(ev.trapCard)?.char === 'rin') {
           dom.slash(tx, ty, -12, false, 0.85 * s, 'is-frost-blade', true);
         } else if (kind === 'slash') {
-          dom.slash(tx, ty, slashAngle(ev.hit), slashFlip(ev.hit), 0.6 * s * (heavy || det === 'coop' ? 1.3 : 1), pcls(ev.src), heavy || det === 'coop');
+          dom.slash(tx, ty, slashAngle(ev.hit), slashFlip(ev.hit), 0.6 * s * (heavy || det === 'coop' ? 1.3 : 1), seatCls(ev.src), heavy || det === 'coop');
         }
         land(ev, tx, ty, s, heavy, lv, kind, vm, det);
       }
@@ -747,6 +751,7 @@ export function createFx(opts) {
     // （原来的 ts-fxui 界面层已删：能量球闪、牌堆计数跳这类界面闪光由 hud 在 ts-hud 层自己做，契约 LAYERS）
 
     dom = createDomFx(layer, env, stats, checkIdle);
+    ice = createIceDom(layer, doc, stats);
     if (sched.rate() !== 1) dom.setRate(sched.rate());   // mount 之前就设了慢放
     { const tk = c.tokens || readTokens(doc); dom.setEase(Object.assign({}, tk.fx.ease, { enter: tk.ease.enter, exit: tk.ease.exit })); numEase = easeOf(tk.fx.ease.num); }   // 缓动走令牌 --fx-ease-* / --ease-enter / exit
     // 世界层迁 GPU（2026-11-21）：世界层 UI 在画时，跳字 / 浮签画进全局舞台的读数批（后期之后，不被调色吃对比）；DOM 池只在回退时用
@@ -837,8 +842,9 @@ export function createFx(opts) {
     player = createVfxPlayer(gsv, host);
     return true;
   }
-  /** 常驻附着：按呈现状态把灼烧层数 / 星痕 / 易伤 / 虚弱 / 格挡推给 vfx（值没变不动；零 DOM 写入）。 */
-  function syncUnits(vm) {
+  /** 常驻附着：按呈现状态把灼烧层数 / 星痕 / 易伤 / 虚弱 / 格挡推给 vfx（值没变不动；零 DOM 写入）。
+   *  凛的冰系（冻伤 / 冻结 / 霜铠）只在世界层在画（gpuIce）时交给 vfx；否则传 0，由 ice_dom 的 DOM 回退画。 */
+  function syncUnits(vm, gpuIce) {
     const st = vm && vm.state;
     if (!player || !st) return;
     let changed = false;
@@ -848,24 +854,52 @@ export function createFx(opts) {
       if (!e.alive) continue;
       seenUnits.add(e.id);
       const m = e.marks || {};
-      if (gsv.setUnit(e.id, { burn: e.burn | 0, p1: m.p1 | 0, p2: m.p2 | 0, vuln: e.vuln | 0, weak: e.weak | 0, block: e.block | 0, ward: +e.ward || 0, dazed: e.dazed ? 1 : 0 })) changed = true;   // ward / dazed：v1.8 首领星障 % / 失衡
+      if (gsv.setUnit(e.id, { burn: e.burn | 0, p1: m.p1 | 0, p2: m.p2 | 0, vuln: e.vuln | 0, weak: e.weak | 0, block: e.block | 0, ward: +e.ward || 0, dazed: e.dazed ? 1 : 0,
+        frost: gpuIce ? e.frost | 0 : 0, frozen: gpuIce && e.frozen ? 1 : 0 })) changed = true;   // ward / dazed：v1.8 首领星障 % / 失衡；frost / frozen：凛的冻伤 / 冻结
     }
     for (const pid of ['p1', 'p2']) {
       const p = st.players && st.players[pid];
       if (!p || p.down) continue;
       seenUnits.add(pid);
-      if (gsv.setUnit(pid, { vuln: p.vuln | 0, weak: p.weak | 0, block: p.block | 0 })) changed = true;
+      if (gsv.setUnit(pid, { vuln: p.vuln | 0, weak: p.weak | 0, block: p.block | 0, armor: gpuIce ? p.armor | 0 : 0 })) changed = true;   // armor：霜铠
     }
     for (const r of knownUnits) if (!seenUnits.has(r)) { gsv.setUnit(r, null); changed = true; }
     knownUnits.clear(); for (const r of seenUnits) knownUnits.add(r);
     if (changed) { const g = globalThis.__tsStage; if (g && g.kick) g.kick(); }
   }
 
-  /** fx 没有停留在屏幕上的 DOM：update 不写任何 DOM（stats.writes 静止时不涨）；只把常驻状态推给 GPU 特效层。 */
+  /* —— 凛的冰系状态：世界层在画 → GPU（vfx.setUnit）；不在画 → DOM 回退（ice_dom）。世界层开关变化时按上次的呈现状态重排一次 —— */
+  let iceWorld = null, iceOff = null;
+  function watchWorld(w) {
+    if (w === iceWorld) return;
+    if (iceOff) { iceOff(); iceOff = null; }
+    iceWorld = w;
+    if (w && w.onActive) iceOff = w.onActive(() => { if (lastVm) update(lastVm); });
+  }
+  const iceList = [];
+  function iceStates(vm) {
+    const st = vm && vm.state;
+    iceList.length = 0;
+    if (!st) return iceList;
+    if (st.enemies) for (const e of st.enemies) if (e && e.id && e.alive && ((e.frost | 0) > 0 || e.frozen)) iceList.push({ ref: e.id, frost: e.frost | 0, frozen: e.frozen ? 1 : 0, armor: 0 });
+    for (const pid of ['p1', 'p2']) { const p = st.players && st.players[pid]; if (p && !p.down && (p.armor | 0) > 0) iceList.push({ ref: pid, frost: 0, frozen: 0, armor: p.armor | 0 }); }
+    return iceList;
+  }
+  function icePlace(ref) {
+    const c = anchorOf(ref, 'chest', lastVm), f = anchorOf(ref, 'foot', lastVm);
+    if (!c || !f) return null;
+    const h = anchorOf(ref, 'head', lastVm), fh = h ? Math.max(60, f.y - h.y) : 200, s = Math.max(0.7, Math.min(1.8, fh / 200)) * (h ? 1 : scaleOf(ref, lastVm));
+    return { x: c.x, y: c.y, s, foot: Math.max(20, f.y - c.y) / s };
+  }
+
+  /** fx 没有停留在屏幕上的 DOM（冰系状态的 DOM 回退除外：只在层数 / 站位变化时写）：常驻状态推给 GPU 特效层。 */
   function update(vm) {
     if (!vm) return;
     lastVm = vm;
-    if (ensureGpu()) syncUnits(vm);
+    const gpu = ensureGpu(), w = worldOf(), gpuIce = gpu && !!(w && w.active());
+    watchWorld(w);
+    if (gpu) syncUnits(vm, gpuIce);
+    if (ice) ice.sync(gpuIce ? null : iceStates(vm), icePlace);
   }
 
   function play(ev, vm) {
@@ -907,8 +941,10 @@ export function createFx(opts) {
     if (w && w.removeEventListener) w.removeEventListener('resize', onResize);
     if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
     if (gsv) { gsv.clearUnits(); gsv.clear(); }
+    if (iceOff) { iceOff(); iceOff = null; } iceWorld = null;
+    if (ice) ice.destroy();
     gsv = null; player = null; knownUnits.clear();
-    layer = null; dom = null; cv = null; g = null; world = null; ctx = null;
+    layer = null; dom = null; cv = null; g = null; world = null; ctx = null; ice = null;
     sprites.length = 0;
     const ws = idleWaiters.splice(0);
     for (let i = 0; i < ws.length; i++) ws[i]();
@@ -940,6 +976,8 @@ export function createFx(opts) {
   return {
     mount, update, play, destroy, stats,
     clear, idle, active, setSlowmo,
+    /** 测试 / 自检：冰系状态 DOM 回退正在显示的元素。 */
+    iceShown() { return ice ? ice.shown() : []; },
     slowmo() { return slow; },
     enabled() { return enabled; },
   };

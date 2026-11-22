@@ -4,7 +4,7 @@
  *   joint  共同决定：一个选项，两人投票（不一致 → 5 秒改票 → 星盘，带补偿）；带 who 的选项要指定"谁来"
  *   claim  一人付出、一人受益：选项里的"谁来"= 出面者；两人都抢着来 → 当前生命比例高的出面（同比例看优先星）
  *   secret 默契暗选：两人各自暗选、同时翻开；same = 选一样算默契，comp = 选得互补算默契；单人双控只选一次，视为默契
- *   each   各选各的：两人各选一项，分别结算；combo 表里的组合另算（例如两人都选"凑钱"）
+ *   each   各选各的：两人各选一项，分别结算；combo 表里的组合另算（例如两人都选"凑钱"）。组合缺省顶替个人效果；写 keepEach: true 的组合先照常结算两人各自的选项、再加组合效果（RUN_REV 11，灯库失火）
  *
  * 效果写成数据（op 列表），由本文件一处解释、文案从同一份数据生成（玩法系统 范例 #4）：
  *   hp n · heal pct|n · maxHp n · gold n · pay n · relic key · relicRand {w, res} · relicPick {w, n} · cardPick {rar, own}
@@ -414,8 +414,17 @@ export function resolveEvent(run, R, ev, choice, fx) {
       else k1 = k2 = choice.k;
     } else { k1 = choice.p1; k2 = choice.p2; }
     const key = comboKey(k1, k2);
+    const eachOpt = () => {
+      for (const [p, k] of [['p1', k1], ['p2', k2]]) {
+        const o = ev.opts.find((x) => x.k === k);
+        if (!o) continue;
+        if (o.need && run.P[p].gold < o.need) { out.res.push(`${flow.nameOf(run, p)}的金币不够，没有买`); continue; }
+        applyOps(run, R, o.fx, { self: p, title }, out, fx);
+      }
+    };
     if (ev.combo && ev.combo[key]) {
       out.combo = key;
+      if (ev.combo[key].keepEach) eachOpt();   // 组合不顶替个人效果（灯库失火：两人都进去 = 各自 −6 生命、各得谢礼，再加"亲眼看见"）
       if (ev.combo[key].desc) out.res.push(ev.combo[key].desc);
       applyOps(run, R, ev.combo[key].fx, { title }, out, fx);
     } else if (ev.st === 'secret' && ev.secret === 'same' && k1 === k2) {
@@ -424,12 +433,7 @@ export function resolveEvent(run, R, ev, choice, fx) {
       applyOps(run, R, ev.same.fx, { title }, out, fx);
     } else {
       if (ev.st === 'secret') out.res.push(`没猜中：${flow.nameOf(run, 'p1')}摘了${k1}，${flow.nameOf(run, 'p2')}摘了${k2}`);
-      for (const [p, k] of [['p1', k1], ['p2', k2]]) {
-        const o = ev.opts.find((x) => x.k === k);
-        if (!o) continue;
-        if (o.need && run.P[p].gold < o.need) { out.res.push(`${flow.nameOf(run, p)}的金币不够，没有买`); continue; }
-        applyOps(run, R, o.fx, { self: p, title }, out, fx);
-      }
+      eachOpt();
     }
   }
   if (!out.res.length) out.res.push('什么也没发生。');

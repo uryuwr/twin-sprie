@@ -24,7 +24,12 @@ export const TEXT = Object.freeze({
   tagTrap: '盖在{name}身前',
   trapLeft: '还能等 {n} 个敌方回合 · 之后兜底翻开',
   trapLast: '下个己方回合开始时兜底翻开',
-  trapEnemyTurn: '这个敌方回合开始时翻开',   // 「敌方回合开始时」类伏星（菲尔 v2 预判射击）：必定触发、没有兜底
+  trapEnemyTurn: '这个敌方回合开始时翻开',
+  // v1.9 开局兑现（CORE_REV 25：trapView.dawnShort / both / fired 接进悬停卡上方这一行）
+  trapDawn: '没被触发 → 下回合开局：{fx}',
+  trapDawnOnly: '下回合开局兑现：{fx}',
+  trapBoth: '兼得 · 触发了也在下回合开局：{fx}',
+  trapFired: '已触发 · 下回合开局还有：{fx}',   // 「敌方回合开始时」类伏星（菲尔 v2 预判射击）：必定触发、没有兜底
   prep: '预备中',
   cancel: '取消',   // 屏幕上的"取消"按钮（= Esc；选中牌 / 瞄准 / 选伏星位 / 星魂之助选敌时出现，零碎交互岗 2026-11-21）
   starter: '起始牌',
@@ -35,6 +40,18 @@ export const TEXT = Object.freeze({
 const TARGETED = { enemy: 1, player: 1, trapOwner: 1 };
 
 export function isTargeted(kind) { return TARGETED[kind] === 1; }
+
+/** 伏星悬停卡上方那一行（selectors.trapView 的结果 → 文案）。纯函数：只读 tv，不另算。
+ *  开局兑现类（tv.dawn）：已触发的兼得 → 只等开局；兼得 → 触发了也兑现；二选一 → 没被触发才兑现；when 'dawn'（架势）→ 只在开局兑现。 */
+export function trapNoteText(tv) {
+  if (!tv) return '';
+  const fx = tv.dawnShort || tv.dawn || '';
+  if (tv.dawn && tv.fired) return fmt(TEXT.trapFired, { fx });
+  if (tv.dawn && (tv.when === 'dawn' || tv.when === 'never')) return fmt(TEXT.trapDawnOnly, { fx });   // 架势 / 破晓星约：不会被触发，只在开局兑现
+  if (tv.dawn && tv.both) return (tv.when === 'enemyTurn' ? TEXT.trapEnemyTurn + ' · ' : '') + fmt(TEXT.trapBoth, { fx });
+  if (tv.dawn) return fmt(TEXT.trapDawn, { fx });
+  return tv.when === 'enemyTurn' ? TEXT.trapEnemyTurn : tv.left > 0 ? fmt(TEXT.trapLeft, { n: tv.left }) : TEXT.trapLast;
+}
 
 export function fmt(t, v) {
   return t.replace(/\{(\w+)\}/g, (m, k) => (v && v[k] != null ? String(v[k]) : ''));

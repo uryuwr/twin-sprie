@@ -586,6 +586,175 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
   off(); w.slow(0.5, 0.1); ok(seen.length === 3, '⑦ onWarp 退订后不再通知');
 }
 
+/* ⑧ 凛的冰系（特效美术 2026-11-23；doc/twin-spire/dev/审核_凛特效卡面演员_1123.md）
+ *   令牌：--ice-light / --ice-mid / --ice-deep 在 tokens.css 正式定义、与缺省色板同值；冰不用青（LCh 色相离 1P 青 ≥ 40°，浅色一档彩度 ≤ 12）；
+ *   凛的 49 张职业牌 + 持有的打击 / 防御 / 护星，三档各演一遍：不出火苗 / 余烬 / 焰心 / 枪口焰 / 玫瑰 / 花瓣形状，不用火 / 暖烟 / 余烬 / 星辉 / 淡金 / 敌方霜色行；
+ *   四张扩散牌发冰棱弹头；重剑 = 蓄势 + 宽弧落刃 + 冰屑受重力四溅；四种冰系状态的常驻附着（只用冰形 / 冰行、不进头部、和灼烧 / 易伤分开）；
+ *   冷热冲击 / 融化 = 冰火并置（冰行 + 火行，不走通用爪痕）；冰火交织合招 = 冰 / 火两股（不出两人识别色）。 */
+{
+  const fsm = await import('node:fs');
+  const { R: RR, CELL_OF: CO, defaultPalette: dp } = await import('../../../render/vfx.js');
+  const css = fsm.readFileSync(new URL('../../../ui/tokens.css', import.meta.url), 'utf8');
+  const tok = (n) => { const m = new RegExp(n + ':\\s*#([0-9a-f]{6})', 'i').exec(css); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255) : null; };
+  const lch = (c) => {
+    const lin = (u) => (u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4)), [r, g, b] = c.map(lin);
+    const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const X = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), Y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), Z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    const A = 500 * (X - Y), B = 200 * (Y - Z), h = Math.atan2(B, A) * 180 / Math.PI;
+    return { C: Math.hypot(A, B), h: h < 0 ? h + 360 : h };
+  };
+  const P0 = dp(), p1h = lch(tok('--c-p1')).h;
+  for (const [k, n] of [['ice1', '--ice-light'], ['ice2', '--ice-mid'], ['ice3', '--ice-deep']]) {
+    const c = tok(n);
+    ok(!!c, '⑧ tokens.css 正式定义 ' + n);
+    if (!c) continue;
+    ok(c.every((v, i) => Math.abs(v - P0[k][i]) < 0.003), '⑧ 缺省色板与 tokens.css 同值：' + k, [c, P0[k]]);
+    const L = lch(c), d = Math.abs(((L.h - p1h + 540) % 360) - 180);
+    ok(k === 'ice1' ? d >= 30 && L.C <= 12 : d >= 40, '⑧ 冰不用青：' + n + ' 离 1P 青的色相', { h: Math.round(L.h), d: Math.round(d), C: Math.round(L.C) });
+  }
+
+  const RIN_POS = Object.assign({}, POS, { p1: Object.assign({ hand: [470, 500], tip: [540, 560] }, POS.p1) });
+  const rinHost = (o) => makeHost(Object.assign({
+    anchor(ref, part, out) {
+      if (ref.indexOf('#') > 0) { const p = RIN_POS[ref.slice(0, 2)]; out.x = p.foot[0] + 80; out.y = p.foot[1] - 40; return true; }
+      const p = RIN_POS[ref]; if (!p) return false; const a = p[part] || p.chest; out.x = a[0]; out.y = a[1]; return true;
+    },
+    charOf: (pid) => (pid === 'p1' ? 'rin' : 'gunner'),
+  }, o || {}));
+  /** 记下这段时间里发出的形状与色行（精灵 + 条带）。 */
+  const rec = (v) => {
+    const cells = new Set(), rows = new Set(), sp0 = v.spawn, st0 = v.strip;
+    v.spawn = (p) => { cells.add(p.cell); rows.add(p.row | 0); if (p.row2 != null) rows.add(p.row2 | 0); return sp0(p); };
+    v.strip = (p) => { rows.add(p.row | 0); if (p.row2 != null) rows.add(p.row2 | 0); return st0(p); };
+    return { cells, rows, done() { v.spawn = sp0; v.strip = st0; } };
+  };
+  const FIRE_CELLS = ['flame0', 'flame1', 'ember', 'heart', 'muzzle', 'rose', 'petal'];
+  const BAD_ROWS = [RR.fire, RR.rose, RR.smokeWarm, RR.ember, RR.star, RR.thread, RR.gold, RR.moon, RR.foeFrost];
+  const tick = (v, sec) => { for (let t = 0; t < sec; t += 1 / 60) v.step(1 / 60); };
+  const v8 = createVfx({ quality: 'high', prepare: false });
+  const RIN_CARDS = Object.keys(CARDS).filter((k) => CARDS[k].char === 'rin').concat(['strike', 'defend', 'guardStar']);
+  ok(RIN_CARDS.length === 52, '⑧ 凛的牌：49 张职业牌 + 3 张共有牌', RIN_CARDS.length);
+  const seen = {};
+  for (const id of RIN_CARDS) for (const tier of tiers) {
+    const h = rinHost({ tier }); v8.setAnchor((r, p, o) => h.anchor(r, p, o));
+    const pl = createVfxPlayer(v8, h), def = CARDS[id], R0 = rec(v8);
+    const tgt = def.type === 'trap' ? 'p1' : def.target === 'enemy' || def.target === 'allEnemies' ? 'e1' : def.target === 'player' ? 'p2' : null;
+    pl.cardStart({ pid: 'p1', uid: 'r' + id, id, target: tgt, slot: def.type === 'trap' ? 0 : undefined });
+    tick(v8, 0.1);
+    if (def.type === 'attack') {
+      for (let hN = 1; hN <= 2; hN++) { pl.hit({ src: 'p1', target: 'e1', kind: 'attack', hit: hN, hits: 2, amount: 9, hpLoss: 9, blocked: 0 }, 40); tick(v8, 0.12); }
+      pl.status({ target: 'e1', key: 'frost', delta: 2, value: 2, src: 'p1' });
+    } else {
+      pl.block({ target: 'p1', delta: 6, src: 'p1', cause: 'card' });
+      pl.status({ target: 'p1', key: 'armor', delta: 2, value: 2, src: 'p1' });
+    }
+    pl.cardEnd('r' + id);
+    if (def.type === 'trap') pl.trapFlip({ owner: 'p1', slot: 0, id, by: 'p1', cause: 'trigger', src: 'e2' });
+    tick(v8, 2);
+    R0.done();
+    const fire = FIRE_CELLS.filter((c) => R0.cells.has(c)), bad = BAD_ROWS.filter((r) => R0.rows.has(r));
+    ok(!fire.length && !bad.length, '⑧ ' + id + '@' + tier + '：不出火系 / 星辉 / 敌方霜色', { fire, bad });
+    ok(!v8.busy(), '⑧ ' + id + '@' + tier + ' 播完不 busy');
+    (seen[id] = seen[id] || []).push(R0);
+    v8.clear();
+  }
+  for (const id of ['frostVine', 'winterComing', 'glacierFall', 'starfallIce']) ok(seen[id].every((r) => r.cells.has('icicle') && r.rows.has(RR.iceLt)), '⑧ ' + id + '：扩散弹头是冰棱、拖尾是霜白');
+  for (const id of ['fullArc', 'sunderPeak', 'snowHorizon', 'cleaveMountain', 'winterSever', 'breakIce']) {
+    const r = recipeFor(CARDS[id], 'rin');
+    ok(r.cast.some((x) => x.m === 'frostCharge') && r.hit.some((x) => x.m === 'frostCleave') && !/crescent|meteor|\bspread/.test(r.spec), '⑧ ' + id + '：蓄势 + 宽弧落刃（不借露缇亚月牙）', r.spec);
+  }
+  ok(!/\bspread\b|flame|ember/.test(RIN_CARDS.map((id) => recipeFor(CARDS[id], 'rin').spec).join(' ')), '⑧ 凛的配方里没有燎原 / 火 / 余烬母题');
+  // 重剑落刃：宽弧（≥ 2 条带、主刃宽 ≥ 22）+ 冰屑往上崩、受重力落（gy > 0）
+  {
+    const h = rinHost({ tier: 'common' }); v8.setAnchor((r, p, o) => h.anchor(r, p, o));
+    const pl = createVfxPlayer(v8, h), widths = [], shards = [];
+    const st0 = v8.strip, sp0 = v8.spawn;
+    v8.strip = (p) => { if (p.width) { let m = 0; for (let k = 0; k <= 20; k++) m = Math.max(m, p.width(k / 20, 0, 0.1)); widths.push(m); } return st0(p); };
+    v8.spawn = (p) => { if (p.cell === 'icicle' && p.vy != null) shards.push(p); return sp0(p); };
+    pl.cardStart({ pid: 'p1', uid: 'ha', id: 'sunderPeak', target: 'e1' });
+    tick(v8, 0.3);
+    pl.hit({ src: 'p1', target: 'e1', kind: 'attack', hit: 1, hits: 1, amount: 18, hpLoss: 18, blocked: 0 }, 80);
+    tick(v8, 0.05);
+    v8.strip = st0; v8.spawn = sp0;
+    ok(widths.length >= 2 && Math.max(...widths) >= 17, '⑧ 断岳：蓄势条带 + 一道宽弧（主刃半宽 ≥ 17，普通剑弧约 9）', widths.map((w) => Math.round(w)));
+    ok(shards.length >= 5 && shards.every((p) => p.gy > 0) && shards.filter((p) => p.vy < 0).length >= 3, '⑧ 断岳：冰屑往上崩、受重力落', shards.length);
+    pl.cardEnd('ha'); tick(v8, 2); v8.clear();
+  }
+  // 碎冰：收割冻伤那一段在目标身上炸开冰棱碎片
+  {
+    const h = rinHost({ tier: 'common' }); v8.setAnchor((r, p, o) => h.anchor(r, p, o));
+    const pl = createVfxPlayer(v8, h);
+    const hit = (id, n) => {
+      pl.cardStart({ pid: 'p1', uid: 's' + id, id, target: 'e1' });
+      if (n) pl.status({ target: 'e1', key: 'frost', delta: -n, value: 0, src: 'p1' });
+      const R0 = rec(v8);
+      pl.hit({ src: 'p1', target: 'e1', kind: 'attack', hit: 1, hits: 1, amount: 9, hpLoss: 9, blocked: 0 }, 40);
+      R0.done(); pl.cardEnd('s' + id); tick(v8, 1.5); v8.clear();
+      return R0;
+    };
+    const plain = hit('shatter', 0), harvest = hit('shatter', 5);
+    ok(!plain.cells.has('icicle') && harvest.cells.has('icicle') && harvest.cells.has('frost'), '⑧ 碎冰：只在收割冻伤的那一段炸出冰棱碎片 + 霜晶');
+  }
+  // 常驻附着：冻伤霜斑 / 冻结冰壳 / 霜铠冰片
+  {
+    const v = createVfx({ quality: 'mid', prepare: false });
+    v.setAnchor(host.anchor);
+    ok(v.setUnit('e1', { frost: 3 }) === true && v.setUnit('e1', { frost: 3 }) === false, '⑧ 冻伤：值没变 setUnit 返回 false');
+    ok(v.hasStatus(), '⑧ 冻伤需要图集就绪补画');
+    const read = () => { const pk = v.pack(), out = []; for (let i = 0; i < pk.under + pk.over; i++) { const o = i * v.stride; out.push({ x: v.inst[o], y: v.inst[o + 1], sy: v.inst[o + 3], cell: v.inst[o + 5], row: v.inst[o + 6] % RAMP_ROWS, a: v.inst[o + 11], under: i < pk.under }); } return out; };
+    const iceOnly = (list) => list.every((e) => (e.cell === CO.frost || e.cell === CO.icicle || e.cell === CO.crack) && (e.row === RR.ice || e.row === RR.iceLt));
+    const headY = POS.e1.head[1], footY = POS.e1.foot[1];
+    const counts = [1, 2, 3, 4, 6, 8, 12].map((n) => { v.setUnit('e1', { frost: n }); v.step(1 / 30); return read(); });
+    ok(counts.every(iceOnly), '⑧ 冻伤只用霜晶 / 冰行（不出余烬、不用紫环碎晶）');
+    ok(counts.map((l) => l.length).join() === '1,2,2,6,8,10,10', '⑧ 冻伤层数 → 霜斑处数（1 / 2–3 / 4–5 / 6–7 / 8+ → 1–5，4 层起每处加一粒）', counts.map((l) => l.length));
+    ok(counts.every((l) => l.every((e) => !e.under && e.y - e.sy * 0.74 > headY + 40 && e.y < footY)), '⑧ 冻伤霜斑贴在身上、不进头部');
+    v.setUnit('e1', { frozen: 1 }); v.step(1 / 30);
+    const fz = read();
+    ok(iceOnly(fz) && fz.filter((e) => e.under).length === 4 && fz.filter((e) => !e.under).length === 3, '⑧ 冻结：身后 3 根冰棱 + 冰裂画在演员之下、身前 3 根在演员之上', fz.map((e) => e.under));
+    ok(fz.every((e) => e.y - e.sy * 0.74 > headY + 60) && fz.filter((e) => !e.under).every((e) => e.a <= 0.5), '⑧ 冻结冰壳最高到腰、身前半透明（不遮挡模型）', fz.map((e) => [Math.round(e.y - e.sy * 0.74), +e.a.toFixed(2)]));
+    v.setUnit('e1', null);
+    const arm = [1, 2, 3, 4, 5, 9].map((n) => { v.setUnit('p1', { armor: n }); v.step(1 / 30); return read(); });
+    ok(arm.every(iceOnly) && arm.map((l) => l.length).join() === '1,1,2,2,3,3', '⑧ 霜铠层数 → 身前冰片 1 / 1 / 2 / 2 / 3 / 3', arm.map((l) => l.length));
+    ok(arm.every((l) => l.every((e) => e.x > POS.p1.chest[0] + 30 && e.y > POS.p1.head[1] + 60)), '⑧ 霜铠冰片在身前、胸口以下');
+    v.setUnit('p1', { armor: 0 }); v.step(1 / 30);
+    ok(read().length === 0 && !v.hasStatus(), '⑧ 冰系状态清零后不画、不补画');
+    // 和灼烧 / 易伤同时在身上：各画各的，互不顶替
+    v.setUnit('e1', { burn: 3, vuln: 2, frost: 4, frozen: 1 }); v.step(1 / 30);
+    const mix = read();
+    ok(mix.filter((e) => e.cell === CO.ember).length === 8 && mix.filter((e) => e.cell === CO.thorn).length === 2 && mix.filter((e) => e.cell === CO.frost).length === 6 && mix.filter((e) => e.cell === CO.icicle).length === 6,
+      '⑧ 冻伤 / 冻结与灼烧余烬、易伤碎晶共存，各自计数', mix.length);
+    ok(!v.busy(), '⑧ 冰系常驻附着不让 busy');
+  }
+  // 冷热冲击 / 融化：冰火并置，不走通用爪痕；合招冰火交织：冰 / 火两股，不出两人识别色
+  {
+    const h = rinHost(); v8.setAnchor((r, p, o) => h.anchor(r, p, o));
+    const pl = createVfxPlayer(v8, h);
+    for (const cause of ['thermalShock', 'melt']) {
+      const R0 = rec(v8);
+      pl.hit({ src: null, target: 'e1', kind: 'direct', cause, hit: 1, hits: 1, amount: cause === 'melt' ? 8 : 2, hpLoss: cause === 'melt' ? 8 : 2, blocked: 0, hp: 40 }, 40);
+      tick(v8, 1.5); R0.done();
+      ok(R0.rows.has(RR.ice) && R0.rows.has(RR.fire) && R0.cells.has('icicle') && !R0.rows.has(RR.slash), '⑧ ' + cause + '：冰蓝 + 橙红并置（不是通用爪痕）', [...R0.rows]);
+      ok(!v8.busy(), '⑧ ' + cause + ' 播完不 busy');
+      v8.clear();
+    }
+    const R1 = rec(v8);
+    pl.comboTell({ eid: 'e1', by: ['p1', 'p2'], kind: 'iceFire' });
+    tick(v8, 0.4);
+    let imp = false, inFace = 0;
+    const H1 = RIN_POS.p1.head, H2 = RIN_POS.p2.head, roi = (H, px, py) => px > H[0] - 40 && px < H[0] + 40 && py > H[1] - 45 && py < H[1] + 35;
+    pl.hit({ src: null, target: 'e1', kind: 'direct', cause: 'combo', hit: 1, hits: 1, amount: 40, hpLoss: 40, blocked: 0 }, 180);
+    for (let i = 0; i < 240; i++) {
+      v8.step(1 / 60); if (v8.pack().nImpact) imp = true;
+      if (i < 40) for (const e of v8.probe()) if (/^strip/.test(e.cell) && e.age > 0.03) for (const [px, py] of [[e.x, e.y], [e.tx, e.ty]]) if (px != null && (roi(H1, px, py) || roi(H2, px, py))) inFace++;
+    }
+    ok(inFace === 0, '⑧ 冰火交织：两股螺旋的头尾不进两人的头部', inFace);
+    R1.done();
+    ok(R1.rows.has(RR.ice) && R1.rows.has(RR.fire) && R1.cells.has('icicle') && R1.cells.has('frost') && !R1.rows.has(RR.p1) && !R1.rows.has(RR.p2), '⑧ 冰火交织：冰与火两股交缠对冲（不出 1P 青 / 2P 金）', [...R1.rows]);
+    ok(imp && !v8.busy(), '⑧ 冰火交织：冲击帧照放、播完不 busy');
+    v8.clear();
+  }
+}
+
 if (process.env.SELFCHECK === '1') ok(false, 'SELFCHECK 故意失败');
 console.log((fail ? 'FAIL' : 'PASS') + ' vfx ' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

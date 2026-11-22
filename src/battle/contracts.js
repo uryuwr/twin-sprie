@@ -333,7 +333,7 @@ export const EV = Object.freeze({
  * @property {(s, pid) => Array<{id, name, n, up, stack, vals, text, src}>} powerList   已生效的能力（脚下能力小标 + 悬停）：同名合成一项，n = 张数（层数），text = 合计后的效果富文本，stack false = 含"不可叠加"开关项（CORE_REV 20）
  * @property {(id: string) => {name: string, text: string}} keyword               缺词时返回通用词并 console.warn，绝不把键名给玩家（UI设计/坑.md #43）
  * @property {(s, ref) => Array<{key: string, name: string, text: string}>} passives   敌人的被动（常驻显示）；玩家 / 未知 ref → []
- * @property {(s, ref: string) => ({id, by, age, left: number, when: string}|null)} trapView   伏星位 'p1#t0' 的显示信息；left = 还能被触发的敌方回合数（之后兜底翻开）；when = 触发条件（'enemyTurn' 必定在这个敌方回合翻开）
+ * @property {(s, ref: string) => ({id, by, age, left: number, when: string, dawn?: string, dawnShort?: string, both?: boolean, fired?: boolean}|null)} trapView   伏星位 'p1#t0' 的显示信息；left = 还能被触发的敌方回合数（之后兜底翻开；带开局兑现的 = 下个己方回合开局兑现）；when = 触发条件（'enemyTurn' 必定在这个敌方回合翻开）；dawn / dawnShort = 开局兑现的收益（全文 / 短文），both = 兼得，fired = 兼得已触发、只等开局
  */
 
 /* ======================================================================

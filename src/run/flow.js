@@ -299,10 +299,21 @@ export function mkReward(title, kind, gold, per) {
   return { t: 'reward', title, kind, gold, cols, withdrawn: { p1: false, p2: false } };
 }
 export function mkBox(title, sub, ids, bonus) { return { t: 'box', title, sub, items: ids.map((id) => ({ id })), bonus: bonus || null, own: { p1: null, p2: null } }; }
+/** 凛 + 菲尔和解信物（事件 513 二选一）：选了一件、另一件还没拿到时 → {另一件: 3}，只用于星匣的附赠位（共鸣遗物位）。
+ *  RUN_REV 11（审核 1123）：原来未选的那件在同档里与其他共鸣遗物等权（选 A 后占 1/2、选 B 后占 1/3）。 */
+export const BOND_TOKENS = Object.freeze(['sharedEmberFrost', 'rimePromise']);
+export function bondTokenBoost(run) {
+  if (!gunnerRin(run.chars) || run.flags?.rinBond !== 'mended') return null;
+  const own = ownedRelicIds(run, 'p1').concat(ownedRelicIds(run, 'p2'));
+  const have = BOND_TOKENS.filter((id) => own.includes(id));
+  if (have.length !== 1) return null;
+  const left = BOND_TOKENS.find((id) => !have.includes(id));
+  return { [left]: 3 };
+}
 export function mkRelicBox(run, R, title, sub, w) {
   const excl = ownedRelicIds(run, 'p1').concat(ownedRelicIds(run, 'p2'));
   const ids = rollRelics(run, R, 3, w, 0, excl);
-  const bonus = R.rnd('relic') < 0.15 ? rollRelics(run, R, 1, w, 1, excl.concat(ids))[0] : null;
+  const bonus = R.rnd('relic') < 0.15 ? rollRelics(run, R, 1, w, 1, excl.concat(ids), bondTokenBoost(run))[0] : null;
   return mkBox(title, sub, ids, bonus && relicDef(bonus) && relicDef(bonus).res ? bonus : null);
 }
 export function rollFor(run, p, kind, ownOnly) {

@@ -25,7 +25,7 @@ export const KIND_PAD = Object.freeze(Object.fromEntries(KIND_NAMES.map((n) => [
 const FAMILY = {
   crescent: 'ARC', slashFan: 'ARC', burstDir: 'FLASH', burst8: 'FLASH', glint: 'STAR', moon: 'FLASH', blast: 'FLASH', flame0: 'FLAME', flame1: 'FLAME', speedFan: 'SPARK', rose: 'PETAL',
   muzzle: 'FLARE', shard0: 'SHARD', shard1: 'SHARD', shard2: 'SHARD', puff0: 'FLASH', puff1: 'FLASH', petal: 'PETAL', bullet: 'CASING', crack: 'RING', sigil: 'SIGIL', ember: 'DOT', tear: 'SPARK',
-  brushRing: 'RING', heart: 'FLAME', hex: 'HEX', thorn: 'SHARD', sword: 'SPARK', scope: 'SIGIL',
+  brushRing: 'RING', heart: 'FLAME', hex: 'HEX', thorn: 'SHARD', sword: 'SPARK', scope: 'SIGIL', icicle: 'SHARD', frost: 'STAR',
 };
 
 /** 火焰配色方案（制作人 2026-11-21 定稿：B 橙黄 + 粉红边缘渐变；A / C 只留给小样对照）。令牌 --fx-fire<方案>-1..4 = 焰芯 / 中段 / 外缘与焰尖 / 烟与余烬。 */
@@ -254,13 +254,16 @@ export function createVfx(o) {
   function setUnit(ref, st) {
     if (!st) { const had = units.delete(ref); return had; }
     let u = units.get(ref);
-    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ward: 0, dazed: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997 }; units.set(ref, u); }
+    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ward: 0, dazed: 0, frost: 0, frozen: 0, armor: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997 }; units.set(ref, u); }
     u.temp = false;
     const burn = st.burn | 0, p1 = st.p1 | 0, p2 = st.p2 | 0, vuln = st.vuln | 0, weak = st.weak | 0, block = st.block | 0;
     const ward = Math.max(0, Math.min(100, +st.ward || 0)), dazed = st.dazed ? 1 : 0;   // v1.8 首领星障（%）/ 失衡（特效美术 2026-11-22）
-    if (u.burn === burn && u.p1 === p1 && u.p2 === p2 && u.vuln === vuln && u.weak === weak && u.block === block && u.ward === ward && u.dazed === dazed) return false;
+    const frost = st.frost | 0, frozen = st.frozen ? 1 : 0, armor = st.armor | 0;   // 凛：冻伤层数 / 冻结 / 霜铠层数（特效美术 2026-11-23）
+    if (u.burn === burn && u.p1 === p1 && u.p2 === p2 && u.vuln === vuln && u.weak === weak && u.block === block && u.ward === ward && u.dazed === dazed &&
+      u.frost === frost && u.frozen === frozen && u.armor === armor) return false;
     if (burn > u.burn) u.ignite = 1;
     u.burn = burn; u.p1 = p1; u.p2 = p2; u.vuln = vuln; u.weak = weak; u.block = block; u.ward = ward; u.dazed = dazed;
+    u.frost = frost; u.frozen = frozen; u.armor = armor;
     return true;
   }
   function clearUnits() { units.clear(); charges.clear(); lastCharge.clear(); }
@@ -348,7 +351,7 @@ export function createVfx(o) {
   function rim(ref, k) {
     if (!ref) return;
     let u = units.get(ref);
-    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ward: 0, dazed: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997, temp: true }; units.set(ref, u); }
+    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ward: 0, dazed: 0, frost: 0, frozen: 0, armor: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997, temp: true }; units.set(ref, u); }
     u.rim = Math.max(u.rim, k == null ? 1 : k); rimLive++;
   }
   function unitFx(ref) {
@@ -514,6 +517,58 @@ export function createVfx(o) {
       pushJ();
     }
   }
+  /* —— 凛的冰系状态（特效美术 2026-11-23；规范 v2 §7）：都只在世界层画几枚小精灵，不改演员着色器、不罩脸。
+   *    和灼烧 B（暖橙红、从脚往上爬、余烬上飘）/ 易伤（冷紫、脚下地环 + 立着的碎晶）分开：冰是冷白冰蓝、贴在身上不动、只轻轻闪。 —— */
+  /** 冻伤：身上几处局部霜斑（六角霜晶贴在胸口两侧、腰、胯，以胸口挂点为中心按体型摆，漂浮的敌人也贴在身上；头部不放）；
+   *  层数 1 / 2–3 / 4–5 / 6–7 / 8+ → 1–5 处，层数 ≥ 4 时每处旁边多一粒小霜晶。主晶用 R.ice（深描边，浅色身体上也读得出），小晶 R.iceLt。 */
+  const FROST_SPOTS = [[0.17, -0.1, 1], [-0.19, -0.13, 0.9], [-0.16, 0.06, 0.85], [0.2, 0.08, 0.8], [0.0, -0.18, 0.75]];   // (横向 × 身高, 胸口往下 × 身高, 尺寸)：肩、胸两侧，避开胸口正下方（世界层星痕小标在那里）
+  function frostSprites(u, t, qs, s, cx, cy, hy, fy) {
+    const fh = Math.max(60, fy - hy), hs = Math.max(0.7, Math.min(1.8, fh / 200));
+    const n = Math.min(5, 1 + (u.frost >> 1)), k0 = (15 + 1.1 * Math.min(8, u.frost)) * s * hs;
+    for (let j = 0; j < n; j++) {
+      const sp = FROST_SPOTS[j], x = cx + sp[0] * fh, y = cy + sp[1] * fh;
+      J.cell = CELL_OF.frost; J.x = x; J.y = y; J.sx = J.sy = k0 * sp[2]; J.rot = j * 0.7 + 0.2;
+      J.row = J.row2 = R.ice; J.flags = F.CEL3; J.a = (0.9 + 0.1 * Math.sin(t * 1.9 + j * 1.7)) * qs; J.outline = 1.3; J.core = 0.6; J.add = 0.06; J.t = t; J.seed = (j * 0.19) % 1;
+      pushJ();
+      if (u.frost >= 4) {   // 霜斑旁边一粒小霜晶：读成"一小片结霜"，不是一颗星
+        J.x = x + (j % 2 ? -1 : 1) * k0 * 0.75; J.y = y + k0 * 0.45; J.sx = J.sy = k0 * sp[2] * 0.5; J.rot += 0.5; J.row = J.row2 = R.iceLt; J.seed = (j * 0.31 + 0.5) % 1;
+        pushJ();
+      }
+    }
+  }
+  /** 冻结：半透明冰壳——脚下一圈 6 根立起的冰棱把身体下半截封住：身后 3 根画在演员之下、高过腰；身前 3 根压低、半透明（不遮挡模型、不进头部）
+   *  + 脚下一道淡冰裂纹。冰棱四边形按棱的细长比压扁（sy = 0.75 sx），常驻每帧的填充量控制在灼烧余烬同一量级（集显 A/B 见审核报告修复记录）。
+   *  layer 0 = 身后 + 地面，1 = 身前。 */
+  function frozenSprites(u, ref, t, qs, s, cx, cy, hy, fy0, layer) {
+    // 冰壳的"地面"= 身体下沿：站着的敌人就是脚底；漂浮的敌人（脚底挂点在地面影子上）取胸口往下再走一个"头到胸"的距离，冰壳包住身体而不是长在空地上
+    const fy = Math.min(fy0, cy + 0.9 * Math.max(20 * s, cy - hy));
+    const fh = Math.max(60, fy0 - hy), hs = Math.max(0.7, Math.min(1.8, fh / 200)), bodyH = Math.max(50 * s, fy - hy), RX = Math.max(40 * s, bodyH * 0.27), RY = 13 * s * hs;
+    if (layer === 0) {
+      J.cell = CELL_OF.crack; J.x = cx; J.y = fy; J.sx = 48 * s * hs; J.sy = 15 * s * hs; J.rot = 0.4;
+      J.row = J.row2 = R.iceLt; J.flags = F.CEL3; J.a = 0.7 * qs; J.outline = 0.9; J.core = 0; J.add = 0.05; J.t = t; J.seed = 0.83;
+      pushJ();
+    }
+    for (let j = 0; j < 6; j++) {
+      const an = (j / 6) * TAU + 0.2, ey = Math.sin(an), back = ey < 0;
+      if ((layer === 0) !== back) continue;
+      const ex = Math.cos(an), h = bodyH * (back ? 0.36 + 0.05 * (j % 2) : 0.22 + 0.03 * (j % 2));
+      J.cell = CELL_OF.icicle; J.sx = h * 0.6; J.sy = J.sx * 0.62; J.rot = -Math.PI / 2 + ex * 0.32;
+      J.x = cx + ex * RX + Math.cos(J.rot) * J.sx * 0.55; J.y = fy + ey * RY + Math.sin(J.rot) * J.sx * 0.55 + 2 * s;
+      J.row = J.row2 = R.ice; J.flags = F.CEL3; J.a = (back ? 0.58 : 0.38) * (0.94 + 0.06 * Math.sin(t * 1.3 + j)) * qs; J.outline = 1.4; J.core = 0.4; J.add = 0.05; J.t = t; J.seed = (j * 0.13) % 1;
+      pushJ();
+    }
+  }
+  /** 霜铠（玩家）：身前几片悬着的冰片（立着的冰棱张成小扇），层数 1–2 / 3–4 / 5+ → 1 / 2 / 3 片；在格挡六角框外侧、胸口以下，不挡脸。 */
+  function armorSprites(u, t, qs, s, cx, cy, face) {
+    const n = Math.min(3, (u.armor + 1) >> 1), bx = cx + face * 70 * s, by = cy + 30 * s;
+    for (let j = 0; j < n; j++) {
+      const off = j - (n - 1) / 2, bob = 2.5 * s * Math.sin(t * 1.6 + j * 2.1);
+      J.cell = CELL_OF.icicle; J.sx = J.sy = (22 - 3 * Math.abs(off)) * s; J.rot = -Math.PI / 2 + face * off * 0.42;
+      J.x = bx - face * Math.abs(off) * 7 * s + face * off * 15 * s; J.y = by + Math.abs(off) * 6 * s + bob;
+      J.row = J.row2 = R.ice; J.flags = F.CEL3; J.a = 0.9 * qs; J.outline = 1.4; J.core = 0.7; J.add = 0.08; J.t = t; J.seed = (j * 0.29) % 1;
+      pushJ();
+    }
+  }
   /** 常驻附着的世界层部分（A 风格）：星痕 = 环绕的识别色星芒；虚弱 = 头顶落下的灰蓝尘团；灼烧 = 往上飘的余烬屑；格挡 = 身前一面六角框；易伤 = 脚下一道紫色裂环。 */
   function packStatus(layer) {
     if (!anchorFn || !(units.size || charges.size) || !(tagMask & TAG.core)) return;
@@ -571,7 +626,16 @@ export function createVfx(o) {
           J.row = J.row2 = R.block; J.flags = F.CEL3; J.a = (0.55 + 0.1 * Math.sin(t * 2.2)) * qs; J.outline = 1.4; J.core = 0; J.add = 0.1; J.t = t; J.seed = 0.4;
           pushJ();
         }
-      } else if (u.vuln > 0) vulnSprites(u, ref, t, qs, s, hy);
+        if (u.frost > 0 || u.frozen > 0) {
+          const fy = anchorFn(ref, 'foot', AP3) ? AP3.y : cy + 90 * s;
+          if (u.frozen > 0) frozenSprites(u, ref, t, qs, s, cx, cy, hy, fy, 1);
+          if (u.frost > 0) frostSprites(u, t, qs, s, cx, cy, hy, fy);
+        }
+        if (u.armor > 0) armorSprites(u, t, qs, s, cx, cy, ref === 'p1' || ref === 'p2' ? 1 : -1);
+      } else {
+        if (u.vuln > 0) vulnSprites(u, ref, t, qs, s, hy);
+        if (u.frozen > 0) frozenSprites(u, ref, t, qs, s, cx, cy, hy, anchorFn(ref, 'foot', AP3) ? AP3.y : cy + 90 * s, 0);
+      }
     }
   }
 
@@ -696,7 +760,7 @@ export function createVfx(o) {
       // syncUnits 也登记零状态单位。图集就绪时，只为正在显示的常驻精灵补画。
       for (const u of units.values()) {
         if (u.burn > 0 || u.vuln > 0 || u.weak > 0 || u.p1 > 0 || u.p2 > 0 ||
-            u.block > 0 || u.ward > 0 || u.dazed) return true;
+            u.block > 0 || u.ward > 0 || u.dazed || u.frost > 0 || u.frozen || u.armor > 0) return true;
       }
       for (const charge of charges.values()) {
         if (charge.n <= 2) return true;
@@ -741,6 +805,8 @@ export function defaultPalette() {
     // 敌人 / 首领出招色系（与 tokens.css --fx-foe-* 同值）
     foeWarn: [0.91, 0.227, 0.431], foeVoid: [0.545, 0.361, 0.965], foeFrost: [0.616, 0.608, 1], foeFlame: [0.753, 0.247, 0.643], foeEarth: [0.49, 0.435, 0.659],
     foeSun: [1, 0.29, 0.416], foeSpore: [0.878, 0.361, 0.831], foeWind: [0.435, 0.49, 1], foeAbyss: [0.78, 0.306, 0.902],
+    // 凛的冰（与 tokens.css --ice-light / --ice-mid / --ice-deep 同值，vfx.test 核对）
+    ice1: [0.859, 0.925, 0.973], ice2: [0.584, 0.702, 0.824], ice3: [0.318, 0.408, 0.549],
   });
 }
 /** 深一档：离灰度拉开 1.35 倍再压到 0.8 亮度。 */
@@ -759,6 +825,7 @@ export const VFX_TOKEN_KEYS = Object.freeze({
   vuln: '--fx-vuln', weak: '--fx-weak', neutral: '--gold', soul: '--soul', ink: '--fx-num-stroke',
   foeWarn: '--fx-foe-warn', foeVoid: '--fx-foe-void', foeFrost: '--fx-foe-frost', foeFlame: '--fx-foe-flame', foeEarth: '--fx-foe-earth',
   foeSun: '--fx-foe-sun', foeSpore: '--fx-foe-spore', foeWind: '--fx-foe-wind', foeAbyss: '--fx-foe-abyss',
+  ice1: '--ice-light', ice2: '--ice-mid', ice3: '--ice-deep',
 });
 export function paletteFromTokens(tokens, parse) {
   const p = defaultPalette();

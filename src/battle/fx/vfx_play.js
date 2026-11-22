@@ -35,10 +35,9 @@ export const FOE_ULT = Object.freeze({ flash: 0.22, dim: 0.12, zoom: 1.03, zoomM
 export function themeColors(theme, pal, pid) {
   const ink = pal.ink || [0.114, 0.133, 0.271];
   switch (theme) {
-    case 'ice': {
-      const ice = pal.foeFrost || pal.star2;
-      return { core: pal.hit, body: mixc(ice, pal.starDeep, 0.5), glow: ice, halo: mixc(ice, pal.hit, 0.4),
-        ember: ice, starGold: pal.hit, ink };
+    case 'ice': {   // 凛的冰：只取 --ice-light / --ice-mid / --ice-deep（不借敌人的霜色、露缇亚的星辉）
+      const i1 = pal.ice1 || pal.star1, i2 = pal.ice2 || pal.star2, i3 = pal.ice3 || pal.starDeep;
+      return { core: mixc(i1, WHITE, 0.45), body: i3, glow: i2, halo: i1, ember: i2, starGold: i1, ink };
     }
     case 'star': return { core: pal.star0, body: mixc(pal.star2, pal.starDeep, 0.7), glow: mixc(pal.star2, pal.starDeep, 0.4), halo: pal.star2, ember: pal.starGold, starGold: pal.starGold, ink };
     case 'fire': { const f4 = pal.fire4 || pal.fire3; return { core: pal.fire1, body: deepen(mixc(pal.fire2, pal.fire3, 0.3), 0.35), glow: pal.fire2, halo: pal.fire3, tip: pal.fire3, ember: mixc(pal.fire3, f4, 0.4), smoke: f4, ink: mixc(ink, f4, 0.35) }; }   // 火焰：芯 → 中段 → 焰尖（方案 B 粉红）→ 烟 / 余烬（暗红紫）
@@ -49,18 +48,22 @@ export function themeColors(theme, pal, pid) {
   }
 }
 
-/** 主题 → 渐变条行（v2 母题用）：main 主体、light 亮（星屑 / 星芒）、accent 点缀、smoke 烟、ember 余烬。 */
+/** 主题 → 渐变条行（v2 母题用）：main 主体、light 亮（星屑 / 星芒）、accent 点缀、sub 副弧（剑弧 / 月牙外侧那一道细弧）、smoke 烟、ember 余烬。 */
 export function themeRows(theme, pid) {
   switch (theme) {
-    case 'ice': return { main: R.foeFrost, light: R.star, accent: R.block, smoke: R.smoke, ember: R.foeFrost };
-    case 'star': return { main: R.star, light: R.star, accent: R.thread, smoke: R.smoke, ember: R.thread };
-    case 'fire': return { main: R.fire, light: R.fire, accent: R.rose, smoke: R.smokeWarm, ember: R.ember };
-    case 'astro': return { main: R.gold, light: R.thread, accent: R.star, smoke: R.smoke, ember: R.thread };
-    case 'duo': { const r = pid === 'p2' ? R.p2 : R.p1; return { main: r, light: r, accent: r === R.p1 ? R.p2 : R.p1, smoke: R.smoke, ember: R.thread }; }
-    case 'enemy': return { main: R.slash, light: R.slash, accent: R.thread, smoke: R.smoke, ember: R.ember };
-    default: return { main: R.gold, light: R.thread, accent: R.star, smoke: R.smoke, ember: R.thread };
+    case 'ice': return { main: R.ice, light: R.iceLt, accent: R.iceLt, sub: R.iceLt, smoke: R.smoke, ember: R.iceLt };   // 凛：冰棱主体 + 霜晶亮部，寒雾用冷灰烟（不用暖烟）
+    case 'star': return { main: R.star, light: R.star, accent: R.thread, sub: R.thread, smoke: R.smoke, ember: R.thread };
+    case 'fire': return { main: R.fire, light: R.fire, accent: R.rose, sub: R.rose, smoke: R.smokeWarm, ember: R.ember };
+    case 'astro': return { main: R.gold, light: R.thread, accent: R.star, sub: R.thread, smoke: R.smoke, ember: R.thread };
+    case 'duo': { const r = pid === 'p2' ? R.p2 : R.p1; return { main: r, light: r, accent: r === R.p1 ? R.p2 : R.p1, sub: R.thread, smoke: R.smoke, ember: R.thread }; }
+    case 'enemy': return { main: R.slash, light: R.slash, accent: R.thread, sub: R.thread, smoke: R.smoke, ember: R.ember };
+    default: return { main: R.gold, light: R.thread, accent: R.star, sub: R.thread, smoke: R.smoke, ember: R.thread };
   }
 }
+/** 主题 → 形状（v2 母题用）：star 命中星芒、dust 余韵屑、shard 碎片。凛的冰换成六角霜晶 / 冰棱（不出四角星芒、不出弯刃碎片）。 */
+const CELLS_ICE = Object.freeze({ star: 'frost', dust: 'frost', shard: 'icicle' });
+const CELLS_STAR = Object.freeze({ star: 'glint', dust: 'glint', shard: null });
+export function themeCells(theme) { return theme === 'ice' ? CELLS_ICE : CELLS_STAR; }
 const MARK_ROW = { p1: R.p1, p2: R.p2 };
 
 export function createVfxPlayer(vfx, host) {
@@ -84,7 +87,7 @@ export function createVfxPlayer(vfx, host) {
     const srcFoot = (o.src && pt(o.src, 'foot')) || { x: (src || at).x, y: (src || at).y + 100 };
     const pid = isPid(o.src) ? o.src : null, mateId = pid ? other(pid) : null;
     const C = {
-      vfx, pal, T, ord: T.ord, tk: T.k * q.k, th: themeColors(o.theme || 'neutral', pal, pid), rw: themeRows(o.theme || 'neutral', pid), rnd: o.rnd || makeRng(1),
+      vfx, pal, T, ord: T.ord, tk: T.k * q.k, th: themeColors(o.theme || 'neutral', pal, pid), rw: themeRows(o.theme || 'neutral', pid), cl: themeCells(o.theme), rnd: o.rnd || makeRng(1),
       s: o.ref && !isPid(o.ref) && o.ref.indexOf('#') < 0 ? host.scale(o.ref) : (o.src ? host.scale(o.src) : 1),
       at, atFoot, src: src || at, srcFoot, ref: o.ref || null,
       face: o.src ? host.face(o.src) : 1, hit: o.hit | 0, hits: o.hits | 0, lead: o.lead || 0,
@@ -148,7 +151,7 @@ export function createVfxPlayer(vfx, host) {
     const C = {
       vfx, pal, T, ord: T.ord, tk: T.k * q.k, rnd: o.rnd, budget: o.budget,
       th: { core: pal.hit, body: deepen(fc), glow: fc, halo: fc, ember: fc, ink: pal.ink || [0.114, 0.133, 0.271] },
-      rw: { main, light: main, accent: acc, smoke: R.smoke, ember: main },
+      rw: { main, light: main, accent: acc, sub: acc, smoke: R.smoke, ember: main }, cl: themeCells(null),
       eid, es, ef: host.face(eid) || -1, face: host.face(eid) || -1, s: o.ref ? host.scale(o.ref) || 1 : es,
       src, srcFoot, at, atFoot, ref: o.ref || null, hit: (o.hit | 0) - 1, hits: o.hits | 0, lead: 0,
       pid: null, mateId: null, mate: null, char: null, mateChar: null, mz: null, mz2: null, grip: null, markRow: R.slash, markRow2: null,
@@ -268,7 +271,12 @@ export function createVfxPlayer(vfx, host) {
     if (rec.aoe.length && def && def.type !== 'attack') { run(C, rec.aoe); cur.aoeDone = true; }
     if (def && def.type !== 'attack') { if (vfx.rim && !vfx.muteAttacks && def.type !== 'trap') vfx.rim(ev.pid, T.ord >= 1 ? 1 : 0.75); rareExtras(C, tgt ? C.at : C.src, true); }
   }
-  function cardEnd(uid) { if (cur && cur.uid === uid) cur = null; }
+  function cardEnd(uid) {
+    if (cur && cur.uid === uid) {
+      if (cur.shatter && !vfx.muteAttacks) for (const t in cur.shatter) { const C = ctx({ T: cur.T, theme: 'ice', src: cur.pid, ref: t, rnd: cur.rnd }); MOTIFS.iceShatter(C, { n: cur.shatter[t] }); }   // 没等到命中（非攻击牌收割）就在出牌结束时炸
+      cur = null;
+    }
+  }
 
   /** 收尾段的档外加成：罕见 = 一盏二次命中光 + 泛光脉冲；稀有 = 屏幕闪光 + 横向光条 + 推镜 + 慢放 + 暗场 + 震屏（每张牌一次）。 */
   function rareExtras(C, at, isCast) {
@@ -335,6 +343,15 @@ export function createVfxPlayer(vfx, host) {
     if (curE && ev.src === curE.eid && ev.kind === 'attack' && !vfx.muteAttacks) return enemyHit(ev, stop);
     if (!cur || ev.src !== cur.pid || ev.kind !== 'attack') {
       if (ev.cause === 'combo') return comboHit(ev, stop);
+      if ((ev.cause === 'thermalShock' || ev.cause === 'melt') && (ev.hpLoss | 0) > 0 && !vfx.muteAttacks) {   // 冰火：冷热冲击 / 融化（冰蓝 + 橙红并置，不走通用爪痕）
+        const melt = ev.cause === 'melt';
+        const Ci = ctx({ T: melt ? TIER.uncommon : TIER.common, theme: 'ice', ref: tgt, rnd: makeRng(hashStr(ev.cause + tgt + (ev.hp | 0))),
+          budget: { g: vfx.group(), cap: Math.round((melt ? TIER.uncommon : TIER.common).parts * vfx.q.k), lights: 1 } });
+        vfx.cue({ type: 'iceFire', phase: ev.cause, ev, at: Ci.at, src: null, lead: 0, theme: 'ice' });
+        MOTIFS.iceFireClash(Ci, { melt, n: ev.amount | 0 });
+        if (stop > 0) vfx.freeze(stop);
+        return 0;
+      }
       if (ev.cause === 'burn' && (ev.hpLoss | 0) > 0 && !vfx.muteAttacks) {   // 灼烧结算：目标身上一小团火光（不是金白斩击闪）
         const Cb = ctx({ T: TIER.common, theme: 'fire', ref: tgt, rnd: makeRng(hashStr('burn' + tgt + (ev.hp | 0))) });
         MOTIFS.flameHit(Cb, { size: 0.6 });
@@ -366,9 +383,12 @@ export function createVfxPlayer(vfx, host) {
     run(C, rec.travel);
     if (!cur.aoeDone && rec.aoe.length) { cur.aoeDone = true; run(C, rec.aoe); }
     const last = (ev.hit | 0) >= (ev.hits | 0) || !(ev.hits > 1);
+    const sh = cur.shatter && cur.shatter[tgt];
+    if (sh) delete cur.shatter[tgt];
     later(lead, () => {
       vfx.cue({ type: 'land', ev, at: C.at, src: C.src, mz: C.mz, lead, tier: T.key || null, theme: rec.theme, recipe: rec, last });
       run(C, rec.hit);
+      if (sh && !vfx.muteAttacks) MOTIFS.iceShatter(C, { n: sh });   // 碎冰：收割冻伤的那一段，碎冰从目标身上炸开
       if (last) {
         run(C, rec.final);
         rareExtras(C, C.at, false);
@@ -390,14 +410,17 @@ export function createVfxPlayer(vfx, host) {
     lastKind = null;
     vfx.cue({ type: 'combo', phase: 'hit', ev, at: C.at, src: C.src, lead: COMBO.fly, kind });
     if (kind === 'lock') MOTIFS.comboHitLock(C);
+    else if (kind === 'rimeSeal') MOTIFS.comboHitLock(C, ICE_LOCK);   // 霜封：凛偏色的锁缚，链与环换成冰色
     else if (kind === 'burst') MOTIFS.comboHitBurst(C);
+    else if (kind === 'iceFire') MOTIFS.comboHitIceFire(C);   // 冰火交织：冰与火两股螺旋交缠着钻进首领 → 对冲
     else MOTIFS.comboCross(C, { dur: COMBO.fly });
     later(COMBO.fly, () => {
       vfx.cue({ type: 'combo', phase: 'land', ev, at: C.at, src: C.src, lead: COMBO.fly, kind });
-      if (kind !== 'lock' && kind !== 'burst') MOTIFS.comboBurst(C);
-      const pal = vfx.palette, x = C.at.x, y = C.at.y;
-      const cA = kind === 'lock' ? pal.p1 : kind === 'burst' ? pal.fire2 : pal.p1, cB = kind === 'lock' ? pal.star2 : kind === 'burst' ? pal.fire3 : pal.p2;
-      vfx.impactFrame({ x, y, row: kind === 'burst' ? R.fire : R.star, row2: R.ink, th: 0.74, a: COMBO.impact });
+      if (kind !== 'lock' && kind !== 'burst' && kind !== 'iceFire' && kind !== 'rimeSeal') MOTIFS.comboBurst(C);
+      const pal = vfx.palette, x = C.at.x, y = C.at.y, ice = pal.ice2 || pal.star2;
+      const cA = kind === 'lock' ? pal.p1 : kind === 'burst' ? pal.fire2 : kind === 'iceFire' || kind === 'rimeSeal' ? ice : pal.p1;
+      const cB = kind === 'lock' ? pal.star2 : kind === 'burst' ? pal.fire3 : kind === 'iceFire' ? pal.fire2 : kind === 'rimeSeal' ? (pal.ice1 || pal.star1) : pal.p2;
+      vfx.impactFrame({ x, y, row: kind === 'burst' ? R.fire : kind === 'iceFire' || kind === 'rimeSeal' ? R.iceLt : R.star, row2: R.ink, th: 0.74, a: COMBO.impact });
       vfx.screen({ flash: { x, y, r: 520, k: COMBO.flash, c: mixc(cA, cB, 0.5), dur: COMBO.ms / 1000 }, streak: { x, y, k: COMBO.streak, c: mixc(cA, cB, 0.5), dur: COMBO.ms * 0.8 / 1000 },
         dim: { k: COMBO.dim, dur: COMBO.ms / 1000 }, zoom: { x, y, k: COMBO.zoom, dur: COMBO.zoomMs / 1000, hold: 0.32 } });
       vfx.slow(COMBO.slow, COMBO.slowMs / 1000);
@@ -405,10 +428,11 @@ export function createVfxPlayer(vfx, host) {
       C.light(x - 30, y, cA, 1.7, 380, 560);   // 两盏点光（双星 = 两人识别色；星锁 = 青 + 星辉蓝；焚星 = 橙 + 粉）：同时照两人和首领
       C.light(x + 30, y, cB, 1.7, 380, 560);
       if (stop > 0) vfx.freeze(stop);
-      later(0.26, () => MOTIFS.comboAfter(C));
+      later(0.26, () => (kind === 'iceFire' ? MOTIFS.comboAfterIceFire(C) : MOTIFS.comboAfter(C)));
     });
     return Math.round(COMBO.fly * 1000);
   }
+  const ICE_LOCK = Object.freeze({ rowA: R.ice, rowB: R.iceLt, link: 'icicle' });
   /** 合体技预兆（comboFire，切入播完之后）：两人武器同时起反应 + 脚下识别色刻环 + 两色星辉往首领汇；记下"合体技进行中"（护盾碎裂认它）。 */
   let combo = null, lastKind = null, v18 = false;
   function comboTell(ev) {
@@ -420,6 +444,8 @@ export function createVfxPlayer(vfx, host) {
     const C = ctx({ T: TIER.rare, theme: 'duo', src: by[0] || 'p1', ref: ev.eid, rnd: makeRng(hashStr('comboTell' + ev.eid)), budget: { g: vfx.group(), cap: Math.round(TIER.rare.parts * vfx.q.k), lights: 1 } });
     vfx.cue({ type: 'combo', phase: 'tell', ev, at: C.at, src: C.src, lead: 0, kind: lastKind });
     if (lastKind === 'lock') MOTIFS.comboTellLock(C);
+    else if (lastKind === 'rimeSeal') MOTIFS.comboTellLock(C, ICE_LOCK);
+    else if (lastKind === 'iceFire') MOTIFS.comboTellIceFire(C);
     else if (lastKind === 'burst') MOTIFS.comboTellBurst(C);
     else MOTIFS.comboTell(C);
     if (vfx.rim) { for (const p of by) vfx.rim(p, 1); }
@@ -594,6 +620,7 @@ export function createVfxPlayer(vfx, host) {
 
   /** 状态（STATUS）：灼烧层数涨 = 引燃（边缘火窜高 + 火舌圈）；易伤 / 虚弱 / 力量 = 附上那一下。 */
   function status(ev) {
+    iceStatus(ev);
     if (!(ev.delta > 0)) return;
     const own = cur && (!ev.src || ev.src === cur.pid) ? cur : null;
     if (ev.key === 'burn') {
@@ -609,6 +636,21 @@ export function createVfxPlayer(vfx, host) {
       C.at = pt(ev.target, 'chest') || C.at;
       if (!vfx.muteAttacks) MOTIFS.statusPop(C, { key: ev.key });
     }
+  }
+  /** 凛的冰系状态（特效美术 2026-11-23）：冻伤 / 冻结 / 霜铠附上那一下（常驻部分由 setUnit 画）；冻伤被本张牌收割（碎冰）记下，等这张牌落在该目标的那一段命中时炸开。 */
+  function iceStatus(ev) {
+    if (ev.key === 'frost' && ev.delta < 0) {
+      const def = cur && host.cardDef(cur.id);
+      if (def && def.shatter && (!ev.src || ev.src === cur.pid)) { cur.shatter = cur.shatter || {}; cur.shatter[ev.target] = (cur.shatter[ev.target] || 0) - ev.delta; }
+      return;
+    }
+    if (!(ev.delta > 0) || vfx.muteAttacks) return;
+    if (ev.key !== 'frost' && ev.key !== 'frozen' && ev.key !== 'armor') return;
+    const own = cur && (!ev.src || ev.src === cur.pid) ? cur : null;
+    const C = ctx({ T: TIER.common, theme: 'ice', ref: ev.target, rnd: makeRng(hashStr('ice' + ev.key + ev.target + (ev.value | 0))) });
+    C.at = pt(ev.target, 'chest') || C.at;
+    const lead = own && (own.rec.travel.length || own.rec.launch.length) ? (own.lead || 0) : 0;
+    later(lead, () => MOTIFS.statusPop(C, { key: ev.key, n: ev.delta }));
   }
 
   /** 伏星翻开（TRAP_FLIP）：封印碎开（盖牌人色）+ 配方里的追加母题；按这张伏星牌的品级。 */

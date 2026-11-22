@@ -115,4 +115,10 @@ async function play() {
 for (const el of fields) el.addEventListener(el.id === 'play' ? 'click' : 'change', play);
 // 浏览器回归从实际提交的事件检查受击者和翻牌原因。
 window.__rinFx = { events:api.events, state:channel.state };
+// 实拍场景（tools/scenarios/rin_vfx_fix.mjs）：合招需要先把星位盘摆到可发动，正式指令之外只给场景用。
+Object.assign(window.__rinFx, {
+  core, ctrl, channel, idle, send,
+  sync() { for (const fn of syncListeners) fn(channel.seq(), channel.state()); },
+  async start(cfg) { clearTimeout(sleepTimer); window.__tsStage?.setActive(true); ctrl.start(cfg); await idle(); },
+});
 play();

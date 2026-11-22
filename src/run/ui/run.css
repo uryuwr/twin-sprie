@@ -428,6 +428,10 @@
 .rn-pk-two > .rn-ico { color: var(--gold-deep); }
 .rn-pk-ph { flex: 1; display: grid; place-items: center; font: var(--fs-m)/1 var(--font-ui); color: var(--text-dim); border-radius: 6px; border: 1.5px dashed rgba(29, 34, 69, 0.3); }
 .rn-pk-cmp .rn-row { justify-content: center; }
+/* 锻星对照（CORE_REV 25）：质变标签 = 靛底 rn-chip.is-ind，数值变化 = 素底 rn-chip；一行放不下就换行，不滚动 */
+.rn-pk-diff { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); max-height: 64px; overflow: hidden; }
+.rn-pk-diff.is-col { max-height: 110px; flex-direction: column; align-items: stretch; gap: var(--sp-1); }
+.rn-pk-diff.is-col .rn-chip { height: auto; min-height: 24px; padding: 4px var(--sp-2); justify-content: center; white-space: normal; line-height: 1.2; text-align: center; }
 
 /* ======================= 商店（UI 视觉系统 v2 重排，交互口径 design/商店与经济_v1.md §6）=======================
  * 点卡 = 货架主人买（柜台 / 遗物 = 付钱的人买）；"代付 / 送给搭档 / 替搭档删"悬停才出现；价格 = 金币图标 + 数字；

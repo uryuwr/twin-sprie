@@ -138,7 +138,15 @@ for (const s of ['title', 'mode', 'select', 'box', 'map', 'reward', 'shop', 'cam
   const html = SCREENS.pick.render(A);
   check('局域网：选牌页渲染本机车道的那一步（2P 的牌组）', html.includes(run.P.p2.deck.length + ' 张') && !/undefined|NaN/.test(html.replace(/data-[a-z-]+="[^"]*"/g, '')));
   const u = run.P.p2.deck.find((x) => flow.upgradable(run, x)).u;
-  SCREENS.pick.act.pkSel(A, String(u)); SCREENS.pick.act.pkGo(A);
+  SCREENS.pick.act.pkSel(A, String(u));
+  {
+    // 锻星对照（CORE_REV 25 审核 1123）：升级比较除了两张卡面，还要有 upgradeDiff 的质变标签 / 数值变化
+    const hs = SCREENS.pick.render(A), id = run.P.p2.deck.find((x) => x.u === u).id;
+    const { upgradeDiff } = await import('../../src/run/core_adapter.js');
+    const d = upgradeDiff(id), m = hs.match(/data-ts="upDiff"[^>]*>(.*?)<\/div>/);
+    check('锻星对照：选中后显示质变标签与数值变化（upgradeDiff.tags / nums）', !!m && d.tags.every((t) => m[1].includes(t.label)) && d.nums.every((n) => m[1].includes(`${n.from}→${n.to}`)), { id, d, m: m && m[1] });
+  }
+  SCREENS.pick.act.pkGo(A);
   check('局域网：本机挑完 → 回到地图（1P 还在挑）', A.screenName() === 'map' && viewOf(run, 'p1').t === 'pick' && run.P.p2.deck.find((x) => x.u === u).up);
   check('局域网：地图界面在 1P 还在挑时照常渲染', !/undefined|NaN/.test(SCREENS.map.render(A).replace(/data-[a-z-]+="[^"]*"/g, '')));
 }

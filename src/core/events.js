@@ -72,6 +72,14 @@ export function applyEvent(shown, ev) {
     }
     case EV.TRAP_AGE: { const t = S.players[ev.owner].traps[ev.slot]; if (t) t.age = ev.age; break; }
     case EV.TRAP_CLEAR: S.players[ev.owner].traps[ev.slot] = null; break;
+    // v1.9 兼得（CORE_REV 25）：被触发后留在原位、等开局兑现 → 盖牌人 bc.fired[uid]（与 engine.flipTrap 同步，trapView.fired 读它）；开局兑现时清掉
+    case EV.TRAP_FLIP: {
+      const b = S.players[ev.by];
+      if (!b) break;
+      if (ev.fired) (b.bc || (b.bc = {})).fired = Object.assign({}, b.bc.fired, { [ev.uid]: 1 });
+      else if (ev.cause === 'dawn' && b.bc && b.bc.fired && b.bc.fired[ev.uid]) { const f = Object.assign({}, b.bc.fired); delete f[ev.uid]; b.bc.fired = f; }
+      break;
+    }
     // —— 敌人 ——
     case EV.INTENT: { const e = unitOf(S, ev.eid); if (e) e.intent = ev.intent ? cloneJ(ev.intent) : null; break; }
     case EV.ENEMY_ACT: S.acting = ev.eid; break;
@@ -96,7 +104,7 @@ export function applyEvent(shown, ev) {
     case EV_EXTRA.CONST_BLOCK: if (S.const) S.const.blocked = ev.blocked.slice(); break;
     case EV_EXTRA.CONST_SEEN: if (S.const) S.const.seen = ev.seen.slice(); break;   // 暗星盘（缄）：显形的星位全量
     case EV_EXTRA.CONST_GATE: if (S.const) { if (ev.closed) S.const.closed = ev.closed.slice(); if (ev.only != null) S.const.only = ev.only; if (ev.cyc != null) S.const.cyc = ev.cyc; } break;   // 终幕：潮位盘关闭的星位 / 经纬盘本回合指定的图形
-    // detonate / trapFlip / intentBroken 只是演出提示，不改显示字段（数值由紧随其后的事件推进）
+    // detonate / intentBroken 只是演出提示，不改显示字段（数值由紧随其后的事件推进）；trapFlip 只同步兼得的 fired（见上）
   }
   return S;
 }

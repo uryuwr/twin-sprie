@@ -73,7 +73,7 @@ function deriveKw(c) {
   const k = [];
   const add = (x) => { if (!k.includes(x)) k.push(x); };
   if (c.frost || c.frostAll || c.frostHit || c.detFrost || c.linkFrost || c.findFrost || c.frostLimit || c.spreadFrost || c.reflectFrost) add('frostWound');
-  if (c.freezeEase || c.onFreeze || c.frozenShatter) add('frozen');
+  if (c.freezeEase || c.freezeLine || c.onFreeze || c.frozenShatter) add('frozen');
   if (c.shatter) add('shatterIce');
   if (c.edge || c.quietEdge || c.trap?.edge) add('edge');
   if (c.heavy || c.findHeavy || c.trap?.dawn?.heavy) add('iceHeavy');

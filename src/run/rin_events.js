@@ -1,12 +1,28 @@
-/* 凛的同队事件。只有灯库进随机池，其余由营地、首领或开局步骤触发。 */
+/* 凛的同队事件。只有灯库进随机池，其余由营地、首领或开局步骤触发。
+ * 灯库失火（设计页「新增事件」，RUN_REV 11 按审核 1123 补齐）：第二幕第 3–7 列、权重同普通事件；菲尔 + 凛 = 各选各的（212），
+ * 其他搭档 + 凛 = 一人出面（213，claim）。进去的人 −6 生命、得「灯匠的谢礼」（暂用随机普通遗物，具体哪件待定名）；两人都进去另记 rinLamp（提前说开）。 */
+const hasRin = (run) => Object.values(run.chars || {}).includes('rin');
+const LAMP_IN = [{ op: 'hp', n: -6, to: 'self' }, { op: 'relicRand', w: [1, 0, 0], to: 'self' }];
+const LAMP_TEXT = '火从库门里卷出来，里面还有孩子。凛握住门闩，一圈冰从她脚下向屋里伸去。';
 export const RIN_EVENTS = {
   lamp: {
-    id: 212, act: 2, name: '灯库失火', loc: '灯市街区', st: 'each', cols: [2, 9], w: 10,
-    cond: (run) => Object.values(run.chars || {}).includes('rin'),
+    id: 212, act: 2, name: '灯库失火', loc: '灯市街区', st: 'each', cols: [3, 7], w: 10,
+    cond: (run) => hasRin(run) && gunnerRin(run.chars),
     talk: { rin: '贴着冰墙走。', gunner: '孩子交给我！', lutia: '凛，我在你身后。' },
-    text: '火从库门里卷出来，里面还有孩子。凛握住门闩，一圈冰从她脚下向屋里伸去。',
-    opts: [{ k: 'in', label: '进去救人', desc: '', fx: [] }, { k: 'out', label: '在外面接应', desc: '', fx: [] }],
-    combo: { 'in+in': { fx: [{ op: 'flag', k: 'rinLamp', t: '冰墙护住了孩子。同行的搭档亲眼看到了凛如何用冰救人。' }] } },
+    text: LAMP_TEXT,
+    opts: [
+      { k: 'in', label: '进去救人', desc: '−6 生命，灯匠送上谢礼（随机普通遗物）', fx: LAMP_IN },
+      { k: 'out', label: '在外面接应', desc: '守在门外，不受伤', fx: [{ op: 'note', t: '{self}守在门外接应。' }] }],
+    combo: { 'in+in': { keepEach: true, fx: [{ op: 'flag', k: 'rinLamp', t: '冰墙护住了孩子。同行的搭档亲眼看到了凛如何用冰救人。' }] } },
+  },
+  lampClaim: {
+    id: 213, act: 2, name: '灯库失火', loc: '灯市街区', st: 'claim', cols: [3, 7], w: 10,
+    cond: (run) => hasRin(run) && !gunnerRin(run.chars),
+    talk: { rin: '贴着冰墙走。', gunner: '孩子交给我！', lutia: '凛，我在你身后。' },
+    text: LAMP_TEXT,
+    opts: [
+      { k: 'in', label: '进去救人', who: true, whoTxt: '进去', desc: '进去的人 −6 生命，灯匠送上谢礼（随机普通遗物）', fx: [{ op: 'hp', n: -6, to: 'who' }, { op: 'relicRand', w: [1, 0, 0], to: 'who' }] },
+      { k: 'out', label: '守在门外', desc: '冰墙挡住了火，孩子自己跑了出来。什么也没发生', fx: [{ op: 'note', t: '冰墙挡住了火，孩子自己跑了出来。' }] }],
   },
   ring: {
     id: 511, name: '松开一环', loc: '虫洞门前', st: 'each',

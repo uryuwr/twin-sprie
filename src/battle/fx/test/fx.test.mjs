@@ -631,6 +631,39 @@ await (async () => {
     check(env3.rafs.size === 0 && env3.anims.size === 0, 'index：销毁时取消在播的动画与帧循环', [env3.rafs.size, env3.anims.size]);
   }
 
+  // 凛的冰系状态（特效美术 2026-11-23）：没有 GPU 舞台（世界层不在画）时走 DOM 回退——冻伤霜斑 / 冻结冰壳 / 霜铠冰片；值不变零写入，清掉就收起
+  {
+    const st2 = { players: { p1: { id: 'p1', maxHp: 75, armor: 3 }, p2: { id: 'p2', maxHp: 75 } }, enemies: [{ id: 'e1', maxHp: 40, alive: true, frost: 5, frozen: 1 }, { id: 'e2', maxHp: 12, alive: true }] };
+    const vm2 = Object.assign({}, vm, { state: st2 });
+    fx.update(vm2);
+    const sh = fx.iceShown();
+    check(sh.length === 2 && sh.some((u) => u.ref === 'e1' && u.spots === 3 && u.frozen === 1) && sh.some((u) => u.ref === 'p1' && u.plates === 2), 'index：冰系状态 DOM 回退（冻伤 5 层 = 3 处霜斑 + 冻结冰壳；霜铠 3 层 = 2 片）', sh);
+    const w1 = fx.stats.writes, s1 = env.styleWrites;
+    fx.update(vm2); fx.update(vm2);
+    check(fx.stats.writes === w1 && env.styleWrites === s1, 'index：冰系状态值不变时零写入', [fx.stats.writes - w1, env.styleWrites - s1]);
+    st2.enemies[0].frost = 0; st2.enemies[0].frozen = 0; fx.update(vm2);
+    check(fx.iceShown().length === 1, 'index：冻伤 / 冻结清掉后敌人的回退收起', fx.iceShown());
+    st2.players.p1.armor = 0; fx.update(vm2);
+    check(fx.iceShown().length === 0, 'index：霜铠清掉后收起');
+  }
+
+  // 凛换到哪个席位，备用路径的剑弧刃口 / 施法环都取冰色类（is-ice），不取席位色 ts-p1 / ts-p2（审核_凛特效卡面演员_1123 第 7 项）
+  for (const seat of ['p1', 'p2']) {
+    const env4 = fakeEnv(), w4 = new env4.El('div');
+    const fx4 = createFx({ env: env4, enabled: true });
+    const chars = seat === 'p1' ? { p1: 'rin', p2: 'gunner' } : { p1: 'lutia', p2: 'rin' };
+    fx4.mount(Object.assign({}, ctx, { dom: { world: w4, ui: new env4.El('div') }, config: { chars } }));
+    const lay = w4.children[0];
+    fx4.play({ type: EV.CARD_PLAY, pid: seat, uid: 'r1', id: 'defend', target: seat, cost: 1 }, vm);
+    fx4.play({ type: EV.CARD_MOVE, pid: seat, uid: 'r1', id: 'defend', to: 'discard' }, vm);
+    fx4.play({ type: EV.CARD_PLAY, pid: seat, uid: 'r2', id: 'strike', target: 'e1', cost: 1 }, vm);
+    fx4.play({ type: EV.DAMAGE, src: seat, target: 'e1', amount: 6, blocked: 0, hpLoss: 6, hp: 30, block: 0, hit: 1, hits: 1, kind: 'attack' }, vm);
+    const ring = lay.children.find((c) => /ts-fx-ring/.test(c.className)), slash = lay.children.find((c) => /ts-fx-slash/.test(c.className));
+    check(ring && slash && /is-ice/.test(ring.className) && /is-ice/.test(slash.className) && !/ts-p[12]/.test(ring.className + slash.className),
+      'index：凛坐 ' + seat + ' 时备用路径的施法环 / 剑弧取冰色', [ring && ring.className, slash && slash.className]);
+    fx4.destroy();
+  }
+
   // 销毁：撤层、撤监听
   fx.destroy();
   check(world.children.length === 0 && ui.children.length === 0, 'index：destroy 撤掉两层');

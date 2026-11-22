@@ -62,7 +62,7 @@
 :where(.ts-hud-ic-none, .ts-hud-ic-unknown) { color: var(--text-on-indigo-dim); }
 /* 闭环 v1.2：灼烧用警示暖色（沿用 --danger）；挺身 / 反击按增益；直取按攻击；转轮 / 输送按金色 */
 :where(.ts-hud-ic-burn, .ts-hud-ic-fixedAim) { color: var(--danger); }
-:where(.ts-hud-ic-frostWound, .ts-hud-ic-frozen) { color: var(--fx-foe-frost); }
+:where(.ts-hud-ic-frostWound, .ts-hud-ic-frozen) { color: var(--ice-mid); }   /* 凛施加的冻伤 / 冻结：取凛的冰色（--ice-*，特效美术 2026-11-23），不借敌人的霜色 */
 :where(.ts-hud-ic-iceCrack) { color: var(--debuff); }
 :where(.ts-hud-ic-armor) { color: var(--block); }
 :where(.ts-hud-ic-edge) { color: var(--gold-bright); }

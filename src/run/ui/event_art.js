@@ -95,6 +95,7 @@ export const EVENT_ART_COMPOSED = Object.freeze({
 /** 既没有专属图、合成效果也不够的事件 → 借风格相近的现有插画兜底；这些事件必须生图（生图节点清单「事件插画补缺」排第一）。 */
 export const EVENT_ART_FALLBACK = Object.freeze({
   212: 'emberRain',        // 灯库失火，暮阶星灯火
+  213: 'emberRain',        // 灯库失火（其他搭档 + 凛，一人出面）
   511: 'behemothCore', 512: 'caveDinner', 513: 'tokenExchange', 514: 'caveDinner',
   308: 'darkFishing',      // 冰魄的低语 ← 暗海垂钓（冰洞微光）；合成版冰魄只有程序光雾，效果差
 });

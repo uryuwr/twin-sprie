@@ -32,6 +32,8 @@ export const MOTIF = {
   // —— hit ——
   slash: ['bt.slashLight', 0, 1], pierce: ['bt.pierce', 0, 1], bash: ['bt.bash', 0, 1], crescent: ['bt.crescent', 0, 1],
   frostBlade: ['bt.slashHeavy', 0, 1],
+  // 凛冰系母题（特效岗 2026-11-23 去火苗重做后新增）：蓄势收束 / 重剑宽弧 / 横贯寒光 / 冰棱扩散 / 冰棱坠落
+  frostCharge: ['bt.gather', 0, 0.8], frostCleave: ['bt.slashHeavy', 0, 1], frostLine: ['bt.pierce', 0, 1], frostSpread: ['bt.spray', 0, 0.8], iceFall: ['bt.meteor', 0, 0.9],
   meteor: ['bt.meteor', KEYS.meteorLand, 1], dawn: ['bt.radiant', 0, 0.9], aurora: ['bt.radiant', 0, 1], flameHit: ['bt.flameHit', 0, 1],
   blast: ['bt.blast', 0, 1], consume: ['bt.burn', 0, 0.7], duo: ['bt.duoStrike', 0, 1],
   glint: null, flash: null, stardust: ['bt.stardust', 0, 0.7], scope: null, petals: null, ignite: null, shield: null, // 格挡到账时播放 bt.block
@@ -57,7 +59,7 @@ export const MOTIF = {
   flameSweep: ['bt.heatWave', 0, 0.9], muzzleStorm: ['bt.barrage', 0, 0.9], fuseChain: ['bt.blast', 0.2, 0.7], starFlare: ['bt.starburst', 0, 0.9], flameWhirl: ['bt.heatWave', 0.1, 0.8],
 };
 /** 武器类母题（开火 / 挥剑本身）：配方里一个都没有时，按出牌人补一个缺省武器声（菲尔开火 / 其他人挥剑），保证"每段命中都有且只有一声武器声" */
-const WEAPON = new Set(['muzzle', 'slash', 'pierce', 'bash', 'crescent', 'duo', 'shieldEdge']);   // shieldEdge：星盾裁决以盾为剑，盾击声就是这一下的武器声   // 只有这些母题本身就是"开火 / 挥剑"；晨光、火焰命中、爆破这类是落点上的加层
+const WEAPON = new Set(['muzzle', 'slash', 'pierce', 'bash', 'crescent', 'duo', 'shieldEdge', 'frostCleave', 'frostLine']);   // shieldEdge：星盾裁决以盾为剑，盾击声就是这一下的武器声   // 只有这些母题本身就是"开火 / 挥剑"；晨光、火焰命中、爆破这类是落点上的加层
 /** 打出声：攻击牌只离手；稀有挥剑用重挥 */
 const HEAVY_SIZE = 1.25;
 

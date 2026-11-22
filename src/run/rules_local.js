@@ -58,8 +58,9 @@ export const ownedRelicIds = (run, p) => run.P[p].relics.map((r) => r.id || r.ke
 export const teamRelicIds = (run) => ownedRelicIds(run, 'p1').concat(ownedRelicIds(run, 'p2'));
 const charsOf = (run) => [run.P.p1.ch, run.P.p2.ch];
 
-/** 遗物抽取：n 件、品级权重 w（普通 / 罕见 / 稀有）、resChance = 其中一格是共鸣遗物的概率、excl = 不能再出的 id。 */
-export function rollRelics(run, R, n, w, resChance, excl) {
+/** 遗物抽取：n 件、品级权重 w（普通 / 罕见 / 稀有）、resChance = 其中一格是共鸣遗物的概率、excl = 不能再出的 id。
+ *  boost（可选）= {id: 权重}：同档候选里这些遗物按权重抽（缺省 1）；池里没有它们时走原来的等权抽法（随机消耗逐位不变）。 */
+export function rollRelics(run, R, n, w, resChance, excl, boost) {
   const LR = lockSet(run, 'lockRelics');   // 局外未解锁的遗物不进星匣 / 商店 / 事件
   const all = relicPool(charsOf(run), false, run.act || 1, run.flags?.rinBond).filter((id) => !excl.includes(id) && !(LR && LR.has(id)));
   const out = [], resSlot = R.rnd('relic') < resChance ? Math.floor(R.rnd('relic') * n) : -1;
@@ -71,7 +72,7 @@ export function rollRelics(run, R, n, w, resChance, excl) {
       for (let j = RORD.indexOf(rar) + 1; j < RORD.length && !pool.length; j++) pool = all.filter((id) => { const r = relicDef(id); return r.rarity === RORD[j] && r.res === res && !out.includes(id); });
       if (!pool.length) res = !res;
     }
-    if (pool.length) out.push(R.pick('relic', pool));
+    if (pool.length) out.push(boost && pool.some((id) => boost[id]) ? R.wpick('relic', pool.map((id) => [id, boost[id] || 1])) : R.pick('relic', pool));
   }
   return out;
 }

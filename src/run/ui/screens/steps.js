@@ -4,7 +4,7 @@
 import { esc, btn, ic, cardHTML, relicHTML, topBar, teamBadges, nameChip, charName, pagerHTML } from '../widgets.js';
 import { itemCardHTML, itemView } from '../../../ui/items.js';   // 星露（v1.8）
 import { offerItem } from '../overlays.js';   // 星露：拿取 / 满了替换
-import { cardDef, cardName, relicDef, isCurse, isLinked, transferWhy, plainText } from '../../core_adapter.js';
+import { cardDef, cardName, relicDef, isCurse, isLinked, transferWhy, plainText, upgradeDiff, UP_NUM_NAME } from '../../core_adapter.js';
 import * as flow from '../../flow.js';
 import { actOf } from '../../acts.js';
 import { pickPair, pairCan } from '../../commands.js';   // 单人双控共修的两栏选牌器（规则判定在指令层）
@@ -189,6 +189,17 @@ function offWhy(st, it) {
   if (st.mode === 'swap') return '只收你自己的非起始牌';
   return '这张不能选';
 }
+/** 锻星对照（CORE_REV 25：升级比较原来只并排两张卡面）：质变标签（靛底，selectors.upgradeDiff.tags）+ 数值变化（素底，nums，"伤害 7→10"）；
+ *  起始打击 / 防御（basic）只有数值，写明"只加数值"。没有升级版 → 空。cls 'is-col'：共修两栏的窄列，只放质变标签（数值看卡面）。 */
+export function upDiffHTML(id, cls) {
+  const d = upgradeDiff(id);
+  if (!d) return '';
+  const tags = d.tags.map((t) => `<span class="rn-chip is-ind" data-k="${esc(t.k)}">${esc(t.label)}</span>`);
+  if (d.before.cost !== d.after.cost && !d.tags.some((t) => t.k === 'cost')) tags.push(`<span class="rn-chip is-ind" data-k="cost">费用 ${d.before.cost}→${d.after.cost}</span>`);
+  const nums = cls === 'is-col' ? [] : d.nums.map((n) => `<span class="rn-chip" data-k="${esc(n.k)}">${esc(UP_NUM_NAME[n.k] || n.k)} ${n.from}→${n.to}</span>`);
+  if (!tags.length && !nums.length) return '';
+  return `<div class="rn-pk-diff ${cls || ''}" data-ts="upDiff" data-big="${d.big ? 1 : 0}">${tags.join('')}${!d.big ? '<span class="rn-chip" data-k="basic">只加数值</span>' : ''}${nums.join('')}</div>`;
+}
 export const pick = {
   render(A) {
     const run = A.run, st = A.step ? A.step() : run.step, P = run.P[st.pid], list = P.deck;   // 局域网：选牌可能在自己的车道里（A.step = 本机当前步骤）
@@ -203,8 +214,8 @@ export const pick = {
     const sel = list.find((c) => c.u === st.sel);
     let cmp = `<div class="rn-pk-ph pv-pk-ph">${isvg('deck', { size: 48 })}<span>从左边选一张</span></div>`;
     if (sel) {
-      if (st.mode === 'upgrade') cmp = `<div class="rn-pk-two"><div><span>升级前（现在）</span>${cardHTML(sel.id, false, { s: 0.92, for: st.pid })}</div>${ic('arrowR', 30)}<div><span>升级后</span>${cardHTML(sel.id, true, { s: 0.92, for: st.pid })}</div></div>`;
-      else if (st.mode === 'give') cmp = `<div class="rn-pk-two"><div><span>交出去</span>${cardHTML(sel.id, sel.up, { s: 0.92, for: st.pid })}</div>${ic('arrowR', 30)}<div><span>到${esc(nm(A, other(st.pid)))}牌组时（自动升级）</span>${cardHTML(sel.id, true, { s: 0.92, for: other(st.pid), own: true })}</div></div>`;
+      if (st.mode === 'upgrade') cmp = `<div class="rn-pk-two"><div><span>升级前（现在）</span>${cardHTML(sel.id, false, { s: 0.92, for: st.pid })}</div>${ic('arrowR', 30)}<div><span>升级后</span>${cardHTML(sel.id, true, { s: 0.92, for: st.pid })}</div></div>${upDiffHTML(sel.id)}`;
+      else if (st.mode === 'give') cmp = `<div class="rn-pk-two"><div><span>交出去</span>${cardHTML(sel.id, sel.up, { s: 0.92, for: st.pid })}</div>${ic('arrowR', 30)}<div><span>到${esc(nm(A, other(st.pid)))}牌组时（自动升级）</span>${cardHTML(sel.id, true, { s: 0.92, for: other(st.pid), own: true })}</div></div>${sel.up ? '' : upDiffHTML(sel.id)}`;
       else cmp = `<div class="rn-pk-two"><div><span>移除这张</span>${cardHTML(sel.id, sel.up, { s: 0.92, for: st.pid })}</div></div>`;
     }
     const verb = { upgrade: '确认升级', remove: '确认删除', give: '交给' + nm(A, other(st.pid)), swap: '换掉这张' }[st.mode];
@@ -231,7 +242,7 @@ function pairCol(A, s, k, x) {
   s.page = Math.max(0, Math.min(s.page || 0, pages - 1));
   const grid = list.slice(s.page * PER2, s.page * PER2 + PER2).map((it) => `<div class="rn-pk-c pk2-c${s.sel === it.u ? ' is-sel' : ''}" data-act="pkSel" data-arg="${pre}${it.u}">${cardHTML(it.id, it.up, { s: 0.66, for: s.pid, own: true })}</div>`).join('');
   const sel = P.deck.find((c) => c.u === s.sel);
-  const after = sel ? `<div class="pk2-after"><span>升级后</span>${cardHTML(sel.id, true, { s: 0.8, for: s.pid })}</div>` : `<div class="pk2-after is-empty"><span>${list.length ? '点左边一张，这里看升级后' : '这一栏不用选'}</span></div>`;
+  const after = sel ? `<div class="pk2-after"><span>升级后</span>${cardHTML(sel.id, true, { s: 0.8, for: s.pid })}${upDiffHTML(sel.id, 'is-col')}</div>` : `<div class="pk2-after is-empty"><span>${list.length ? '点左边一张，这里看升级后' : '这一栏不用选'}</span></div>`;
   const pager = pagerHTML(s.page, pages, 'pkPage', { pre, cls: 'pk2-pg', ts: 'pickPager' });   // 翻页条同一个组件（局内查看岗 2026-11-21）
   const status = sel ? '已选：' + cardName(sel.id) : list.length ? `可选 ${list.length} 张` : '没有能升级的联动牌';
   return `<div class="pk2-col rn-panel ts-${s.by}" style="left:${x}px" data-ts="pickCol" data-pid="${s.by}"><div class="rn-rcol-h">${nameChip(s.by, nm(A, s.by), `替${nm(A, s.pid)}升级`)}<span class="rn-rstatus${sel ? ' is-done' : ''}">${esc(status)}</span></div>
