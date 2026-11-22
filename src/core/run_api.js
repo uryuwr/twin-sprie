@@ -30,6 +30,7 @@ export const REWARD = Object.freeze({
   wordBudget: 1,                       // 每屏最多 1 张带新关键词的牌（审查 #32）
   formedAt: 4,                         // 某流派已拿到 ≥ 4 张不同核心件 = 已成型，不再偏置
   fullAt: 6,                           // v1.7：≥ 6 张不同核心件 = 星座圆满（星座加护第二档）
+  grandAt: 8, grandKeys: 3,            // v1.8：≥ 8 张不同核心件、≥ 3 张质变件、≥ 1 张破限件 = 大成（星座加护第三档；模拟第三幕首领门口约两成局）
 });
 /** 玩家熟悉的爬塔词：不算"新词"（卡池 §5.1；格挡 / 易伤 / 虚弱 / 力量 / 消耗）。 */
 export const BASE_WORDS = Object.freeze(['block', 'vuln', 'weak', 'str', 'exhaust']);
@@ -53,8 +54,8 @@ const idOf = (it) => (it && typeof it === 'object' ? it.id : it);
 
 /** v1.7 星座加护（卡牌与数值岗 2026-11-22）：流派星座点亮 formedAt 颗 = 成型（加护 a）、fullAt 颗 = 圆满（再加 b）。遗物 id 在 data/relics.js（source 'cst'）。 */
 export const CST_BONUS = Object.freeze({
-  L1: Object.freeze(['cstL1a', 'cstL1b']), L2: Object.freeze(['cstL2a', 'cstL2b']), L3: Object.freeze(['cstL3a', 'cstL3b']),
-  G1: Object.freeze(['cstG1a', 'cstG1b']), G2: Object.freeze(['cstG2a', 'cstG2b']), G3: Object.freeze(['cstG3a', 'cstG3b']),
+  L1: Object.freeze(['cstL1a', 'cstL1b', 'cstL1c']), L2: Object.freeze(['cstL2a', 'cstL2b', 'cstL2c']), L3: Object.freeze(['cstL3a', 'cstL3b', 'cstL3c']),   // v1.8 第三件 = 大成
+  G1: Object.freeze(['cstG1a', 'cstG1b', 'cstG1c']), G2: Object.freeze(['cstG2a', 'cstG2b', 'cstG2c']), G3: Object.freeze(['cstG3a', 'cstG3b', 'cstG3c']),
 });
 /** 每个流派的质变件（规则改写 / 缩放类核心件）：星座加护要求成型时至少有 1 张、圆满时至少 2 张——只堆面板数字凑满的星座不给加护（「数值派」拿不到）。 */
 export const KEYSTONES = Object.freeze({
@@ -70,13 +71,13 @@ export const CAP_PIECES = Object.freeze({
   L1: Object.freeze(['starBrand', 'starSea', 'galaxyArray']), L2: Object.freeze(['starBastion']), L3: Object.freeze(['meteorFall']),
   G1: Object.freeze(['stoke', 'furnaceHeart']), G2: Object.freeze(['fullBarrage', 'ammoBelt', 'starShells', 'gunForest']), G3: Object.freeze(['chainBlast']),
 });
-/** v1.8 成型三档：小成 = 核心件 ≥ 2；中成 = 核心件 ≥ formedAt 且质变件 ≥ 1（= 成型）；大成 = 核心件 ≥ fullAt、质变件 ≥ 2、破限件 ≥ 1。返回 0（未入门）/ 1 / 2 / 3。 */
+/** v1.8 成型三档：小成 = 核心件 ≥ 2；中成 = 核心件 ≥ formedAt 且质变件 ≥ 1（= 成型，圆满也算中成）；大成 = 核心件 ≥ grandAt、质变件 ≥ grandKeys、破限件 ≥ 1。返回 0（未入门）/ 1 / 2 / 3。 */
 export function buildTierOf(deck, charKey, code) {
   const list = (CORE_PIECES[charKey] || {})[code];
   if (!list) return 0;
   const have = new Set((deck || []).map(idOf));
   const n = list.filter((id) => have.has(id)).length, k = (KEYSTONES[code] || []).filter((id) => have.has(id)).length, cp = (CAP_PIECES[code] || []).filter((id) => have.has(id)).length;
-  if (n >= REWARD.fullAt && k >= 2 && cp >= 1) return 3;
+  if (n >= REWARD.grandAt && k >= REWARD.grandKeys && cp >= 1) return 3;
   if (n >= REWARD.formedAt && k >= 1) return 2;
   return n >= 2 ? 1 : 0;
 }
@@ -90,10 +91,11 @@ export function cstBonusOf(deck, charKey) {
     const keys = KEYSTONES[code].filter(id => have.has(id)).length;
     if (!keys || count < REWARD.formedAt) continue;
     const full = count >= REWARD.fullAt && keys >= 2;
-    const priority = Number(full) * 10000 + count * 100 + keys;
+    const grand = buildTierOf(deck, charKey, code) === 3;   // v1.8 大成：再加第三件
+    const priority = Number(grand) * 100000 + Number(full) * 10000 + count * 100 + keys;
     if (priority <= best) continue;
     best = priority;
-    active = CST_BONUS[code].slice(0, full ? 2 : 1);
+    active = CST_BONUS[code].slice(0, grand ? 3 : full ? 2 : 1);
   }
   return active;
 }

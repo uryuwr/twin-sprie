@@ -943,7 +943,7 @@ function dealDamage(X, e, d, src, hit, hits, kind, parts) {
   const bk = m && S.phase === 'player' && !e.dazed ? breakAtOf(S, e, m) : 0;   // v1.8 统一打断：伤害阈值 → 这一招作废、失衡
   if (bk) {
     e.chargeDmg += d;
-    if (e.chargeDmg >= bk) { broke = { from: e.intentId, to: 'daze', by: 'damage' }; setStatus(X, e, 'dazed', 1, src || null); S.stats.breaks++; }
+    if (e.chargeDmg >= bk && e.hp + e.block > d) { broke = { from: e.intentId, to: 'daze', by: 'damage' }; setStatus(X, e, 'dazed', 1, src || null); S.stats.breaks++; }   // 这一击就打死 / 打进下一阶段时不算打断（没有招可断，也不抢转阶段的演出）
   }
   if (S.phase === 'player') e.tdmg = (e.tdmg || 0) + d;   // 衡的天平 / 日夜交错读它（规则内部）
   const b = Math.min(e.block, d); e.block -= b; const u = d - b;
@@ -996,6 +996,8 @@ function zeroed(X, e) {
     const p2hp = Math.round(p2.hp * S.rules.hpMult * actHpOf(S));
     e.phase = 2; e.maxHp = p2hp; e.hp = p2hp - Math.min(overflow, p2hp - 1); e.block = 0; e.shieldUp = false;
     e.step = 0; e.transition = true; e.intentId = 'awaken'; e.tgt = null;
+    if (e.dazed) setStatus(X, e, 'dazed', 0, null);   // v1.8：转阶段清掉失衡（打断与转阶段同一击时，阶段二的喘息回合照常）
+    e.chargeDmg = 0;
     emit(X, EV_EXTRA.ENEMY_PHASE, { eid: e.id, phase: 2, hp: e.hp, maxHp: e.maxHp, block: 0 });
     if (sharedRelic(S, 'phaseBlockBoth')) rcOf(S).bp = (rcOf(S).bp || 1) + 1;   // 星径终点的信标：首领进入新阶段（下个己方回合开始给格挡）
     if (def.constellation && def.constellation.phase === 2) openBoard(X, CK, ENEMIES, e);   // 伊瑟：阶段二开星座盘

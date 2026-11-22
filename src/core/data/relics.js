@@ -187,6 +187,13 @@ export const RELICS = Object.freeze({
   cstG2b: R({ id: 'cstG2b', name: '星座圆满·转轮满膛', rarity: 'rare', source: 'cst', char: 'gunner', startLoad: 2 }),
   cstG3a: R({ id: 'cstG3a', name: '星座加护·引爆火', rarity: 'uncommon', source: 'cst', char: 'gunner', detBurnPer: 1 }),
   cstG3b: R({ id: 'cstG3b', name: '星座圆满·引爆火', rarity: 'rare', source: 'cst', char: 'gunner', detPer: 1 }),
+  // —— v1.8 星座大成（成型第三档：核心件 ≥ 8、质变件 ≥ 3、破限件 ≥ 1）：大成难凑，凑成了要有质的飞跃 ——
+  cstL1c: R({ id: 'cstL1c', name: '星座大成·流星连斩', rarity: 'rare', source: 'cst', char: 'lutia', markCapPlus: 2, markSpill: 3 }),
+  cstL2c: R({ id: 'cstL2c', name: '星座大成·星盾守誓', rarity: 'rare', source: 'cst', char: 'lutia', firstBlockPlus: 4, startBlockBoth: 6 }),
+  cstL3c: R({ id: 'cstL3c', name: '星座大成·破晓终结', rarity: 'rare', source: 'cst', char: 'lutia', detPer: 2 }),
+  cstG1c: R({ id: 'cstG1c', name: '星座大成·星火连射', rarity: 'rare', source: 'cst', char: 'gunner', burnCapPlus: 2, burnSpill: 3 }),
+  cstG2c: R({ id: 'cstG2c', name: '星座大成·转轮满膛', rarity: 'rare', source: 'cst', char: 'gunner', ammoCapPlus: 2, loadSpill: 3 }),
+  cstG3c: R({ id: 'cstG3c', name: '星座大成·引爆火', rarity: 'rare', source: 'cst', char: 'gunner', detBurnPer: 1, detPer: 1 }),
 });
 
 /** 遗物图标（v1.4 卡牌与数值岗）：先借用页面重设计的程序图标键（doc/twin-spire/ui/页面重设计_v1/icons.js，游戏内 src/ui/icons.js）；
@@ -206,5 +213,5 @@ export const RELIC_ICONS = Object.freeze({
   jianHeart: 'energy', frozenMoment: 'trap', frostAtlas: 'resonance', twinPicture: 'block', starDrawing: 'block',
   twinThread: 'soul', weaverShuttle: 'trap', warpCompass: 'resonance', oldGear: 'hand', pathBeacon: 'block', vegaShard: 'mark', hawkWord: 'link',   // 终幕
   blastSeed: 'burn', markTutor: 'draw', lightPack: 'energy',   // v1.7 满溢 / 对轴
-  cstL1a: 'mark', cstL1b: 'mark', cstL2a: 'plating', cstL2b: 'plating', cstL3a: 'det', cstL3b: 'det', cstG1a: 'burn', cstG1b: 'burn', cstG2a: 'ammo', cstG2b: 'load', cstG3a: 'burn', cstG3b: 'det',
+  cstL1a: 'mark', cstL1b: 'mark', cstL2a: 'plating', cstL2b: 'plating', cstL3a: 'det', cstL3b: 'det', cstG1a: 'burn', cstG1b: 'burn', cstG2a: 'ammo', cstG2b: 'load', cstG3a: 'burn', cstG3b: 'det', cstL1c: 'mark', cstL2c: 'plating', cstL3c: 'det', cstG1c: 'burn', cstG2c: 'ammo', cstG3c: 'det',
 });

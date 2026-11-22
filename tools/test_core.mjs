@@ -12,7 +12,7 @@ import {
   createBattle, apply, applyEvent, clone, serialize, load, checksum, selectors,
   STARTER_DECK, ENCOUNTERS, PROTO_ENCOUNTERS, CARDS, ENEMIES, RULES, RARITY, KEYWORDS, VERSION,
   CARDS_UP, CHARACTERS, RELICS, RELIC_ICONS, battleConfig, starterConfig, rollCardReward, missingCore, canTransfer, isNewWordCard, relicPoolIds, cardPool, openTiers,
-  CORE_PIECES, CST_BONUS, cstBonusOf,
+  CORE_PIECES, CST_BONUS, cstBonusOf, buildTierOf,
 } from "../src/core/index.js";
 import { markCapOf } from "../src/core/engine.js";
 import { comboKindOf } from "../src/core/constellation.js";
@@ -2598,7 +2598,8 @@ section("v1.7 构筑成长：破限（星痕 / 灼烧 / 转轮上限）、满溢
     ok(Object.values(CST_BONUS).flat().every((id) => RELICS[id] && RELICS[id].source === "cst" && !relicPoolIds(["lutia", "gunner"], { act: 4 }).includes(id) && !relicPoolIds(["lutia", "gunner"], { act: 4, boss: true }).includes(id)), "星座加护：不进任何遗物池");
     const T = createBattle(cfg6).state;
     const mixed = [...deck6, ...CORE_PIECES.lutia.L2.slice(0, 5)];
-    ok(cstBonusOf(mixed, "lutia").join() === CST_BONUS.L1.join(), "圆满流派压过成型流派，同角色只开启一个星座");
+    ok(cstBonusOf(mixed, "lutia").join() === CST_BONUS.L1.slice(0, 2).join(), "圆满流派压过成型流派，同角色只开启一个星座（圆满 = 前两件）");
+    { const g = [...CORE_PIECES.lutia.L3, "strike"]; ok(cstBonusOf(g, "lutia").join() === CST_BONUS.L3.join() && buildTierOf(g, "lutia", "L3") === 3, "v1.8 大成（核心件 ≥ 8、质变件 ≥ 3、破限件 ≥ 1）：三件加护全开", cstBonusOf(g, "lutia")); }
     const sameCard = [...deck4, ...Array(10).fill("strike"), { id: "multiply", up: 1 }];
     for (const seed of [1, 4, 7, 11]) {
       const opts = { enc: "E1", seed, chars: { p1: "lutia", p2: "gunner" }, decks: { p1: sameCard }, relics: { p1: ["starAtlas"] } };

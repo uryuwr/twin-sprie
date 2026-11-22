@@ -234,6 +234,8 @@ export default async function (page, c) {
     await c.shot('11_baoguan_closed');
     const before = await page.evaluate(() => { const v = window.__tsStage && window.__tsStage.vfx; return v ? v.spawned().DOT || 0 : -1; });
     await page.evaluate(() => window.__ts.speed(1));
+    // 转阶段可能发生在敌方回合开始的灼烧结算里（v1.8 各幕生命倍率后更常见），变身动作会在 idle() 期间播完：先装一个只读观察器记下"播过 transform"
+    await page.evaluate((bid) => { window.__bcTf = false; const t = setInterval(() => { const a = globalThis.__tsActorRenderer && globalThis.__tsActorRenderer.actors.find((x) => x.ref === bid); if (a && a.id === 'baoguan2' && a.action === 'transform' && a._dbg.S.pt > 0.3) { window.__bcTf = true; clearInterval(t); } }, 40); setTimeout(() => clearInterval(t), 60000); }, S1.enemies.find((e) => e.key === 'sporeQueen').id);
     const played = await page.evaluate(async (bid) => {
       const tried = [];
       for (let turn = 0; turn < 6; turn++) {
@@ -256,7 +258,7 @@ export default async function (page, c) {
       return { fail: true, tried, hp: e.hp, maxHp: e.maxHp, phase: e.phase };
     }, boss.id);
     check('出攻击牌把孢冠打进阶段二', !!played && !played.fail, played);
-    const swapped = await waitCond(page, (bid) => { const a = globalThis.__tsActorRenderer.actors.find((x) => x.ref === bid); return !!(a && a.id === 'baoguan2' && a.action === 'transform' && a._dbg.S.pt > 0.3); }, boss.id, 12000);
+    const swapped = await waitCond(page, (bid) => { const a = globalThis.__tsActorRenderer.actors.find((x) => x.ref === bid); return !!(window.__bcTf || (a && a.id === 'baoguan2' && a.action === 'transform' && a._dbg.S.pt > 0.3)); }, boss.id, 12000);
     check('阶段二换成 baoguan2 并播 transform（伞盖展开）', swapped, await actorInfo(boss.id));
     if (swapped) await c.shot('12_baoguan_bloom_transform');
     const after = await page.evaluate(() => { const v = window.__tsStage && window.__tsStage.vfx; return v ? v.spawned().DOT || 0 : -1; });

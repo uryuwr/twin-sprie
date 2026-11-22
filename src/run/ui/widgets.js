@@ -139,7 +139,7 @@ export function cstPanelHTML(run, pid, code, cardId) {
     const full = core.REWARD.fullAt;
     const ks = (core.KEYSTONES[code] || []), nk = ks.filter((id) => (P.deck || []).some((c) => (c && c.id) === id || c === id)).length;
     const on = core.cstBonusOf(P.deck, P.ch);
-    h += `<div class="cst-pan-b${on.includes(CB[0]) ? ' is-on' : ''}" data-ts="cstBonus">成型加护（${FORM_AT} 颗，含 1 张质变件）：${bt(CB[0])}</div><div class="cst-pan-b${on.includes(CB[1]) ? ' is-on' : ''}">圆满（${full} 颗，含 2 张质变件）另加：${bt(CB[1])}</div><div class="cst-pan-b">每人只启用一个星座，圆满优先，其次看亮星数、质变件数。成型后首手优先一张已升级质变件。<br>质变件 ${nk} 张：${ks.map((id) => esc(core.CARDS[id].name)).join('、')}</div>`;
+    h += `<div class="cst-pan-b${on.includes(CB[0]) ? ' is-on' : ''}" data-ts="cstBonus">成型加护（${FORM_AT} 颗，含 1 张质变件）：${bt(CB[0])}</div><div class="cst-pan-b${on.includes(CB[1]) ? ' is-on' : ''}">圆满（${full} 颗，含 2 张质变件）另加：${bt(CB[1])}</div>${CB[2] ? `<div class="cst-pan-b${on.includes(CB[2]) ? ' is-on' : ''}" data-ts="cstGrand">大成（${core.REWARD.grandAt} 颗，含 ${core.REWARD.grandKeys} 张质变件 + 1 张破限件）另加：${bt(CB[2])}</div>` : ''}<div class="cst-pan-b">每人只启用一个星座，圆满优先，其次看亮星数、质变件数。成型后首手优先一张已升级质变件。<br>质变件 ${nk} 张：${ks.map((id) => esc(core.CARDS[id].name)).join('、')}</div>`;
   }
   const pc = cstPartner(code), o = pid === 'p1' ? 'p2' : 'p1', Q = run.P[o];
   if (pc && Q && cstCodesOf(Q.ch).includes(pc)) {
