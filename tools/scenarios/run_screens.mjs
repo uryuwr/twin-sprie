@@ -69,7 +69,7 @@ async function pageLook(page, label) {
   if (r.badges) check(`${TAG} ${label}：两枚胸像头像徽章`, r.badges === 2 && r.busts === 2, r);
   // 顶栏遗物排（局内 UI 岗 2026-11-21）：有眉题胶囊的局内页，左上一组 = 胶囊 + 两人遗物排；件数 = 遗物 + 临时增益；不压右上一组、页面标题
   const bar = await page.evaluate(() => {
-    const scr = document.getElementById('rn-scr'), l = scr.querySelector('.pg-top-l');
+    const scr = document.getElementById('rn-scr'), l = scr.querySelector('.pg-top-l [data-ts="relicBars"]');   // 量遗物排本身（胶囊 y 24–64），不量外层 48 高的容器
     if (!l || !window.__run.app.run) return null;
     const run = window.__run.app.run, st = document.getElementById('rn-stage').getBoundingClientRect(), k = st.width / 1600;
     const R = (e) => { if (!e) return null; const q = e.getBoundingClientRect(); return q.width ? { l: (q.left - st.left) / k, t: (q.top - st.top) / k, r: (q.right - st.left) / k, b: (q.bottom - st.top) / k } : null; };

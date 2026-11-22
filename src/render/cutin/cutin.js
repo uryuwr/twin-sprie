@@ -35,6 +35,8 @@ function bezier(str) {
 }
 const hex = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return [255, 255, 255]; const n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const rgba = (c, a) => { const v = hex(c); return 'rgba(' + v[0] + ',' + v[1] + ',' + v[2] + ',' + a + ')'; };
+/** A 风格三阶的取色（特效 v2，特效美术 2026-11-22）：深 = 往深空靛拉（同色系描边，不是纯黑），亮 = 往白拉。 */
+const toneOf = (c, k) => { const v = hex(c), T = k < 0 ? [29, 34, 69] : [255, 255, 255], w = Math.abs(k); return 'rgb(' + Math.round(v[0] + (T[0] - v[0]) * w) + ',' + Math.round(v[1] + (T[1] - v[1]) * w) + ',' + Math.round(v[2] + (T[2] - v[2]) * w) + ')'; };
 const mix = (c1, c2, k) => { const a = hex(c1), b = hex(c2); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 
 /* ---------------- 关键帧轨道：绝对毫秒 [[ms, {x, y, s, r, o}, 下一段缓动名], …] ---------------- */
@@ -402,7 +404,7 @@ function createCutin(opts) {
     const still = Q === 'still', useCv = Q === 'high' || Q === 'mid', hi = Q === 'high';
     const pk = hi ? 1 : 0.5;                                     // 粒子密度
     const tone = Object.assign({ deep: '#2c3160', shadow: '#4b5687', thread: '#efe9d6', main: '#fff3de' }, spec.tone || {});
-    const tracks = [], emit = [], lines = [], streams = [], rings = [], flares = [], sweeps = [], focus = [];
+    const tracks = [], emit = [], lines = [], streams = [], rings = [], flares = [], sweeps = [], focus = [], bursts = [], blades = [];
     const kind = spec.kind;
     let dur = 1500;
     const plan = { dur, tracks, sides: [null, null], bandClip: [null, null, null], frame: null };
@@ -572,7 +574,12 @@ function createCutin(opts) {
           if (sd) fxFor(sd, 450, true);
         });
         rings.push({ x: C.x, y: C.y, t0: meet, d: 520, r0: 20, r1: 760, w: 10, c: spec.colorA }, { x: C.x, y: C.y, t0: meet + 40, d: 560, r0: 10, r1: 640, w: 6, c: spec.colorB }, { x: C.x, y: C.y, t0: meet, d: 300, r0: 0, r1: 260, w: 26, c: '#ffffff' });
-        flares.push({ x: C.x, y: C.y, t0: meet - 20, d: 420, s0: 0.4, s1: 3.2, c: 'white' });
+        flares.push({ x: C.x, y: C.y, t0: meet - 20, d: 320, s0: 0.4, s1: 1.8, c: 'white' });
+        // A 风格交汇（制作人"合体技放了好像没放"，特效美术 2026-11-22）：两道识别色月牙刃交叉劈过中线 → 双色冲击星（先弧再尖的刃、同色系深描边、三阶、芯只在热处）
+        const mA = spec.meetA || spec.colorA, mB = spec.meetB || spec.colorB;   // v1.8 合体技种类的交汇配色（星锁 = 星辉青蓝、焚星 = 橙 + 粉、双星 = 两人识别色）
+        blades.push({ x0: C.x - 260, y0: C.y - 200, x1: C.x + 260, y1: C.y + 200, t0: meet - 70, d: 420, w: 40, c: mA },   // 只在两块面板之间的中线一带交叉，刃尖离两张脸（眼 ≈ (470,330) / (1130,330)）≥ 110 px
+          { x0: C.x - 260, y0: C.y + 200, x1: C.x + 260, y1: C.y - 200, t0: meet - 50, d: 420, w: 40, c: mB });
+        bursts.push({ x: C.x, y: C.y, t0: meet - 10, d: 620, r0: 50, r1: 330, n: 10, cA: mA, cB: mB, rot: R() * Math.PI });
         for (let i = 0; i < Math.round(90 * pk); i++) {
           const ang = R() * Math.PI * 2, sp = lerp(300, 1500, R());
           emit.push({ t0: meet + R() * 40, x: C.x, y: C.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, k: 2.6, g: 0, life: lerp(380, 760, R()), size: lerp(2, 6, R()), shape: R() < 0.6 ? 'star' : 'dot', c: R() < 0.5 ? spec.colorA : spec.colorB });
@@ -759,6 +766,37 @@ function createCutin(opts) {
           gF.lineTo(cx + Math.cos(f.ang + f.w) * R1, cy + Math.sin(f.ang + f.w) * R1);
           gF.closePath(); gF.fill();
         }
+        // A 风格的刃与冲击星（普通混合，靠深描边 + 三阶读出来）
+        for (const b of blades) {
+          const u = (t - b.t0) / b.d; if (u < 0 || u > 1) continue;
+          const grow = sstep(0, 0.3, u), al = 1 - sstep(0.55, 1, u);
+          const ex = lerp(b.x0, b.x1, grow), ey = lerp(b.y0, b.y1, grow), dx = ex - b.x0, dy = ey - b.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+          const mx = (b.x0 + ex) / 2, my = (b.y0 + ey) / 2, k1 = b.w * 2.2 * grow, k2 = b.w * 0.85 * grow;
+          const crescent = (o1, o2) => { gF.beginPath(); gF.moveTo(b.x0, b.y0); gF.quadraticCurveTo(mx + nx * o1, my + ny * o1, ex, ey); gF.quadraticCurveTo(mx + nx * o2, my + ny * o2, b.x0, b.y0); gF.closePath(); };
+          gF.globalAlpha = al;
+          crescent(k1, k2); gF.lineJoin = 'round'; gF.lineWidth = 6; gF.strokeStyle = toneOf(b.c, -0.6); gF.stroke();
+          gF.fillStyle = toneOf(b.c, -0.15); gF.fill();
+          crescent(k1, (k1 + k2) / 2); gF.fillStyle = b.c; gF.fill();
+          if (u < 0.4) { crescent(k1 * 0.96, k1 * 0.8); gF.fillStyle = toneOf(b.c, 0.8); gF.fill(); }   // 刃口最热的一线
+        }
+        for (const b of bursts) {
+          const u = (t - b.t0) / b.d; if (u < 0 || u > 1) continue;
+          const tq = b.t0 + Math.floor((t - b.t0) / 41.67) * 41.67, uq = clamp((tq - b.t0) / b.d, 0, 1);   // 有限动画：1/24 s 一档
+          const r = lerp(b.r0, b.r1, 1 - Math.pow(1 - Math.min(1, uq / 0.45), 3)), al = 1 - sstep(0.5, 1, u);
+          const blade = (a, len, w) => { const ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca; gF.beginPath(); gF.moveTo(b.x - px * w, b.y - py * w);
+            gF.quadraticCurveTo(b.x + ca * len * 0.5 - px * w * 1.15, b.y + sa * len * 0.5 - py * w * 1.15, b.x + ca * len, b.y + sa * len);
+            gF.quadraticCurveTo(b.x + ca * len * 0.5 + px * w * 1.15, b.y + sa * len * 0.5 + py * w * 1.15, b.x + px * w, b.y + py * w); gF.closePath(); };
+          gF.globalAlpha = al; gF.lineJoin = 'round';
+          for (let pass = 0; pass < 3; pass++) {
+            for (let i = 0; i < b.n; i++) {
+              const a = b.rot + (i / b.n) * Math.PI * 2, long = i % 2 === 0, c = long ? b.cA : b.cB, len = r * (long ? 1 : 0.64), w = r * (long ? 0.13 : 0.1);
+              if (pass === 0) { blade(a, len, w); gF.lineWidth = 6; gF.strokeStyle = toneOf(c, -0.6); gF.stroke(); }
+              else if (pass === 1) { blade(a, len, w); gF.fillStyle = toneOf(c, -0.12); gF.fill(); blade(a, len * 0.82, w * 0.62); gF.fillStyle = c; gF.fill(); }
+              else if (u < 0.35) { blade(a, len * 0.5, w * 0.35); gF.fillStyle = toneOf(c, 0.85); gF.fill(); }   // 芯只在热的时候、只在刃根
+            }
+          }
+        }
+        gF.globalAlpha = 1;
         gF.globalCompositeOperation = 'lighter';
         // 星辉流
         for (const s of streams) {

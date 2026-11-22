@@ -317,14 +317,14 @@
 .pg-top-l { left: 24px; top: 20px; height: 48px; display: flex; align-items: center; gap: var(--sp-3); z-index: 5; }
 .pg-top-l > .sm-top { position: relative; left: auto; top: auto; flex: none; }
 .pv-rbar { display: flex; align-items: center; gap: var(--sp-2); }
-.pv-rb { height: 40px; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2) 0 6px; border-radius: var(--radius-pill); background: rgba(18, 22, 46, 0.62); box-shadow: inset 0 0 0 1px rgba(243, 238, 227, 0.1); }
+.pv-rb { height: 40px; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2) 0 6px; border-radius: var(--radius-pill); background: rgba(18, 22, 46, 0.66); }   /* 一层框：只有底色，不画内圈 */
 .pv-rb-av { flex: none; margin-right: 2px; box-shadow: 0 0 0 2px var(--pc); }
 .pv-rb-m { position: relative; flex: none; display: grid; place-items: center; padding: 0; border: 0; background: transparent; cursor: pointer; transition: transform var(--mo-t2) var(--ease-enter); }
 .pv-rb-m::after, .pv-rb-more::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
 .pv-rb-m:hover { transform: translateY(-2px); }
 .pv-rb-m:focus-visible, .pv-rb-more:focus-visible { outline: none; box-shadow: var(--focus-ring-dark); border-radius: 50%; }
 .pv-rb-m.is-spent > .si-medal { opacity: 0.45; }
-.pv-rb-n { position: absolute; right: -5px; bottom: -5px; min-width: 18px; height: 20px; padding: 0 3px; box-sizing: border-box; border-radius: 10px; background: var(--gold-bright); color: var(--indigo); font: var(--fw-num) var(--fs-xs)/20px var(--font-num); font-style: normal; text-align: center; pointer-events: none; }
+.pv-rb-n { position: absolute; right: 0; bottom: 0; min-width: 18px; height: 20px; padding: 0 3px; box-sizing: border-box; border-radius: 10px; background: var(--gold-bright); color: var(--indigo); font: var(--fw-num) var(--fs-xs)/20px var(--font-num); font-style: normal; text-align: center; pointer-events: none; }
 .pv-rb-more { position: relative; flex: none; height: 30px; min-width: 40px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: var(--indigo-2); box-shadow: inset 0 1px 0 var(--indigo-3); color: var(--gold-bright); font: var(--fw-num) var(--fs-num-s)/var(--lh-tight) var(--font-num); cursor: pointer; }
 .pv-rb-none { padding: 0 var(--sp-2); font: var(--fw-body) var(--fs-xs)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo-dim); white-space: nowrap; }
 .pv-rb-act { flex: none; gap: var(--sp-2); font-family: var(--font-num); }

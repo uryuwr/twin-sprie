@@ -136,6 +136,7 @@ export default async function (page, c) {
     return { shown: getComputedStyle(u).display !== 'none' && r.width > 0, txt: u.textContent.trim(), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
   }, id);
   const nmC = await nameOf(e2.id);
+  const dimC = await page.evaluate(() => [...document.querySelectorAll('[data-ts="gaze"][data-dim]')].map((g) => g.getAttribute('data-ref')));
   check(`C 悬停 ${e2.id} → 头顶名字"${e2.name}"在`, nmC && nmC.shown && nmC.txt.includes(e2.name), nmC);
   const nameRect = nmC && nmC.rect;
   const hpRect = await worldRect(page, 'hp', e2.id);

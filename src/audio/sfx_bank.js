@@ -1207,6 +1207,64 @@ a3({ id: 'a3.pullBack', label: '拉回来', dur: 0.9, loud: -21, jit: 0.1 }, (K,
   K.thump(o, { t: t + 0.24, f0: 180, f1: 80, len: 0.2, amp: 0.4 });
 });
 
+/* —— 合体技加强 / 首领破防（特效美术 2026-11-22，接音效接口；const 包）：预兆在合体技切入收场时、冲击在合体伤害落点（+ 飞行 0.16 s）、碎裂在合体技清格挡那一刻 —— */
+cst({ id: 'cs.comboTell', label: '合体技 · 预兆（两人同时起势）', dur: 1.0, loud: -18, max: 1, jit: 0 }, (K, T, t) => {
+  const o = K.bus(0, 0.45);
+  T.swell(o, t, 0.34, 0.12, -14, 12);
+  T.ping(K.bus(-0.3, 0.4), t + 0.06, 7, 0.24, 0.8); T.ping(K.bus(0.3, 0.4), t + 0.12, 12, 0.24, 0.8);
+  K.whoosh(o, { t: t + 0.1, len: 0.26, amp: 0.4, f0: 600, f1: 3200, q: 1.2, peak: 0.85 });
+});
+cst({ id: 'cs.comboHit', label: '合体技 · 命中加层', dur: 2.4, loud: -11, max: 1, jit: 0, duck: [-8, 1.6], mduck: [-12, 1.6] }, (K, T, t) => {
+  const o = K.bus(0, 0.5);
+  T.boom(o, t, 1.0, 1.5);
+  K.crack(o, t, 0.6);
+  [-12, -5, 0, 7, 12, 19].forEach((n, i) => T.ping(K.bus((i - 2.5) * 0.22, 0.5), t + 0.02 + i * 0.014, n, 0.26, 1.9));
+  T.zap(o, t, 24, -12, 0.3, 0.16);
+  T.sparkle(K.bus(0, 0.5), t + 0.08, 1.1, 0.08, 26, 22, 38);
+});
+cst({ id: 'cs.shieldBreak', label: '首领 · 护盾碎裂', dur: 1.3, loud: -14, max: 2, jit: 0.1, duck: [-4, 0.8] }, (K, T, t) => {
+  const o = K.bus(0.3, 0.4);
+  K.crack(o, t, 0.6);
+  K.thump(o, { t, f0: 210, f1: 55, len: 0.5, amp: 0.7 });
+  K.crackle(o, t + 0.01, 0.4, 0.5, 2600, 1.6);
+  for (let i = 0; i < 5; i++) K.noise(o, { t: t + 0.03 + i * 0.03, dur: 0.06, amp: 0.3, a: 0.0005, tau: 0.012, filters: [{ type: 'bandpass', f: 2200 + i * 500, q: 3 }] });
+  T.zap(o, t + 0.02, 12, -17, 0.22, 0.14);
+});
+cst({ id: 'cs.expose', label: '首领 · 破绽亮起', dur: 1.0, loud: -20, max: 1, jit: 0 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.45);
+  T.ping(o, t, 14, 0.26, 0.6); T.ping(o, t + 0.28, 19, 0.22, 0.7);
+  K.noise(o, { t, dur: 0.3, amp: 0.15, a: 0.05, rel: 0.2, hold: 0.04, filters: [{ type: 'bandpass', f: 1800, f1: 3600, ft: 0.25, q: 2 }] });
+});
+
+/* —— v1.8 合体技种类 / 星障 / 失衡（特效美术 2026-11-22；事件名见 doc/twin-spire/dev/音效接入_v2.md §12）—— */
+cst({ id: 'cs.lockBind', label: '星锁 · 星链锁缚', dur: 1.2, loud: -15, max: 1, jit: 0.05 }, (K, T, t) => {
+  const o = K.bus(0.2, 0.45);
+  for (let i = 0; i < 3; i++) T.clink(K.bus(0.2 + i * 0.1, 0.3), t + i * 0.06, 0.4, 7 + i * 5);
+  T.swell(o, t, 0.25, 0.1, 0, 19);
+  K.thump(o, { t: t + 0.18, f0: 180, f1: 70, len: 0.3, amp: 0.5 });
+});
+cst({ id: 'cs.burstFire', label: '焚星 · 爆燃', dur: 1.5, loud: -13, max: 1, jit: 0.05 }, (K, T, t) => {
+  const o = K.bus(0.2, 0.45);
+  T.fire(o, t, 0.8, 0.5, 2600);
+  T.boom(o, t + 0.02, 0.55, 0.9);
+  K.crackle(o, t + 0.05, 0.6, 0.45, 2000, 1.3);
+});
+cst({ id: 'cs.wardUp', label: '首领 · 星障展开 / 重聚', dur: 1.1, loud: -20, max: 1, jit: 0.05 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.45);
+  T.swell(o, t, 0.4, 0.1, -12, 2);
+  for (let i = 0; i < 4; i++) T.clink(K.bus(0.3, 0.3), t + 0.12 + i * 0.05, 0.22, -5 + i * 2);
+});
+cst({ id: 'cs.wardChip', label: '首领 · 星障被削', dur: 0.6, loud: -20, group: 'wardChip', max: 2, jit: 0.2 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.3);
+  K.crack(o, t, 0.35);
+  T.clink(o, t + 0.01, 0.3, 2);
+});
+cst({ id: 'cs.daze', label: '首领 · 失衡', dur: 1.0, loud: -19, max: 1, jit: 0.05 }, (K, T, t) => {
+  const o = K.bus(0.3, 0.4);
+  K.thump(o, { t, f0: 160, f1: 60, len: 0.3, amp: 0.5 });
+  [12, 16, 19].forEach((n, i) => T.ping(K.bus(0.3, 0.35), t + 0.1 + i * 0.07, n, 0.18, 0.5));
+});
+
 /* ===================================================================== 敌人 / 首领出招（特效美术 2026-11-21；src/audio/enemy_sfx.js 由敌人特效配方推出）
  * atk 包（紧随 core 渲染）。② 魔导科技语言：能量扫频 / 低频推力 / 滤波噪声，不用玻璃 / 钟模态。敌方声像偏右（+0.3），冲击按落点（hit = 0 或命中那一下）。 */
 const foe = (o, build) => def(Object.assign({ pack: 'atk', cat: 'enemy', rev: 'hall', hit: 0, jit: 0.25 }, o), build);

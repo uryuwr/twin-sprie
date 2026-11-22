@@ -43,6 +43,8 @@ export function createRouter(o) {
   const now = o.now || (() => performance.now());
   let turnStart = false, lastDet = -1e9, lastPlayUid = null, litN = 0, unlocked = false;
   let cur = null;                  // 当前正在结算的牌 { uid, pid, id, cs, hitN, aoeDone, finalDone }
+  let comboKind = null, guardSeen = false;   // v1.8 合体技种类；收到过 guardBreak 就不再用清格挡判护盾碎裂
+  let comboOn = null;              // 合体技进行中的首领 id（comboFire → 合体伤害）：清格挡 = 护盾碎裂（特效美术 2026-11-22）
   let foe = null;                  // 正在出手的精英 / 首领 { eid, fs, aoeDone, ultDone, lastHit }（enemy_sfx.js）
   let queued = null;               // 切入视图对"这一条事件"说了要切（kind）
   let fxLead = null;               // fx 视图对"这一段伤害"报的弹道飞行秒数（'fx:hit' 消息；特效按枪口到目标的距离算，见 vfx_play flightOf）
@@ -185,7 +187,13 @@ export function createRouter(o) {
         case EV_EXTRA.CONST_FORM: litN = Math.max(0, litN - ((ev.cleared && ev.cleared.length) | 0)); P(ev.unlocked && !unlocked ? 'cs.unlock' : 'cs.form', { pan: 0.2 }); unlocked = !!ev.unlocked; break;
         case EV_EXTRA.CONST_RESET: { const n = (ev.lit || []).filter(Boolean).length; if (n < litN) P('cs.fade', { pan: 0.2 }); litN = n; break; }
         case EV_EXTRA.COMBO_READY: P(ev.on ? 'cs.charge' : 'ui.cancel', { pan: ev.pid === 'p2' ? 0.2 : -0.2 }); break;
-        case EV_EXTRA.COMBO_FIRE: if (!q) P('cs.comboFire'); break;   // 有合体技切入时由切入接管
+        case EV_EXTRA.COMBO_FIRE: comboOn = ev.eid || null; comboKind = ev.kind || 'duo'; if (!q) { P('cs.comboFire'); P('cs.comboTell', { pan: 0 }, 'combo'); } break;
+        // v1.8：星障 / 破防 / 失衡 / 攒着的合体技（事件名：主数值岗 2026-11-22）
+        case 'ward': P(ev.cause === 'form' ? 'cs.wardChip' : 'cs.wardUp', ev.cause === 'hold' ? { pan: 0.3, gain: 0.7 } : { pan: 0.3 }, 'ward'); break;
+        case 'guardBreak': guardSeen = true; P('cs.shieldBreak', { pan: 0.3 }, 'break'); if (ev.vuln) P('cs.expose', { at: 0.3, pan: 0.3 }, 'break'); if (ev.daze) P('cs.daze', { at: 0.32, pan: 0.3 }, 'break'); break;
+        case 'dazed': P('cs.daze', { pan: 0.3 }, 'daze'); break;
+        case 'comboHold': P(ev.fade ? 'cs.fade' : 'cs.charge', { pan: 0, gain: ev.fade ? 1 : 0.5 }, 'hold'); break;   // 有合体技切入时由切入接管（预兆在切入收场时放，见 onCutin）
+        case EV.BLOCK_RESET: if (!guardSeen && comboOn && ev.targets && ev.targets.indexOf(comboOn) >= 0) { P('cs.shieldBreak', { pan: 0.3 }, 'break'); P('cs.expose', { at: 0.3, pan: 0.3 }, 'break'); } break;
         case EV_EXTRA.CONST_BLOCK: if (ev.cause === 'spore') P('cs.block'); else P('cs.reveal', { gain: 0.7 }); break;
         case EV_EXTRA.CONST_SEEN: P('cs.reveal'); break;
         default: break;
@@ -200,6 +208,12 @@ export function createRouter(o) {
     const tgt = ev.target, pan = panOf(tgt), mh = (unitOf(S, tgt) || {}).maxHp || 0;
     const tier = hitTier(ev, mh);
     if (ev.cause === 'burn') { P('bt.burn', { gain: 0.6, pan }); return; }
+    if (ev.cause === 'combo') {
+      const at = fxLead != null ? fxLead : 0.16, kd = ev.comboKind || comboKind;   // damage 的 kind 是 attack / direct，种类用 comboFire 记下的
+      comboOn = null; comboKind = null;
+      P('cs.comboHit', { at, pan: 0.2 }, 'combo');
+      if (kd === 'lock') P('cs.lockBind', { at, pan: 0.2 }, 'combo'); else if (kd === 'burst') P('cs.burstFire', { at, pan: 0.2 }, 'combo');   // 三种合体技换一层音色
+    }   // 合体技落点（fx 报的飞行 0.16 s）
     if (ev.cause === 'cable') { P('a2.cable', { pan: -0.2 }, 'cable'); if (ev.hpLoss > 0) P('bt.hitLight', { pan, gain: 0.7 }, 'body'); return; }
     if (ev.cause === 'burstLamp') { P('a2.lampBurst', { pan: 0.3 }, 'lamp'); }
     const own = cur && ev.src === cur.pid && ev.kind === 'attack' ? cur : null;
@@ -336,6 +350,7 @@ export function createAudioView(o) {
       if (msg.why === 'skip' || msg.why === 'cut') { for (const v of cutVoices) audio.stop(v, 0.12); }
       cutVoices = [];
       audio.duckRelease('cutin');
+      if (msg.kind === 'combo') play('cs.comboTell', { pan: 0 }, 'cutin:comboTell');   // 合体技切入收场 = 两人起势（特效的预兆在这一刻放）
       audio.notify('cutin', { phase: 'end', kind: msg.kind, why: msg.why });
     }
   }

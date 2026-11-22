@@ -240,7 +240,22 @@ eq(createRouter({ cards: CARDS, music: () => true }).event({ type: EV.VICTORY },
 /* —— 切入 / 星位盘 / 第二幕 / 第三幕 —— */
 {
   const r = createRouter({ cards: CARDS, now: () => 0 });
-  eq(r.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1' }, S).map((x) => x[0]), ['cs.comboFire'], '合体技（没有切入）');
+  eq(r.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1' }, S).map((x) => x[0]), ['cs.comboFire', 'cs.comboTell'], '合体技（没有切入）：发动 + 两人起势');
+  eq(r.event({ type: EV.BLOCK_RESET, targets: ['e1'] }, S).map((x) => x[0]), ['cs.shieldBreak', 'cs.expose'], '合体技清格挡 = 护盾碎裂 + 破绽（特效美术 2026-11-22）');
+  { const d = r.event({ type: EV.DAMAGE, src: null, target: 'e1', cause: 'combo', kind: 'direct', amount: 60, hpLoss: 60, blocked: 0, block: 0, hp: 100 }, S); ok(d.some((x) => x[0] === 'cs.comboHit' && Math.abs(x[1].at - 0.16) < 1e-9), '合体技落点加层（at = 飞行 0.16 s）', d.map((x) => [x[0], x[1].at])); }
+  eq(r.event({ type: EV.BLOCK_RESET, targets: ['e1'] }, S).map((x) => x[0]), [], '合体技之外的清格挡不出碎裂声');
+  // v1.8（主数值岗 2026-11-22 定名）
+  { const r8 = createRouter({ cards: CARDS, now: () => 1e6 });
+    eq(r8.event({ type: 'ward', eid: 'e1', value: 100, cause: 'open' }, S).map((x) => x[0]), ['cs.wardUp'], '星障展开');
+    eq(r8.event({ type: 'ward', eid: 'e1', value: 60, cause: 'form' }, S).map((x) => x[0]), ['cs.wardChip'], '星障被连星削弱');
+    r8.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1', kind: 'lock', kindName: '星锁' }, S);
+    eq(r8.event({ type: 'guardBreak', eid: 'e1', kind: 'lock', weak: 1, daze: 1 }, S).map((x) => x[0]), ['cs.shieldBreak', 'cs.daze'], '破防（星锁：打断 + 虚弱）');
+    eq(r8.event({ type: EV.BLOCK_RESET, targets: ['e1'] }, S).map((x) => x[0]), [], '有 guardBreak 后清格挡不再另出碎裂声');
+    const d8 = r8.event({ type: EV.DAMAGE, src: null, target: 'e1', cause: 'combo', kind: 'direct', amount: 60, hpLoss: 60, blocked: 0, block: 0, hp: 100 }, S).map((x) => x[0]);
+    ok(d8.includes('cs.comboHit') && d8.includes('cs.lockBind'), '星锁合体伤害：命中加层 + 星链锁缚', d8);
+    eq(r8.event({ type: 'dazed', eid: 'e1', move: 'beam' }, S).map((x) => x[0]), ['cs.daze'], '失衡');
+    eq(r8.event({ type: 'comboHold', hold: 1, left: 2, fade: false }, S).map((x) => x[0]), ['cs.charge'], '攒着的合体技计一回合');
+    eq(r8.event({ type: 'comboHold', hold: 0, left: 0, fade: true }, S).map((x) => x[0]), ['cs.fade'], '星光散去'); }
   r.cutin({ phase: 'queued', kind: 'combo' });
   eq(r.event({ type: EV_EXTRA.COMBO_FIRE, eid: 'e1' }, S).map((x) => x[0]), [], '合体技切入接管');
   eq(r.event({ type: EV_EXTRA.CONST_OPEN, board: { unlocked: false } }, S).map((x) => x[0]), ['cs.open'], '星位盘展开');

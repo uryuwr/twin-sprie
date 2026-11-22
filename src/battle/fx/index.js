@@ -369,7 +369,11 @@ export function createFx(opts) {
    * comboFire：合体技切入播完之后放预兆（两人武器起反应 + 脚下识别色刻环 + 两色星辉汇向首领），节拍 = 等切入 + 预兆 0.34 s，伤害（damage{cause:'combo'}）落在预兆之后；
    * 首领护盾碎裂：合体技清格挡（blockReset 落在 comboFire 与合体伤害之间）= 完整版（碎裂 + 踉跄 + 破绽标记）；普通攻击把首领格挡打穿（挡掉 ≥ 8、格挡归零）= 小号碎裂；
    * 数值岗的护盾 / 破绽事件定名后，在 BREAK_EVENTS 里加一行（事件类型 → 破防类型），不用改别处。 */
-  const BREAK_EVENTS = Object.freeze({ /* 例：bossShieldBreak: 'shield', bossExpose: 'expose'（事件字段 eid 或 target = 首领 id） */ });
+  const BREAK_EVENTS = Object.freeze({});   // 以后再有别的破防类事件：事件类型 → bossBreak 的 kind
+  // v1.8（主数值岗 2026-11-22 定名）：ward 星障展开 / 削弱 / 重聚；guardBreak 合体技击碎星障（破防那一下）；dazed 首领失衡；comboHold 只在星位盘（HUD）上，世界里不演
+  HANDLERS.guardBreak = (ev) => { if (player) player.guardBreak(ev); return 260; };   // 破防那一下停一拍（跳字 / 状态小标排在碎裂之后）
+  HANDLERS.ward = (ev) => { if (player) player.ward(ev); return ev && ev.cause === 'form' ? 0 : 160; };
+  HANDLERS.dazed = (ev) => { if (player) player.dazed(ev); return 120; };
   const isBoss = (ref) => { const st = lastVm && lastVm.state; if (st && st.enemies) for (const e of st.enemies) if (e.id === ref) return !!(ENEMIES[e.key] && ENEMIES[e.key].boss); return false; };
   HANDLERS[EV_EXTRA.COMBO_FIRE] = (ev, vm) => {
     if (!player) return 0;
@@ -380,6 +384,7 @@ export function createFx(opts) {
   };
   HANDLERS[EV.BLOCK_RESET] = (ev) => {
     if (!player || !ev || !ev.targets) return 0;
+    if (player.v18) return 0;   // v1.8 由 guardBreak 演破防
     for (const t of ev.targets) if (player.comboOn(t)) player.bossBreak({ eid: t, kind: 'shield' });
     return 0;
   };
@@ -787,7 +792,7 @@ export function createFx(opts) {
       if (!e.alive) continue;
       seenUnits.add(e.id);
       const m = e.marks || {};
-      if (gsv.setUnit(e.id, { burn: e.burn | 0, p1: m.p1 | 0, p2: m.p2 | 0, vuln: e.vuln | 0, weak: e.weak | 0, block: e.block | 0 })) changed = true;
+      if (gsv.setUnit(e.id, { burn: e.burn | 0, p1: m.p1 | 0, p2: m.p2 | 0, vuln: e.vuln | 0, weak: e.weak | 0, block: e.block | 0, ward: +e.ward || 0, dazed: e.dazed ? 1 : 0 })) changed = true;   // ward / dazed：v1.8 首领星障 % / 失衡
     }
     for (const pid of ['p1', 'p2']) {
       const p = st.players && st.players[pid];

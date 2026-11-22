@@ -489,7 +489,7 @@ export async function battleBarAudit(page) {
     const others = { partner: R(document.querySelector('[data-ts="partner"]')), round: R(document.querySelector('.ts-hud-round')), constPanel: R(document.querySelector('[data-ts="constPanel"]')), bag: R(document.querySelector('[data-ts="runBattleBag"]')), menu: R(document.querySelector('[data-ts="runBattleMenu"]')) };
     const hits = Object.keys(others).filter((x) => hit(br, others[x]));
     const small = bar ? [...bar.querySelectorAll('*')].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15).map((e) => e.textContent) : [];
-    const spill = bar ? [...bar.querySelectorAll('span, b, i, button')].filter((e) => vis(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.className + ':' + e.textContent) : [];
+    const spill = bar ? [...bar.querySelectorAll('span, b, i, button')].filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.className + ':' + e.textContent) : [];   // 只量自己带字的（章按钮的 64 命中区 ::after 会撑 scrollWidth，坑 #2）
     const inStage = !!br && br.l >= 0 && br.t >= 0 && br.r <= 1600 && br.b <= 64;
     return { ok: !!br && (!floorLabel || !vis(floorLabel)) && groups.length === 2 && !!fl && /第 \d+ 层/.test(fl.textContent) && !hits.length && !small.length && !spill.length && inStage,
       bar: br, groups, floorHidden: !floorLabel || !vis(floorLabel), floorTag: fl && fl.textContent, hits, small, spill, inStage };

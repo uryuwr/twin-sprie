@@ -629,7 +629,8 @@ export function createStage(opts) {
    * 和顶栏（遭遇名 / 局内信息条 / 回合 / 设置）、搭档面板、星位盘面板相交时横向挪开（往画面中线那边），挪不开就压到挡板下面；不出画面。 */
   function placeIntent(r, sc) {
     const G = 6, side = sc && sc.pside === 'R' ? HUD.partnerR : HUD.partnerL;
-    const B = [HUD.floor, HUD.relics, HUD.round, HUD.sysbtn, side, { x: CPANEL.x, y: 0, w: CPANEL.w, h: CPANEL.y + CPANEL_H }];
+    // 顶栏左段的战斗遗物排（局内 UI 岗 2026-11-22，.rn-bbar[data-ts=runBattleBar]，x 24–约 640、y 8–52）：头顶块要么在 y ≥ 58，要么 x ≥ 700
+    const B = [HUD.floor, HUD.relics, { x: 24, y: 0, w: 676 - 24, h: 52 }, HUD.round, HUD.sysbtn, side, { x: CPANEL.x, y: 0, w: CPANEL.w, h: CPANEL.y + CPANEL_H }];
     const hit = (q) => B.find((b) => q.x < b.x + b.w + G && q.x + q.w > b.x - G && q.y < b.y + b.h + G && q.y + q.h > b.y - G);
     let q = { x: Math.max(4, Math.min(1596 - r.w, r.x)), y: Math.max(4, r.y), w: r.w, h: r.h };
     for (let i = 0; i < 4; i++) {
@@ -1259,6 +1260,11 @@ export function createStage(opts) {
       case EV.VICTORY: case EV.DEFEAT: if (gs && gs.scene === 'battle') gs.setParams({ dim: 0.42 }, { dur: T.t5 * k / 1000 }); return;
       case EV.SOUL_AID: { const a = actorOf(ev.pid); if (a) a.act('cast', { dur: T.m * k }); return; }
       case EV_EXTRA.COMBO_FIRE: return onComboFire(ev, k);
+      case 'guardBreak': case 'dazed': {   // v1.8：合体技击碎星障 / 星锁打断 → 首领踉跄（重受击；特效由 fx 放）
+        const a = ev.eid ? actorOf(ev.eid) : null;
+        if (a) a.act('hit', { dur: T.m * k, heavy: true });
+        return;
+      }
       case EV.BLOCK_RESET:
         // 合体技清掉首领的格挡 = 护盾碎裂：首领踉跄一下（重受击；特效由 fx 的 bossBreak 放）
         if (comboBoss && ev.targets && ev.targets.indexOf(comboBoss) >= 0) { const a = actorOf(comboBoss); if (a) a.act('hit', { dur: T.m * k, heavy: true }); }

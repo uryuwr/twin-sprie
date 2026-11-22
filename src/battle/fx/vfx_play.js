@@ -350,35 +350,72 @@ export function createVfxPlayer(vfx, host) {
     if (vfx.muteAttacks) return 0;
     const T = TIER.rare, by = ev.by && ev.by.length ? ev.by : host.allies();
     const C = ctx({ T, theme: 'duo', src: by[0] || 'p1', ref: ev.target, rnd: makeRng(hashStr('combo' + ev.target)), budget: { g: vfx.group(), cap: Math.round(T.parts * 1.3 * vfx.q.k), lights: 2 } });
-    vfx.cue({ type: 'combo', phase: 'hit', ev, at: C.at, src: C.src, lead: COMBO.fly });
-    MOTIFS.comboCross(C, { dur: COMBO.fly });
+    const kind = ev.comboKind || lastKind || 'duo';   // v1.8：种类用 comboFire 记下的（damage 的 kind 字段是 attack / direct，不是合体技种类）
+    lastKind = null;
+    vfx.cue({ type: 'combo', phase: 'hit', ev, at: C.at, src: C.src, lead: COMBO.fly, kind });
+    if (kind === 'lock') MOTIFS.comboHitLock(C);
+    else if (kind === 'burst') MOTIFS.comboHitBurst(C);
+    else MOTIFS.comboCross(C, { dur: COMBO.fly });
     later(COMBO.fly, () => {
-      vfx.cue({ type: 'combo', phase: 'land', ev, at: C.at, src: C.src, lead: COMBO.fly });
-      MOTIFS.comboBurst(C);
+      vfx.cue({ type: 'combo', phase: 'land', ev, at: C.at, src: C.src, lead: COMBO.fly, kind });
+      if (kind !== 'lock' && kind !== 'burst') MOTIFS.comboBurst(C);
       const pal = vfx.palette, x = C.at.x, y = C.at.y;
-      vfx.impactFrame({ x, y, row: R.star, row2: R.ink, th: 0.74, a: COMBO.impact });
-      vfx.screen({ flash: { x, y, r: 520, k: COMBO.flash, c: mixc(pal.p1, pal.p2, 0.5), dur: COMBO.ms / 1000 }, streak: { x, y, k: COMBO.streak, c: mixc(pal.p1, pal.p2, 0.5), dur: COMBO.ms * 0.8 / 1000 },
+      const cA = kind === 'lock' ? pal.p1 : kind === 'burst' ? pal.fire2 : pal.p1, cB = kind === 'lock' ? pal.star2 : kind === 'burst' ? pal.fire3 : pal.p2;
+      vfx.impactFrame({ x, y, row: kind === 'burst' ? R.fire : R.star, row2: R.ink, th: 0.74, a: COMBO.impact });
+      vfx.screen({ flash: { x, y, r: 520, k: COMBO.flash, c: mixc(cA, cB, 0.5), dur: COMBO.ms / 1000 }, streak: { x, y, k: COMBO.streak, c: mixc(cA, cB, 0.5), dur: COMBO.ms * 0.8 / 1000 },
         dim: { k: COMBO.dim, dur: COMBO.ms / 1000 }, zoom: { x, y, k: COMBO.zoom, dur: COMBO.zoomMs / 1000, hold: 0.32 } });
       vfx.slow(COMBO.slow, COMBO.slowMs / 1000);
       if (host.shake) host.shake(COMBO.shake);
-      C.light(x - 30, y, pal.p1, 1.7, 380, 560);   // 两盏识别色点光：同时照两人和首领
-      C.light(x + 30, y, pal.p2, 1.7, 380, 560);
+      C.light(x - 30, y, cA, 1.7, 380, 560);   // 两盏点光（双星 = 两人识别色；星锁 = 青 + 星辉蓝；焚星 = 橙 + 粉）：同时照两人和首领
+      C.light(x + 30, y, cB, 1.7, 380, 560);
       if (stop > 0) vfx.freeze(stop);
       later(0.26, () => MOTIFS.comboAfter(C));
     });
     return Math.round(COMBO.fly * 1000);
   }
   /** 合体技预兆（comboFire，切入播完之后）：两人武器同时起反应 + 脚下识别色刻环 + 两色星辉往首领汇；记下"合体技进行中"（护盾碎裂认它）。 */
-  let combo = null;
+  let combo = null, lastKind = null, v18 = false;
   function comboTell(ev) {
     combo = { eid: ev.eid, broke: false };
+    lastKind = ev.kind || 'duo';
     if (vfx.muteAttacks) return;
     const by = ev.by && ev.by.length ? ev.by : host.allies();
     const C = ctx({ T: TIER.rare, theme: 'duo', src: by[0] || 'p1', ref: ev.eid, rnd: makeRng(hashStr('comboTell' + ev.eid)), budget: { g: vfx.group(), cap: Math.round(TIER.rare.parts * vfx.q.k), lights: 1 } });
-    vfx.cue({ type: 'combo', phase: 'tell', ev, at: C.at, src: C.src, lead: 0 });
-    MOTIFS.comboTell(C);
+    vfx.cue({ type: 'combo', phase: 'tell', ev, at: C.at, src: C.src, lead: 0, kind: lastKind });
+    if (lastKind === 'lock') MOTIFS.comboTellLock(C);
+    else if (lastKind === 'burst') MOTIFS.comboTellBurst(C);
+    else MOTIFS.comboTell(C);
     if (vfx.rim) { for (const p of by) vfx.rim(p, 1); }
   }
+  /* —— v1.8 首领星障 / 破防 / 失衡（事件名：主数值岗 2026-11-22）—— */
+  function bossCtx(eid, salt, T) { return ctx({ T: T || TIER.rare, theme: 'duo', src: 'p1', ref: eid, rnd: makeRng(hashStr(salt + eid)), budget: { g: vfx.group(), cap: Math.round(TIER.rare.parts * vfx.q.k), lights: 1 } }); }
+  /** guardBreak { eid, kind: duo | lock | burst, vuln, weak, daze }：合体技击碎星障 = 破防那一下。 */
+  function guardBreak(ev) {
+    v18 = true;
+    if (!ev || !ev.eid || vfx.muteAttacks) return;
+    const C = bossCtx(ev.eid, 'guard');
+    vfx.cue({ type: 'break', phase: 'guard', ev, at: C.at, src: C.src, lead: 0, kind: ev.kind });
+    MOTIFS.guardBreak(C, { kind: ev.kind, vuln: !!ev.vuln, weak: !!ev.weak, daze: !!ev.daze });
+    C.light(C.at.x, C.at.y, vfx.palette.foeVoid || vfx.palette.block, 1.4, 320, 400);
+    if (host.shake) host.shake(2);
+    if (combo && combo.eid === ev.eid) combo.broke = true;
+  }
+  /** ward { eid, value, cause: open | form | hold }：星障展开 / 被连星削弱 / 攒着时重聚（外壳的常驻部分由 setUnit 的 ward % 画）。 */
+  function ward(ev) {
+    if (!ev || !ev.eid || vfx.muteAttacks) return;
+    const C = bossCtx(ev.eid, 'ward' + ev.cause, TIER.uncommon);
+    vfx.cue({ type: 'ward', phase: ev.cause || 'open', ev, at: C.at, src: C.src, lead: 0 });
+    if (ev.cause === 'form') MOTIFS.wardChip(C);
+    else MOTIFS.wardUp(C, { small: ev.cause === 'hold' });
+  }
+  /** dazed { eid, move }：首领被星锁打断、本回合失衡。 */
+  function dazed(ev) {
+    if (!ev || !ev.eid || vfx.muteAttacks) return;
+    const C = bossCtx(ev.eid, 'daze', TIER.uncommon);
+    vfx.cue({ type: 'daze', phase: 'daze', ev, at: C.at, src: C.src, lead: 0 });
+    MOTIFS.dazeBurst(C);
+  }
+
   /** 首领破防（合体技清格挡 / 护盾被打穿 / 以后数值岗的破绽事件）：护盾碎裂 → 破绽标记。kind = 'shield'（合体技、完整版）| 'pierce'（普通攻击打穿格挡，小号）| 'expose'（只亮破绽）。 */
   function bossBreak(o) {
     if (!o || !o.eid || vfx.muteAttacks) return;
@@ -506,7 +543,9 @@ export function createVfxPlayer(vfx, host) {
   }
 
   return {
-    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak,
+    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
+    /** 收到过 v1.8 的 guardBreak（之后合体技清格挡不再另放一遍护盾碎裂）。 */
+    get v18() { return v18; },
     /** 合体技进行中（comboFire 之后、合体伤害之前）的首领 id：护盾碎裂只在这段里按完整版放。 */
     comboOn(eid) { return !!(combo && (!eid || combo.eid === eid)); },
     /** 测试 / 自检用：敌人母题上下文（vfx_edges / 小样逐招演）。 */
@@ -517,6 +556,6 @@ export function createVfxPlayer(vfx, host) {
     down: (ev) => simple('down', ev.pid),
     revive: (ev) => simple('revive', ev.pid, ev.by),
     get current() { return cur; },
-    clear() { cur = null; curE = null; combo = null; },
+    clear() { cur = null; curE = null; combo = null; lastKind = null; },
   };
 }

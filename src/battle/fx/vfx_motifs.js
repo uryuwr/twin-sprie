@@ -895,7 +895,8 @@ const PIDROW = (pid) => (pid === 'p2' ? R.p2 : R.p1);
 M.comboTell = (C) => {
   const pids = [C.pid || 'p1', C.mateId || 'p2'], o = { x: 0, y: 0 };
   pids.forEach((pid, i) => {
-    if (i === 0) weaponReact(C, pid, 2); else C.vfx.emit({ delay: 0.06, dur: 0.0001, tick() { weaponReact(C, pid, 2); return false; } });
+    const gun = (pid === C.pid ? C.char : C.mateChar) === 'gunner', ord = gun ? 1 : 2, opt = gun ? { size: 1.3 } : undefined;   // 枪：火更大但不放稀有档的四散火星（会飘到自己脸上）
+    if (i === 0) weaponReact(C, pid, ord, opt); else C.vfx.emit({ delay: 0.06, dur: 0.0001, tick() { weaponReact(C, pid, ord, opt); return false; } });
     if (C.vfx.anchor(pid, 'foot', o)) decal(C, 'sigil', o.x, o.y, 110, { row: PIDROW(pid), life: 0.7, vrot: 2, outline: 0.8, delay: i * 0.06 });
     const t0 = weaponTip(C, pid, { x: 0, y: 0 }), heads = headsBut(C, pid), n = C.n(5);
     for (let k = 0; k < n; k++) {
@@ -965,6 +966,111 @@ M.exposeMark = (C, a) => {
   shp(C, 'sigil', x, y, 64 * C.s, { s1: 26 * C.s, sp: 3, life: 0.7, delay: d, vrot: 2.4, row: R.vuln, outline: 1.2, core: 0, fo: 0.8, tag: 'shape' });
   star(C, x, y, 30, { delay: d + 0.22, row: R.vuln, life: 0.26 });
   star(C, x, y, 36, { delay: d + 0.5, row: R.vuln, life: 0.3 });
+};
+
+/* —— v1.8 三种合体技（comboFire.kind，特效美术 2026-11-22）：duo 双星合击 = 两色交汇大爆发（上面那组）；lock 星锁 = 青蓝星链锁缚（偏露缇亚：1P 青 + 星辉蓝）；
+ *    burst 焚星 = 粉橙火力（偏菲尔：橙黄 + 粉红火，点缀 2P 琥珀）。三种的预兆 / 冲击 / 破防都换形，屏幕级同一档（vfx_play COMBO）。 —— */
+/** 星锁预兆：两人武器起反应 + 三道星链从两人武器甩向首领（链节六角），首领脚下一枚星辉刻环。 */
+M.comboTellLock = (C) => {
+  M.comboTell(C);
+  const pids = [C.pid || 'p1', C.mateId || 'p2'];
+  pids.forEach((pid, i) => {
+    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), heads = headsBut(C, pid);
+    for (let k = 0; k < 2; k++) {
+      const x1 = C.at.x + (k ? 30 : -20) * C.s, y1 = C.at.y + (k ? -30 : 20) * C.s, mx = (t0.x + x1) / 2, my = avoidHeads(heads, t0.x, t0.y, mx, (t0.y + y1) / 2 + (k ? -70 : 50), x1, y1, 7);
+      C.vfx.strip({ segs: 26, life: 0.4, delay: 0.1 + 0.05 * (k + i), row: k ? R.star : R.p1, flags: F.CEL3, heatOff: 0.1, es: 0.45, e1: 1.05, fo: 0.85, tag: 'core', seed: C.rnd(), fam: 'ARC',
+        path: bezPath(t0.x, t0.y, mx, my, x1, y1, { reveal: 0.45, hide0: 0.7 }), width: (t) => 5.5 * C.s * Math.pow(Math.sin(Math.PI * t), 0.6) });
+      for (let j = 1; j <= 3; j++) { const u = j / 4, iu = 1 - u; shp(C, 'hex', iu * iu * t0.x + 2 * iu * u * mx + u * u * x1, iu * iu * t0.y + 2 * iu * u * my + u * u * y1, 6 * C.s, { s1: 9 * C.s, sy: 1.25, sp: 5, life: 0.3, delay: 0.14 + u * 0.12 + 0.05 * (k + i), row: R.star, outline: 1.2, es: 0.5, tag: 'shape' }); }
+    }
+  });
+  decal(C, 'sigil', C.atFoot.x, C.atFoot.y, 150, { row: R.star, life: 0.8, vrot: -1.6, outline: 0.9, delay: 0.1 });
+};
+/** 星锁冲击：三圈星链收紧锁住首领（压扁环带，青 / 星辉蓝交替）+ 链节迸开 + 交叉刃光 + 星芒放射。 */
+M.comboHitLock = (C) => {
+  const x = C.at.x, y = C.at.y;
+  M.comboCross(C, { dur: 0.16 });
+  C.vfx.emit({ delay: 0.16, dur: 0.0001, tick() {
+    shp(C, 'blast', x, y, 40 * C.s, { s1: 100 * C.s, sp: 6, life: 0.4, row: R.ink, flags: F.CEL3, outline: 0, a: 0.3, layer: 'low', tag: 'glow' });
+    for (let i = 0; i < 3; i++) ringStrip(C, x, y + (i - 1) * 34 * C.s, 190 - i * 20, 64, { sy: 0.32, life: 0.5, delay: i * 0.05, W: 7, sp: 2.2, row: i % 2 ? R.star : R.p1 });
+    flash(C, x, y, 90, { cell: 'burst8', row: R.p1, life: 0.24 });
+    shp(C, 'glint', x, y, 20 * C.s, { s1: 70 * C.s, sp: 5, life: 0.34, row: R.star, core: 2.5, outline: 2.4, es: 0.55, tag: 'core' });
+    for (let i = 0; i < C.n(10); i++) { const an = (i / 10) * TAU, v = lerp(240, 480, C.rnd()) * C.s; sp(C, { cell: 'hex', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.7, k: 3, gy: 300, s: 7 * C.s, s1: 5 * C.s, sy: 1.25, life: 0.5, rot: an, vrot: 6, row: R.star, flags: F.CEL3, outline: 1.2, core: 0, es: 0.5, tag: 'spark', seed: C.rnd() }); }
+    shock(C, x, y, 30, 190, { life: 0.44, row: R.p1, dist: 12 });
+    return false;
+  } });
+};
+/** 焚星预兆：两人武器起反应（枪火更旺）+ 首领身周一圈往上窜的粉橙火舌 + 余烬吸入。 */
+M.comboTellBurst = (C) => {
+  M.comboTell(C);
+  const x = C.at.x, y = C.at.y, n = C.n(7);
+  for (let i = 0; i < n; i++) {
+    const an = (i / n) * TAU;
+    shp(C, 'flame' + (i % 2), x + Math.cos(an) * 90 * C.s, y + 30 * C.s + Math.sin(an) * 26 * C.s, 10 * C.s, { s1: 26 * C.s, sp: 3, vy: -90, k: 2, life: 0.42, delay: 0.12 + i * 0.03, row: R.fire, outline: 1.8, es: 0.35, tag: 'shape' });
+  }
+  for (let i = 0; i < C.n(8); i++) { const an = C.rnd() * TAU, d = 120 + C.rnd() * 40; sp(C, { cell: 'ember', x: x + Math.cos(an) * d, y: y + Math.sin(an) * d * 0.7, vx: -Math.cos(an) * d / 0.3, vy: -Math.sin(an) * d * 0.7 / 0.3, life: 0.3, delay: 0.1 + C.rnd() * 0.1, s: 6 * C.s, s1: 3 * C.s, rot: an, row: R.ember, flags: F.CEL3, outline: 0.8, core: 0, fo: 0.8, tag: 'spark', seed: C.rnd() }); }
+};
+/** 焚星冲击：两人武器各打出一串焰尾弹落在首领身上 → 粉橙爆团 + 玫瑰色花瓣 + 火舌圈 + 热浪扭曲（交叉刃光换成焰尾弹）。 */
+M.comboHitBurst = (C) => {
+  const x = C.at.x, y = C.at.y, pids = [C.pid || 'p1', C.mateId || 'p2'];
+  pids.forEach((pid, i) => {
+    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), heads = headsBut(C, pid);
+    for (let k = 0; k < 3; k++) {
+      const x1 = x + (C.rnd() - 0.5) * 60 * C.s, y1 = y + (C.rnd() - 0.5) * 50 * C.s, my = avoidHeads(heads, t0.x, t0.y, (t0.x + x1) / 2, (t0.y + y1) / 2 - 40, x1, y1, 6);
+      travel(C, t0.x, t0.y, x1, y1, 0.14, { delay: k * 0.03 + i * 0.02, bulge: (t0.y + y1) / 2 - my, head: { cell: 'flame0', s: 16, row: R.fire }, trail: { W: 5, row: k % 2 ? R.rose : R.fire } });
+    }
+  });
+  C.vfx.emit({ delay: 0.16, dur: 0.0001, tick() {
+    shp(C, 'blast', x, y, 40 * C.s, { s1: 100 * C.s, sp: 6, life: 0.4, row: R.ink, flags: F.CEL3, outline: 0, a: 0.3, layer: 'low', tag: 'glow' });
+    shp(C, 'blast', x, y, 56 * C.s, { s1: 140 * C.s, sp: 8, life: 0.6, row: R.fire, core: 4, heatOff: -0.12, heatK: 1.15, outline: 3, es: 0.42, rot: C.rnd() * 0.4, tag: 'core' });
+    flash(C, x, y, 96, { cell: 'burst8', row: R.rose, life: 0.24 });
+    for (let i = 0; i < C.n(9); i++) { const an = (i / 9) * TAU + C.rnd() * 0.3, v = lerp(150, 300, C.rnd()) * C.s; sp(C, { cell: 'petal', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.7 - 40, k: 2.5, gy: 70, s: 11 * C.s, s1: 15 * C.s, rot: an + Math.PI / 2, vrot: 5, life: 0.7, row: R.rose, flags: F.CEL3, outline: 1.3, core: 0, es: 0.45, tag: 'shape', seed: C.rnd() }); }
+    const n = C.n(8);
+    for (let i = 0; i < n; i++) { const an = (i / n) * TAU; shp(C, 'flame' + (i % 2), x + Math.cos(an) * 70 * C.s, y + 20 * C.s + Math.sin(an) * 22 * C.s, 12 * C.s, { s1: 28 * C.s, sp: 3, vy: -120, k: 2, life: 0.5, delay: 0.04, row: R.fire, outline: 1.8, es: 0.35, tag: 'shape' }); }
+    shock(C, x, y, 40, 200, { life: 0.42, row: R.fire, dist: 14 });
+    C.vfx.distort({ kind: 'haze', x, y: y - 40 * C.s, r0: 60, r1: 160, strength: 6, life: 0.6 });
+    return false;
+  } });
+};
+/** 星障展开 / 重聚（ward open | hold）：一圈星门紫六角片从四周飞进腰间的星障环 + 一笔环；small = 被连星削弱时的小号（片往外崩掉几片）。 */
+M.wardUp = (C, a) => {
+  const x = C.at.x, y = C.at.y + 14 * C.s, n = C.n(a && a.small ? 4 : 8);
+  for (let i = 0; i < n; i++) {
+    const an = (i / n) * TAU, d = 170 * C.s, ex = x + Math.cos(an) * 98 * C.s, ey = y + Math.sin(an) * 30 * C.s;
+    sp(C, { cell: 'hex', life: 0.42, delay: i * 0.03, s: 15 * C.s, s1: 13 * C.s, sy: 1.3, row: R.foeVoid, flags: F.CEL3, outline: 1.4, core: 0, fi: 0.1, fo: 0.85, tag: 'shape', seed: C.rnd(),
+      path: (u, out) => { const k = 1 - Math.pow(1 - u, 3); out.x = lerp(x + Math.cos(an) * d, ex, k); out.y = lerp(y + Math.sin(an) * d * 0.5 - 60 * C.s, ey, k); } });
+  }
+  ringStrip(C, x, y, 150, 100, { sy: 0.3, life: 0.5, delay: 0.25, W: 6, sp: 2, row: R.foeVoid });
+};
+M.wardChip = (C) => {
+  const x = C.at.x, y = C.at.y + 14 * C.s;
+  shards(C, x - 60 * C.s, y, 5, Math.PI, 1.0, { s: 11, row: R.foeVoid, sp0: 180, sp1: 380, gy: 600, life: 0.5 });
+  flash(C, x - 60 * C.s, y, 40, { cell: 'burstDir', rot: Math.PI, row: R.foeVoid, life: 0.14 });
+};
+/** 破防（guardBreak）：星障外壳碎裂（腰间一圈六角片四散 + 大六角框被吃掉 + 裂纹）→ 按合体技种类加料（星锁 = 链节迸开 + 虚弱尘；焚星 = 火舌 + 易伤裂环；双星 = 两色碎刃）→ 破绽 / 失衡标记。 */
+M.guardBreak = (C, a) => {
+  a = a || {};
+  const x = C.at.x, y = C.at.y + 14 * C.s, face = C.src.x < C.at.x ? -1 : 1;
+  shp(C, 'hex', x + face * 40 * C.s, C.at.y, 56 * C.s, { s1: 112 * C.s, sy: 1.3, sp: 4, life: 0.36, row: R.foeVoid, outline: 2, core: 0, e1: 1.05, es: 0.15, ep: 0.6, tag: 'shape' });
+  for (let i = 0; i < C.n(10); i++) {
+    const an = (i / 10) * TAU, v = lerp(260, 560, C.rnd()) * C.s;
+    sp(C, { cell: 'hex', x: x + Math.cos(an) * 98 * C.s, y: y + Math.sin(an) * 30 * C.s, vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.5 - 120, k: 2, gy: 900, s: 13 * C.s, s1: 9 * C.s, sy: 1.3, rot: an, vrot: (C.rnd() - 0.5) * 14, life: 0.6, row: R.foeVoid, flags: F.CEL3, outline: 1.3, core: 0, es: 0.5, tag: 'spark', seed: C.rnd() });
+  }
+  for (const sg of [-1, 1]) shp(C, 'crack', x + face * 30 * C.s + sg * 12 * C.s, C.at.y + sg * 16 * C.s, 34 * C.s, { s1: 52 * C.s, rot: Math.PI / 2 + sg * 0.5, sp: 5, life: 0.4, row: R.foeVoid, outline: 1.2, es: 0.4, tag: 'shape' });
+  shock(C, x, y, 30, 200, { life: 0.42, row: R.foeVoid, sy: 0.6 });
+  const k = a.kind;
+  if (k === 'lock') { for (let i = 0; i < C.n(8); i++) { const an = C.rnd() * TAU, v = lerp(200, 420, C.rnd()) * C.s; sp(C, { cell: 'hex', x, y: C.at.y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, k: 3, gy: 400, s: 7 * C.s, sy: 1.25, life: 0.45, rot: an, vrot: 8, row: R.star, flags: F.CEL3, outline: 1.1, core: 0, es: 0.5, tag: 'spark', seed: C.rnd() }); } }
+  else if (k === 'burst') { for (let i = 0; i < C.n(6); i++) { const an = (i / 6) * TAU + C.rnd() * 0.4, v = lerp(150, 290, C.rnd()) * C.s; sp(C, { cell: 'flame' + (i % 2), x, y: C.at.y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, k: 3, s: 12 * C.s, s1: 22 * C.s, rot: an + Math.PI / 2, life: 0.34, row: R.fire, flags: F.CEL3, outline: 1.6, core: 0, e1: 1.05, es: 0.35, tag: 'shape', seed: C.rnd() }); } }
+  else { shards(C, x, C.at.y, 5, 0, Math.PI, { s: 12, row: R.p1, sp0: 260, sp1: 520, gy: 300 }); shards(C, x, C.at.y, 5, 0, Math.PI, { s: 12, row: R.p2, sp0: 260, sp1: 520, gy: 300, delay: 0.03 }); }
+  if (a.vuln) { M.exposeMark(C, { delay: 0.3 }); shock(C, C.atFoot.x, C.atFoot.y, 20, 90, { ground: true, life: 0.5, delay: 0.35, row: R.vuln }); }
+  if (a.weak) smoke(C, x, C.at.y - 60 * C.s, 3, { s: 14, row: R.weak, ang: Math.PI / 2, half: 0.5, sp0: 20, sp1: 50, gy: 160, life: 0.6, delay: 0.3 });
+  if (a.daze) M.dazeBurst(C, { delay: 0.32 });
+};
+/** 失衡（dazed / guardBreak.daze）：头顶下方迸出一圈小星芒（之后由常驻附着的三颗绕头小星接上）。 */
+M.dazeBurst = (C, a) => {
+  const d = (a && a.delay) || 0, h = { x: 0, y: 0 };
+  const hy = C.ref && C.vfx.anchor(C.ref, 'head', h) ? h.y + 26 * C.s : C.at.y - 90 * C.s, x = C.at.x;
+  for (let i = 0; i < 6; i++) { const an = (i / 6) * TAU; sp(C, { cell: 'glint', x, y: hy, vx: Math.cos(an) * 160 * C.s, vy: Math.sin(an) * 60 * C.s, k: 4, life: 0.42, delay: d, s: 10 * C.s, s1: 6 * C.s, row: R.moon, flags: F.CEL3, outline: 1.3, core: 1.2, es: 0.5, tag: 'spark', seed: C.rnd() }); }
+  shock(C, x, hy, 12, 60, { life: 0.3, delay: d, row: R.moon, sy: 0.4 });
 };
 
 /** 敌人出手的样式表（按敌人种类键；第一幕全部 + 首领）：claw 爪痕三道 / crush 撞击 + 碎晶 / spore 孢团 / beam 光束 / zap 电刺 / gate 门环星光。没有登记的走 claw。 */
@@ -1040,6 +1146,7 @@ export const MOTIF_GROUP = Object.freeze({
   markFly: '机制', markFall: '机制', markMultiply: '机制', detonate: '机制', echo: '机制', shield: '机制', trapSet: '机制', trapFlip: '机制',
   duo: '双人', duoShield: '双人', duoBurst: '双人', duoMotes: '双人', duoWings: '双人',
   comboTell: '合体技', comboCross: '合体技', comboBurst: '合体技', comboAfter: '合体技', shieldBreak: '首领破防', exposeMark: '首领破防',
+  comboTellLock: '合体技', comboHitLock: '合体技', comboTellBurst: '合体技', comboHitBurst: '合体技', wardUp: '首领破防', wardChip: '首领破防', guardBreak: '首领破防', dazeBurst: '首领破防',
   counterShot: '菲尔', fireWall: '菲尔',
   enemyHit: '敌人', blockedHit: '机制', death: '机制', down: '机制', revive: '机制', statusPop: '机制',
 });

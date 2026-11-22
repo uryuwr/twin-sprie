@@ -9,6 +9,7 @@ const BLOCKERS = [
   ['constPanel', '[data-ts="constPanel"]'], ['combo', '[data-ts="comboBtn"]'], ['round', '.ts-hud-round'], ['switch', '[data-ts="switch"]'],
   ['energy', '[data-ts="energy"]'], ['pile', '[data-ts="pile"]'], ['reveal', '[data-ts="reveal"]'], ['revealStrip', '[data-ts="revealStrip"]'],
   ['binfo', '.rn-binfo'], ['menu', '.rn-bmenu'], ['sys', '.ts-hud-sys'],
+  ['relicBar', '.rn-bbar[data-ts="runBattleBar"]'], ['floor', '.ts-hud-floor'],   // 战斗顶栏遗物排（局内 UI 岗 2026-11-22）；遭遇眉题已 display:none，留着防回潮
 ];
 
 export async function enemyUiAudit(page) {

@@ -333,6 +333,87 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     }
     ok(!bad.length, '⑦ 打后排的招不横穿前排的脸（元素中心 / 条带头尾不进前排头部 ROI）', bad.slice(0, 20));
   }
+  // 合体技 / 首领破防（特效美术 2026-11-22）：预兆 → 冲击（比稀有收尾高一档）→ 余韵；护盾碎裂 + 破绽；出手路径不过别人的脸
+  {
+    const { COMBO } = await import('../vfx_play.js');
+    const R0 = { ...TIER.rare.post };
+    ok(COMBO.flash > R0.flash && COMBO.zoom > R0.zoom && COMBO.slow < R0.slow && COMBO.slowMs > R0.slowMs && COMBO.dim > R0.dim && COMBO.stop > 120 && COMBO.shake >= 3, '⑦ 合体技屏幕级 / 顿帧 / 震屏都比稀有收尾高一档', { COMBO, R0 });
+    const hc = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), foes: () => ['e1'], scale: () => 1 });
+    const pc = createVfxPlayer(v, hc);
+    v.clear();
+    pc.comboTell({ eid: 'e1', by: ['p1', 'p2'] });
+    ok(pc.comboOn('e1'), '⑦ comboFire 之后记下合体技进行中');
+    const sp0 = v.spawned().SHAPE || 0;
+    pc.bossBreak({ eid: 'e1', kind: 'shield' });
+    ok(JSON.stringify(v.spawned()) !== '{}' && v.counts.live > 0, '⑦ 护盾碎裂有特效', v.counts);
+    void sp0;
+    ok(pc.stopFloor({ cause: 'combo', hpLoss: 60 }) === COMBO.stop, '⑦ 合体伤害顿帧下限 = COMBO.stop');
+    const lead = pc.hit({ src: null, target: 'e1', kind: 'direct', cause: 'combo', hit: 1, hits: 1, amount: 60, hpLoss: 60, blocked: 0, by: ['p1', 'p2'] }, COMBO.stop);
+    ok(lead === Math.round(COMBO.fly * 1000), '⑦ 合体伤害返回飞行时长（跳字 / 受击等落点）', lead);
+    ok(!pc.comboOn('e1'), '⑦ 合体伤害之后合体技结束');
+    // 出手 / 预兆路径不进两位玩家的头部 ROI（自己的武器起点除外：起点在自己胸前）
+    const HP1 = POSE.p1.head, HP2 = POSE.p2.head, inRoi = (H, x, y) => x > H[0] - 40 && x < H[0] + 40 && y > H[1] - 45 && y < H[1] + 35;
+    let bad = 0, zk = 1, sl = 1, nan = -1;
+    for (let i = 0; i < 200; i++) {
+      v.step(1 / 60);
+      if (v.screenFx.zk > zk) zk = v.screenFx.zk; if (v.timeScale < sl) sl = v.timeScale;
+      for (const e of v.probe()) { if (e.layer === 0 || e.age < 0.05) continue; if (inRoi(HP1, e.x, e.y) || inRoi(HP2, e.x, e.y)) bad++; }
+      const pk = v.pack(); const b = finite(pk.sp, (pk.nUnder + pk.nLow + pk.nHigh) * v.stride); if (b >= 0 && nan < 0) nan = b;
+    }
+    ok(nan < 0, '⑦ 合体技实例无 NaN');
+    ok(zk >= COMBO.zoom - 0.005 && Math.abs(sl - COMBO.slow) < 1e-6, '⑦ 合体技推镜 / 慢放到位', { zk, sl });
+    ok(bad === 0, '⑦ 合体技（预兆 + 交叉刃光 + 冲击 + 余韵）不压两人的脸', bad);
+    for (let i = 0; i < 120; i++) v.step(1 / 60);
+    ok(!v.busy(), '⑦ 合体技播完不忙', v.counts);
+    pc.bossBreak({ eid: 'e1', kind: 'pierce' });
+    for (let i = 0; i < 120; i++) v.step(1 / 60);
+    ok(!v.busy(), '⑦ 小号碎裂播完不忙');
+  }
+  // v1.8 三种合体技 + 星障 / 破防 / 失衡（事件名：主数值岗 2026-11-22）：每种 预兆 → 破防 → 合体伤害，不压脸、无 NaN、播完不忙、种类之间元素构成不同
+  {
+    const { COMBO } = await import('../vfx_play.js');
+    const HP1 = POSE.p1.head, HP2 = POSE.p2.head, inRoi = (H, x, y) => x > H[0] - 40 && x < H[0] + 40 && y > H[1] - 45 && y < H[1] + 35;
+    const sig = {};
+    for (const kind of ['duo', 'lock', 'burst']) {
+      const hk = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), foes: () => ['e1'], scale: () => 1 });
+      const pk = createVfxPlayer(v, hk);
+      v.clear();
+      const s0 = v.spawned();
+      pk.comboTell({ eid: 'e1', by: ['p1', 'p2'], kind, kindName: kind });
+      for (let i = 0; i < 20; i++) v.step(1 / 60);
+      pk.ward({ eid: 'e1', value: 40, cause: 'form' });
+      pk.guardBreak({ eid: 'e1', kind, vuln: kind === 'burst', weak: kind === 'lock', daze: kind === 'lock' });
+      ok(pk.v18, '⑦ 收到 guardBreak 后不再用清格挡判破防（' + kind + '）');
+      let hitKind = null; const offC = v.onCue((c) => { if (c.type === 'combo' && c.phase === 'hit') hitKind = c.kind; });
+      const lead = pk.hit({ src: null, target: 'e1', kind: 'direct', cause: 'combo', hit: 1, hits: 1, amount: 60, hpLoss: 60, blocked: 0, by: ['p1', 'p2'] }, COMBO.stop);
+      offC();
+      ok(hitKind === kind, '⑦ 合体伤害按 comboFire 的种类演（damage 的 kind 字段是 direct，不能拿来当种类）', { hitKind, kind });
+      ok(lead === Math.round(COMBO.fly * 1000), '⑦ 合体伤害飞行时长（' + kind + '）', lead);
+      let bad = 0, nan = -1;
+      for (let i = 0; i < 300; i++) {
+        v.step(1 / 60);
+        for (const e of v.probe()) { if (e.layer === 0 || e.age < 0.05) continue; if (inRoi(HP1, e.x, e.y) || inRoi(HP2, e.x, e.y)) bad++; }
+        const pkd = v.pack(); const b = finite(pkd.sp, (pkd.nUnder + pkd.nLow + pkd.nHigh) * v.stride); if (b >= 0 && nan < 0) nan = b;
+      }
+      const s1 = v.spawned(), d = {}; for (const k in s1) if (s1[k] - (s0[k] || 0)) d[k] = s1[k] - (s0[k] || 0);
+      sig[kind] = JSON.stringify(d);
+      ok(nan < 0, '⑦ 合体技（' + kind + '）无 NaN');
+      ok(bad === 0, '⑦ 合体技（' + kind + '）不压两人的脸', bad);
+      ok(!v.busy(), '⑦ 合体技（' + kind + '）播完不忙', v.counts);
+    }
+    ok(sig.duo !== sig.lock && sig.lock !== sig.burst && sig.duo !== sig.burst, '⑦ 三种合体技的元素构成各不相同', sig);
+    // 星障 open / hold、失衡；常驻外壳片数随星障 % 走，失衡三颗小星
+    const hw = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), foes: () => ['e1'], scale: () => 1 }), pw = createVfxPlayer(v, hw);
+    v.clear(); v.clearUnits();
+    pw.ward({ eid: 'e1', value: 100, cause: 'open' }); pw.ward({ eid: 'e1', value: 60, cause: 'hold' }); pw.dazed({ eid: 'e1', move: 'beam' });
+    for (let i = 0; i < 90; i++) v.step(1 / 60);
+    ok(!v.busy(), '⑦ 星障展开 / 重聚 / 失衡播完不忙');
+    const cnt = (st) => { v.setUnit('e1', st); v.step(1 / 60); const q = v.pack(); return q.nUnder + q.nLow + q.nHigh; };
+    const n0 = cnt({ ward: 0 }), n50 = cnt({ ward: 50 }), n100 = cnt({ ward: 100 }), nd = cnt({ ward: 0, dazed: 1 });
+    ok(n100 - n0 === 8 && n50 - n0 === 4 && nd - n0 === 3, '⑦ 星障外壳 8 片 × 星障 %、失衡 3 颗小星（常驻附着）', { n0, n50, n100, nd });
+    ok(!v.busy(), '⑦ 星障 / 失衡常驻附着不让 busy() 变 true');
+    v.clearUnits();
+  }
   // 导演时钟
   const w = createVfx({ prepare: false });
   const seen = []; const off = w.onWarp((x) => seen.push(Object.assign({}, x)));

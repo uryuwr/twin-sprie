@@ -254,12 +254,13 @@ export function createVfx(o) {
   function setUnit(ref, st) {
     if (!st) { const had = units.delete(ref); return had; }
     let u = units.get(ref);
-    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997 }; units.set(ref, u); }
+    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ward: 0, dazed: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997 }; units.set(ref, u); }
     u.temp = false;
     const burn = st.burn | 0, p1 = st.p1 | 0, p2 = st.p2 | 0, vuln = st.vuln | 0, weak = st.weak | 0, block = st.block | 0;
-    if (u.burn === burn && u.p1 === p1 && u.p2 === p2 && u.vuln === vuln && u.weak === weak && u.block === block) return false;
+    const ward = Math.max(0, Math.min(100, +st.ward || 0)), dazed = st.dazed ? 1 : 0;   // v1.8 首领星障（%）/ 失衡（特效美术 2026-11-22）
+    if (u.burn === burn && u.p1 === p1 && u.p2 === p2 && u.vuln === vuln && u.weak === weak && u.block === block && u.ward === ward && u.dazed === dazed) return false;
     if (burn > u.burn) u.ignite = 1;
-    u.burn = burn; u.p1 = p1; u.p2 = p2; u.vuln = vuln; u.weak = weak; u.block = block;
+    u.burn = burn; u.p1 = p1; u.p2 = p2; u.vuln = vuln; u.weak = weak; u.block = block; u.ward = ward; u.dazed = dazed;
     return true;
   }
   function clearUnits() { units.clear(); }
@@ -270,7 +271,7 @@ export function createVfx(o) {
   function rim(ref, k) {
     if (!ref) return;
     let u = units.get(ref);
-    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997, temp: true }; units.set(ref, u); }
+    if (!u) { u = { burn: 0, p1: 0, p2: 0, vuln: 0, weak: 0, block: 0, ward: 0, dazed: 0, ignite: 0, rim: 0, seed: hashStr(String(ref)) % 997, temp: true }; units.set(ref, u); }
     u.rim = Math.max(u.rim, k == null ? 1 : k); rimLive++;
   }
   function unitFx(ref) {
@@ -439,6 +440,25 @@ export function createVfx(o) {
             const ph = (t * (0.7 + 0.13 * j) + j * 0.37 + u.seed * 0.013) % 1, sw = Math.sin(t * 2.1 + j * 1.9);
             J.cell = CELL_OF.ember; J.x = cx + (((j * 37 + u.seed) % 9) - 4) * 9 * s + sw * 6 * s; J.y = cy + 20 * s - ph * 120 * s; J.sx = J.sy = (4.2 + 2.4 * (1 - ph)) * s; J.rot = t * 3 + j;
             J.row = J.row2 = R.ember; J.flags = F.CEL3; J.a = Math.sin(Math.PI * ph) * qs; J.outline = 0.8; J.core = 0; J.add = 0.15; J.t = t; J.seed = j * 0.21;
+            pushJ();
+          }
+        }
+        if (u.ward > 0) {
+          // 星障外壳（v1.8）：腰间一圈压扁的星门紫六角片绕着转，片数 = 星障 %（满 8 片），后半圈淡；只在身体中段，不盖头顶的意图牌 / 星位盘
+          const n = Math.max(1, Math.round(8 * u.ward / 100)), RX = 98 * s, RY = 30 * s;
+          for (let j = 0; j < n; j++) {
+            const an = t * 0.5 + (j / 8) * TAU + u.seed, ex = Math.cos(an), ey = Math.sin(an), back = ey < 0 ? 0.35 : 0.8;
+            J.cell = CELL_OF.hex; J.x = cx + ex * RX; J.y = cy + 14 * s + ey * RY; J.sx = 13 * s; J.sy = 17 * s; J.rot = 0;
+            J.row = J.row2 = R.foeVoid; J.flags = F.CEL3; J.a = back * (0.85 + 0.15 * Math.sin(t * 2 + j)) * qs; J.outline = 1.3; J.core = 0; J.add = 0.08; J.t = t; J.seed = (j * 0.17) % 1;
+            pushJ();
+          }
+        }
+        if (u.dazed > 0) {
+          // 失衡（v1.8）：头顶下方一圈三颗小星芒打转（经典"眼冒金星"，不用金色，用月白）
+          for (let j = 0; j < 3; j++) {
+            const an = t * 3.2 + (j / 3) * TAU;
+            J.cell = CELL_OF.glint; J.x = cx + Math.cos(an) * 34 * s; J.y = hy + 26 * s + Math.sin(an) * 9 * s; J.sx = J.sy = 11 * s; J.rot = t * 2;
+            J.row = J.row2 = R.moon; J.flags = F.CEL3; J.a = (Math.sin(an) < 0 ? 0.55 : 1) * qs; J.outline = 1.4; J.core = 1.2; J.add = 0; J.t = t; J.seed = j * 0.3;
             pushJ();
           }
         }

@@ -48,7 +48,8 @@ export function createCutinView(opts) {
     if (colors) return colors;
     const cs = win && win.getComputedStyle && doc ? win.getComputedStyle(doc.documentElement) : null;
     const v = (n, d) => { const x = cs ? String(cs.getPropertyValue(n) || '').trim() : ''; return /^#[0-9a-f]{6}$/i.test(x) ? x : d; };
-    colors = { p1: v('--c-p1', '#7fe0f0'), p2: v('--c-p2', '#f0b45a'), danger: v('--danger', '#ff6b6b'), gold: v('--gold-bright', '#e7c97f'), tint: {} };
+    colors = { p1: v('--c-p1', '#7fe0f0'), p2: v('--c-p2', '#f0b45a'), danger: v('--danger', '#ff6b6b'), gold: v('--gold-bright', '#e7c97f'), tint: {},
+      star: v('--fx-star-glow', '#a6e4ff'), starDeep: v('--fx-star-deep', '#3f9de6'), fire2: v('--fx-fireB-2', '#ff9b3a'), fire3: v('--fx-fireB-3', '#ff5f8a') };   // v1.8 合体技种类的交汇配色（星锁 / 焚星）
     for (const k in CHAR_TINT) colors.tint[k] = CHAR_TINT[k].map((n, i) => v(n, ['#fff6e4', '#e7c97f', '#d6ccaa'][i]));
     colors.tint.nova = [PALETTE.global.core, colors.gold, PALETTE.global.gold];
     return colors;
@@ -127,7 +128,9 @@ export function createCutinView(opts) {
     }
     if (d.kind === 'combo') {
       const L = vm.local === 'p2' ? 'p2' : 'p1', R = L === 'p1' ? 'p2' : 'p1';   // 本机在左（两人同时按下，没有"出牌人"）
-      return run({ kind: 'combo', seed: seedOf(ev), kicker: '合 体 技', title: ev.name || '合体技', sub: nameOf(L) + ' × ' + nameOf(R), colorA: C[L], colorB: C[R], a: sideFor(L), b: sideFor(R) }, vm, t0);
+      // v1.8：comboFire 带 kind（duo 双星合击 / lock 星锁 / burst 焚星）与 kindName；交汇的冲击星 / 月牙刃按种类换色（面板仍是两人识别色）
+      const kc = ev.kind === 'lock' ? [C.star, C.starDeep] : ev.kind === 'burst' ? [C.fire2, C.fire3] : [C[L], C[R]];
+      return run({ kind: 'combo', seed: seedOf(ev), kicker: '合 体 技', title: ev.kindName || ev.name || '合体技', sub: nameOf(L) + ' × ' + nameOf(R), colorA: C[L], colorB: C[R], meetA: kc[0], meetB: kc[1], a: sideFor(L), b: sideFor(R) }, vm, t0);
     }
     const card = ctx.data.CARDS[ev.id] || {};
     if (d.kind === 'duo' || d.kind === 'duoShort') {
