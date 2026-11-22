@@ -183,10 +183,16 @@ eq(names({ type: EV.DAMAGE, target: 'e1', hpLoss: 3, blocked: 0, block: 0, kind:
 }
 eq(names({ type: EV.MARK, target: 'e1', color: 'p1', delta: -1, value: 1, cause: 'decay' }), [], '星痕衰减不响');
 t = 1000;
-eq(run({ type: EV.DETONATE, by: 'p2', target: 'e1', color: 'p1', layers: 2 }).map((x) => [x[0], x[1].at]), [['bt.detonate', DET_GATHER]], '引爆：冲击对到收束后的炸开');
+eq(run({ type: EV.DETONATE, by: 'p2', target: 'e1', color: 'p1', layers: 2 }).map((x) => [x[0], x[1].at]), [['bt.detonate', DET_GATHER], ['bt.duoBurst', DET_GATHER]], '引爆（配合引爆：引爆搭档的星痕）：冲击对到收束后的炸开 + 两色合鸣层');
 t = 1200;
 const det = run({ type: EV.DAMAGE, target: 'e1', hpLoss: 20, blocked: 0, block: 0 });
 eq(det.map((x) => x[0]), ['bt.hitLight'], '引爆后的伤害只给轻声');
+// 引爆两套（v1.8，director.DET）：自爆 = 引爆声压低、无合鸣层、随后受击照常轻声；配合引爆之后玩家出手那段 = 重击声
+{ const sd = run({ type: EV.DETONATE, by: 'p1', target: 'e1', color: 'p1', layers: 2 });
+  ok(sd.length === 1 && sd[0][0] === 'bt.detonate' && sd[0][1].gain < 1, '自爆：单层引爆声、压低', sd);
+  eq(run({ type: EV.DAMAGE, src: 'p1', target: 'e1', hpLoss: 20, blocked: 0, block: 0, kind: 'direct' }).map((x) => x[0]), ['bt.hitLight'], '自爆之后的伤害给轻声');
+  run({ type: EV.DETONATE, by: 'p2', target: 'e1', color: 'p1', layers: 2, source: 'partner' });
+  eq(run({ type: EV.DAMAGE, src: 'p2', target: 'e1', hpLoss: 20, blocked: 0, block: 0, kind: 'direct' }).map((x) => x[0]), ['bt.hitHeavy'], '配合引爆之后玩家出手那段给重击声'); }
 eq(det[0][1].gain, 0.5, '引爆后的轻声减半');
 t = 5000;
 eq(names({ type: EV.STATUS, target: 'e1', key: 'weak', delta: 1, value: 1 }), ['bt.debuff'], '减益');

@@ -517,6 +517,26 @@ await (async () => {
     check(!fx.active().loop && env.rafs.size === 0, 'index：续上后照常播完即停');
   }
 
+  // 引爆两套（v1.8，director.DET）：配合引爆之后那段 = 大号跳字 × 1.2 + 顿帧 / 命中档下限 3 档（stage 经 services 读）；自爆之后 = 小号跳字、浮签小号；只算紧跟引爆的那一段
+  {
+    env.advance(2500); await flushMicro();
+    const runEv = async (ev) => { const p = fx.play(ev, vm); let d = false; p.then(() => { d = true; }); let g = 0; while (!d && g < 3000) { env.advance(1); g++; if (g % 8 === 0) await flushMicro(); } };
+    const dmg = (src) => ({ type: EV.DAMAGE, src, target: 'e1', amount: 9, blocked: 0, hpLoss: 9, hp: 20, block: 0, hit: 1, hits: 1, kind: 'attack' });
+    const numOf = (re) => layer.children.filter((c) => /ts-fx-num/.test(c.className) && re.test(c.className)).length;
+    const sv = ctx.services;
+    await runEv({ type: EV.DETONATE, by: 'p2', target: 'e1', color: 'p1', layers: 3 });
+    check(sv.vfxTierMin(dmg('p2')) === 3 && sv.vfxStopMin(dmg('p2')) >= 120 && sv.vfxTierMin(dmg('p1')) === 0, 'index：配合引爆之后那段伤害命中档 / 顿帧下限 3 档（只认同一出手者）', [sv.vfxTierMin(dmg('p2')), sv.vfxStopMin(dmg('p2'))]);
+    await runEv(dmg('p2'));
+    check(numOf(/is-det-co/) === 1 && sv.vfxTierMin(dmg('p2')) === 0, 'index：配合引爆之后跳字大号（is-det-co），用掉就清', numOf(/is-det-co/));
+    env.advance(2500); await flushMicro();
+    await runEv({ type: EV.DETONATE, by: 'p1', target: 'e1', color: 'p1', layers: 2 });
+    check(layer.children.some((c) => /is-label/.test(c.className) && /is-small/.test(c.className) && /ts-p1/.test(c.className)), 'index：自爆的"引爆 ×N"浮签用小号');
+    check(sv.vfxTierMin(dmg('p1')) === 0 && sv.vfxStopMin(dmg('p1')) === 0, 'index：自爆之后不抬命中档');
+    await runEv(dmg('p1'));
+    check(numOf(/is-det-self/) === 1, 'index：自爆之后跳字小号（is-det-self）');
+    env.advance(2500); await flushMicro();
+  }
+
   // fx 慢放 4 倍：节拍 ×4，在播的动画跟着变慢
   {
     fx.setSlowmo(4);

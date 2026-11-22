@@ -414,6 +414,25 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     ok(!v.busy(), '⑦ 星障 / 失衡常驻附着不让 busy() 变 true');
     v.clearUnits();
   }
+  // 引爆两套（v1.8，director.DET）：配合引爆（引爆搭档的星痕）= 两色、元素多；自爆（引爆自己的星痕）= 单色、小一圈；cue 带 side；配合引爆之后那段伤害落点加两色十字星芒
+  {
+    const hd = makeHost({ anchor: (r, p, o) => v.anchor(r, p, o), foes: () => ['e1'], scale: () => 1 }), pd = createVfxPlayer(v, hd);
+    const total = (o) => Object.values(o).reduce((a, b) => a + b, 0), sides = [];
+    const off = v.onCue((c) => { if (c.type === 'det') sides.push(c.side); });
+    const one = (fn) => { v.clear(); const s0 = total(v.spawned()); fn(); for (let i = 0; i < 60; i++) v.step(1 / 60); return total(v.spawned()) - s0; };
+    const nCo = one(() => pd.detonate({ by: 'p2', target: 'e1', color: 'p1', layers: 3 }));
+    const nSelf = one(() => pd.detonate({ by: 'p1', target: 'e1', color: 'p1', layers: 3 }));
+    const nSrc = one(() => pd.detonate({ by: 'p1', target: 'e1', color: 'p1', layers: 3, source: 'self' }));
+    const nCo6 = one(() => pd.detonate({ by: 'p1', target: 'e1', color: 'p2', layers: 6, partner: true }));
+    ok(sides.join() === 'coop,self,self,coop', '⑦ 引爆来源：按 source / partner / 星痕颜色认出配合引爆与自爆', sides);
+    ok(nCo >= nSelf * 1.6 && nSrc === nSelf && nCo6 > nCo, '⑦ 配合引爆的元素明显多于自爆（两色两层）', { nCo, nSelf, nSrc, nCo6 });
+    const hCo = one(() => pd.detHit({ src: 'p2', target: 'e1', hpLoss: 9, hit: 1 }, 'coop', 80));
+    const hSelf = one(() => pd.detHit({ src: 'p1', target: 'e1', hpLoss: 9, hit: 1 }, 'self', 80));
+    ok(hCo >= 3 && hSelf === 0, '⑦ 配合引爆之后那段伤害落点加两色十字星芒，自爆之后不加', { hCo, hSelf });
+    off();
+    for (let i = 0; i < 60; i++) v.step(1 / 60);
+    ok(!v.busy(), '⑦ 引爆两套播完不忙');
+  }
   // 导演时钟
   const w = createVfx({ prepare: false });
   const seen = []; const off = w.onWarp((x) => seen.push(Object.assign({}, x)));

@@ -15,7 +15,7 @@
  * 路由 createRouter 是纯逻辑（不碰 DOM / Web Audio），node 单测直接测（src/audio/test/audio.test.mjs）。 */
 import { EV, UI } from '../battle/contracts.js';
 import { EV_EXTRA, CHARACTERS, ENCOUNTERS, ENEMIES } from '../core/index.js';
-import { hitTier } from '../battle/director.js';
+import { hitTier, detSide } from '../battle/director.js';
 import { cardSfx, isLastHit, DET_GATHER, MARK_LAND, SHIELD_MATE } from './card_sfx.js';
 import { enemySfx } from './enemy_sfx.js';   // 精英 / 首领出招：由敌人特效配方推出的音效配方（特效美术 2026-11-21）
 
@@ -43,6 +43,7 @@ export function createRouter(o) {
   const now = o.now || (() => performance.now());
   let turnStart = false, lastDet = -1e9, lastPlayUid = null, litN = 0, unlocked = false;
   let cur = null;                  // 当前正在结算的牌 { uid, pid, id, cs, hitN, aoeDone, finalDone }
+  let detSideNow = null;          // 最近一次引爆是哪一套（self | coop）
   let comboKind = null, guardSeen = false;   // v1.8 合体技种类；收到过 guardBreak 就不再用清格挡判护盾碎裂
   let comboOn = null;              // 合体技进行中的首领 id（comboFire → 合体伤害）：清格挡 = 护盾碎裂（特效美术 2026-11-22）
   let foe = null;                  // 正在出手的精英 / 首领 { eid, fs, aoeDone, ultDone, lastHit }（enemy_sfx.js）
@@ -135,11 +136,13 @@ export function createRouter(o) {
         } else if (ev.cause === 'echo' && ev.delta > 0 && !ev.lethal) P('bt.mote', { pan: 0, gain: 0.8, at: 0.05 }, 'echo');
           break;
         case EV.DETONATE: {
-          lastDet = now();
-          P('bt.detonate', { pan: 0.3, at: DET_GATHER });
+          // 两套引爆（director.DET，特效美术 2026-11-22）：配合引爆 = 引爆声 + 两色合鸣层（bt.duoBurst），随后那段受击走重击；自爆 = 引爆声压低、无合鸣层
+          lastDet = now(); detSideNow = detSide(ev);
+          const co = detSideNow === 'coop';
+          P('bt.detonate', co ? { pan: 0.3, at: DET_GATHER } : { pan: 0.3, at: DET_GATHER, gain: 0.7, pitch: 1.12 });
           const own = cur && cur.pid === ev.by ? cur : null;
-          if (own && own.cs.det === 'flame') P('bt.flameHit', { pan: 0.3, at: DET_GATHER, gain: 0.8 }, 'detStyle');
-          else if (own && own.cs.det === 'cross') P('bt.duoBurst', { pan: 0.3, at: DET_GATHER, gain: 0.7 }, 'detStyle');
+          if (own && own.cs.det === 'flame') P('bt.flameHit', { pan: 0.3, at: DET_GATHER, gain: co ? 0.8 : 0.6 }, 'detStyle');
+          else if (co) P('bt.duoBurst', { pan: 0.3, at: DET_GATHER, gain: own && own.cs.det === 'cross' ? 0.7 : 0.5 }, 'detStyle');
           break;
         }
         case EV.TRAP_SET: P('bt.trapSet'); break;
@@ -255,7 +258,8 @@ export function createRouter(o) {
     if (ev.blocked > 0 && ev.block === 0) P('bt.blockBreak', { pan, at: land });
     const bg = hasHitSfx ? 0.65 : 1;
     if (ev.hpLoss > 0) {
-      if (now() - lastDet < 450) P('bt.hitLight', { gain: 0.5, pan, at: land }, 'body');   // 引爆声里已经有冲击
+      if (now() - lastDet < 450 && detSideNow === 'coop' && isPid(ev.src)) { detSideNow = null; P('bt.hitHeavy', { pan, at: land, gain: 0.8 * bg }, 'body'); }   // 配合引爆之后那段：命中档至少 3 档
+      else if (now() - lastDet < 450) P('bt.hitLight', { gain: 0.5, pan, at: land }, 'body');   // 引爆声里已经有冲击
       else if (tier >= 2) P('bt.hitHeavy', { pan, at: land, gain: (tier === 2 ? 0.8 : 1) * bg }, 'body');
       else P('bt.hitLight', { pan, at: land, gain: bg }, 'body');
     } else if (ev.blocked > 0 && ev.block > 0) P('bt.hitLight', { gain: 0.45, pan, pitch: 1.15, at: land }, 'body');   // 被格挡吃掉

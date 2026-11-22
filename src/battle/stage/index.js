@@ -26,7 +26,7 @@ import { readTokens, cardFx } from '../shared.js';
 import { EV_EXTRA, familyOf, ENEMIES } from '../../core/index.js';
 import { hEl, sEl, makeWriter, anim, wait, r1 } from './dom.js';
 import { formation, ENEMY_LOOK, lookOf } from './formation.js';
-import { hitTier, stopOf, HIT, DETONATE_TIER } from '../director.js';
+import { hitTier, stopOf, HIT, DETONATE_TIER, DET, detSide } from '../director.js';
 import { bindInspect, registerInspector, registerLocator } from '../inspect.js';
 import { wireWorld, intentIconKey, statusIconKey, iconLw, ICON_COL, registerWorldHandler, createWorldPointer } from '../world_view.js';
 import { createIntentLines, parsePath, ENEMY_GLYPH } from './intent_lines.js';
@@ -1249,10 +1249,17 @@ export function createStage(opts) {
         if (ev.cause !== 'decay' && !ev.lethal) pulseMarks(ev.target, k, false);
         if (gs && (ev.cause === 'card' || ev.cause === 'soul') && ev.delta > 0) pulseLight(ev.target, 'chest', { color: gs.colors[ev.color] || gs.colors.hit, k: 0.5, r: 170, dur: 220 });
         return;
-      case EV.DETONATE:
-        flashLink(k); pulseMarks(ev.target, k, true);
-        if (gs) { const H = HIT[DETONATE_TIER]; pulseLight(ev.target, 'chest', { color: gs.colors[ev.color] || gs.colors.hit, k: H.light.k * 1.45, r: H.light.r + 70, dur: H.light.dur }); }
+      case EV.DETONATE: {
+        // 两套引爆（director.DET）：配合引爆 = 星光连线亮 + 两盏星痕色点光（被引爆的 + 引爆者）；自爆 = 连线不亮、一盏小点光
+        const side = detSide(ev), H = HIT[DETONATE_TIER];
+        if (side === 'coop') flashLink(k);
+        pulseMarks(ev.target, k, side === 'coop');
+        if (gs) {
+          pulseLight(ev.target, 'chest', { color: gs.colors[ev.color] || gs.colors.hit, k: H.light.k * DET[side].light, r: H.light.r + (side === 'coop' ? 70 : 0), dur: H.light.dur });
+          if (side === 'coop' && gs.colors[ev.by]) pulseLight(ev.target, 'chest', { color: gs.colors[ev.by], k: H.light.k * 0.9, r: H.light.r + 110, dur: H.light.dur + 80 });
+        }
         return;
+      }
       case EV.TRAP_SET: afterUpdate(() => popTrap(ev.owner + '#t' + ev.slot, k)); return;
       case EV.TRAP_FLIP: return flipTrap(ev, k);
       case EV.INTENT: introIntent(ev, k); return;
@@ -1348,9 +1355,10 @@ export function createStage(opts) {
   let fxLeadMsg = null, dmgGen = 0;
   function rangedSrc(ref) { const a = ref ? actorOf(ref) : null; return !!(a && a.ranged); }
   function onDamage(ev, k) {
-    const mh = maxHpOf(ev.target), tier = hitTier(ev, mh);
+    const sv = ctx && ctx.services, mh = maxHpOf(ev.target), t0 = hitTier(ev, mh);
+    const tier = t0 ? Math.max(t0, sv && sv.vfxTierMin ? sv.vfxTierMin(ev) | 0 : 0) : 0;   // 配合引爆之后那段伤害至少 3 档（fx 注册 services.vfxTierMin）
     // 稀有卡收尾段的顿帧下限（特效规范 §2.2：稀有 = 更强的顿帧档；fx 注册 services.vfxStopMin，VFX 岗 2026-11-21）
-    const sv = ctx && ctx.services, stop = Math.max(stopOf(ev, mh), sv && sv.vfxStopMin ? sv.vfxStopMin(ev) | 0 : 0);
+    const stop = Math.max(stopOf(ev, mh), sv && sv.vfxStopMin ? sv.vfxStopMin(ev) | 0 : 0);
     const land = () => {
       lightOnDamage(ev, tier, stop);
       if (stop && cast && cast.freeze) cast.freeze(stop * k);

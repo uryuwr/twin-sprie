@@ -21,7 +21,7 @@ import { readTokens, isTrapRef } from '../shared.js';
 import { createScheduler, RESOLVED } from './clock.js';
 import { createParticles, PRESET } from './particles.js';
 import { createDomFx, shakeFrames } from './dom.js';
-import { stopOf, DETONATE_TIER } from '../director.js';
+import { stopOf, DET, detSide, detHitOf } from '../director.js';
 import { createVfxPlayer } from './vfx_play.js';
 import { createCutinGate } from '../cutin_gate.js';   // 出牌那一刻的特效等切入播完（同 stage 的出招，特效美术 2026-11-22）
 import { worldOf, easeOf } from '../world_view.js';
@@ -343,12 +343,12 @@ export function createFx(opts) {
   /* ---------- 各事件的演出（返回基准节拍 ms；与 timing.beatOf 一一对应） ---------- */
 
   /** 命中落点：冲击光、火花、格挡盾闪与格挡数、伤害数、震屏。 */
-  function land(ev, x, y, s, heavy, lv, kind, vm) {
+  function land(ev, x, y, s, heavy, lv, kind, vm, det) {
     const blocked = ev.blocked | 0, loss = ev.hpLoss | 0;
     // 导演 · 命中拍：震屏、冲击光与顿帧同一刻起；数字等顿帧结束才弹（规范 §6.1）
     const stop = stopOf(ev, maxHpOf(vm.state, ev.target));
     numOffset(ev.hit || 1, O);
-    const stopN = Math.max(stop, player ? player.stopFloor(ev) : 0);   // 稀有卡收尾段的顿帧下限（同 stage）
+    const stopN = Math.max(stop, player ? player.stopFloor(ev) : 0, detStop(det, ev));   // 稀有卡收尾段 / 配合引爆的顿帧下限（同 stage）
     if (loss > 0 && !player) {
       dom.impact(x, y, (kind === 'thorns' || kind === 'direct' ? 0.5 : heavy ? 0.95 : 0.72) * s, 0);
       parts.burst(x, y, heavy ? 10 : 6, PRESET.spark, dotOf('hit'), kd, s);
@@ -359,8 +359,19 @@ export function createFx(opts) {
       if (!player) dom.shield(x + faceOf(ev.target, vm) * 62 * s, y, s, 0);
       dom.num(x - 58 * s, y + 20 * s + stackY('block:' + ev.target, stopN) * 2, String(blocked), blockWord, 'is-block', false, stopN);
     }
-    if (loss > 0) dom.num(x + (O.x + 62) * s, y + O.y * s, String(loss), '', isPid(ev.target) ? 'is-hurt' : '', heavy && loss >= blocked, stopN);
+    // 引爆之后那段：配合引爆 = 大号 × 1.2（必大号）、自爆 = 0.8 且不用大号（director.DET）
+    const dc = det === 'coop' ? ' is-det-co' : det === 'self' ? ' is-det-self' : '';
+    const big = det ? DET[det].big : heavy && loss >= blocked;
+    if (loss > 0) dom.num(x + (O.x + 62) * s, y + O.y * s, String(loss), '', (isPid(ev.target) ? 'is-hurt' : '') + dc, big, stopN);
+    if (det === 'coop' && loss > 0) lv = Math.max(lv | 0, HIT[DET.coop.hit].shake);
     if (lv) doShake(lv);
+  }
+  /* —— 引爆两套（v1.8，特效美术 2026-11-22）：引爆时记下 { by, target, side }，紧跟的那段伤害（同一出手者打同一目标）按这一套放跳字 / 命中档；
+   *     stage 在 fx 之前处理同一条 damage，经 services.vfxStopMin / vfxTierMin 读同一份（不消耗），fx 的 DAMAGE 处理完才消耗。 —— */
+  let detPend = null;
+  function detStop(side, ev) {
+    if (side !== 'coop' || !((ev.hpLoss | 0) > 0)) return 0;
+    return HIT[DET.coop.hit].stop;
   }
 
   const HANDLERS = {};
@@ -408,7 +419,7 @@ export function createFx(opts) {
   };
 
   HANDLERS[EV.CARD_MOVE] = (ev) => {
-    if (ev.uid === cur.uid) { cur.uid = null; cur.pid = null; cur.fx = 'slash'; cur.beamTo = null; }
+    if (ev.uid === cur.uid) { cur.uid = null; cur.pid = null; cur.fx = 'slash'; cur.beamTo = null; detPend = null; }
     if (player) player.cardEnd(ev.uid);
     return 0;
   };
@@ -427,30 +438,33 @@ export function createFx(opts) {
     const fxk = cur.pid != null && cur.pid === ev.src ? cur.fx : null;
     const kind = damageKind(ev, fxk);
     const t = anchorOf(ev.target, 'chest', vm);
+    const det = detHitOf(ev, detPend);
+    if (det) detPend = null;   // 只算紧跟引爆的那一段（多段攻击的后几段照常）
     if (t) {
       const s = scaleOf(ev.target, vm), mh = maxHpOf(vm.state, ev.target);
       const heavy = isHeavy(ev, mh), lv = shakeLevel(ev, mh);
       const tx = t.x, ty = t.y;
       if (player) {
         // GPU 路径：武器 / 弹道 / 命中 / 收尾全按配方演；跳字等弹道落点（lead）+ 顿帧
-        const stop = Math.max(stopOf(ev, mh), player.stopFloor(ev));
+        const stop = Math.max(stopOf(ev, mh), player.stopFloor(ev), detStop(det, ev));
         const lead = player.hit(ev, stop * kd);
         if (ev.kind === 'attack' && (ev.blocked | 0) >= 8 && (ev.block | 0) === 0 && isBoss(ev.target) && !player.comboOn(ev.target)) later(lead, () => player.bossBreak({ eid: ev.target, kind: 'pierce' }));   // 首领格挡被打穿：小号碎裂
         if (ctx && ctx.emit) ctx.emit('fx:hit', { lead: lead / 1000 });   // 音效：弹道落点时刻（秒）按特效实际飞行时长对齐（音效补完岗 2026-11-21）
-        if (lead > 0) later(lead, () => land(ev, tx, ty, s, heavy, lv, kind, vm));
-        else land(ev, tx, ty, s, heavy, lv, kind, vm);
+        if (det && player.detHit) player.detHit(ev, det, lead);
+        if (lead > 0) later(lead, () => land(ev, tx, ty, s, heavy, lv, kind, vm, det));
+        else land(ev, tx, ty, s, heavy, lv, kind, vm, det);
         return beatOf(ev, fxk);
       }
       if (kind === 'shot') {
         // 弹道：施放者枪口 → 目标胸口；命中落点等光束到了再落。引爆在前时光束已在引爆那一拍从枪口打出（见 DETONATE），这里不再画
         if (cur.beamTo === ev.target) cur.beamTo = null;
         else beamOf(ev.src, tx, ty, vm);
-        later(T.shotLead, () => land(ev, tx, ty, s, heavy, lv, kind, vm));
+        later(T.shotLead, () => land(ev, tx, ty, s, heavy, lv, kind, vm, det));
       } else {
         if (kind === 'slash') {
-          dom.slash(tx, ty, slashAngle(ev.hit), slashFlip(ev.hit), 0.6 * s * (heavy ? 1.3 : 1), pcls(ev.src), heavy);
+          dom.slash(tx, ty, slashAngle(ev.hit), slashFlip(ev.hit), 0.6 * s * (heavy || det === 'coop' ? 1.3 : 1), pcls(ev.src), heavy || det === 'coop');
         }
-        land(ev, tx, ty, s, heavy, lv, kind, vm);
+        land(ev, tx, ty, s, heavy, lv, kind, vm, det);
       }
     }
     return beatOf(ev, fxk);
@@ -544,26 +558,38 @@ export function createFx(opts) {
 
   HANDLERS[EV.DETONATE] = (ev, vm) => {
     const t = anchorOf(ev.target, 'chest', vm);
+    // 两套引爆（director.DET）：配合引爆（引爆搭档的星痕）= 双色 + 浮签照常 + 震 2 档；自爆（引爆自己的星痕）= 单色 + 小号浮签 + 轻抖
+    const side = detSide(ev), D = DET[side];
+    detPend = { by: ev.by, target: ev.target, side };
+    const tag = 'is-label ' + pcls(ev.by) + (side === 'self' ? ' is-small' : '');
     // 射击牌的引爆排在第一段伤害之前（规则事件顺序）：枪口在命中帧开火，光束要和引爆同一拍打出去，
     // 否则开枪 → 引爆爆点 → 约 0.25 秒后才见光束（测试岗 2026-11-20 run_screens 开枪时序）。随后那段伤害不再画光束。
     if (t && player) {
-      player.detonate(ev);
+      player.detonate(ev, side);
       const s = scaleOf(ev.target, vm);
-      dom.num(t.x, labelY(ev.target, t.y - 80 * s, vm) - stackY(ev.target), detWord + ' ×' + (ev.layers | 0), '', 'is-label ' + pcls(ev.by), false, 0);
-      doShake(DETONATE_TIER);
+      dom.num(t.x, labelY(ev.target, t.y - 80 * s, vm) - stackY(ev.target), detWord + ' ×' + (ev.layers | 0), '', tag, false, 0);
+      doShake(D.shake);
       return beatOf(ev);
     }
     if (t && cur.fx === 'shot' && cur.pid === ev.by && cur.beamTo == null) { beamOf(ev.by, t.x, t.y, vm); cur.beamTo = ev.target; }
     if (t) {
       const s = scaleOf(ev.target, vm), L = Math.min(ev.layers | 0, 6);
-      // 爆点半径 92（骨架 §5.1 ⑤），颜色 = 被引爆的星痕色；盖住星痕计数是有意的
-      dom.ring(t.x, t.y, 92 * s, pcls(ev.color), false, 0);
-      dom.impact(t.x, t.y, 0.9 * s, 0);
-      parts.burst(t.x, t.y, 8 + 3 * L, PRESET.shard, starOf(ev.color), kd, s);
+      // 爆点半径 92（骨架 §5.1 ⑤），颜色 = 被引爆的星痕色；盖住星痕计数是有意的。配合引爆再套一圈引爆者色的外环 + 两色碎片；自爆单色小一圈
+      if (side === 'coop') {
+        dom.ring(t.x, t.y, 92 * s, pcls(ev.color), false, 0);
+        dom.ring(t.x, t.y, 124 * s, pcls(ev.by), false, 60);
+        dom.impact(t.x, t.y, 1.05 * s, 0);
+        parts.burst(t.x, t.y, 6 + 2 * L, PRESET.shard, starOf(ev.color), kd, s);
+        parts.burst(t.x, t.y, 6 + 2 * L, PRESET.shard, starOf(ev.by), kd, s);
+      } else {
+        dom.ring(t.x, t.y, 70 * s, pcls(ev.color), false, 0);
+        dom.impact(t.x, t.y, 0.7 * s, 0);
+        parts.burst(t.x, t.y, 5 + 2 * L, PRESET.shard, starOf(ev.color), kd, s);
+      }
       parts.burst(t.x, t.y, 6, PRESET.spark, dotOf('hit'), kd, s);
       kick();
-      dom.num(t.x, labelY(ev.target, t.y - 80 * s, vm) - stackY(ev.target), detWord + ' ×' + (ev.layers | 0), '', 'is-label ' + pcls(ev.by), false, 0);
-      doShake(DETONATE_TIER);   // 引爆 = 2 档（规范 §1.3）
+      dom.num(t.x, labelY(ev.target, t.y - 80 * s, vm) - stackY(ev.target), detWord + ' ×' + (ev.layers | 0), '', tag, false, 0);
+      doShake(D.shake);   // 配合引爆 2 档、自爆 1 档（director.DET）
     }
     return beatOf(ev);
   };
@@ -679,6 +705,11 @@ export function createFx(opts) {
   function mount(c) {
     ctx = c;
     cutGate.attach(c);
+    // stage 的 onDamage 先于 fx 处理同一条 damage，经这两个服务读顿帧 / 命中档下限：稀有卡收尾段（GPU 播放器）、配合引爆之后那段（GPU / DOM 两路都有）
+    if (c.services) {
+      c.services.vfxStopMin = (ev) => Math.max(player ? player.stopFloor(ev) : 0, detStop(detHitOf(ev, detPend), ev));
+      c.services.vfxTierMin = (ev) => (detHitOf(ev, detPend) === 'coop' && (ev.hpLoss | 0) > 0 ? DET.coop.hit : 0);
+    }
     const doc = env.doc;
     world = c.dom && c.dom.world;
     layer = doc.createElement('div');
@@ -701,7 +732,8 @@ export function createFx(opts) {
       const kind = label ? 'label' : cls.indexOf('is-block') >= 0 ? 'block' : cls.indexOf('is-hurt') >= 0 ? 'hurt' : 'dmg';
       const col = !label ? null : cls.indexOf('ts-p1') >= 0 ? '--c-p1' : cls.indexOf('ts-p2') >= 0 ? '--c-p2' : cls.indexOf('is-buff') >= 0 ? '--fx-num-buff' : cls.indexOf('is-debuff') >= 0 ? '--fx-num-debuff' : '--text';
       const dur = (label ? T.label : big ? T.numBig : T.num) * kd, d0 = (delay > 0 ? delay : 0) * kd;
-      w.num({ x, y, text: val, key, kind, big: !!big, small: cls.indexOf('is-small') >= 0, col, dur, delay: d0, ease: numEase });
+      const scale = cls.indexOf('is-det-co') >= 0 ? DET.coop.num : cls.indexOf('is-det-self') >= 0 ? DET.self.num : 1;   // 引爆两套的跳字字号
+      w.num({ x, y, text: val, key, kind, big: !!big, small: cls.indexOf('is-small') >= 0, scale, col, dur, delay: d0, ease: numEase });
       // 和 DOM 版的 WAAPI 一样算进 fx 的忙（节拍 / idle）：走 fx 自己的虚拟时钟（隐藏暂停、慢放同速）
       stats.gpuNums = (stats.gpuNums || 0) + 1;
       const g0 = gen;
@@ -777,8 +809,6 @@ export function createFx(opts) {
     gsv.setAnchor((ref, part, out) => host.anchor(ref, part, out));
     gsv.setScale((ref) => scaleOf(ref, lastVm));
     player = createVfxPlayer(gsv, host);
-    const sv = ctx && ctx.services;
-    if (sv) sv.vfxStopMin = (ev) => (player ? player.stopFloor(ev) : 0);   // stage 的 onDamage 读它：稀有卡收尾段的顿帧下限
     return true;
   }
   /** 常驻附着：按呈现状态把灼烧层数 / 星痕 / 易伤 / 虚弱 / 格挡推给 vfx（值没变不动；零 DOM 写入）。 */
@@ -815,7 +845,7 @@ export function createFx(opts) {
   function play(ev, vm) {
     if (!dom || !enabled || !ev || !vm || !(vm.speed > 0)) return RESOLVED;
     lastVm = vm;
-    if (ev.type === EV.BATTLE_START) { for (const k in charCache) delete charCache[k]; if (gsv) { gsv.clearUnits(); gsv.clear(); knownUnits.clear(); } }
+    if (ev.type === EV.BATTLE_START) { detPend = null; for (const k in charCache) delete charCache[k]; if (gsv) { gsv.clearUnits(); gsv.clear(); knownUnits.clear(); } }
     ensureGpu();
     const h = HANDLERS[ev.type];
     if (!h) return RESOLVED;

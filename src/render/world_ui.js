@@ -596,7 +596,7 @@ export function createWorldUI(o) {
     /** 元素上的一次性动画：name = intro / numPulse / tgtPop / pulse / pop / flip / fade / blkPop；o = { dur（ms，已 × 演出倍率）, delay, big }。 */
     play(id, name, o) { const el = els.get(id); if (!el) return false; anim(el, name, Object.assign({}, o || {})); return true; },
     /**
-     * 跳字 / 浮签（瞬时，池化）。o = { x, y（中心，设计坐标）, text, key（前面的小字，可空）, kind: 'dmg'|'hurt'|'block'|'label', big, small,
+     * 跳字 / 浮签（瞬时，池化）。o = { x, y（中心，设计坐标）, text, key（前面的小字，可空）, kind: 'dmg'|'hurt'|'block'|'label', big, small, scale（伤害数字字号倍率，引爆两套用）,
      *   col（浮签颜色令牌）, dur（ms，已 × 演出倍率）, delay（ms，已 × 倍率）, ease: (p) → p, ref }。
      */
     num(o) {
@@ -608,7 +608,7 @@ export function createWorldUI(o) {
       n.x = +o.x || 0; n.y = +o.y || 0; n.cy = n.y; n.alpha = 0;
       n.text = String(o.text == null ? '' : o.text); n.key = o.key || '';
       n.label = label; n.big = !!o.big && !label;
-      n.size = label ? (o.small ? 15 : 20) : block ? 27 : n.big ? 54 : 40;
+      n.size = label ? (o.small ? 15 : 20) : block ? 27 : Math.round((n.big ? 54 : 40) * (o.scale > 0 ? o.scale : 1));
       n.f = label ? 'u5' : 'n6'; n.ls = label ? 0.08 : 0;
       n.style = label ? 'label' : 'stroke';
       n.kSize = Math.round(n.size * 0.56 * 2) / 2;

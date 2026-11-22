@@ -65,6 +65,9 @@
 }
 .ts-fx-num .k:empty { display: none; }
 .ts-fx-num.is-big { font-size: var(--fx-num-size-big); }
+/* 引爆两套（director.DET）：配合引爆之后那段伤害 = 大号 × 1.2；自爆之后 = 常规 × 0.8 */
+.ts-fx-num.is-det-co { font-size: calc(var(--fx-num-size-big) * 1.2); }
+.ts-fx-num.is-det-self { font-size: calc(var(--fx-num-size) * 0.8); }
 .ts-fx-num.is-hurt { color: var(--fx-num-hurt); }
 .ts-fx-num.is-block {
   font-size: var(--fx-num-size-small);

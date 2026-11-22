@@ -756,27 +756,43 @@ M.markMultiply = (C) => {
   flash(C, C.at.x, C.at.y, 40, { cell: 'burst8', row, life: 0.18 });
 };
 /** 引爆（收束后炸开）：星痕先从一圈往胸口收（0.12 秒），再炸开（冲击星 + 一笔环 + 碎刃）。style：shatter（缺省）/ flame（火：加火舌）/ cross（双色交错刃光）。 */
+/** 引爆两套（v1.8，director.DET）：a.side = 'coop' 配合引爆（引爆搭档的星痕）= 两色：星芒从两色交替汇聚、两层爆闪错开 30 ms、外圈引爆者色第二道环、两色碎刃；
+ *  'self' 自爆（引爆自己的星痕）= 单色、整体 × 0.78、汇聚星芒最多 4 颗、只一道环、碎刃减半、不放交叉光刃。markRow = 被引爆的星痕色，markRow2 = 引爆者色（只配合引爆有）。 */
 M.detonate = (C, a) => {
-  const row = C.markRow, x = C.at.x, y = C.at.y, L = Math.min(6, Math.max(1, a.layers | 0)), style = a.style || 'shatter';
-  for (let i = 0; i < L; i++) {
-    const an = (i / L) * TAU + 0.3, d = 70 * C.s;
-    sp(C, { cell: 'glint', x: x + Math.cos(an) * d, y: y + Math.sin(an) * d * 0.5, vx: -Math.cos(an) * d / 0.12, vy: -Math.sin(an) * d * 0.5 / 0.12, life: 0.12, s: 16 * C.s, s1: 9 * C.s,
-      row, flags: F.CEL3, outline: 1.4, core: 1.2, fi: 0, fo: 0.9, tag: 'shape', seed: C.rnd() });
+  const co = a.side !== 'self', row = C.markRow, row2 = co && C.markRow2 != null ? C.markRow2 : row;
+  const x = C.at.x, y = C.at.y, L = Math.min(6, Math.max(1, a.layers | 0)), style = a.style || 'shatter', kz = co ? 1 : 0.78;
+  const nG = co ? Math.max(L, 2) : Math.min(L, 4);
+  for (let i = 0; i < nG; i++) {
+    const an = (i / nG) * TAU + 0.3, d = 70 * C.s * kz;
+    sp(C, { cell: 'glint', x: x + Math.cos(an) * d, y: y + Math.sin(an) * d * 0.5, vx: -Math.cos(an) * d / 0.12, vy: -Math.sin(an) * d * 0.5 / 0.12, life: 0.12, s: 16 * C.s * kz, s1: 9 * C.s * kz,
+      row: co && i % 2 ? row2 : row, flags: F.CEL3, outline: 1.4, core: 1.2, fi: 0, fo: 0.9, tag: 'shape', seed: C.rnd() });
   }
   const dl = 0.12;
-  flash(C, x, y, 66 + 6 * L, { cell: 'burst8', row, delay: dl, life: 0.24 });
-  shock(C, x, y, 24, (100 + 6 * L) * (style === 'flame' ? 1.1 : 1), { delay: dl, life: 0.3, row });
-  shards(C, x, y, 4 + L, 0, Math.PI, { delay: dl, s: 12, row, sp0: 240, sp1: 520, gy: 300 });
+  flash(C, x, y, (66 + 6 * L) * kz, { cell: 'burst8', row, delay: dl, life: co ? 0.26 : 0.2 });
+  shock(C, x, y, 24 * kz, (100 + 6 * L) * kz * (style === 'flame' ? 1.1 : 1), { delay: dl, life: 0.3, row });
+  shards(C, x, y, co ? 3 + L : 2 + (L >> 1), 0, Math.PI, { delay: dl, s: 12 * kz, row, sp0: 240 * kz, sp1: 520 * kz, gy: 300 });
+  if (co) {
+    flash(C, x, y, 58 + 6 * L, { cell: 'burst8', row: row2, delay: dl + 0.03, life: 0.24, rot: Math.PI / 8 });   // 第二层爆闪（引爆者色）转半格，和第一层错开成十六芒
+    shock(C, x, y, 30, 136 + 8 * L, { delay: dl + 0.05, life: 0.36, row: row2 });
+    shards(C, x, y, 3 + L, 0, Math.PI, { delay: dl + 0.02, s: 12, row: row2, sp0: 260, sp1: 560, gy: 300 });
+  }
   if (style === 'flame') {
-    for (let i = 0; i < C.n(6); i++) {
+    for (let i = 0; i < C.n(co ? 6 : 4); i++) {
       const an = (i / 6) * TAU + C.rnd() * 0.4, v = lerp(150, 290, C.rnd()) * C.s;
       sp(C, { cell: 'flame' + (i % 2), x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, k: 3, s: 12 * C.s, s1: 20 * C.s, rot: an + Math.PI / 2, life: lerp(0.24, 0.36, C.rnd()), delay: dl,
         row: R.fire, flags: F.CEL3, outline: 1.6, core: 0, e1: 1.05, es: 0.35, tag: 'shape', seed: C.rnd() });
     }
-  } else if (style === 'cross' && C.markRow2 != null) {
+  } else if (style === 'cross' && co && C.markRow2 != null) {
     beam(C, x - 96, y - 74, x + 96, y + 74, 7, 0.32, { reveal: 0.3, delay: dl, row, headBias: 0.5 });
     beam(C, x + 96, y - 74, x - 96, y + 74, 7, 0.32, { reveal: 0.3, delay: dl + 0.03, row: C.markRow2, headBias: 0.5 });
   }
+};
+/** 配合引爆之后那段伤害的落点加层：两色斜十字星芒（被引爆色 + 引爆者色）+ 一道两色环。自爆之后不加。 */
+M.detHitCoop = (C) => {
+  const x = C.at.x, y = C.at.y, row = C.markRow, row2 = C.markRow2 != null ? C.markRow2 : row;
+  shp(C, 'glint', x - 10 * C.s, y, 22 * C.s, { s1: 74 * C.s, sp: 5, life: 0.3, row, core: 2.4, outline: 2.2, es: 0.55, rot: Math.PI / 4, tag: 'core' });
+  shp(C, 'glint', x + 10 * C.s, y, 22 * C.s, { s1: 74 * C.s, sp: 5, life: 0.3, delay: 0.03, row: row2, core: 2.4, outline: 2.2, es: 0.55, rot: -Math.PI / 4, tag: 'core' });
+  shock(C, x, y, 26, 150, { life: 0.34, row: row2 });
 };
 /** 回响：一颗星芒从目标拱起飞向搭档（拖尾）。 */
 M.echo = (C, a) => {
@@ -891,6 +907,12 @@ function weaponTip(C, pid, out) {
   out.x = C.src.x + 50; out.y = C.src.y; return out;
 }
 const PIDROW = (pid) => (pid === 'p2' ? R.p2 : R.p1);
+/** 合体技的发射点 = 武器尖；落在任何人（含自己）的头部 ROI 里就挪到下巴以下：合体技时两人贴身出手，剑尖 / 枪口常举在脸前（小样 check_combo 量到 0.34）。 */
+function comboTip(C, pid) {
+  const t = weaponTip(C, pid, { x: 0, y: 0 }), m = 30;
+  for (const h of headsBut(C, null)) if (t.x > h.x - 40 * h.s - m && t.x < h.x + 40 * h.s + m && t.y > h.y - 45 * h.s - m && t.y < h.y + 35 * h.s + m) t.y = h.y + 35 * h.s + m + 4;
+  return t;
+}
 /** 合体技预兆：两人的武器同时起反应（搭档晚 0.06 s）+ 脚下识别色刻环 + 两色星辉从武器往首领汇（不过别人的脸）。 */
 M.comboTell = (C) => {
   const pids = [C.pid || 'p1', C.mateId || 'p2'], o = { x: 0, y: 0 };
@@ -898,7 +920,7 @@ M.comboTell = (C) => {
     const gun = (pid === C.pid ? C.char : C.mateChar) === 'gunner', ord = gun ? 1 : 2, opt = gun ? { size: 1.3 } : undefined;   // 枪：火更大但不放稀有档的四散火星（会飘到自己脸上）
     if (i === 0) weaponReact(C, pid, ord, opt); else C.vfx.emit({ delay: 0.06, dur: 0.0001, tick() { weaponReact(C, pid, ord, opt); return false; } });
     if (C.vfx.anchor(pid, 'foot', o)) decal(C, 'sigil', o.x, o.y, 110, { row: PIDROW(pid), life: 0.7, vrot: 2, outline: 0.8, delay: i * 0.06 });
-    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), heads = headsBut(C, pid), n = C.n(5);
+    const t0 = comboTip(C, pid), heads = headsBut(C, null), n = C.n(5);
     for (let k = 0; k < n; k++) {
       const x0 = t0.x + (C.rnd() - 0.5) * 30, y0 = t0.y + (C.rnd() - 0.5) * 30, mx = (x0 + C.at.x) / 2, my0 = (y0 + C.at.y) / 2 - 60 - 80 * C.rnd();
       const my = avoidHeads(heads, x0, y0, mx, my0, C.at.x, C.at.y, 6);
@@ -911,9 +933,9 @@ M.comboTell = (C) => {
 M.comboCross = (C, a) => {
   const dur = (a && a.dur) || 0.16, pids = [C.pid || 'p1', C.mateId || 'p2'];
   pids.forEach((pid, i) => {
-    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), dx = C.at.x - t0.x, dy = C.at.y - t0.y, L = Math.hypot(dx, dy) || 1;
+    const t0 = comboTip(C, pid), dx = C.at.x - t0.x, dy = C.at.y - t0.y, L = Math.hypot(dx, dy) || 1;
     const x1 = C.at.x + (dx / L) * 120 * C.s, y1 = C.at.y + (dy / L) * 120 * C.s + (i ? -26 : 26) * C.s;   // 两道在命中点交叉成 X
-    const my = (t0.y + y1) / 2, cy = avoidHeads(headsBut(C, pid), t0.x, t0.y, (t0.x + x1) / 2, my, x1, y1, 16);
+    const my = (t0.y + y1) / 2, cy = avoidHeads(headsBut(C, null), t0.x, t0.y, (t0.x + x1) / 2, my, x1, y1, 16);
     beam(C, t0.x, t0.y, x1, y1, 15, dur + 0.22, { reveal: dur / (dur + 0.22), tailAt: 0.55, headBias: 0.55, row: PIDROW(pid), segs: 22, arc: (my - cy) / 2, delay: i * 0.02 });
     beam(C, t0.x, t0.y - 5, x1, y1 - 5, 4.5, dur + 0.26, { reveal: dur / (dur + 0.26), tailAt: 0.6, headBias: 0.55, row: R.star, segs: 22, arc: (my - cy) / 2, delay: 0.03 + i * 0.02, tag: 'shape' });
   });
@@ -975,7 +997,7 @@ M.comboTellLock = (C) => {
   M.comboTell(C);
   const pids = [C.pid || 'p1', C.mateId || 'p2'];
   pids.forEach((pid, i) => {
-    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), heads = headsBut(C, pid);
+    const t0 = comboTip(C, pid), heads = headsBut(C, null);
     for (let k = 0; k < 2; k++) {
       const x1 = C.at.x + (k ? 30 : -20) * C.s, y1 = C.at.y + (k ? -30 : 20) * C.s, mx = (t0.x + x1) / 2, my = avoidHeads(heads, t0.x, t0.y, mx, (t0.y + y1) / 2 + (k ? -70 : 50), x1, y1, 7);
       C.vfx.strip({ segs: 26, life: 0.4, delay: 0.1 + 0.05 * (k + i), row: k ? R.star : R.p1, flags: F.CEL3, heatOff: 0.1, es: 0.45, e1: 1.05, fo: 0.85, tag: 'core', seed: C.rnd(), fam: 'ARC',
@@ -1013,7 +1035,7 @@ M.comboTellBurst = (C) => {
 M.comboHitBurst = (C) => {
   const x = C.at.x, y = C.at.y, pids = [C.pid || 'p1', C.mateId || 'p2'];
   pids.forEach((pid, i) => {
-    const t0 = weaponTip(C, pid, { x: 0, y: 0 }), heads = headsBut(C, pid);
+    const t0 = comboTip(C, pid), heads = headsBut(C, null);
     for (let k = 0; k < 3; k++) {
       const x1 = x + (C.rnd() - 0.5) * 60 * C.s, y1 = y + (C.rnd() - 0.5) * 50 * C.s, my = avoidHeads(heads, t0.x, t0.y, (t0.x + x1) / 2, (t0.y + y1) / 2 - 40, x1, y1, 6);
       travel(C, t0.x, t0.y, x1, y1, 0.14, { delay: k * 0.03 + i * 0.02, bulge: (t0.y + y1) / 2 - my, head: { cell: 'flame0', s: 16, row: R.fire }, trail: { W: 5, row: k % 2 ? R.rose : R.fire } });
@@ -1052,8 +1074,8 @@ M.guardBreak = (C, a) => {
   const x = C.at.x, y = C.at.y + 14 * C.s, face = C.src.x < C.at.x ? -1 : 1;
   shp(C, 'hex', x + face * 40 * C.s, C.at.y, 56 * C.s, { s1: 112 * C.s, sy: 1.3, sp: 4, life: 0.36, row: R.foeVoid, outline: 2, core: 0, e1: 1.05, es: 0.15, ep: 0.6, tag: 'shape' });
   for (let i = 0; i < C.n(10); i++) {
-    const an = (i / 10) * TAU, v = lerp(260, 560, C.rnd()) * C.s;
-    sp(C, { cell: 'hex', x: x + Math.cos(an) * 98 * C.s, y: y + Math.sin(an) * 30 * C.s, vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.5 - 120, k: 2, gy: 900, s: 13 * C.s, s1: 9 * C.s, sy: 1.3, rot: an, vrot: (C.rnd() - 0.5) * 14, life: 0.6, row: R.foeVoid, flags: F.CEL3, outline: 1.3, core: 0, es: 0.5, tag: 'spark', seed: C.rnd() });
+    const an = (i / 10) * TAU, v = lerp(260, 560, C.rnd()) * C.s, tw = Math.cos(an) * face > 0 ? 0.3 : 1;   // 朝两人那一侧的碎片收着飞、不往上扬（两人贴身出手，别崩到脸上）
+    sp(C, { cell: 'hex', x: x + Math.cos(an) * 98 * C.s, y: y + Math.sin(an) * 30 * C.s, vx: Math.cos(an) * v * tw, vy: Math.sin(an) * v * 0.5 - 120 * tw, k: 2, gy: 900, s: 13 * C.s, s1: 9 * C.s, sy: 1.3, rot: an, vrot: (C.rnd() - 0.5) * 14, life: 0.6, row: R.foeVoid, flags: F.CEL3, outline: 1.3, core: 0, es: 0.5, tag: 'spark', seed: C.rnd() });
   }
   for (const sg of [-1, 1]) shp(C, 'crack', x + face * 30 * C.s + sg * 12 * C.s, C.at.y + sg * 16 * C.s, 34 * C.s, { s1: 52 * C.s, rot: Math.PI / 2 + sg * 0.5, sp: 5, life: 0.4, row: R.foeVoid, outline: 1.2, es: 0.4, tag: 'shape' });
   shock(C, x, y, 30, 200, { life: 0.42, row: R.foeVoid, sy: 0.6 });

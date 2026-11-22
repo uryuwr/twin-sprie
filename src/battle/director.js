@@ -38,6 +38,30 @@ export function stopOf(ev, maxHp) {
 }
 /** 引爆固定 2 档（规范 §1.3；修 fx/timing.js 注释与代码不一致）。 */
 export const DETONATE_TIER = 2;
+/** 引爆两套（v1.8 单人闭环，特效美术 2026-11-22）：
+ *  coop 配合引爆 = 引爆搭档的星痕：双色爆点、星光连线亮、引爆震 2 档，随后那段伤害命中档至少 3 档（顿帧 / 点光 / 震屏）、跳字大号 × 1.2；
+ *  self 自爆 = 引爆自己的星痕：单色、小一圈、连线不亮、引爆只轻抖 1 档，随后那段伤害按导演常规、跳字缩到 0.8 且不用大号。
+ *  shake = 引爆那一下的震屏档；hit = 随后那段伤害的命中档下限（0 = 照常）；num = 跳字字号倍率（GPU 世界层 / DOM 回退同口径）；big = 必用大号；light = 引爆点光倍率。 */
+export const DET = Object.freeze({
+  coop: Object.freeze({ shake: 2, hit: 3, num: 1.2, big: true, light: 1.45 }),
+  self: Object.freeze({ shake: 1, hit: 0, num: 0.8, big: false, light: 0.75 }),
+});
+/** 引爆来源 'self' | 'coop'。主数值岗定字段名之前先认这几种写法：source / from = 'self' | 'partner'（或 'mate' / 'coop'）、self / partner（布尔）；
+ *  都没有时看星痕颜色：color = 引爆者自己 → 自爆，否则配合（v1.7 及以前只有引爆搭档这一种）。 */
+export function detSide(ev) {
+  if (!ev) return 'coop';
+  const s = ev.source != null ? ev.source : ev.from;
+  if (s === 'self' || s === 'own') return 'self';
+  if (s === 'partner' || s === 'mate' || s === 'coop' || s === 'both') return 'coop';
+  if (typeof ev.self === 'boolean') return ev.self ? 'self' : 'coop';
+  if (typeof ev.partner === 'boolean') return ev.partner ? 'coop' : 'self';
+  return ev.color != null && ev.by != null && ev.color === ev.by ? 'self' : 'coop';
+}
+/** 引爆之后紧跟的那段伤害（同一出手者打同一目标、有掉血或被挡）属于哪一套；pend = { by, target, side }。不匹配返回 null。 */
+export function detHitOf(ev, pend) {
+  if (!pend || !ev || ev.type !== 'damage' || ev.src !== pend.by || ev.target !== pend.target) return null;
+  return pend.side;
+}
 
 /** 幕色环境光（规范 §2.4）：--amb = 本幕天空近地与白瓷 40% 混合（与演员环境染色同源），--amb-rim = 本幕主光混白。换幕时写一次，零动画。 */
 export function ambOf(act) {

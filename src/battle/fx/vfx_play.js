@@ -18,6 +18,7 @@ import { MOTIFS, flightOf } from './vfx_motifs.js';
 import { recipeFor, TIER } from './vfx_recipes.js';
 import { FOE, FAM, FAM_PAL, foeRecipe } from './vfx_enemy.js';
 import { ENEMIES } from '../../core/data/enemies.js';
+import { detSide } from '../director.js';
 
 const WHITE = [1, 1, 1];
 const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -432,20 +433,29 @@ export function createVfxPlayer(vfx, host) {
   }
 
   /** 引爆（DETONATE）：星痕先收后炸；样式按正在结算的牌（火 / 双色交错），否则碎芒。 */
-  function detonate(ev) {
+  /** 引爆：side = 'coop' 配合引爆（引爆搭档的星痕，两色）| 'self' 自爆（引爆自己的星痕，单色、小一圈）；缺省按 director.detSide(ev)。 */
+  function detonate(ev, side) {
+    side = side || detSide(ev);
+    const co = side === 'coop';
     const own = cur && cur.pid === ev.by ? cur : null;
     const rec = own ? own.rec : null, T = own ? own.T : TIER.common;
     const style = rec && rec.det.length ? rec.det[0].m : 'shatter';
-    const pal = vfx.palette;
+    const pal = vfx.palette, k2 = co ? (ev.by && ev.by !== ev.color ? ev.by : other(ev.color)) : null;   // 第二色 = 引爆者色（只配合引爆有）
     const C = ctx({ T, theme: rec ? rec.theme : 'neutral', src: ev.by, ref: ev.target, rnd: own ? own.rnd : makeRng(hashStr('det' + ev.target)), budget: own ? own.budget : null,
-      markCol: pal[ev.color] || pal.hit, markCol2: pal[other(ev.color)], markKey: ev.color, markKey2: other(ev.color) });
-    const lead = own && (own.rec.travel.length || own.rec.launch.length) ? 0 : 0;
-    vfx.cue({ type: 'det', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key || null, theme: rec ? rec.theme : 'neutral', recipe: rec, style });
+      markCol: pal[ev.color] || pal.hit, markCol2: k2 ? pal[k2] : null, markKey: ev.color, markKey2: k2 });
+    vfx.cue({ type: 'det', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key || null, theme: rec ? rec.theme : 'neutral', recipe: rec, style, side });
     if (vfx.muteAttacks) return;
-    later(lead, () => {
-      MOTIFS.detonate(C, { layers: ev.layers, style });
-      C.baseLight(C.at.x, C.at.y, C.markCol, 1.6, 340, 400);
-    });
+    MOTIFS.detonate(C, { layers: ev.layers, style, side });
+    if (co) { C.baseLight(C.at.x - 24, C.at.y, C.markCol, 1.6, 340, 400); if (C.markCol2) C.baseLight(C.at.x + 24, C.at.y, C.markCol2, 1.4, 400, 460); }
+    else C.baseLight(C.at.x, C.at.y, C.markCol, 1.0, 260, 320);
+  }
+  /** 紧跟引爆的那段伤害（fx/index 按 director.detHitOf 认出来）：配合引爆在落点加两色十字星芒；自爆不加（跳字 / 命中档由 fx/index、stage 处理）。 */
+  function detHit(ev, side, leadMs) {
+    if (side !== 'coop' || vfx.muteAttacks || !ev || !ev.target || !((ev.hpLoss | 0) > 0)) return;
+    const c2 = isPid(ev.src) ? ev.src : 'p1', c1 = other(c2), pal = vfx.palette;
+    const C = ctx({ T: TIER.common, theme: 'duo', src: ev.src, ref: ev.target, rnd: makeRng(hashStr('dh' + ev.target + (ev.hit | 0))), markCol: pal[c1], markCol2: pal[c2], markKey: c1, markKey2: c2 });
+    vfx.cue({ type: 'det', phase: 'hit', ev, at: C.at, src: C.src, lead: (leadMs || 0) / 1000, side });
+    later((leadMs || 0) / 1000, () => MOTIFS.detHitCoop(C));
   }
 
   /** 星痕（MARK）：出牌刻印 = 飞入 / 星落 / 倍增；星魂之助 = 从星魂飞来；回响 = 飞向搭档；消耗 / 衰减不演。 */
@@ -543,7 +553,7 @@ export function createVfxPlayer(vfx, host) {
   }
 
   return {
-    cardStart, cardEnd, hit, detonate, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
+    cardStart, cardEnd, hit, detonate, detHit, mark, block, status, trapFlip, stopFloor, enemyAct, enemyEnd, reveal, comboTell, bossBreak, guardBreak, ward, dazed,
     /** 收到过 v1.8 的 guardBreak（之后合体技清格挡不再另放一遍护盾碎裂）。 */
     get v18() { return v18; },
     /** 合体技进行中（comboFire 之后、合体伤害之前）的首领 id：护盾碎裂只在这段里按完整版放。 */
