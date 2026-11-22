@@ -825,9 +825,10 @@ function afterDetonate(X, p, maxLayers, consumedPartner) {
   for (const rl of relicsOf(S, p)) {
     if (rl.firstDetEnergy && !p.bc.firstDet) { p.bc.firstDet = 1; giveEnergy(X, p, p, rl.firstDetEnergy, null); }
   }
-  for (const h of powerObjs(S, p, 'onBigDet')) {
-    if (maxLayers >= h.min && (p.bc.bigDetStr || 0) < h.cap) { p.bc.bigDetStr = (p.bc.bigDetStr || 0) + h.str; setStatus(X, p, 'str', p.str + h.str, p.id); }
-  }
+  { let g = 0, cap = 0;   // 同名能力叠加（CORE_REV 20）：够层数的每张各 +str，"每场至多"上限相加（之前共用一个计数、上限不变）
+    for (const h of powerObjs(S, p, 'onBigDet')) { cap += h.cap; if (maxLayers >= h.min) g += h.str; }
+    const k = Math.min(g, cap - (p.bc.bigDetStr || 0));
+    if (k > 0) { p.bc.bigDetStr = (p.bc.bigDetStr || 0) + k; setStatus(X, p, 'str', p.str + k, p.id); } }
   if (relicObj(S, p, 'echoPlus')) p.bc.fork = (p.bc.fork || 0) + 1;
   // 共鸣遗物（整场计数）：双月吊坠（被引爆星痕的主人 +格挡）、双星信标（第一次引爆两人各抽）
   const moon = sharedRelic(S, 'detOwnerBlock');
@@ -849,10 +850,11 @@ function afterDetonate(X, p, maxLayers, consumedPartner) {
     const se = enemyById(S, q.bc.sporeE);
     if (se && se.alive) setStatus(X, se, 'weak', se.weak + sw.echo, q.id);
   }
-  for (const h of powerObjs(S, q, 'onEcho')) {
-    if (h.draw) { const k = Math.min(h.draw, h.cap - (q.tc.echoDraw || 0)); if (k > 0) { q.tc.echoDraw = (q.tc.echoDraw || 0) + k; if (S.phase === 'player') drawN(X, q, k); } }
-    if (h.load) { const k = Math.min(h.load, h.cap - (q.tc.echoLoad || 0)); if (k > 0) { q.tc.echoLoad = (q.tc.echoLoad || 0) + k; loadAmmo(X, q, k); } }
-  }
+  // 同名能力叠加（CORE_REV 20）：每张的"每回合至多"各算各的 = 上限相加（之前多张共用一个计数、上限不变，第二张只在第一次呼应时多抽）
+  { let dr = 0, dc = 0, ld = 0, lc = 0;
+    for (const h of powerObjs(S, q, 'onEcho')) { if (h.draw) { dr += h.draw; dc += h.cap; } if (h.load) { ld += h.load; lc += h.cap; } }
+    if (dr) { const k = Math.min(dr, dc - (q.tc.echoDraw || 0)); if (k > 0) { q.tc.echoDraw = (q.tc.echoDraw || 0) + k; if (S.phase === 'player') drawN(X, q, k); } }
+    if (ld) { const k = Math.min(ld, lc - (q.tc.echoLoad || 0)); if (k > 0) { q.tc.echoLoad = (q.tc.echoLoad || 0) + k; loadAmmo(X, q, k); } } }
   for (const rl of relicsOf(S, q)) {
     if (rl.firstEchoLoad && !q.bc.firstEcho) { q.bc.firstEcho = 1; loadAmmo(X, q, rl.firstEchoLoad); }
   }
@@ -1494,8 +1496,9 @@ function applyRedirect(X, e, m, orig) {
   const to = S.players[r.to];
   if (r.cause === 'taunt') setStatus(X, to, 'taunt', to.taunt - 1, to.id);
   else if (r.cause === 'oath') {
+    // 同名能力叠加（CORE_REV 20）：每张晨星誓约 = 每个敌方回合改向 1 次、那一次刻印它自己的层数（之前每次改向都刻所有誓约的层数之和，两张 = 改向 2 次 × 4 层）
+    const L = powerObjs(S, to, 'oath'), mk = (L[Math.max(0, L.length - to.oathLeft)] || {}).mark || 0;
     to.oathLeft--;
-    let mk = 0; for (const h of powerObjs(S, to, 'oath')) mk += h.mark || 0;
     if (mk) addMark(X, e, to.id, mk, to.id, 'trap');
   } else if (r.cause === 'cover') flipTrap(X, orig, r.slot, 'trigger', e.id, { attacker: e });
   for (const h of powerObjs(S, to, 'onRedirect')) {
@@ -2135,9 +2138,13 @@ function doPlayCard(X, p, cmd) {
     triggerHolderAttack(X, p, tg);
   }
   // 打出的牌在抽牌之后才进弃牌堆（抽空洗牌时它不会被洗进去，随机数才与模拟对得上）
-  const to = c.power ? 'power' : c.exhaust ? 'exhaust' : 'discard';
-  (to === 'power' ? p.powers : to === 'exhaust' ? p.exhaust : p.discard).push(inst);
-  emit(X, EV.CARD_MOVE, Object.assign({ pid: p.id }, instOut(inst), { to }));
+  // 能力牌（CORE_REV 20）：生效登记在 p.powers（powerSum / powerObjs 只读它），同时一份副本进消耗堆，牌堆查看里看得到；
+  // 事件 cardMove{to: 'exhaust', power: true}。这不是"消耗"：不触发任何"消耗时"效果（目前 core 没有这类钩子；以后加的话要排除 power）。
+  // 副本而不是同一个对象：快照 / 读档（JSON）之后两处本来就是两个对象，活状态也这样，校验和与重放才一致。
+  const to = c.power ? 'exhaust' : c.exhaust ? 'exhaust' : 'discard';
+  if (c.power) { p.powers.push(inst); p.exhaust.push(instOut(inst)); }
+  else (to === 'exhaust' ? p.exhaust : p.discard).push(inst);
+  emit(X, EV.CARD_MOVE, Object.assign({ pid: p.id }, instOut(inst), { to }, c.power ? { power: true } : null));
 }
 
 function doSetTrap(X, p, cmd) {

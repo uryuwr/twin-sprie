@@ -253,7 +253,7 @@ function cardText(c, p, R, cmp) {
   if (c.spreadBurn) parts.push(K('其余敌人各获得与目标相同层数的灼烧', '其余敌人各得与目标同层的灼烧'));
   if (c.markAll) parts.push(`所有敌人各刻印 ${N(c.markAll)}`);
   if (c.burnAll) parts.push(`所有敌人各灼烧 ${N(c.burnAll)}`);
-  if (c.burnNoDecay) parts.push(K('之后灼烧结算后不再减半（所有敌人）', '之后灼烧不再减半'));
+  if (c.burnNoDecay) parts.push(K(`之后灼烧结算后不再减半（所有敌人；${TERM('不可叠加')}）`, `之后灼烧不再减半（${TERM('不可叠加')}）`));
   if (c.burnMarked && !c.power) parts.push(K(`有任意星痕的敌人各灼烧 ${N(c.burnMarked)}`, `有任意星痕的敌人各灼烧${N(c.burnMarked)}`));
   if (c.dmg) {
     const d = atk(c.dmg);
@@ -340,7 +340,7 @@ function cardText(c, p, R, cmp) {
   if (c.onBigDet) parts.push(K(`你一次引爆 ≥ ${N(c.onBigDet.min)} 层时 +${N(c.onBigDet.str)} 力量（每场至多 +${N(c.onBigDet.cap)}）`,
     `一次引爆≥${N(c.onBigDet.min)}层：+${N(c.onBigDet.str)}力量（每场至多+${N(c.onBigDet.cap)}）`));
   if (c.onRedirect) parts.push(K(`你替搭档挨打时 +${N(c.onRedirect.block)} 格挡，并对攻击者刻印 ${N(c.onRedirect.mark)}`, `替搭档挨打：+${N(c.onRedirect.block)}格挡，攻击者刻印${N(c.onRedirect.mark)}`));
-  if (c.turnThorns) parts.push(K(`每回合开始时反击 ${N(c.turnThorns)}；挺身时反击翻倍`, `每回合反击${N(c.turnThorns)}；挺身时翻倍`));
+  if (c.turnThorns) parts.push(K(`每回合开始时反击 ${N(c.turnThorns)}`, `每回合反击${N(c.turnThorns)}`) + (c.tauntDouble ? K(`；挺身时反击翻倍（${TERM('不可叠加')}）`, `；挺身时翻倍（${TERM('不可叠加')}）`) : ''));
   if (c.firstMarkPlus) parts.push(K(`每回合你第一次刻印时多刻 ${N(c.firstMarkPlus)} 层`, `每回合首次刻印多刻${N(c.firstMarkPlus)}层`));
   if (c.oath) parts.push(K(`每个敌方回合，第一次打向搭档的单体攻击改打你，并对攻击者刻印 ${N(c.oath.mark)}`,
     `每个敌方回合首次打搭档的单体攻击改打你，攻击者刻印${N(c.oath.mark)}`));
@@ -874,8 +874,89 @@ function itemTargets(s, pid, slot) {
   });
 }
 
+/* ---------- 能力 buff（CORE_REV 20，制作人 2026-11-22：能力牌打出后在角色脚下显示对应的能力小标，悬停看效果和层数） ----------
+ * 常驻效果的字段 = engine 里 powerSum / powerObjs 读的那些（打出时的一次性效果不算）。同名能力合成一项，数值按张数相加
+ * （叠加口径见 engine：数值相加、"每回合 / 每场至多"上限相加、晨星誓约每张改向 1 次；tauntDouble / burnNoDecay 是开关，不叠加）。
+ * 文案措辞跟卡面（cardText）同源同义，但写成"现在生效"的口气（不写"之后"）；改卡面措辞时这里一起改。 */
+const POWER_NUM = ['markCapPlus', 'burnCapPlus', 'ammoCapPlus', 'markSpill', 'burnSpill', 'loadSpill', 'keepBlock', 'thornsMark', 'turnThorns', 'firstMarkPlus',
+  'ember', 'turnLoad', 'capEnergy', 'detDraw', 'interceptTurn', 'refill', 'markKeep', 'hitBurnMarked', 'shellBonus', 'bothDetDraw'];
+const POWER_FLAG = ['tauntDouble', 'burnNoDecay'];
+const POWER_OBJ = ['onEcho', 'onBigDet', 'onRedirect', 'oath'];
+const NO_STACK = `（${TERM('不可叠加')}）`;
+function powerSumOf(defs) {
+  const v = {};
+  for (const d of defs) {
+    for (const k of POWER_NUM) if (typeof d[k] === 'number') v[k] = (v[k] || 0) + d[k];
+    for (const k of POWER_FLAG) if (d[k]) v[k] = true;
+    for (const k of POWER_OBJ) if (d[k] && typeof d[k] === 'object') {
+      const o = v[k] || (v[k] = {});
+      for (const f in d[k]) if (typeof d[k][f] === 'number') o[f] = f === 'min' ? Math.min(o[f] == null ? d[k][f] : o[f], d[k][f]) : (o[f] || 0) + d[k][f];
+    }
+  }
+  if (v.oath) v.oath = { n: defs.filter((d) => d.oath).length, mark: Math.max(...defs.filter((d) => d.oath).map((d) => d.oath.mark || 0)) };   // 每张改向 1 次、那一次刻它自己的层数
+  return v;
+}
+function powerText(v, p) {
+  const t = [];
+  if (v.markCapPlus || v.burnCapPlus || v.ammoCapPlus) {
+    const cp = [];
+    if (v.markCapPlus) cp.push(`你的星痕上限 +${N(v.markCapPlus)}`);
+    if (v.burnCapPlus) cp.push(`灼烧上限 +${N(v.burnCapPlus)}（所有敌人）`);
+    if (v.ammoCapPlus) cp.push(`你的转轮上限 +${N(v.ammoCapPlus)}`);
+    t.push(`${TERM('破限：')}${cp.join('，')}`);
+  }
+  if (v.markSpill) t.push(`${TERM('满溢：')}你的星痕超出上限的每层改为 ${N(v.markSpill)} 伤害`);
+  if (v.burnSpill) t.push(`${TERM('满溢：')}你施加的灼烧超出上限的每层改为 ${N(v.burnSpill)} 伤害`);
+  if (v.loadSpill) t.push(`${TERM('满溢：')}你装填超出上限的每发改为对生命最低的敌人 ${N(v.loadSpill)} 伤害`);
+  if (v.keepBlock) t.push(`回合开始时格挡不清空，至多保留 ${N(v.keepBlock)}`);
+  if (v.turnThorns) t.push(`每回合开始时反击 ${N(v.turnThorns)}`);
+  if (v.tauntDouble) t.push(`挺身时反击翻倍${NO_STACK}`);
+  if (v.thornsMark) t.push(`你的反击每次触发时，再对攻击者刻印 ${N(v.thornsMark)}`);
+  if (v.burnNoDecay) t.push(`灼烧结算后不再减半（所有敌人；${TERM('不可叠加')}）`);
+  if (v.onEcho) t.push(`${TERM('呼应：')}` + (v.onEcho.draw ? `抽 ${N(v.onEcho.draw)}（每回合至多 ${N(v.onEcho.cap)} 张）` : `装填 ${N(v.onEcho.load)}（每回合至多 ${N(v.onEcho.cap)} 发）`));
+  if (v.onBigDet) t.push(`你一次引爆 ≥ ${N(v.onBigDet.min)} 层时 +${N(v.onBigDet.str)} 力量（每场至多 +${N(v.onBigDet.cap)}${p && p.bc && p.bc.bigDetStr ? `，已得 +${N(p.bc.bigDetStr)}` : ''}）`);
+  if (v.onRedirect) t.push(`你替搭档挨打时 +${N(v.onRedirect.block || 0)} 格挡，并对攻击者刻印 ${N(v.onRedirect.mark || 0)}`);
+  if (v.oath) t.push(v.oath.n > 1 ? `每个敌方回合，前 ${N(v.oath.n)} 次打向搭档的单体攻击改打你，每次对攻击者刻印 ${N(v.oath.mark)}` : `每个敌方回合，第一次打向搭档的单体攻击改打你，并对攻击者刻印 ${N(v.oath.mark)}`);
+  if (v.firstMarkPlus) t.push(`每回合你第一次刻印时多刻 ${N(v.firstMarkPlus)} 层`);
+  if (v.ember) t.push(`敌人出手前：灼烧最高、且没有你的星痕的敌人被刻印 ${N(v.ember)}`);
+  if (v.turnLoad) t.push(`每回合开始时装填 ${N(v.turnLoad)}`);
+  if (v.capEnergy) t.push(`每回合你第一次把一个敌人身上你的星痕刻到上限：+${N(v.capEnergy)} 能量`);
+  if (v.detDraw) t.push(`每回合你第一次引爆后，抽 ${N(v.detDraw)}`);
+  if (v.interceptTurn) t.push(`每个敌方回合开始，按转轮里的焰弹数获得迎击（至多 ${N(v.interceptTurn)}）`);
+  if (v.refill) t.push(`每回合你第一次射出后，装填 ${N(v.refill)}`);
+  if (v.markKeep) t.push(`搭档引爆你的星痕后，你的星痕留下 ${N(v.markKeep)} 层（不足 ${N(v.markKeep)} 层则不消耗）`);
+  if (v.hitBurnMarked) t.push(`你每段攻击命中有任意星痕的敌人时，灼烧 ${N(v.hitBurnMarked)}`);
+  if (v.shellBonus) t.push(`你的焰弹打有负面的敌人时每发 +${N(v.shellBonus)} 伤害`);
+  if (v.bothDetDraw) t.push(`本回合两人都引爆过时，下回合两人各多抽 ${N(v.bothDetDraw)} 张`);
+  return t.length ? t.join('。') + '。' : '整场持续生效。';
+}
+/**
+ * pid 已生效的能力（脚下状态小标 + 悬停说明用；局内 UI 岗按这个画，不自己从卡表拼）。同名合成一项，顺序 = 第一次打出的先后。
+ * @returns {Array<{id: string, name: string, n: number, up: number, stack: boolean, vals: Object, text: string, src: Array<{uid: number, up?: *}>}>}
+ *   id 卡 id（图标 / 卡图用）；name 卡名；n 已生效几张（= 层数，小标角上写 ×n，n = 1 不写）；up 其中几张是升级版；
+ *   stack false = 含"不可叠加"的开关项（再打一张该项不变）；vals 现在合计的常驻数值（{turnThorns: 4, onEcho: {draw, cap}, oath: {n, mark}…}）；
+ *   text 现在合计生效的效果（富文本，同卡面写法，数值已按张数相加）；src 来源卡实例（悬停可列"来自 2 张星棘光纹，1 张已升级"）。
+ */
+function powerList(s, pid) {
+  const p = s && s.players ? s.players[pid] : null;
+  if (!p || !p.powers || !p.powers.length) return [];
+  const by = new Map();
+  for (const inst of p.powers) {
+    const d = cardOf(s, inst);
+    if (!d) continue;
+    let g = by.get(inst.id);
+    if (!g) by.set(inst.id, (g = { id: inst.id, name: (CARDS[inst.id] || d).name, n: 0, up: 0, defs: [], src: [] }));
+    g.n++; if (d.upgraded) g.up++;
+    g.defs.push(d); g.src.push(inst.up != null ? { uid: inst.uid, up: inst.up } : { uid: inst.uid });
+  }
+  return [...by.values()].map((g) => {
+    const vals = powerSumOf(g.defs);
+    return { id: g.id, name: g.name, n: g.n, up: g.up, stack: !POWER_FLAG.some((k) => vals[k]), vals, text: powerText(vals, p), src: g.src };
+  });
+}
+
 export const selectors = Object.freeze({
-  itemView, itemTargets,
+  itemView, itemTargets, powerList,
   canPlay, cardTargets, check, preview, cardView, intentOf, statusList, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
   passives, trapView, ammoView, transferView, transferHint, relicView,
   constellationView, starHint, starPreview, comboView, interruptInfo, relicCounters,

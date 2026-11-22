@@ -130,7 +130,7 @@ export function createBattleBridge(ctrl) {
   function showPanel() {
     if (!cur || !cur.result) return;
     const r = cur.result, names = cur.cfg.names || {};
-    const line = (pid) => `<span class="rn-bend-p ts-${pid}"><i class="rn-dot"></i>${esc(names[pid] || pid)} ${r.down[pid] ? '倒下过 → 战后以 20% 生命复活' : `生命 ${r.hp[pid]}`}</span>`;
+    const line = (pid) => `<span class="rn-bend-p ts-${pid}"><i class="rn-dot"></i>${esc(names[pid] || pid)} ${r.down[pid] ? (r.won ? '倒下过 → 战后以 20% 生命复活' : '化作了星魂') : `生命 ${r.hp[pid]}`}</span>`;
     panel.innerHTML = `<b class="rn-bend-t${r.won ? '' : ' is-lost'}">${r.won ? '胜利' : '两人都化作了星魂'}</b>
 <p>${r.won ? `第 ${r.turns} 回合 · ${esc(encName(cur.cfg.enc))}` : '旅程在这里中断'}</p><div class="rn-bend-ps">${line('p1')}${line('p2')}</div>
 <button type="button" class="rn-btn is-pri" data-act="bendGo"><span>${r.won ? '领取奖励 →' : '查看结算 →'}</span></button>`;

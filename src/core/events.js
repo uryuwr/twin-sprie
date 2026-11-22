@@ -44,8 +44,8 @@ export function applyEvent(shown, ev) {
       const p = S.players[ev.pid], inst = instOf(ev);
       if (ev.fromHand) { const c = pull(p.hand, ev.uid); if (c && c.up != null) inst.up = c.up; }   // v1.5 拂除：直接从手牌进消耗堆
       if (ev.to === 'discard') p.discard.push(inst);
-      else if (ev.to === 'exhaust') p.exhaust.push(inst);
-      else if (ev.to === 'power') p.powers.push(inst);
+      else if (ev.to === 'exhaust') { p.exhaust.push(inst); if (ev.power) p.powers.push(instOf(ev)); }   // 能力牌（CORE_REV 20）：生效登记 + 一份进消耗堆
+      else if (ev.to === 'power') p.powers.push(inst);   // 旧事件（CORE_REV < 20 的回放）
       // to === 'trap'：牌已由 trapSet 放进伏星位
       break;
     }

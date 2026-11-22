@@ -109,6 +109,30 @@ function jump(page, o) {
   }, Object.assign({ seed: 3, final: false, ch: CH, gold: 0 }, o));
 }
 
+/** 分头行动的删卡（玩法系统 2026-11-22，制作人反馈"分头商店删牌有 bug"）：真鼠标点 → 当场扣钱、按钮变"已付"、
+ *  剩下的钱才能买 → 离店 / 扎营 / 汇合 → 必须挑一张（没有"不选了"）→ 删掉的是逛店的人的牌、不再扣钱。 */
+async function splitRemove(page, c) {
+  const s0 = await page.evaluate(() => { const A = window.__run.app, run = A.run; run.P.p1.gold = 100; run.P.p2.gold = 100; A.render(); return { deck: run.P.p2.deck.length }; });
+  await clickSel(page, '[data-act="splitAssign"][data-arg="p2"]');
+  const price = await page.evaluate(() => window.__run.flow.rmPrice(window.__run.app.run, 'p2'));
+  await clickSel(page, '[data-act="splitRemove"]');
+  const s1 = await page.evaluate(() => { const run = window.__run.app.run, b = document.querySelector('[data-act="splitRemove"]'); return { gold: run.P.p2.gold, purse: +(document.querySelector('[data-ts="shopGold"][data-pid="p2"] b') || {}).textContent, off: b && b.getAttribute('data-off'), txt: b && b.textContent, rm: run.step.rm }; });
+  check(`${TAG} 分头删卡：点下就扣钱、钱包同步、按钮变"已付"`, s1.gold === 100 - price && s1.purse === s1.gold && /已付/.test(s1.txt || '') && !!s1.off && s1.rm === price, Object.assign({ price }, s1));
+  await screen(page, c, '分头行动（已付删卡）', 'split_rm');
+  const offBuy = await page.evaluate(() => [...document.querySelectorAll('[data-act="splitBuy"]')].every((b) => { const run = window.__run.app.run, st = run.step, i = +b.dataset.arg.split(':')[0], w = st.shop.shelf[st.shopPid][i]; return !w || w.sold || (w.price > run.P.p2.gold) === b.hasAttribute('data-off') || b.dataset.arg.endsWith(':p1'); }));
+  check(`${TAG} 分头删卡：买卡按钮按扣完后的钱判断`, offBuy);
+  await clickSel(page, '[data-act="splitLeave"]');
+  await clickSel(page, '[data-act="splitCamp"][data-arg="rest"]');
+  await clickSel(page, '[data-act="splitJoin"]');
+  const s2 = await page.evaluate(() => { const st = window.__run.app.run.step; return { scr: window.__run.screen(), mode: st && st.mode, pid: st && st.pid, skip: !!document.querySelector('[data-act="pkSkip"]') }; });
+  check(`${TAG} 分头删卡：汇合后挑逛店的人的牌、必须挑`, s2.scr === 'pick' && s2.mode === 'remove' && s2.pid === 'p2' && !s2.skip, s2);
+  await clickSel(page, '[data-act="pkSel"]');
+  await clickSel(page, '[data-act="pkGo"]');
+  const s3 = await page.evaluate(() => { const run = window.__run.app.run; return { scr: window.__run.screen(), deck: run.P.p2.deck.length, gold: run.P.p2.gold, removes: run.P.p2.removes }; });
+  check(`${TAG} 分头删卡：删掉一张、不再扣钱、回到地图`, s3.scr === 'map' && s3.deck === s0.deck - 1 && s3.gold === s1.gold && s3.removes === 1, s3);
+  await checkErrors(page, `${TAG} 分头删卡`);
+}
+
 export default async function (page, c) {
   const con = watchConsole(page);
   await page.evaluate(() => { localStorage.removeItem('ts_run_save_v1'); localStorage.removeItem('ts.actors.powerSave'); });
@@ -196,6 +220,7 @@ export default async function (page, c) {
     check(`${TAG} 进分头行动（换种子找到）`, found && j.screen === 'split', j);
     if (found) await screen(page, c, '分头行动', 'split');
   }
+  if ((await scr(page)) === 'split') await splitRemove(page, c);
 
   // 事件：？节点有 20% 是伏击战，换种子直到进事件；多看几种事件
   const evSeen = new Set();

@@ -201,9 +201,12 @@ export function coBuy(run, st, i, name) {
   run.P.p1.gold -= h1; run.P.p2.gold -= h2; w.sold = true; w.to = 'both'; run.st.coBuy++;
   return { ok: true, w, half: { p1: h1, p2: h2 } };
 }
+/** 这副牌组有没有一张"商店删卡"的选牌还没挑完（局域网：选牌在车道里、商店还是共享步骤，st.rm 要挑完才记）。 */
+const rmPending = (run, deckOf) => [].concat(run.lanes ? (run.lanes.p1 || []).concat(run.lanes.p2 || []) : [], run.steps || [])
+  .some((s) => s && s.t === 'pick' && s.mode === 'remove' && s.shopRef && s.pid === deckOf);
 /** 删卡：payer 付钱，删 deckOf 那副牌组的一张；每店每副牌组 1 次；替搭档付算"买给搭档"的 1 件。 */
 export function removeWhy(run, st, payer, deckOf, name) {
-  if (st.rm && st.rm[deckOf]) return '这家店已经为这副牌组删过了';
+  if ((st.rm && st.rm[deckOf]) || rmPending(run, deckOf)) return '这家店已经为这副牌组删过了';
   if (payer !== deckOf && !giftLeft(st, payer)) return `每家店每人只能替搭档付 ${ECON.buyForPerShop} 件（${name(payer)}已经付过了）`;
   const price = removePrice(run, deckOf, payer);
   if (run.P[payer].gold < price) return lack(run, payer, price, name);

@@ -53,6 +53,7 @@ export const KEYWORDS = Object.freeze({
   link:     { name: '连携', text: '本回合搭档已经打出并结算过攻击牌时，额外生效。' },
   retain:   { name: '保留', text: '回合结束时不弃掉，留到下回合。' },
   exhaust:  { name: '消耗', text: '打出后移出本场战斗。' },
+  noStack:  { name: '不可叠加', text: '能力牌打出后整场生效，同名能力再打一张时数值会叠加；标着"不可叠加"的那一项只是开关，再打一张不会更强（打出时的其它效果照常生效）。' },
   transfer: { name: '输送', text: `直接给搭档能量或抽牌。每人每回合最多收 ${R.recvEnergyCap} 能量、${R.recvDrawCap} 张牌；能量超额时按牌面改给替代效果。` },
   echoCall: { name: '呼应', text: '搭档引爆你的星痕时触发（一张牌只算一次）。' },
   xcost:    { name: 'X 费', text: '花掉所有能量，X = 花掉的点数。' },

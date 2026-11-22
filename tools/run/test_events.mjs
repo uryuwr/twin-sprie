@@ -378,5 +378,47 @@ check('结算组合数 > 120', combos > 120, combos);
   for (const id of [401, 404, 409, 410]) check(`终幕事件 ${id} 有插画`, !!eventArt(id));
 }
 
+// 事件插画全量覆盖（内容 / 美术接入岗 2026-11-22，起因：第二幕「干河床的机关残骸」没有插画，事件页只剩"？"纹章）
+// 第一幕到终幕的每个事件、每幕伏击、局外解锁事件都要有图（专属图或 EVENT_ART_FALLBACK 兜底）；图文件要在；assets/events 下不许有没引用的文件；
+// src 里 new URL(...) 不许用字符串拼接（开发服能显示、打包后丢图）。兜底事件列成"待生图"清单（不算失败）。
+{
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { EVENT_ART_KEY, EVENT_ART_FALLBACK, EVENT_ART_URLS, eventArt, eventArtKey, eventArtIsFallback } = await import('../../src/run/ui/event_art.js');
+  const { ALL_EVENTS, ALL_AMBUSH } = await import('../../src/run/events.js');
+  const { EVENTS_META } = await import('../../src/run/events_meta.js');
+  const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..');
+  const toFile = (u) => decodeURIComponent(new URL(u).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+  const all = [...ALL_EVENTS, ...ALL_AMBUSH, ...EVENTS_META];
+  const ids = new Set(all.map((e) => e.id));
+  check('事件 id 不重复', ids.size === all.length, all.length - ids.size);
+  const noArt = [], pending = [];
+  for (const e of all) {
+    const u = eventArt(e.id), tag = `第${e.act || 1}幕 ${e.id}「${e.name}」（${e.loc}）`;
+    if (!u) { noArt.push(tag); continue; }
+    check(`${tag} 插画文件在（键 ${eventArtKey(e.id)}）`, fs.existsSync(toFile(u)), toFile(u));
+    if (eventArtIsFallback(e.id)) pending.push(`${tag} ← 兜底 ${eventArtKey(e.id)}`);
+  }
+  check(`每个事件都有插画（专属或兜底），缺 ${noArt.length} 个`, noArt.length === 0, noArt);
+  for (const t of noArt) console.log('  缺图 ' + t);
+  for (const [id, k] of Object.entries(EVENT_ART_FALLBACK)) {
+    check(`兜底表 ${id} 是存在的事件`, ids.has(+id));
+    check(`兜底表 ${id} 的键 ${k} 有 URL`, !!EVENT_ART_URLS[k]);
+    check(`事件 ${id} 已有专属图，兜底那条该删`, !EVENT_ART_KEY[id]);
+  }
+  for (const [id, k] of Object.entries(EVENT_ART_KEY)) check(`专属图表 ${id} 的键 ${k} 有 URL`, !!EVENT_ART_URLS[k]);
+  // assets/events 下每个文件都被 URL 表引用（没引用的文件打包时不会进 dist，dist_assets_check 会报）
+  const used = new Set(Object.values(EVENT_ART_URLS).map((u) => path.basename(toFile(u))));
+  const orphan = fs.readdirSync(path.join(ROOT, 'assets', 'events')).filter((f) => !used.has(f));
+  check('assets/events 下没有没引用的文件', orphan.length === 0, orphan);
+  // 资源路径规则：new URL 里不许字符串拼接
+  const concat = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.m?js$/.test(e.name)) fs.readFileSync(p, 'utf8').split('\n').forEach((l, i) => { if (/new URL\(\s*(['"])[^'"]*\1\s*\+|new URL\([^)`]*\+\s*['"][^'"]*\.(webp|png|jpe?g|json|mp3|ogg|wav|woff2?)['"]/.test(l)) concat.push(`${path.relative(ROOT, p)}:${i + 1}`); }); } };
+  walk(path.join(ROOT, 'src'));
+  check('src 里 new URL 没有字符串拼接（要用模板字符串或 import.meta.glob）', concat.length === 0, concat);
+  console.log(`事件插画：${all.length} 个事件，专属 ${all.length - pending.length - noArt.length}、兜底待生图 ${pending.length}、缺图 ${noArt.length}`);
+  for (const t of pending) console.log('  待生图 ' + t);
+}
+
 console.log(`${fails ? 'FAIL' : 'PASS'} test_events：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

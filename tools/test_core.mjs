@@ -2025,6 +2025,23 @@ section("v1.5 卡池扩充：拂除 / 给搭档的引爆加成 / 星河不息 / 
   // —— 星棘光纹（thornsMark）：反击触发时再对攻击者刻印 1 ——
   {
     const { state: S } = mk("E1", 6);
+    // 能力牌进消耗堆（CORE_REV 20，制作人试玩反馈）：生效照旧（powers），另一份进消耗堆；事件 to: 'exhaust', power: true；回放 / 读档一致
+    const ex0 = S.players.p1.exhaust.length;
+    const [pw] = giveHand(S, "p1", ["thornSigil"]);
+    const shp = clone(S);
+    const rp = apply(S, { type: "playCard", pid: "p1", uid: pw, target: null });
+    const mv = rp.events.filter((e) => e.type === "cardMove" && e.uid === pw);
+    ok(rp.ok && mv.length === 1 && mv[0].to === "exhaust" && mv[0].power === true, "能力牌：打出后 cardMove 进消耗堆（power: true）", mv);
+    ok(S.players.p1.powers.some((c) => c.uid === pw) && S.players.p1.exhaust.length === ex0 + 1 && S.players.p1.exhaust.some((c) => c.uid === pw) && !S.players.p1.discard.some((c) => c.uid === pw),
+      "能力牌：仍登记在 powers 里生效，同时出现在消耗堆", { ex: S.players.p1.exhaust, pw: S.players.p1.powers });
+    ok(S.players.p1.exhaust.find((c) => c.uid === pw) !== S.players.p1.powers.find((c) => c.uid === pw), "能力牌：消耗堆里是副本（读档前后对象关系一致）");
+    ok(J(selectors.pile(S, "p1", "exhaust")).includes("thornSigil"), "能力牌：牌堆查看（消耗堆）列得出来", selectors.pile(S, "p1", "exhaust"));
+    let shw = shp; for (const e of rp.events) shw = applyEvent(shw, e);
+    ok(J(shw.players.p1.exhaust) === J(S.players.p1.exhaust) && J(shw.players.p1.powers) === J(S.players.p1.powers), "能力牌：applyEvent 回放后消耗堆 / powers 与真状态一致", { shown: shw.players.p1.exhaust, live: S.players.p1.exhaust });
+    ok(checksum(load(serialize(S))) === checksum(S), "能力牌：读档后校验和不变");
+  }
+  {
+    const { state: S } = mk("E1", 6);
     const [s] = giveHand(S, "p1", ["thornSigil"]);
     apply(S, { type: "playCard", pid: "p1", uid: s, target: null });
     ok(S.players.p1.thorns === CARDS.thornSigil.thorns && S.players.p1.block === CARDS.thornSigil.block && S.players.p1.powers.some((c) => c.id === "thornSigil"), "星棘光纹：格挡 + 反击，能力常驻（数值读卡表）", S.players.p1.thorns);
@@ -2989,6 +3006,68 @@ section("v1.8 打断口径统一：伤害阈值（写了 breakAt 用它，没写
     const info = selectors.interruptInfo(S, b.id);
     ok(info && info.canInterrupt && info.need === Math.ceil(b.maxHp * RULES.chargeBreak.boss), "首领 ✦ 没写 breakAt：阈值 = 当前阶段最大生命 × 15%", { need: info && info.need, hp: b.maxHp });
     ok(info.next === null || (typeof info.next.label === "string" && info.next.in === 2), "interruptInfo：下一招预告（读条）", info.next);
+  }
+}
+
+section("CORE_REV 20：能力牌进消耗堆、同名能力叠加口径、能力小标 powerList");
+{
+  const play = (S, pid, id, target = null) => { const [u] = giveHand(S, pid, [id]); S.players[pid].energy = 9; const r = apply(S, { type: "playCard", pid, uid: u, target }); return { u, r }; };
+  const giveUp = (S, pid, id) => { const [u] = giveHand(S, pid, [id]); const c = S.players[pid].hand.find((x) => x.uid === u); c.up = 1; S.players[pid].energy = 9; return apply(S, { type: "playCard", pid, uid: u, target: null }); };
+  // 呼应（星辉呼应）：两张 = 每次呼应抽 2、每回合至多 4（之前共用计数，上限仍 2）
+  {
+    const { state: S } = mkLoop("E1", 4);
+    play(S, "p1", "echoCall"); play(S, "p1", "echoCall");
+    const e = S.enemies[0], draws = [];
+    for (let i = 0; i < 3; i++) {
+      e.marks.p1 = 2; e.block = 0; e.hp = 999;
+      const h0 = S.players.p1.hand.length + S.players.p1.draw.length > 0 ? S.players.p1.hand.length : 0;
+      play(S, "p2", "pinShot", e.id);
+      draws.push(S.players.p1.hand.length - h0);
+    }
+    ok(J(draws) === J([2, 2, 0]), "两张星辉呼应：每次呼应抽 2，每回合至多 4（上限相加）", draws);
+  }
+  // 星辉剑势：两张 = 一次大引爆 +2 力量，每场至多 +4
+  {
+    const { state: S } = mkLoop("E1", 4);
+    play(S, "p2", "swordMomentum"); play(S, "p2", "swordMomentum");
+    const str0 = S.players.p2.str, e = S.enemies[0], got = [];
+    for (let i = 0; i < 3; i++) { e.marks.p1 = 3; e.block = 0; e.hp = 999; const s0 = S.players.p2.str; play(S, "p2", "pinShot", e.id); got.push(S.players.p2.str - s0); }
+    ok(J(got) === J([2, 2, 0]) && S.players.p2.str === str0 + 4, "两张星辉剑势：每次大引爆 +2 力量，每场至多 +4", { got, str0, str: S.players.p2.str });
+  }
+  // 晨星誓约：两张 = 每个敌方回合改向 2 次，每次刻印 2（不是每次刻 4）
+  {
+    const { state: S } = mk("E1", 6);
+    play(S, "p1", "morningOath"); play(S, "p1", "morningOath");
+    force(S, "e1", "zap", "p2"); force(S, "e2", "zap", "p2");
+    const m0 = S.enemies.map((e) => e.marks.p1 || 0);
+    const ev = endBoth(S);
+    const rd = ev.filter((x) => x.type === "damage" && x.src && x.src.startsWith && x.src.startsWith("e") && x.target === "p1").length;
+    const dm = S.enemies.map((e, i) => (e.marks.p1 || 0) - m0[i]);
+    ok(rd >= 2 && dm.every((d) => d === 2), "两张晨星誓约：两次单体攻击都改打露缇亚，每个攻击者刻印 2", { rd, dm });
+  }
+  // 荆棘光环：反击叠加，挺身翻倍不叠加（×2 不是 ×4）
+  {
+    const { state: S } = mk("E1", 6);
+    play(S, "p1", "thornAura"); play(S, "p1", "thornAura");
+    force(S, "e1", "zap", "p1"); force(S, "e2", "drift");
+    endBoth(S);
+    ok(S.players.p1.thorns === CARDS.thornAura.turnThorns * 2, "两张荆棘光环：每回合反击相加", S.players.p1.thorns);
+    ok(CARDS.thornAura.kw.includes("noStack") && CARDS.eternalFlame.kw.includes("noStack") && /不可叠加/.test(selectors.cardView(null, null, { id: "thornAura" }).text) && /不可叠加/.test(selectors.cardView(null, null, { id: "eternalFlame" }).text) && KEYWORDS.noStack,
+      "开关项（挺身翻倍 / 灼烧不减半）卡面写\"不可叠加\"并有关键词浮窗");
+    ok(!isNewWordCard("thornAura", ["thorns"]) && !isNewWordCard("eternalFlame", ["burn"]), "\"不可叠加\"不算新词（概念预算 / 奖励抽取不变）");
+  }
+  // powerList：同名合成一项、张数 / 升级数、合计文案、来源卡
+  {
+    const { state: S } = mk("E1", 6);
+    play(S, "p1", "thornSigil"); giveUp(S, "p1", "thornSigil"); play(S, "p1", "thornAura");
+    const L = selectors.powerList(S, "p1");
+    const ts = L.find((x) => x.id === "thornSigil"), ta = L.find((x) => x.id === "thornAura");
+    ok(L.length === 2 && L[0].id === "thornSigil" && ts.n === 2 && ts.up === 1 && ts.stack && ts.vals.thornsMark === 2 * CARDS.thornSigil.thornsMark && ts.src.length === 2 && /刻印/.test(ts.text) && ta && !ta.stack,
+      "powerList：同名合成（×2、1 张升级）、数值相加、来源卡、开关项 stack false", L);
+    ok(J(selectors.powerList(S, "p2")) === "[]", "powerList：没有能力 → []");
+    const sh = clone(S);
+    ok(J(selectors.powerList(sh, "p1")) === J(L), "powerList：对呈现状态也能调（只读显示字段）");
+    ok(S.players.p1.exhaust.filter((c) => c.id === "thornSigil").length === 2 && S.players.p1.exhaust.some((c) => c.id === "thornAura"), "三张能力都在消耗堆里");
   }
 }
 

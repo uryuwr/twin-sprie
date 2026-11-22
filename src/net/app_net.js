@@ -165,6 +165,9 @@ export function createNet(o) {
       if (p && p.nudge) { A.toast(`${flow.nameOf(A.run, N.pid === 'p1' ? 'p2' : 'p1')}催了你一下`); return; }
       if (p && p.home) { N.hostHome = true; return; }   // 主机点了"回到主页"（紧接着断开连接、房间保留）
       N.partnerPres = p; refresh();
+      // 一局结算后同一个房间再开（局内 UI 岗 2026-11-22）：主机进了选角，客户端还在主菜单 / 结算页 → 跟进选角（首次入座同口径）；
+      // 旧口径只靠 lobby 报文带人，主机沿用上一局的角色时没有 lobby 报文，客户端一直停在主菜单、被"出发"直接拽进新局
+      if (p && p.scr === 'lanSelect' && N.role === 'client' && (!A.run || A.run.result) && A.menu.screen !== 'lanSelect') A.go('lanSelect');
     });
     s.on('bstart', (b) => {
       if (N.pendingEnter) { const pe = N.pendingEnter; N.pendingEnter = null; enterClient(pe.st, pe.from); return; }
@@ -240,7 +243,7 @@ export function createNet(o) {
         const own = actOwner(A.run, name, el.getAttribute('data-act'), el.getAttribute('data-arg'), N.pid);
         if (own && own !== N.pid) { el.setAttribute('data-off', `这是${mateName}的操作：在${mateName}自己的电脑上点`); el.classList.add('net-theirs'); }
       }
-      if (name === 'result') for (const el of scr.querySelectorAll('[data-act="again"]')) el.setAttribute('data-off', '局域网：回主菜单后重新建房');
+      if (name === 'result' && N.role !== 'host') for (const el of scr.querySelectorAll('[data-act="again"]')) el.setAttribute('data-off', '局域网：等主机点「再来一局」，你会自动进选角色');   // 主机的"再来一局" = 同一个房间进选角（steps.js result.again）
       // 星匣 / 开局物资：局域网是"各放意向、撞车看优先星"，搭档的意向不挡住你（单人双控的"这件已经给了 X"在这里放开）
       if (name === 'box') for (const el of scr.querySelectorAll('[data-act="boxGive"][data-off]')) if (String(el.getAttribute('data-arg')).startsWith(N.pid + ':') && /已经给了/.test(el.getAttribute('data-off'))) { el.removeAttribute('data-off'); el.classList.remove('is-off'); }
     }
@@ -316,7 +319,7 @@ export function createNet(o) {
     A.battleDone((run) => {
       const hp = {}, down = {};
       for (const p of ['p1', 'p2']) { const P = S.players[p]; hp[p] = Math.max(0, P.hp); down[p] = !!(P.down || P.hp <= 0); }
-      if (S.phase === 'won') flow.battleWon(run, { won: true, hp, down, passed: Object.assign({}, cfg.hp), ...(Array.isArray(S.players.p1.items) ? { items: { p1: S.players.p1.items.slice(), p2: (S.players.p2.items || []).slice() } } : {}) }, A); else flow.finishRun(run, false);
+      if (S.phase === 'won') flow.battleWon(run, { won: true, hp, down, passed: Object.assign({}, cfg.hp), ...(Array.isArray(S.players.p1.items) ? { items: { p1: S.players.p1.items.slice(), p2: (S.players.p2.items || []).slice() } } : {}) }, A); else flow.finishRun(run, false, { won: false, hp, down, passed: Object.assign({}, cfg.hp) });
     });
   }
   function finishBattleView() {

@@ -32,8 +32,8 @@ export const REWARD = Object.freeze({
   fullAt: 6,                           // v1.7：≥ 6 张不同核心件 = 星座圆满（星座加护第二档）
   grandAt: 8, grandKeys: 3,            // v1.8：≥ 8 张不同核心件、≥ 3 张质变件、≥ 1 张破限件 = 大成（星座加护第三档；模拟第三幕首领门口约两成局）
 });
-/** 玩家熟悉的爬塔词：不算"新词"（卡池 §5.1；格挡 / 易伤 / 虚弱 / 力量 / 消耗）。 */
-export const BASE_WORDS = Object.freeze(['block', 'vuln', 'weak', 'str', 'exhaust']);
+/** 玩家熟悉的爬塔词：不算"新词"（卡池 §5.1；格挡 / 易伤 / 虚弱 / 力量 / 消耗）。noStack（不可叠加，CORE_REV 20）只是能力牌的说明标签，不算新词。 */
+export const BASE_WORDS = Object.freeze(['block', 'vuln', 'weak', 'str', 'exhaust', 'noStack']);
 
 /** 流派核心件（卡池与构筑 §2.1、卡池_火枪少女 §3；只列本角色卡池里的牌）。隐性偏置按它找缺件。 */
 export const CORE_PIECES = Object.freeze({

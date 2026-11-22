@@ -153,7 +153,7 @@
 .pv-rtag { padding-left: var(--sp-2); }
 .pv-rtag em { margin-left: var(--sp-1); font-style: normal; color: var(--gold-deep); }
 .pv-none { font: var(--fw-body) var(--fs-xs)/28px var(--font-ui); color: var(--text-dim); }
-.rn-res-r.pv-res-r { left: 1000px; top: 116px; width: 544px; gap: var(--sp-4); }
+.rn-res-r.pv-res-r { left: 1000px; top: 116px; width: 544px; min-height: 668px; gap: var(--sp-4); }
 .pv-res-r .rn-res-box { padding: var(--sp-5) var(--sp-5) var(--sp-4); }
 .pv-res-r .rn-res-box h3 { position: relative; display: inline-block; margin: 0 0 var(--sp-3); padding-bottom: var(--sp-3); font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
 .pv-res-r .rn-res-box h3::after { content: ''; position: absolute; left: 0; bottom: 0; width: 32px; height: 2px; border-radius: 1px; background: var(--gold); }
@@ -161,7 +161,8 @@
 .pv-res-r .rn-stat b { font: var(--fw-num) var(--fs-num)/var(--lh-tight) var(--font-num); font-variant-numeric: var(--num-features); }
 .pv-res-r .rn-stat .rn-big { font-size: var(--fs-num-l); color: var(--gold-deep); }
 .pv-res-note { margin: var(--sp-3) 0 0; font: var(--fw-body) var(--fs-xs)/1 var(--font-ui); color: var(--text-dim); }
-.rn-foot.pv-res-f { left: 1000px; top: 732px; width: 544px; justify-content: flex-end; gap: var(--sp-3); }
+/* 页脚放进右栏的流里（结算 · 局内 UI 岗 2026-11-22）：账面行多（进阶 + 通关 + 新解锁两三行）时把按钮往下推，不再压在"账"上；内容少时仍落在 y 732–784 */
+.pv-res-r > .rn-foot.pv-res-f { position: static; margin-top: auto; width: auto; justify-content: flex-end; gap: var(--sp-3); }
 
 /* ===================== 分头行动 ===================== */
 .pv-split-pick { left: 160px; top: 70px; width: 1240px; gap: var(--sp-6); }

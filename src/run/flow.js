@@ -350,6 +350,16 @@ function bossDone(run, R) {
   nextStep(run);
 }
 
+/** 战败（res 同 battleWon）：生命按同一口径折回（倒下 = 0），倒下次数 +1，生命曲线记最后一点。不复活、不发奖励。 */
+function battleLost(run, res) {
+  for (const p of PIDS) {
+    const P = run.P[p], down = !!(res.down && res.down[p]) || res.hp[p] <= 0;
+    P.hp = down ? 0 : Math.max(0, Math.min(P.maxHp, P.hp - Math.max(0, (res.passed[p] | 0) - (res.hp[p] | 0))));
+    if (down) run.st.downs[p]++;
+    P.hpLog.push(P.hp);
+  }
+}
+
 /* ---------- 结算 / 局外 ---------- */
 export function loadMeta() {
   let m = null;
@@ -359,7 +369,8 @@ export function loadMeta() {
   return out;
 }
 export function saveMeta(m) { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) { /* 存储被禁用：忽略 */ } setSkinPrefs(skinPrefs(m)); }
-export function finishRun(run, win) {
+export function finishRun(run, win, res) {
+  if (!win && res && res.hp && res.passed) battleLost(run, res);   // 团灭：把这一场的生命 / 倒下写回（结算页的生命、倒下、生命曲线）
   const m = loadMeta(), act = run.act || 1, floorsHere = Math.max(0, run.path.length - 1);
   const prev = (run.acts || []).reduce((t, a) => t + a.floors, 0), floors = prev + floorsHere;
   const cleared = (run.acts || []).length + (win ? 1 : 0);              // 打倒的首领数（= 点亮的归途星图段数）

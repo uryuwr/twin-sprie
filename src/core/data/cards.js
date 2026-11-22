@@ -112,6 +112,7 @@ function deriveKw(c) {
   if (c.detCapUp || c.keepBlock) add('capUp');   // v1.8：引爆次数上限 / 格挡保留上限也是破限
   if (c.intercept || c.interceptTurn || c.plusPerIntercept) add('intercept');
   if (c.grow) add('grow');
+  if (c.tauntDouble || c.burnNoDecay) add('noStack');   // CORE_REV 20：能力里的开关项（翻倍 / 不减半）同名再打不会更强
   return k;
 }
 

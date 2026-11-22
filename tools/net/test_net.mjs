@@ -652,6 +652,45 @@ if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'p
   check('两人都离店前不回应 = 婉拒，不扣钱、不删牌', rn.step !== rs2 && rn.P.p1.gold === rg1 && rn.P.p2.deck.length === rd1 && !laneOf(rn, 'p2').length);
   const rsg = mkShopRun('single');
   check('单人双控：替搭档删照旧直接进选牌（付钱的人挑）', go(rsg, { t: 'rm', pid: 'p1', who: 'pt' }).ok && rsg.step.t === 'pick' && rsg.step.by === 'p1' && rsg.step.pid === 'p2');
+  // 删卡"先付钱、后挑牌"（RUN_REV 8，玩法系统 2026-11-22）：收下替搭档付的删卡时就扣钱，付钱的人接着逛店花不掉这笔
+  const rmA = mkShopRun('net'), rsa = rmA.step; rmA.P.p1.gold = 100;
+  go(rmA, { t: 'rm', pid: 'p1', who: 'pt' }, 'p1'); go(rmA, { t: 'offerAns', pid: 'p2', id: rsa.offers[0].id, yes: true }, 'p2');
+  const paidA = 100 - rmA.P.p1.gold, ia = rsa.shelf.p1.findIndex((w) => !w.sold && w.price <= rmA.P.p1.gold);
+  check('替搭档付删卡：收下时就扣付钱人的钱、记删卡次数', paidA > 0 && rmA.P.p2.removes === 1, { paidA, removes: rmA.P.p2.removes });
+  if (ia >= 0) go(rmA, { t: 'buy', pid: 'p1', where: 'shp1', i: ia, to: 'p1' }, 'p1');
+  const ga1 = rmA.P.p1.gold, da1 = rmA.P.p2.deck.length;
+  go(rmA, { t: 'pkSel', pid: 'p2', u: rmA.P.p2.deck[0].u }, 'p2'); go(rmA, { t: 'pkGo', pid: 'p2' }, 'p2');
+  check('替搭档付删卡：付钱的人收下后再买东西，挑完照样删掉、不再扣钱', rmA.P.p2.deck.length === da1 - 1 && rmA.P.p1.gold === ga1 && rmA.P.p2.removes === 1);
+  const rmB = mkShopRun('net');
+  go(rmB, { t: 'rm', pid: 'p2', who: 'self' }, 'p2');
+  check('自己的删卡还在车道里挑：搭档不能再替这副牌组付删卡', laneOf(rmB, 'p2').length === 1 && !go(rmB, { t: 'rm', pid: 'p1', who: 'pt' }, 'p1').ok && !(rmB.step.offers || []).length);
+  // 分头行动的删卡：点下就付钱（之前汇合挑牌时才扣，逛店把钱花掉 → "金币不够，删卡取消"、本店删卡白占）
+  for (const mode of ['single', 'net']) for (const sp of ['p1', 'p2']) {
+    const sr = flow.newRun(45, { p1: 'lutia', p2: 'gunner' }, mode), cp = flow.other(sp), tag = `分头删卡（${mode} · ${sp} 逛店）`;
+    sr.steps = []; sr.step = flow.mkSplit(); sr.P.p1.gold = sr.P.p2.gold = 120;
+    const by = (p) => (mode === 'net' ? p : undefined), sst = sr.step;
+    go(sr, { t: 'splitAssign', pid: sp, who: sp }, by(sp));
+    const price = removePrice(sr, sp), dk = sr.P[sp].deck.length, dc = sr.P[cp].deck.length;
+    check(`${tag}：扎营的人不能替逛店的人点删卡`, mode !== 'net' || !go(sr, { t: 'splitRemove', pid: cp }, cp).ok);
+    check(`${tag}：点下就扣钱、记次数`, go(sr, { t: 'splitRemove', pid: sp }, by(sp)).ok && sr.P[sp].gold === 120 - price && sr.P[sp].removes === 1 && sst.rm === price);
+    check(`${tag}：同一次分头只能删一次`, !go(sr, { t: 'splitRemove', pid: sp }, by(sp)).ok && sr.P[sp].gold === 120 - price);
+    const wi = sst.shop.shelf[sp].findIndex((w) => !w.sold);
+    const bought = go(sr, { t: 'splitBuy', pid: sp, i: wi, to: sp }, by(sp)).ok;
+    check(`${tag}：删卡的钱已经扣了，再买只能用剩下的（不会透支）`, sr.P[sp].gold >= 0 && (bought || sr.P[sp].gold === 120 - price), { bought, gold: sr.P[sp].gold });
+    const g = sr.P[sp].gold, dk2 = sr.P[sp].deck.length;
+    const saved = cloneRun(sr);
+    check(`${tag}：存读档后状态一致（钱已扣、待挑一张）`, runSum(saved) === runSum(sr) && saved.P[sp].gold === g && saved.step.after.length === 1);
+    go(sr, { t: 'splitLeave', pid: sp }, by(sp)); go(sr, { t: 'splitCamp', pid: cp, k: 'smith' }, by(cp)); go(sr, { t: 'splitJoin', pid: 'p1' }, by('p1'));
+    const pk = viewOf(sr, sp);
+    check(`${tag}：汇合后逛店的人挑自己的牌、必须挑`, !!pk && pk.t === 'pick' && pk.mode === 'remove' && pk.pid === sp && pk.by === sp && !pk.optional && !go(sr, { t: 'pkSkip', pid: sp }, by(sp)).ok);
+    if (mode === 'single' && sr.step && sr.step.mode === 'upgrade') { go(sr, { t: 'pkSkip', pid: cp }); }
+    go(sr, { t: 'pkSel', pid: sp, u: sr.P[sp].deck[0].u }, by(sp)); go(sr, { t: 'pkGo', pid: sp }, by(sp));
+    check(`${tag}：删掉的是逛店的人的牌、不再扣钱、搭档牌组不动`, sr.P[sp].deck.length === dk2 - 1 && sr.P[sp].gold === g && sr.P[cp].deck.length === dc && sr.P[sp].removes === 1 && dk2 >= dk);
+  }
+  { const sr = flow.newRun(45, { p1: 'lutia', p2: 'gunner' }, 'single'); sr.steps = []; sr.step = flow.mkSplit(); sr.P.p1.gold = 50;
+    go(sr, { t: 'splitAssign', pid: 'p1', who: 'p1' });
+    const r = go(sr, { t: 'splitRemove', pid: 'p1' });
+    check('分头删卡：钱不够 → 拒绝、原因说清、不扣钱不占名额', !r.ok && /金币不够/.test(r.reason) && sr.P.p1.gold === 50 && !sr.step.rm && !sr.step.after.length, r); }
 
   // 单人双控的共修：两栏同屏（commands.pickPair），一次确认两栏；局域网不走这里（各进各的车道）
   const sc = flow.newRun(44, { p1: 'lutia', p2: 'gunner' }, 'single');

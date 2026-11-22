@@ -31,8 +31,10 @@ import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / st
  *  4：重打本局 rstAsk / rstAns / rstCancel（run.rst 待确认的请求；玩法系统 · 防 SL v1 2026-11-21）。
  *  5：首局第 0 层 step.mine（每人只能挑自己面前的 2 件）、共享柜台"意向 + 优先星"want / 撞车交接（st.want、run.prioOn；玩法系统兼联机岗 2026-11-21）。
  *  6：局域网"替搭档付删卡"改成报价（offers kind rm：对方收下才成交、自己挑删哪张；两人都离店前不回应 = 婉拒；玩法系统兼联机岗 2026-11-21）。
- *  7：星露（v1.8，卡牌与数值岗 2026-11-22）：itemTake / itemDrop / itemUseOut；奖励 kind 'item'；商店星露货架 buy where 'it' + pid（可带 replace）。 */
-export const RUN_REV = 7;
+ *  7：星露（v1.8，卡牌与数值岗 2026-11-22）：itemTake / itemDrop / itemUseOut；奖励 kind 'item'；商店星露货架 buy where 'it' + pid（可带 replace）。
+ *  8：删卡"先付钱、后挑牌"（玩法系统 2026-11-22）：分头行动 splitRemove 点下就扣钱、记删卡次数，汇合后必须挑一张（不再扣钱）；
+ *     局域网替搭档付删卡在"收下"时扣钱；车道里还有一张没挑完的商店删卡时，同一副牌组不能再删。 */
+export const RUN_REV = 8;
 
 const { other, PIDS } = flow;
 const isPid = (p) => p === 'p1' || p === 'p2';
@@ -478,12 +480,14 @@ const H = {
       st.offers = list.filter((x) => x !== o);
       if (!c.yes) { fx.toast(`${nm(run, o.to)}婉拒了${o.kind === 'cobuy' ? '合购' : o.kind === 'rm' ? `${nm(run, o.from)}替他付的删卡` : `${nm(run, o.from)}送的东西`}`); return ok(); }
       if (o.kind === 'rm') {
-        // 收下替搭档付的删卡：先占掉"每店每副牌组 1 次"与"替搭档付钱 1 件"，选牌进牌组主人自己的车道（必须挑一张；扣钱在挑完时）
+        // 收下替搭档付的删卡：先占掉"每店每副牌组 1 次"与"替搭档付钱 1 件"，选牌进牌组主人自己的车道（必须挑一张）。
+        // 收下时就扣付钱人的钱、记删卡次数（RUN_REV 8）：之前挑完才扣，付钱的人还在店里，搭档挑牌期间把钱花掉 → "金币不够，删卡取消"、名额白占
         const why = SH.removeWhy(run, st, o.from, o.to, nameFn(run));
         if (why) { fx.toast('删卡没成：' + why, true); return ok(); }
         const price = removePrice(run, o.to, o.from);
+        run.P[o.from].gold -= price; run.P[o.to].removes++;
         st.rm[o.to] = true; st.gave[o.from] = (st.gave[o.from] || 0) + 1; run.st.buyFor[o.from]++;
-        lanesOf(run)[o.to].push(flow.mkPickStep({ mode: 'remove', pid: o.to, by: o.to, payer: o.from, price, optional: false, title: `删卡：从${nm(run, o.to)}的牌组移除 1 张`, sub: `${nm(run, o.from)}付 ${price} 金币（替搭档付钱的 1 件）` }));
+        lanesOf(run)[o.to].push(flow.mkPickStep({ mode: 'remove', pid: o.to, by: o.to, payer: o.from, price: 0, paid: price, optional: false, title: `删卡：从${nm(run, o.to)}的牌组移除 1 张`, sub: `${nm(run, o.from)}已付 ${price} 金币（替搭档付钱的 1 件）` }));
         return ok();
       }
       if (o.kind === 'cobuy') {
@@ -569,12 +573,16 @@ const H = {
   splitRemove: {
     step: 'split', owner: (run, c, st) => st.shopPid || 'any',
     run(run, c, st) {
-      const buyer = st.shopPid, price = removePrice(run, buyer);
+      const buyer = st.shopPid;
       if (!buyer || st.done[buyer]) return no('已经离店了');
       if (st.rm) return no('已经删过了');
+      const price = removePrice(run, buyer);
       if (run.P[buyer].gold < price) return no(`${nm(run, buyer)}的金币不够：还差 ${price - run.P[buyer].gold}`);
-      st.rm = true;
-      st.after.push(flow.mkPickStep({ mode: 'remove', pid: buyer, by: buyer, payer: buyer, price, title: `删卡：从${nm(run, buyer)}的牌组移除 1 张`, sub: `${nm(run, buyer)}付 ${price} 金币` }));
+      // 当场付钱、记删卡次数，汇合后只挑删哪张（必须挑、不再扣钱）。之前是挑牌时才扣：逛店时把这笔钱花掉，汇合后"金币不够，删卡取消"，
+      // 这家店的删卡机会也白占了；界面钱包也一直不变（RUN_REV 8，玩法系统 2026-11-22）
+      run.P[buyer].gold -= price; run.P[buyer].removes++;
+      st.rm = price;
+      st.after.push(flow.mkPickStep({ mode: 'remove', pid: buyer, by: buyer, payer: buyer, price: 0, paid: price, optional: false, title: `删卡：从${nm(run, buyer)}的牌组移除 1 张`, sub: `${nm(run, buyer)}已在商队付 ${price} 金币` }));
       st.note = '汇合后挑要删的那张';
       return ok();
     },
@@ -798,7 +806,7 @@ const H = {
     run(run, c, st, fx) {
       const r = c.res;
       if (!r || typeof r.won !== 'boolean' || !r.hp || !r.down || !r.passed) return no('战果不完整');
-      if (r.won) flow.battleWon(run, r, fx); else flow.finishRun(run, false);
+      if (r.won) flow.battleWon(run, r, fx); else flow.finishRun(run, false, r);
       return ok();
     },
   },

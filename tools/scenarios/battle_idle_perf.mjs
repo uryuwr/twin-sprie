@@ -21,6 +21,20 @@ const ALL_MAX = 3.0;   // 静止时全进程（浏览器 + GPU + 渲染）合计
 const IDLE_CPU_MAX = 3.0;    // 默认待机（骨骼演员呼吸 30fps）主线程上限（%）
 const IDLE_ALL_MAX = 15.0;   // 默认待机全进程上限（% 单核）：演示页流畅模式实测约 8.9%，战斗多了 DOM 层合成（测试岗 2026-11-20 定）
 
+// 对齐两次 CDP 快照的 PID。进程在窗口中途退出时，没有终点 CPU 读数。
+function processDetail(sample, ms) {
+  const previous = new Map(sample.processStart.map((p) => [p.id, p]));
+  const parts = [`主线程 ${sample.cpu}%`];
+  for (const p of sample.processEnd) {
+    const start = previous.get(p.id);
+    previous.delete(p.id);
+    const pct = (p.cpuTime - (start?.cpuTime ?? 0)) / (ms / 1000) * 100;
+    if (!start || Math.abs(pct) >= 0.005) parts.push(`${p.type}#${p.id}${start ? '' : '(新建)'} ${pct.toFixed(2)}%`);
+  }
+  for (const p of previous.values()) parts.push(`${p.type}#${p.id}(退出)`);
+  return parts.join(', ');
+}
+
 export default async function (page, c) {
   const con = watchConsole(page);
   await page.addInitScript(() => {
@@ -42,7 +56,9 @@ export default async function (page, c) {
   // 全进程 CPU：浏览器级 CDP 的 SystemInfo.getProcessInfo，cpuTime（秒）求和取差量
   let bcdp = null;
   try { bcdp = await page.context().browser().newBrowserCDPSession(); } catch (e) { warn('拿不到浏览器级 CDP，跳过全进程 CPU', String(e && e.message || e)); }
-  const allCpu = async () => (bcdp ? (await bcdp.send('SystemInfo.getProcessInfo')).processInfo.reduce((a, p) => a + p.cpuTime, 0) : 0);
+  const processes = async () => (bcdp ? (await bcdp.send('SystemInfo.getProcessInfo')).processInfo : []);
+  const totalCpu = (list) => list.reduce((sum, p) => sum + p.cpuTime, 0);
+  const allCpu = async () => totalCpu(await processes());
   const probe = () => page.evaluate(() => ({ ...window.__probe, writes: window.__ts.writes() }));
   const anims = () => page.evaluate(() => {
     const a = document.getAnimations();
@@ -58,15 +74,16 @@ export default async function (page, c) {
   async function measure(ms) {
     await page.evaluate(() => window.__probeMO());
     const p0 = await probe();
-    const a0 = await allCpu();
+    const processStart = await processes();
     const t0 = await td();
     await page.waitForTimeout(ms);
     const t1 = await td();
-    const a1 = await allCpu();
+    const processEnd = await processes();
     const p1 = await probe();
     const an = await anims();
     return {
-      cpu: +(((t1 - t0) / (ms / 1000)) * 100).toFixed(2), all: +(((a1 - a0) / (ms / 1000)) * 100).toFixed(2),
+      cpu: +(((t1 - t0) / (ms / 1000)) * 100).toFixed(2), all: +(((totalCpu(processEnd) - totalCpu(processStart)) / (ms / 1000)) * 100).toFixed(2),
+      processStart, processEnd,
       raf: p1.raf - p0.raf, timers: (p1.to - p0.to) + (p1.iv - p0.iv), writes: p1.writes - p0.writes, mutations: p1.mo - p0.mo,
       running: an.running, infinite: an.infinite, held: an.all - an.running, an,
     };
@@ -98,7 +115,13 @@ export default async function (page, c) {
       c.log(line(name + '·复测', ms, r));
     }
     check(`${name}：主线程占用 < ${CPU_MAX}%`, r.cpu < CPU_MAX, r === first ? r.cpu + '%' : `首测 ${first.cpu}% → 复测 ${r.cpu}%`);
-    if (bcdp && opt.all !== false) check(`${name}：全进程合计 < ${ALL_MAX}%`, r.all < ALL_MAX, r === first ? r.all + '%' : `首测 ${first.all}% → 复测 ${r.all}%`);
+    if (bcdp && opt.all !== false) {
+      let detail = r === first ? r.all + '%' : `首测 ${first.all}% → 复测 ${r.all}%`;
+      if (opt.processDetail && r.all >= ALL_MAX) {
+        detail += `（首测 ${processDetail(first, ms)} / 复测 ${processDetail(r, ms)}）`;
+      }
+      check(`${name}：全进程合计 < ${ALL_MAX}%`, r.all < ALL_MAX, detail);
+    }
     else if (bcdp && r.all >= ALL_MAX) warn(`${name}：全进程合计 ${r.all}%（只记录，下一段复测）`);
     const z = (k) => first[k] + r[k];
     check(`${name}：没有 rAF 循环、没有计时器`, z('raf') === 0 && z('timers') === 0, { raf: z('raf'), timers: z('timers') });
@@ -144,7 +167,7 @@ export default async function (page, c) {
   await page.waitForTimeout(300);
   await idle(page);
   await page.waitForTimeout(200);
-  await quiet('D 牌堆查看打开', 2000);
+  await quiet('D 牌堆查看打开', 2000, { processDetail: true });
   await page.keyboard.press('Escape');
   await park(page);
   await idle(page);

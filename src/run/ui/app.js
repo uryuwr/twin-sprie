@@ -256,7 +256,7 @@ export function createRunApp(o) {
       settled = true;
       const qfx = { toast: (...a) => q.push(['toast', a]), gain: (...a) => q.push(['gain', a]) };
       if (res.won) flow.battleWon(run, res, qfx);
-      else flow.finishRun(run, false);
+      else flow.finishRun(run, false, res);
       persist();
     };
     const onCmd = (cmd) => { if (A.run !== run || run.step !== st) return; (st.blog || (st.blog = [])).push(cmd); persist(); };

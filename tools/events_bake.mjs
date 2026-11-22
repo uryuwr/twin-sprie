@@ -29,6 +29,15 @@ for (const k of ["iceLight", "frozenPod", "caveDinner", "darkFishing", "vegaReco
 // 终幕事件插画（终幕技术美术接入 2026-11-22）：art/终幕_v1/a4_event_<键>.png（透明底主体）；事件页只用镜子，其余三张给剧情插画（subject 取景）
 const A4 = path.resolve(ROOT, "..", "doc", "twin-spire", "art", "终幕_v1");
 for (const k of ["pathEnd", "legacyVault", "lastNight", "mirror"]) JOBS.push({ key: k, out: k, w: 520, h: 440, src: path.join(A4, `a4_event_${k}.png`) });
+// 兜底插画（内容 / 美术接入岗 2026-11-22）：还没生专属图的事件，先借同幕已验收的敌人 / NPC 生图主体，同一烘焙 → assets/events/fb_<键>.webp。
+// 键与 src/run/ui/event_art.js 的 FB_* 一致；专属图生成后：源图加进上面各幕的列表、EVENT_ART_KEY 补 id、删掉 EVENT_ART_FALLBACK 里那条和不再用的 fb_ 文件（dist_assets_check 会报没引用的文件）。
+// bust：半身像（下沿是裁断的身体）不画接触阴影，改成下沿 22% 渐隐。
+const FB = {
+  wardenPuppet: [A2, "a2_enemy_guard"], soren: [A2, "a2_npc_soren"], merchant2: [A2, "a2_npc_merchant", true], mahe: [A2, "a2_npc_mahe", true],
+  hauler: [A2, "a2_elite_hauler"], apprentice: [A2, "a2_enemy_apprentice"],
+  trader3: [A3, "a3_npc_trader", true], anchor7: [A3, "a3_elite_anchor7"], eel: [A3, "a3_enemy_eel"],
+};
+for (const [k, [dir, f, bust]] of Object.entries(FB)) JOBS.push({ key: "fb_" + k, out: "fb_" + k, w: 520, h: 440, src: path.join(dir, f + ".png"), bust: !!bust });
 const X = 2;
 // 只烘部分：node tools/events_bake.mjs <out 键…>（不给 = 全部）
 const WANT = process.argv.slice(2);
@@ -85,11 +94,18 @@ for (const [ji, j] of JOBS.entries()) {
     sc.drawImage(base, 0, 0); sc.globalCompositeOperation = "source-in"; sc.fillStyle = COL.ink; sc.fillRect(0, 0, W, H);
     const out = mk(W, H), o = out.getContext("2d");
     const cy = dy + dh - 6 * X, rx = dw * 0.46, ry = Math.max(10 * X, dh * 0.07);
-    o.save(); o.translate(W / 2, cy); o.scale(1, ry / rx);
-    const g = o.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, "rgba(16,19,44,.55)"); g.addColorStop(0.6, "rgba(16,19,44,.28)"); g.addColorStop(1, "rgba(16,19,44,0)");
-    o.fillStyle = g; o.beginPath(); o.arc(0, 0, rx, 0, Math.PI * 2); o.fill(); o.restore();
+    if (!j.bust) {
+      o.save(); o.translate(W / 2, cy); o.scale(1, ry / rx);
+      const g = o.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, "rgba(16,19,44,.55)"); g.addColorStop(0.6, "rgba(16,19,44,.28)"); g.addColorStop(1, "rgba(16,19,44,0)");
+      o.fillStyle = g; o.beginPath(); o.arc(0, 0, rx, 0, Math.PI * 2); o.fill(); o.restore();
+    }
     o.globalAlpha = 0.45; o.filter = `blur(${8 * X}px)`; o.drawImage(sil, 0, 3 * X); o.filter = "none";
     o.globalAlpha = 1; o.drawImage(t, 0, 0);
+    if (j.bust) {   // 半身像：下沿裁断处渐隐，不留硬边
+      const f0 = dy + dh * 0.78, fg = o.createLinearGradient(0, f0, 0, dy + dh);
+      fg.addColorStop(0, "rgba(0,0,0,0)"); fg.addColorStop(1, "rgba(0,0,0,1)");
+      o.globalCompositeOperation = "destination-out"; o.fillStyle = fg; o.fillRect(0, f0, W, H - f0); o.globalCompositeOperation = "source-over";
+    }
     const blob = await new Promise((res) => out.toBlob(res, "image/webp", 0.86));
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = ""; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));

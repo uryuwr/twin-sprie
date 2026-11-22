@@ -127,6 +127,7 @@ export const EV = Object.freeze({
   CARD_PLAY: 'cardPlay',         // { pid, uid, id, target: Ref|null, cost, slot? }   牌离开手牌；伏星牌也先发这条（target = owner，slot = 将占的伏星位）
   CARD_MOVE: 'cardMove',         // { pid, uid, id, up?, to: 'discard'|'exhaust'|'power'|'trap', from?: Ref }   up：实例带升级等信息时才有（draw.cards / trapSet 同）
                                  //   v1.5 追加：fromHand: true = 牌直接从手牌移走（拂除状态牌 / 诅咒，to: 'exhaust'；之前没有 cardPlay）
+                                 //   CORE_REV 20：能力牌打出后发 to: 'exhaust', power: true（同时登记进 powers，副本进消耗堆；不算"消耗"）；不再发 to: 'power'
                                  //   pid = 牌的主人（伏星翻开后 = 盖牌人）；from 只在从伏星位离开时给（'p1#t0'）；一张牌的结算以它结束
   DISCARD_HAND: 'discardHand',   // { pid, uids }                     回合结束弃掉整手
   ENERGY: 'energy',              // { pid, value, max }
@@ -328,7 +329,8 @@ export const EV = Object.freeze({
  * @property {(s, pid) => {sure: number, maybe: number}} trapGuard                 伏星在即将到来的敌方回合会给该角色的格挡：sure = 按当前意图必定翻开的，maybe = 只有"？"点到才翻开的（HUD"将受 N"把 sure 算进格挡、maybe 单独标出）
  * @property {(s, pid) => Array<{kind: string, label: string, amount: number, needTarget: boolean}>} soulOptions
  * @property {(s, pid) => {ok: boolean, reason?: string, cost: number}} canRevive
- * @property {(s, pid, which: 'draw'|'discard'|'exhaust') => string[]} pile         牌堆查看用的卡 id（抽牌堆按 id 排序，不暴露顺序）
+ * @property {(s, pid, which: 'draw'|'discard'|'exhaust') => string[]} pile         牌堆查看用的卡 id（抽牌堆按 id 排序，不暴露顺序）；CORE_REV 20 起打出过的能力牌也在消耗堆里
+ * @property {(s, pid) => Array<{id, name, n, up, stack, vals, text, src}>} powerList   已生效的能力（脚下能力小标 + 悬停）：同名合成一项，n = 张数（层数），text = 合计后的效果富文本，stack false = 含"不可叠加"开关项（CORE_REV 20）
  * @property {(id: string) => {name: string, text: string}} keyword               缺词时返回通用词并 console.warn，绝不把键名给玩家（UI设计/坑.md #43）
  * @property {(s, ref) => Array<{key: string, name: string, text: string}>} passives   敌人的被动（常驻显示）；玩家 / 未知 ref → []
  * @property {(s, ref: string) => ({id, by, age, left: number, when: string}|null)} trapView   伏星位 'p1#t0' 的显示信息；left = 还能被触发的敌方回合数（之后兜底翻开）；when = 触发条件（'enemyTurn' 必定在这个敌方回合翻开）

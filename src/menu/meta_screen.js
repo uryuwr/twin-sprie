@@ -8,7 +8,7 @@ import * as flow from '../run/flow.js';
 import { esc, btn, ic } from '../run/ui/widgets.js';
 import { svg as isvg } from '../ui/icons.js';
 import { SEGMENTS, UNLOCKS, unlockedIds, nextUnlock, DIAL_SKINS, dialSkinsOpen, skiesOpen, cosmetic, NOVA_RULE, novaUnlocked, PTS, unlockById } from '../run/meta.js';
-import { ASC_LEVELS, MAX_ASC, ascMods } from '../run/ascension.js';
+import { ASC_LEVELS, MAX_ASC, ascMods, ascPtsMult } from '../run/ascension.js';
 import { actOf } from '../run/acts.js';
 
 const back = (to) => `<div class="rn-back">${btn('返回', 'go', to, { icon: 'arrowL', sm: true })}</div>`;
@@ -135,7 +135,10 @@ export function resultAccountHTML(run, R) {
   const row = (k, v) => `<span>${k}</span><b>${v}</b>`;
   const rows = [row('走过的层数 ×1', R.floors), row('精英 ×3', S.elites * 3), row('首领 ×10', cleared * 10), row('首次点亮归途星图 ×10', first * 10)];
   if (R.allClear) rows.push(row('通关', '+' + PTS.clear));
-  if (R.asc) rows.push(row(`进阶 ${R.asc} 加成（+${R.asc * 5}%）`, '+' + (R.ptsAsc || 0)));
+  // R.ptsAsc = 本局点 − 基础点，含"进阶加成"和"最少 PTS.min 点"的保底两部分：分开列，账面各行加起来才等于本局星图点
+  const ascPart = !R.asc ? 0 : R.ptsBase != null ? Math.floor(R.ptsBase * ascPtsMult(R.asc)) - R.ptsBase : (R.ptsAsc || 0), minPart = R.ptsBase != null ? (R.ptsAsc || 0) - ascPart : 0;
+  if (R.asc) rows.push(row(`进阶 ${R.asc} 加成（+${R.asc * 5}%）`, '+' + ascPart));
+  if (minPart > 0) rows.push(row(`保底（每局至少 ${PTS.min} 点）`, '+' + minPart));
   rows.push(`<span><b>本局星图点</b></span><b class="rn-big">${R.pts}</b>`);
   const news = [];   // 最要紧的排前面（只显示 4 条）：开放进阶、诺瓦、点亮的段、解锁
   if (rep.ascOpened) news.push(`开放进阶 ${rep.ascOpened}`);

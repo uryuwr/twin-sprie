@@ -287,7 +287,7 @@ export const worm = {
 
 /* ======================= 结算（按幕显示：到达第几幕第几层、打倒了几个首领） ======================= */
 const CN = ['', '一', '二', '三', '四'];
-const actName = (n) => `第${CN[n] || n}幕`;
+const actName = (n) => (n >= 4 ? '终幕' : `第${CN[n] || n}幕`);   // 第四幕对玩家叫"终幕"（同主菜单"继续旅程"）
 export const result = {
   render(A) {
     const run = A.run, R = run.result || { win: false, floors: 0, pts: 0 }, S = run.st;
@@ -315,12 +315,14 @@ export const result = {
     return `${veil()}<div class="rn-hdr is-light pv-res-hdr${R.win ? ' is-win' : ''}"><h2>${title}</h2><p>${sub}</p></div>
 <div class="rn-res-l pv-res-l" data-ts="runResult">${per('p1')}${per('p2')}</div>
 <div class="rn-res-r pv-res-r"><div class="rn-panel rn-res-box"><h3>配合</h3><div class="rn-stat">${coop.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div><p class="pv-res-note">只展示，不评分</p></div>
-${resultAccountHTML(run, R)}</div>
-<div class="rn-foot pv-res-f">${btn('归途星图', 'toMeta')}${btn('主菜单', 'toTitle')}${btn('再来一局', 'again', null, { kind: 'pri' })}</div>`;
+${resultAccountHTML(run, R)}<div class="rn-foot pv-res-f">${btn('归途星图', 'toMeta')}${btn('主菜单', 'toTitle')}${btn('再来一局', 'again', null, { kind: 'pri' })}</div></div>`;
   },
   act: {
     toMeta(A) { A.go('meta'); },
-    again(A) { const chars = Object.assign({}, A.run.chars); A.go('select', { chars, seat: 'p1' }); },
+    again(A) {
+      if (A.net && A.net.active() && A.run.mode === 'net') { A.go('lanSelect'); return; }   // 局域网（主机）：房间还在，同一个房间直接进选角；客户端按主机的 presence 跟进（app_net.js）
+      const chars = Object.assign({}, A.run.chars); A.go('select', { chars, seat: 'p1' });
+    },
   },
 };
 
