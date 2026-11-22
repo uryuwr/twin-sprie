@@ -9,7 +9,7 @@
  *   E 地图投票：两端点"开始推进"；主机点一个可达节点 → 客户端看到主机的投票针 → 客户端点同一个 → 一起进战斗
  *   F 战斗：两端 vm.mode = lan、本机座位 p1 / p2；客户端看不到主机的手牌（只有张数）；主机选中一张牌 → 客户端看到"预备中"；
  *           两人同时出牌（Promise.all 两端各发一条）、各自结束回合 → 敌人行动；每轮两端战斗校验和一致；打到分出胜负
- *   G 胜利 → 两端各点"领取奖励"→ 奖励：主机把一个选项送给 2P → 客户端看到第 4 个选项并选它 → 主机点继续 → 主机先到地图并投票（不出发、奖励还没入组）→ 客户端点继续 → 2P 牌组多了那张；两端在地图、客户端看到主机先投的针
+ *   G 胜利 → 两端各点"领取奖励"→ 奖励（卡牌之后若还掉了星露等，两端各领自己那栏、到最后一步再测下面这套；必掉星露：node tools/run.mjs lan_duo runseed=5）：主机把一个选项送给 2P → 客户端看到第 4 个选项并选它 → 主机点继续 → 主机先到地图并投票（不出发、奖励还没入组）→ 客户端点继续 → 2P 牌组多了那张；两端在地图、客户端看到主机先投的针
  *   H 营地并行（零碎交互岗 2026-11-21）：主机直接造一个营地并下发快照 → 两人都选锻星 → 主机先点"结算"（等待条不盖"结算"，四种窗口 + 文字折行）→ 客户端点"结算"→ 两端同时进各自的选牌页
  *     → 客户端先挑完回地图、先投票（不出发）→ 主机挑完回地图
  *   J 回到主页（防 SL v1 · 2026-11-21，第二场战斗里）：客户端点 设置 → 回到主页 → 客户端回主菜单、退出房间，主机出"搭档断线了"→ 客户端 ?join 回来、回到同一场
@@ -24,6 +24,7 @@
 import * as core from '../../src/core/index.js';
 import { check, warn, summary, checkErrors, clickSel, hoverSel, hitPoint } from './battle_lib.mjs';
 import { qrSVG } from '../../src/net/qr.js';
+import { finishRewardsDuo } from './reward_lib.mjs';
 
 const scr = (p) => p.evaluate(() => window.__run && window.__run.screen());
 async function waitScreen(p, name, ms = 15000) {
@@ -223,8 +224,8 @@ export default async function (page, c) {
     await c.wait(1100);
     const reach = '#rn-nodes .sn.is-reach .hit';
     // 星露（v1.8）：两端局内存档同样塞一瓶给主机（两边一致，局内校验和不受影响），进战斗后测"投给搭档"的提示与对账
-    // itemP = 0：这一场不掉星露（后面"奖励 → 先回地图投票"那一段按只有卡牌奖励写；星露奖励页在 page_audit 里测）
-    await page.evaluate(() => { const r = window.__run.app.run; r.P.p1.items = ['stoneDew', null]; r.itemP = 0; }); await pb.evaluate(() => { const r = window.__run.app.run; r.P.p1.items = ['stoneDew', null]; r.itemP = 0; });
+    // 这一场照常按随机掉星露（不再写 itemP = 0 绕过）：奖励段用 reward_lib.finishRewardsDuo 两端各领自己那栏（测试 / 流程岗 2026-11-23）
+    await page.evaluate(() => { const r = window.__run.app.run; r.P.p1.items = ['stoneDew', null]; }); await pb.evaluate(() => { const r = window.__run.app.run; r.P.p1.items = ['stoneDew', null]; });
     const hp = await hitPoint(page, reach);
     check('主机：可达节点点得到', !!hp);
     if (hp) { await page.mouse.move(hp.x, hp.y, { steps: 4 }); await page.mouse.down(); await page.mouse.up(); }
@@ -343,9 +344,17 @@ export default async function (page, c) {
       await clickSel(page, '[data-ts="rewardSlot"][data-pid="p1"][data-i="0"] .rn-slot-c');
       const deck2 = (await page.evaluate(() => window.__run.state().P.p2.deck.length));
       await waitFn(page, () => { const r = window.__run.state(); const s = r && r.step; return !!(s && s.cols && s.cols.p2.done && s.cols.p1.done); }, null, 4000);
+      // 卡牌奖励之后可能还有随机奖励（星露 · 战利品，普通战 20% 起）：两端各自点继续、各领自己那栏，停在最后一步（reward_lib.finishRewardsDuo untilLast）；
+      // 「主机先到地图」只在队列后面空了时成立，所以下面这一套放在最后一步上测
+      const nItems = () => page.evaluate(() => { const r = window.__run.state(); return ['p1', 'p2'].map((p) => (r.P[p].items || []).filter(Boolean).length); });
+      const items0 = await nItems();
+      const fin0 = await finishRewardsDuo({ p1: page, p2: pb }, { untilLast: true });
+      console.log(`  局种子 ${start0.seed} · 战后奖励链：` + fin0.steps.join(' → ') + (fin0.ok ? '（停在最后一步）' : ' · ' + fin0.why));
+      check('奖励链：两端各领完自己那栏、停在最后一步（后面没有别的步骤）', fin0.ok && (await page.evaluate(() => { const r = window.__run.state(); return !!(r.step && r.step.t === 'reward' && !r.steps.length); })), fin0);
+      if (fin0.steps.includes('reward:item')) { const items1 = await nItems(); check('星露奖励：两端各自收下自己那瓶（有空瓶位的人瓶位里多了一瓶）', items1.every((k, i) => k === items0[i] + (items0[i] < core.ITEM_SLOTS ? 1 : 0)), [items0, items1]); }
       await clickSel(page, '[data-act="rnext"]');
       check('主机点继续：先到地图（奖励还等客户端）', await waitScreen(page, 'map', 4000), await scr(page));
-      check('主机先到地图时奖励还没入组', await page.evaluate(() => { const s = window.__run.state(); return !!(s.step && s.step.t === 'reward' && !s.step.cols.p1.locked); }));
+      check('主机先到地图时奖励屏障还在等客户端（卡牌奖励：还没入组）', await page.evaluate(() => { const s = window.__run.state(); return !!(s.step && s.step.t === 'reward' && s.step.bar && s.step.bar.p1 && !s.step.bar.p2 && (s.step.kind !== 'card' || !s.step.cols.p1.locked)); }));
       check('主机等待条：搭档还在选奖励，可以先投票', /先投票/.test(await barText(page)), await barText(page));
       await c.shot('reward_ahead_map');
       const posA = await page.evaluate(() => window.__run.state().pos);

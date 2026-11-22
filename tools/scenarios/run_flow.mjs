@@ -10,6 +10,8 @@
  *   G 覆盖层：头像徽章展开的小卡里"牌组"按钮打开牌组查看，Esc 关；设置（右上）→ 本局 → 保存并回主菜单 → 继续旅程回到地图
  *   每屏：文字溢出体检（textOverflow）、__errors 为空；截图到 work/shots/run_flow_*.png */
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hoverSel, hitPoint, textOverflow } from './battle_lib.mjs';
+import { finishRewards } from './reward_lib.mjs';
+import { ITEM_SLOTS } from '../../src/core/index.js';
 
 const scr = (page) => page.evaluate(() => window.__run && window.__run.screen());
 const runState = (page) => page.evaluate(() => window.__run && window.__run.state());
@@ -245,21 +247,18 @@ export default async function (page, c) {
     check('撤回后第 4 个选项消失', await page.evaluate(() => !document.querySelector('[data-ts="rewardSlot"][data-pid="p2"][data-i="r"]')));
   }
   for (const pid of cardRecipients) await clickSel(page, `[data-act="rpick"][data-arg="${pid}:0"]`);
-  await clickSel(page, '[data-act="rnext"]');
-  const loot = await runState(page);
-  if (loot.step?.t === 'reward' && loot.step.kind === 'item') {
-    for (const pid of players) {
-      if (loot.step.cols[pid].none) continue;
-      const canTake = loot.P[pid].items.includes(null);
-      const action = canTake ? `[data-act="rpick"][data-arg="${pid}:0"]` : `[data-act="rskip"][data-arg="${pid}"]`;
-      await clickSel(page, action);
-      const col = (await runState(page)).step.cols[pid];
-      check(`${pid} 处理星露奖励`, col.done && col.pick === (canTake ? col.opts[0].id : 'skip'), col.pick);
-    }
-    await clickSel(page, '[data-act="rnext"]');
-  }
-  check('继续后回地图', await waitScreen(page, 'map'));
+  // 卡牌奖励之后可能还有「星露 · 战利品」（普通战 20% 起）等：交给公用件领完（reward_lib.finishRewards；有空瓶位收下、满了跳过）
+  const fin = await finishRewards(page);
+  console.log('  战后奖励链：' + fin.steps.join(' → ') + ' → ' + fin.screen);
+  check('继续后回地图', fin.ok && (await waitScreen(page, 'map')), fin);
   const after = await runState(page);
+  if (fin.steps.includes('reward:item')) {
+    const filled = (P) => (P.items || []).filter(Boolean).length;
+    for (const pid of players) {
+      const free = filled(before.P[pid]) < ITEM_SLOTS;
+      check(`${pid} 处理星露奖励（${free ? '有空瓶位：收下' : '瓶位满：跳过'}）`, filled(after.P[pid]) === filled(before.P[pid]) + (free ? 1 : 0), [filled(before.P[pid]), filled(after.P[pid])]);
+    }
+  }
   for (const pid of players) {
     const expected = cardRecipients.includes(pid) ? 1 : 0;
     const delta = after.P[pid].deck.length - before.P[pid].deck.length;

@@ -1,5 +1,6 @@
 /* 存档与防 SL v1 · 进度保护（玩法系统 2026-11-21；设计 doc/twin-spire/design/存档与防SL_v1.md）
  * 运行：node tools/run.mjs sl_guard（1280×720）；W=1600 H=900 node tools/run.mjs sl_guard 再跑一次。一个浏览器，约 2–3 分钟。
+ *   缺省随机局种子；RUNSEED=N 固定（RUNSEED=5：首战掉星露，多一步奖励；RUNSEED=6：不掉）。
  * 路线（主菜单 / 选角 / 物资 / 地图 / 出牌 / 设置都用真鼠标或键盘；规则结果从 __run / __ts 核对）：
  *   A 主菜单 → 新的旅程 → 单人双控 → 露缇亚 + 菲尔 → 出发；首局物资（每人从自己面前 2 件里挑）刷新后还是同一批、意向还在 → 收下
  *   B 地图点第 1 层 → 战斗：真鼠标打一张牌、E 结束两人的回合 → 敌方回合；页面隐藏时演出暂停、状态照常存（visibilitychange）
@@ -7,7 +8,7 @@
  *     → 同一场、刷新前那一刻：手牌 / 敌人生命 / 回合 / 校验和逐值一致；地图上该节点已锁定（还在这一步、路径不变）
  *   B2 回到主页（战斗中）：战斗右上角"设置"→ 浮层盖在战斗上（Esc 只关浮层）→ 本局：回到主页是普通次按钮、重打 / 放弃在战斗中置灰
  *      → 回到主页 → 主菜单 + 提示"进度已自动保存"、防误触解除 → 继续旅程 → 同一场、离开前那一刻
- *   C 打完：胜负一出来就结算存档（面板还没点）→ 刷新 → 继续 → 奖励页，奖励内容与刷新前一致
+ *   C 打完：胜负一出来就结算存档（面板还没点）→ 刷新 → 继续 → 奖励页，奖励内容与刷新前一致；领完奖励链（可能多一步星露）→ 地图
  *   D 设置 → 本局 → 重打本局 → 二次确认文案 → 回到第一幕开头：同一张星图 / 同一批物资；局外进度（星图点、局数）不动
  *   E 自动接着走：?resume=1 刷新 → 不经主菜单直接回到当前这一步（标签页被回收后重新打开同一路径）
  *   F 事件：进一个事件 → 刷新 → 同一事件、同样的选项；点一个选项结算 → 刷新 → 还是结算后的结果、不能重选
@@ -16,9 +17,11 @@
  *   每段查 __errors；截图 work/shots/sl_guard_<尺寸>_*.png */
 import * as core from '../../src/core/index.js';
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hitPoint, cardSel, hitSel } from './battle_lib.mjs';
+import { finishRewards } from './reward_lib.mjs';
 
 const VW = Number(process.env.W || 1280), VH = Number(process.env.H || 720);
 const TAG = `${VW}x${VH}`;
+const RUNSEED = /^\d{1,9}$/.test(process.env.RUNSEED || '') ? process.env.RUNSEED : '';   // 缺省随机种子（同真玩家）
 const scr = (page) => page.evaluate(() => window.__run && window.__run.screen());
 const runState = (page) => page.evaluate(() => window.__run && window.__run.state());
 const saved = (page) => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('ts_run_save_v1') || 'null'); } catch (e) { return null; } });
@@ -35,6 +38,7 @@ export default async function (page, c) {
   page.on('dialog', (d) => { dialogs.push(d.type()); d.accept().catch(() => {}); });   // beforeunload：接受（真的离开）
   /** 刷新并等就绪（query 换成给定的）。 */
   async function reload(query) {
+    if (RUNSEED) query = (query ? query + '&' : '') + 'runseed=' + RUNSEED;   // RUNSEED=N：固定局种子复现（src/run/test_seed.js）
     await page.goto(base + (query ? '?' + query : ''));
     await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 90000 });
   }
@@ -205,8 +209,10 @@ export default async function (page, c) {
   const rw2 = await runState(page);
   check(`${TAG} 奖励页选了一张再刷新：选择还在、选项不变`, (await scr(page)) === 'reward' && rw2.step.cols.p1.pick === rw.step.cols.p1.opts[0].id && J(rw2.step.cols.p2.opts) === J(rw.step.cols.p2.opts));
   await clickSel(page, '[data-act="rpick"][data-arg="p2:0"]');
-  await clickSel(page, '[data-act="rnext"]');
-  check(`${TAG} 奖励 → 地图`, await waitScreen(page, 'map'));
+  // 卡牌奖励之后可能还有「星露 · 战利品」（普通战 20% 起）/ 跳过选牌 · 锻星（精英）：一律交给公用件领完（reward_lib.finishRewards）
+  const fin = await finishRewards(page);
+  console.log(`  ${TAG} 战后奖励链：${fin.steps.join(' → ')} → ${fin.screen}`);
+  check(`${TAG} 奖励 → 地图`, fin.ok && (await waitScreen(page, 'map')), fin);
   // 地图上回到主页 → 继续旅程回到地图同一位置
   { const pos = (await runState(page)).pos;
     await clickSel(page, '#rn-stage .sm-set[data-act="settings"]');
