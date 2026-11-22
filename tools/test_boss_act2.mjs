@@ -76,9 +76,9 @@ section("首领池：boss2 = 衡 / 环暮 / 千灯");
   // 三位同档：阶段一总生命 300（× hpMult 1.4）、阶段二 250、合体技 = 250 × 22% = 55、第二幕起各付 1 能量
   for (const [id, body] of [["B2b", "huanmu"], ["B2c", "qiandeng"]]) {
     const S = mk(id).state, e = boss(S, body);
-    ok(e.maxHp === Math.round(ENEMIES[body].hp[0] * 1.4), `${id} 阶段一生命 = 基础 × hpMult 1.4`, e.maxHp);
+    ok(e.maxHp === Math.round(ENEMIES[body].hp[0] * 1.4 * (RULES.actHp ? RULES.actHp[2] : 1)), `${id} 阶段一生命 = 基础 × hpMult 1.4 × 第二幕倍率（v1.8 actHp）`, e.maxHp);
     const S2 = p2State(id), e2 = boss(S2, body);
-    ok(e2.maxHp === Math.round(ENEMIES[body].phase2.hp * 1.4) && e2.phase === 2, `${id} 阶段二生命 = 基础 × 1.4`, [e2.maxHp, e2.phase]);
+    ok(e2.maxHp === Math.round(ENEMIES[body].phase2.hp * 1.4 * (RULES.actHp ? RULES.actHp[2] : 1)) && e2.phase === 2, `${id} 阶段二生命 = 基础 × 1.4 × 第二幕倍率`, [e2.maxHp, e2.phase]);
     const c = ENEMIES[body].constellation.combo;
     ok(c.pct == null && RULES.comboPct[2] > 0 && RULES.comboPct[2] <= 0.25 && c.cost === 1, `${id} 合体技比例按幕取（RULES.comboPct[2] = ${RULES.comboPct[2]}，≤ 25%）、各付 1 能量`, c);   // 星位盘岗 2026-11-21：比例改按幕参数
     ok(S2.const && S2.const.src === body, `${id} 阶段二开星位盘`, S2.const && S2.const.src);
@@ -86,7 +86,7 @@ section("首领池：boss2 = 衡 / 环暮 / 千灯");
   const hu = mk("B2").state;
   const uni = createBattle({ seed: 1, encDef: { tier: "boss", act: 2, list: [["hengUnion", 0]] }, decks: { p1: DECK, p2: DECK } }).state;
   const tot = hu.enemies.reduce((s, e) => s + e.maxHp, 0) + uni.enemies[0].maxHp;
-  ok(tot >= 500 && tot <= 600, "衡总生命在同档 550 ± 10% 内（三位同档靠条件通过率，生命按机制节奏各自校准）", tot);
+  { const k = (RULES.actHp ? RULES.actHp[2] : 1); ok(tot >= 500 * k && tot <= 600 * k, "衡总生命在同档 550 ± 10% 内（× 第二幕倍率；三位同档靠条件通过率，生命按机制节奏各自校准）", tot); }
   // 关键词：被动 / 意图附带 / 状态键都有说明
   for (const k of ["dayNight", "dayScale", "day", "dayFace", "nightFace", "sunsetHalf", "nightDet", "dayOff", "lamps", "douse", "kindle"]) {
     const kw = selectors.keyword(k);

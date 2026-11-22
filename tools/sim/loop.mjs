@@ -263,6 +263,7 @@ export function fightLoop(encId, opts) {
   cfg.rules = { ...(opts.prof.noCoop && SIM_INDIE ? { indie: true } : { noCoop: !!opts.prof.noCoop }), maxTurns: 40, ...(APPROX ? { noConst: true } : {}), ...(opts.rules || {}) };
   if (ITEMS_ON && opts.items) cfg.items = { p1: opts.items.p1.slice(), p2: opts.items.p2.slice() };   // v1.8 星露
   const { state: S } = createBattle(cfg);
+  if (cfg.items && !Array.isArray(S.players.p1.items)) throw new Error("模拟：开战配置带了星露，战斗状态里却没有瓶位");   // v1.8：口径和游戏一致的断言
   HOOK_S = S;
   if (EV_HOOK) EV_HOOK([{ type: "fightStart", enc: encId }], S);
   while (S.phase === "player") botTurn(S, opts.prof);
@@ -667,4 +668,4 @@ export function dummyLoop(opts) {
 }
 
 /* 自动通关测试（tools/scenarios/autoplay.mjs，测试开发岗 2026-11-21）复用同一个机器人做决策：只导出，不改任何行为。 */
-export { bestAction as botBestAction, pickDiscardUid as botPickDiscard };
+export { bestAction as botBestAction, pickDiscardUid as botPickDiscard, bestItem as botBestItem };

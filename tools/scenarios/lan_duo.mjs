@@ -223,7 +223,8 @@ export default async function (page, c) {
     await c.wait(1100);
     const reach = '#rn-nodes .sn.is-reach .hit';
     // 星露（v1.8）：两端局内存档同样塞一瓶给主机（两边一致，局内校验和不受影响），进战斗后测"投给搭档"的提示与对账
-    await page.evaluate(() => { window.__run.app.run.P.p1.items = ['stoneDew', null]; }); await pb.evaluate(() => { window.__run.app.run.P.p1.items = ['stoneDew', null]; });
+    // itemP = 0：这一场不掉星露（后面"奖励 → 先回地图投票"那一段按只有卡牌奖励写；星露奖励页在 page_audit 里测）
+    await page.evaluate(() => { const r = window.__run.app.run; r.P.p1.items = ['stoneDew', null]; r.itemP = 0; }); await pb.evaluate(() => { const r = window.__run.app.run; r.P.p1.items = ['stoneDew', null]; r.itemP = 0; });
     const hp = await hitPoint(page, reach);
     check('主机：可达节点点得到', !!hp);
     if (hp) { await page.mouse.move(hp.x, hp.y, { steps: 4 }); await page.mouse.down(); await page.mouse.up(); }

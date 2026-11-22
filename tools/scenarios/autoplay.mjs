@@ -331,6 +331,16 @@ async function doBattle(R, side, S, d, mem) {
   const page = side.page, c = d.cmd;
   const vm = await page.evaluate(() => { const v = window.__ts.vm(); delete v.state; return v; });
   if (c.type === 'combo') { const r = await U.clickEl(page, '[data-ts="comboBtn"]'); return r.ok ? { ok: true, how: '点合体按钮' } : r; }
+  if (c.type === 'useItem') {   // v1.8 星露：点顶栏这一瓶 → 点目标签（敌人 / 角色 id；星位盘 = board，两人 = both）
+    const r1 = await U.clickEl(page, `[data-ts="itemSlot"][data-pid="${c.pid}"][data-slot="${c.slot}"]`);
+    if (!r1.ok) return Object.assign({ err: '星露瓶位点不到' }, r1);
+    await sleep(120);
+    const P = S.players[c.pid], id = P && P.items ? P.items[c.slot] : null, kind = id && core.ITEMS[id] ? core.ITEMS[id].target : null;
+    const ref = c.target != null ? c.target : kind === 'board' ? 'board' : 'both';
+    const r2 = await U.clickEl(page, `[data-ts="itemTarget"][data-ref="${ref}"]`);
+    if (r2.ok) tag(R, '战斗·星露');
+    return r2.ok ? { ok: true, how: `点星露 → ${ref}` } : Object.assign({ err: '星露目标签点不到' }, r2);
+  }
   // 热座：先切到要操作的角色（Tab；每 4 次换成点切换页签）
   if (R.mode !== 'lan' && vm.local !== c.pid) {
     mem.sw = (mem.sw || 0) + 1;

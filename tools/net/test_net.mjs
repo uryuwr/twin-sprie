@@ -344,11 +344,19 @@ function playGame(seed, opt) {
           break;
         }
         // 故意改坏客户端战斗状态一次 → 对账失败 → 整份同步
-        if (!corruptB && n === 12) {
-          corruptB = true;
-          cb.state().players.p2.hp -= 1;
-          const c = battleBot(hb.state(), 'p1') || { type: 'endTurn', pid: 'p1' }; hb.send(c); settle();
-          check(`[${seed}] 战斗校验和不一致后整份同步`, core.checksum(cb.state()) === core.checksum(hb.state()));
+        // 客户端只在收到主机"提交"的编号指令时对账：探针那条指令必须会被主机接受。1P 已准备时它的 endTurn 会被拒（badCmd）、
+        // 主机不广播，坏状态要等下一条才被发现（种子 45 在 v1.8 actHp 后正好踩到）→ 1P 能动就 1P 出，否则 2P 经客户端通道发意图；两人都动不了就顺延到下一轮
+        if (!corruptB && n >= 12) {
+          const hs = hb.state(), c1 = battleBot(hs, 'p1'), c2 = c1 ? null : battleBot(hs, 'p2');
+          if (c1 || c2) {
+            corruptB = true;
+            cb.state().players.p2.hp -= 1;
+            const seq0 = hb.seq();
+            if (c1) hb.send(c1); else cb.send(Object.assign({ cid: 9000 + n }, c2));   // cid 必须是数字（engine.validate）
+            settle();
+            check(`[${seed}] 探针指令被主机提交（客户端靠它对账）`, hb.seq() === seq0 + 1, { by: c1 ? 'p1' : 'p2', cmd: c1 || c2 });
+            check(`[${seed}] 战斗校验和不一致后整份同步`, core.checksum(cb.state()) === core.checksum(hb.state()));
+          }
         }
       }
       if (client.S.battle !== cb) continue;   // 重连换了通道：回到循环开头接着打

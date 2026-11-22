@@ -100,7 +100,7 @@ for (const e of V) {
     `${e.id} ${lite ? "一只星蚀 + 同族亚种" : "全是星蚀强化亚种"}（第一幕、普通战上限）`, e.list);
   const S = createBattle({ seed: 1, enc: e.id, decks: STARTER_DECK, rng: { s: 3 } }).state;
   ok(S.enemies.length === e.list.length && S.enemies.every((x) => EN[x.key].sub), `${e.id} createBattle 能开`);
-  for (const x of S.enemies) { const d = EN[x.key]; ok(x.maxHp >= Math.round(d.hp[0] * RULES.hpMult) && x.maxHp <= Math.round(d.hp[1] * RULES.hpMult), `${e.id} ${x.key} 生命在 星蚀区间 × hpMult 内`, x.maxHp); }
+  for (const x of S.enemies) { const d = EN[x.key]; { const k = RULES.hpMult * (RULES.actHp ? RULES.actHp[S.act || 1] : 1); ok(x.maxHp >= Math.round(d.hp[0] * k) && x.maxHp <= Math.round(d.hp[1] * k), `${e.id} ${x.key} 生命在 星蚀区间 × hpMult × 本幕倍率内`, x.maxHp); } }
 }
 // 星蚀亚种换进普通遭遇（进阶）：createBattle 接受
 { const S = createBattle({ seed: 2, enc: "H4", decks: STARTER_DECK, rng: { s: 5 }, subs: { 1: "drone_over_ex", 2: "spore_ring_ex" } }).state; ok(S.enemies[1].key === "drone_over_ex" && S.enemies[2].key === "spore_ring_ex", "createBattle：星蚀亚种换进本种的槽"); }

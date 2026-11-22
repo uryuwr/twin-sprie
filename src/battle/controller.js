@@ -622,7 +622,7 @@ export function createController(opts) {
       return o;
     }
     const out = { seed, enc, decks, run: true };
-    for (const k of ['hp', 'names', 'relics', 'firstHand', 'chars', 'maxHp', 'subs', 'rules', 'echo']) if (c[k] != null) out[k] = cloneJ(c[k]);   // echo：终幕·织机守卫回响的首领（core.battleConfig 的 o.echo）   // subs：敌人亚种（core_adapter.battleConfig 掷出）；rules：进阶的规则覆盖（core_adapter.battleConfig ← src/run/ascension.js，局外成长岗 2026-11-21）
+    for (const k of ['hp', 'names', 'relics', 'firstHand', 'chars', 'maxHp', 'subs', 'rules', 'echo', 'items']) if (c[k] != null) out[k] = cloneJ(c[k]);   // items：v1.8 星露瓶位（core_adapter.battleConfig；局内 UI 岗 2026-11-22 补：原白名单漏了，星露进不了战斗）   // echo：终幕·织机守卫回响的首领（core.battleConfig 的 o.echo）   // subs：敌人亚种（core_adapter.battleConfig 掷出）；rules：进阶的规则覆盖（core_adapter.battleConfig ← src/run/ascension.js，局外成长岗 2026-11-21）
     return out;
   }
 

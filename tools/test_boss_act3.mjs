@@ -56,7 +56,7 @@ section("首领池：boss3 = 缄 / 千须 / 霜冠");
   for (const id of ids) { const E = ENCOUNTERS[id]; ok(E.tier === "boss" && E.act === 3 && E.hint && E.hint.length > 6, `${id} act 3 / 有考点一句话`, E); }
   for (const [id, key] of [["B3", "jian"], ["B3b", "qianxu"], ["B3c", "hawk3"]]) {
     const S = mk(id).state, e = boss(S, key);
-    ok(e.maxHp === Math.round(ENEMIES[key].hp[0] * 1.4) && S.act === 3, `${id} 阶段一生命 = 基础 × 1.4、按第三幕取上限`, [e.maxHp, S.act]);
+    ok(e.maxHp === Math.round(ENEMIES[key].hp[0] * 1.4 * (RULES.actHp ? RULES.actHp[3] : 1)) && S.act === 3, `${id} 阶段一生命 = 基础 × 1.4 × 第三幕倍率、按第三幕取上限`, [e.maxHp, S.act]);
     const S2 = p2State(id), e2 = boss(S2, key);
     ok(e2.phase === 2 && S2.const && S2.const.src === key, `${id} 阶段二开星位盘`, S2.const && S2.const.id);
     ok(!ENEMIES[key].constellation.combo.pct && !ENEMIES[key].constellation.comboAt, `${id} 合体技比例 / 解锁数按幕取（盘上不写）`);

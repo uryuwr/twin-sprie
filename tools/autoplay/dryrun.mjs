@@ -30,6 +30,7 @@ globalThis.document = { createElement: (t) => new E(t), getElementById: () => nu
 const { SCREENS } = await import('../../src/run/ui/screens/index.js');
 const { rngOf } = await import('../../src/run/rng.js');
 const { applyRunCmd } = await import('../../src/run/commands.js');
+const { renderOverlay, overlayAct } = await import('../../src/run/ui/overlays.js');   // v1.8 星露：满了时的替换浮层
 
 const N = Number(process.argv[2] || 12), ACTS = Number(process.argv[3] || 1);
 const IDX0 = Math.max(0, Number(process.env.IDX0 || 0) | 0), FIRST = process.env.FIRST !== '0';   // 与浏览器场景同义：IDX0 = 第一个种子按第几个跑；FIRST=0 第一个种子也不是真实首局
@@ -73,7 +74,7 @@ for (let g0 = 0; g0 < (SEEDS ? SEEDS.length : N); g0++) {
     }
     const S = SCREENS[name];
     let html = '';
-    try { html = S.render(A); } catch (e) { console.log('FAIL render', name, e.message); fails++; break; }
+    try { html = S.render(A); if (A.ov && A.ov.t === 'itemTake') html += renderOverlay(A); } catch (e) { console.log('FAIL render', name, e.message); fails++; break; }
     const a = B.runDecide({ screen: name, run: JSON.parse(JSON.stringify(run)), view: JSON.parse(JSON.stringify(run.step)), inv: inventory(html),
       dom: { planMode: false, mapBusy: false, pins: 0, chipOn: false, teamOpen: false, ov: null, op: run.op || 'p1', by: {}, menu: null }, seats: ['p1', 'p2'], lan: false, me: null, role: null, seedIdx: g, chars, cov: COV, mem: Object.assign(mem, { mapN: 0, plan: { 1: 1, 2: 1, 3: 1 } }) });
     const sig = name + JSON.stringify(run.step) + run.pos + run.op;
@@ -84,6 +85,7 @@ for (let g0 = 0; g0 < (SEEDS ? SEEDS.length : N); g0++) {
     if (name === 'map') { const k = a.node; COV.types.add(run.map.type[k]); nodes.push(run.map.type[k]); A.cmd({ t: 'vote', pid: 'p1', node: k }); continue; }
     if (name === 'event' && run.step.phase === 'choose') { const ev = eventById(run.step.ev); COV.events.add(ev.id); COV.evSt.add(ev.st); if (evs[evs.length - 1] !== ev.id + ev.st) evs.push(ev.id + ev.st); }
     COV.tags.add(name + '.' + a.act);
+    if (A.ov && /^itemTake/.test(a.act)) { try { overlayAct(A, a.act, a.arg); } catch (e) { console.log('FAIL 浮层 act 抛错', a.act, e.message); fails++; break; } continue; }   // v1.8 星露浮层
     const f = S.act && S.act[a.act];
     if (!f) { console.log('FAIL 没有处理函数', name, a.act); fails++; break; }
     try { f(A, a.arg == null ? undefined : a.arg, null, null); } catch (e) { console.log('FAIL act 抛错', name, a.act, a.arg, e.message); fails++; break; }

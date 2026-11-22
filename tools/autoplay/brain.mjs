@@ -5,7 +5,7 @@
  *   - 局内：每种界面一个小策略；地图按"路线偏好 + 本轮还没覆盖的节点类型"选路，保证多个种子把节点类型都走到。
  *   - 单人双控 seats = ['p1','p2']；局域网每端只管自己的座位，"两人都要点"的步骤（屏障）各点各的。 */
 import * as core from '../../src/core/index.js';
-import { botBestAction, botPickDiscard } from '../sim/loop.mjs';
+import { botBestAction, botPickDiscard, botBestItem } from '../sim/loop.mjs';
 import { colOf } from '../../src/run/map.js';
 
 export const PIDS = ['p1', 'p2'];
@@ -46,6 +46,8 @@ export function battleDecide(S, seats, mem) {
     if (p.ready) continue;
     if (p.pickDiscard > 0 && p.hand.length) return { cmd: { type: 'discard', pid, uid: botPickDiscard(S, p) }, why: '选弃牌' };
     if (p.down) continue;
+    const it = botBestItem(S, PROF, p);   // v1.8 星露：和模拟机器人同一套估值（够门槛才用）
+    if (it) { mem.next = other(pid); return { cmd: it.cmd, why: `星露 估值 ${it.v.toFixed(1)}` }; }
     const b = botBestAction(S, PROF, p);
     if (b) { mem.next = other(pid); return { cmd: b.cmd, why: `估值 ${b.v.toFixed(1)}` }; }
   }
@@ -63,6 +65,7 @@ export function cmdText(S, c) {
     case 'discard': return `${c.pid} 弃 ${nm(c.uid, c.pid)}`;
     case 'endTurn': return `${c.pid} 结束回合`;
     case 'combo': return `${c.pid} 合体技`;
+    case 'useItem': { const P = S && S.players[c.pid], id = P && P.items ? P.items[c.slot] : null; return `${c.pid} 用星露 ${id ? (core.ITEMS[id] || {}).name || id : '#' + c.slot}${c.target ? ' → ' + c.target : ''}`; }
     case 'soulAid': return `${c.pid} 星魂之助（${c.kind}）`;
     case 'revive': return `${c.pid} 唤醒搭档`;
     default: return JSON.stringify(c);
@@ -76,6 +79,7 @@ export function sameCmd(a, b) {
   if (a.type === 'playCard') return a.uid === b.uid && (a.target || null) === (b.target || null);
   if (a.type === 'setTrap') return a.uid === b.uid && a.owner === b.owner;
   if (a.type === 'discard') return a.uid === b.uid;
+  if (a.type === 'useItem') return a.slot === b.slot && (a.target || null) === (b.target || null);
   return true;
 }
 
@@ -249,6 +253,12 @@ function rewardStep(o, q, st, mine, barred) {
     if (g >= 0) { mem.rw.gave = true; return click('rgift', `${giver}:${g}`, `赠予 · ${giver} 把第 ${g + 1} 张送给 ${recv}`, { hover: `#rn-stage [data-ts="rewardSlot"][data-pid="${giver}"][data-i="${g}"]` }); }
     mem.rw.gave = true;
   }
+  // v1.8 星露：瓶位满了点了收下 → 浮层"替换哪一瓶 / 放弃"：轮流覆盖（第 1、3、5… 次替换第 1 瓶，其余放弃）
+  if (q.get('itemTakeAt') || q.get('itemTakeNo')) {
+    mem.itemTake = (mem.itemTake || 0) + 1;
+    if (mem.itemTake % 2 && q.get('itemTakeAt', '0')) return click('itemTakeAt', '0', '星露 · 满了：替换第 1 瓶');
+    if (q.get('itemTakeNo')) return click('itemTakeNo', null, '星露 · 满了：放弃新的这瓶');
+  }
   for (const p of PIDS) {
     if (!mine(p)) continue;
     const c = st.cols[p];
@@ -257,8 +267,8 @@ function rewardStep(o, q, st, mine, barred) {
     if (c.done) continue;
     // 跳过：每局第 4 次奖励的 2P（覆盖"跳过"），或牌组已经很厚
     if (st.kind === 'card' && ((k === 4 && p === 'p2') || run.P[p].deck.length >= 24) && q.get('rskip', p)) return click('rskip', p, `${p} 跳过`);
-    // v1.8 星露：瓶位满了就跳过（不进"替换哪一瓶"浮层；收下时的替换由单测覆盖）
-    if (st.kind === 'item' && Array.isArray(run.P[p].items) && run.P[p].items.every(Boolean) && q.get('rskip', p)) return click('rskip', p, `${p} 瓶位满了 · 跳过星露`);
+    // v1.8 星露：瓶位满了——每 3 次里 1 次直接跳过，其余点收下进"替换 / 放弃"浮层
+    if (st.kind === 'item' && Array.isArray(run.P[p].items) && run.P[p].items.every(Boolean) && (mem.itemFull = (mem.itemFull || 0) + 1) % 3 === 0 && q.get('rskip', p)) return click('rskip', p, `${p} 瓶位满了 · 跳过星露`);
     const opts = c.opts.map((x, i) => ({ x, i })).filter(({ x, i }) => !x.gave && q.get('rpick', `${p}:${i}`));
     if (!opts.length) { if (q.get('rskip', p)) return click('rskip', p, `${p} 没得选 · 跳过`); continue; }
     const best = st.kind === 'card' ? opts.slice().sort((a, b) => cardScore(b.x.id, run.P[p].ch) - cardScore(a.x.id, run.P[p].ch))[0]
