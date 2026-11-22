@@ -17,6 +17,8 @@ const NS = 'http://www.w3.org/2000/svg';
 export const PANEL = Object.freeze({ x: 1296, y: 58, w: 280, h: 128 });
 /** 盘的半径（设计 px）：以首领胸口为中心。 */
 export const RING_R = 175;   // 星露「星核碎片」选星位时同一算法定位（src/battle/items）
+const ZONE_PAD = 30;      // 保护区：星位外扩（费用字 + 亮星光晕）
+const ZONE_INTENT = 64;   // 保护区：首领头顶往上留给意图牌 + 名字
 /** 文案：机制名唯一一处（主策划 2026-11-21 定名：星位盘 / 连星 / 合体技）。 */
 export const TERM = Object.freeze({ board: '星位盘', form: '连星', combo: '合体技' });
 /** 星位盘三步图示（悬停盘名时的浮签第一行；靛嵌片里画识别色，瓷面上不放语义色）：① 出牌点亮 → ② 两色连满一组 = 连星 → ③ 两人都按 = 合体技。
@@ -134,6 +136,23 @@ export function createConstView(opts) {
     return { stars, edges, shapes, center: { x: cx, y: cy, r: RING_R }, cols };
   }
 
+  /** 保护区（合体技引导 v2 · Q3）：星位盘（含费用字）+ 首领框 + 头顶意图牌一块，登记给 services.guard；浮窗 / 啾比气泡都不进。值没变不重登。 */
+  let zoneK = '';
+  function guardZone(g, v) {
+    const gd = ctx.services && ctx.services.guard;
+    if (!gd) return;
+    if (!g) { if (zoneK) { zoneK = ''; gd.set('constBoard', null); } return; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (ax, ay, bx, by) => { x0 = Math.min(x0, ax); y0 = Math.min(y0, ay); x1 = Math.max(x1, bx); y1 = Math.max(y1, by); };
+    for (const st of g.stars) add(st.x - ZONE_PAD, st.y - ZONE_PAD, st.x + ZONE_PAD, st.y + ZONE_PAD);
+    const f = ctx.services.figOf ? ctx.services.figOf(v.eid) : null;
+    if (f && f.box) add(f.box.x, Math.min(f.box.y, f.head ? f.head.y - ZONE_INTENT : f.box.y), f.box.x + f.box.w, f.y + 4);
+    const k = [x0, y0, x1, y1].map(Math.round).join(',');
+    if (k === zoneK && gd.has('constBoard')) return;
+    zoneK = k;
+    gd.set('constBoard', { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) });
+  }
+
   function rebuildDom(v) {
     while (gEdges.firstChild) gEdges.removeChild(gEdges.firstChild);
     while (gStars.firstChild) gStars.removeChild(gStars.firstChild);
@@ -192,6 +211,7 @@ export function createConstView(opts) {
     view = v;
     if (!v) {
       if (boardK) { boardK = ''; geoK = ''; setStyle(world, 'display', 'none'); setStyle(panel, 'display', 'none'); if (layer) layer.set(null); }
+      guardZone(null);
       return;
     }
     setStyle(world, 'display', '');
@@ -200,6 +220,7 @@ export function createConstView(opts) {
     const gk = v.id + '|' + g.stars.map((s) => s.x + ',' + s.y).join(';');
     const lk = gk + '|' + g.stars.map((s) => (s.hidden ? 'h' : s.blocked ? 'x' : s.lit || '-') + (s.perm ? '*' : '')).join('');
     if (gk !== geoK) { geo = g; geoK = gk; rebuildDom(v); }
+    guardZone(g, v);
     if (lk !== boardK) { boardK = lk; geo = g; if (layer) layer.set(g); }
     // DOM 兜底（以及费用字）：亮灭
     g.stars.forEach((s, i) => {

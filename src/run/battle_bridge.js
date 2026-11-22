@@ -7,6 +7,8 @@
  *   战斗的 DOM（HUD、意图牌、血条）在后段淡入（一次性 opacity）。没有全局舞台（?render=legacy / 没有 WebGL2）就直接切。
  *   起始画面一律是全局舞台的当前画面快照（地图 A 的程序星球地表）；不再用 assets/maps/act1.webp 生图地表兜底（制作人 2026-11-21"入场背景像 AI 图"，战斗视觉岗）。 */
 import { encName } from './core_adapter.js';
+import { ECON } from './data/run_data.js';
+const REVIVE_PCT = ECON.reviveHpPct;   // 没给局内复活比例时（调试直进战斗）按基础口径
 import { esc } from './ui/widgets.js';
 import { svg as isvg } from '../ui/icons.js';
 import { getGlobalStage } from '../render/stage.js';
@@ -130,7 +132,7 @@ export function createBattleBridge(ctrl) {
   function showPanel() {
     if (!cur || !cur.result) return;
     const r = cur.result, names = cur.cfg.names || {};
-    const line = (pid) => `<span class="rn-bend-p ts-${pid}"><i class="rn-dot"></i>${esc(names[pid] || pid)} ${r.down[pid] ? (r.won ? '倒下过 → 战后以 20% 生命复活' : '化作了星魂') : `生命 ${r.hp[pid]}`}</span>`;
+    const line = (pid) => `<span class="rn-bend-p ts-${pid}"><i class="rn-dot"></i>${esc(names[pid] || pid)} ${r.down[pid] ? (r.won ? `倒下过 → 战后以 ${Math.round((cur.revivePct == null ? REVIVE_PCT : cur.revivePct) * 100)}% 生命复活` : '化作了星魂') : `生命 ${r.hp[pid]}`}</span>`;
     panel.innerHTML = `<b class="rn-bend-t${r.won ? '' : ' is-lost'}">${r.won ? '胜利' : '两人都化作了星魂'}</b>
 <p>${r.won ? `第 ${r.turns} 回合 · ${esc(encName(cur.cfg.enc))}` : '旅程在这里中断'}</p><div class="rn-bend-ps">${line('p1')}${line('p2')}</div>
 <button type="button" class="rn-btn is-pri" data-act="bendGo"><span>${r.won ? '领取奖励 →' : '查看结算 →'}</span></button>`;
@@ -160,7 +162,7 @@ export function createBattleBridge(ctrl) {
       if (!menu.parentNode) dom.ui.appendChild(menu);
       if (!bag.parentNode) dom.ui.appendChild(bag);
       if (!bar.parentNode) dom.ui.appendChild(bar);
-      cur = { cfg, step, onEnd, result: null, onResult: o.onResult || null, onCmd: o.onCmd || null };
+      cur = { cfg, step, onEnd, result: null, onResult: o.onResult || null, onCmd: o.onCmd || null, revivePct: typeof o.revivePct === 'number' ? o.revivePct : null };
       panel.hidden = true;
       const kind = { fight: '普通战', elite: '精英', boss: '首领', anomaly: '异变战', guard: '守关首领' }[step.kind] || '战斗';   // anomaly：星蚀之夜 / 蚀光裂隙（亚种分布岗 2026-11-21）
       info.textContent = kind + (step.tag ? ' · ' + step.tag : '');

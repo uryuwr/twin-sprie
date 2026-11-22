@@ -3,7 +3,7 @@
  * - 结算面板（data-ts="result"）：phase = won / lost 时由 update 显示（屏幕上停留的样子 = f(vm)）；出现后 600ms 内不响应
  *   "再来 / 下一场 / 切换遭遇"（玩法系统/坑.md #9）；play(victory / defeat) 只给它一个入场动画。
  * - 牌堆查看：renderCard 分页 6×2，不滚动；进弹层栈（Esc 只关栈顶）；点遮罩或 ✕ 关闭。
- * - 关键词浮窗 services.tip：show(rect, keys, opts) / hide()，rect 用设计坐标；先右再左再下再上（logic.placeTip）。
+ * - 关键词浮窗 services.tip：show(rect, keys, opts) / hide()，rect 用设计坐标；先右再左再下再上（logic.placeTip）；不进 services.guard 的保护区，首领演出期间不弹（hud/guard.js）。
  * - 拒绝原因字：贴在被拒绝的按钮上方，1.6 秒淡出（文案只用 REJECT_TEXT）。
  * - 搭档亮牌条的悬停放大。
  */
@@ -204,6 +204,7 @@ export function createOverlay(env) {
     /** @param {{x,y,w,h}} rect 设计坐标  @param {string[]} keys 关键词 id  @param {{title?: string, lines?: Array<{name, text}>}} [opts] */
     show(rect, keys, opts) {
       if (!rect) return;
+      if (env.guard && env.guard.perfOn()) { tip.hide(); return; }   // 首领演出期间不弹（合体技引导 v2 · Q3）
       tipEl.replaceChildren();
       const kwf = ctx.rules && ctx.rules.keyword;
       let n = 0;
@@ -222,7 +223,7 @@ export function createOverlay(env) {
       tipEl.style.display = '';
       // 读一次尺寸（悬停那一刻，不在 pointermove 里）；offsetWidth 是未缩放的布局尺寸 = 设计坐标
       const w = tipEl.offsetWidth || HUD.tip.maxW, hh = tipEl.offsetHeight || 64;
-      const p = placeTip(rect, w, hh, HUD.tip.gap, DW, DH);
+      const p = placeTip(rect, w, hh, HUD.tip.gap, DW, DH, undefined, env.guard ? env.guard.list() : null);   // 不进保护区（星位盘 + 首领 + 意图牌）
       tipEl.style.left = Math.round(p.x) + 'px';
       tipEl.style.top = Math.round(p.y) + 'px';
       tipEl.setAttribute('data-side', p.side);

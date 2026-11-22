@@ -5,7 +5,7 @@
  *   - 越界：#rn-stage 里看得见的元素都在舞台矩形内（地图卷动层除外）；
  *   - 点不到：看得见的按钮（[data-act]）至少有一个采样点 elementFromPoint 落在它自己身上（没被别的层盖住）；
  *   - __errors 为空；截图 work/shots/run_screens_<尺寸>_<界面>.png。
- * 界面：商店（一屏放下）、营地、门前营地、宝箱、分头行动、事件、精英胜利（星匣 → 奖励）、首领胜利（奖励 → 首领遗物 → 碎片 → 虫洞）、结算（胜 / 负）。
+ * 界面：商店（一屏放下）、营地、门前营地、宝箱、分头行动、事件、精英胜利（星匣 → 奖励）、首领胜利（奖励 → 首领遗物 → 碎片 → 虫洞）、结算（胜 / 负 / 通关满数据 / 第 1 层团灭）。
  * 另：1P 火枪少女的局内战斗（演员按角色认人、开枪时截三帧看弹道起点与跳字）、首领战（光环 / 意图牌不贴顶边）、
  *     地图存档 → 整页刷新 → 继续旅程 → 能点节点进战斗 → 战斗里再刷新 → 继续旅程回到同一场（防 SL v1：每一步都存，回到存档时的那一步）。 */
 import { check, warn, summary, watchConsole, checkErrors, idle, clickSel, hitPoint, textOverflow, battleBarAudit } from './battle_lib.mjs';
@@ -279,6 +279,27 @@ export default async function (page, c) {
     }, win);
     check(`${TAG} 结算（${win ? '胜' : '负'}）`, (await scr(page)) === 'result', await scr(page));
     await screen(page, c, `结算（${win ? '胜' : '负'}）`, 'result_' + (win ? 'win' : 'lose'));
+  }
+  /* 结算满数据（局内 UI 岗 2026-11-22）：通关 + 进阶 3 + 新档（账面 7 行 + 新解锁两三行）→ 页脚不压"账"；账面各行加起来 = 本局星图点；
+   * 第 1 层团灭（星图点保底 3）账面也对得上（保底单列一行） */
+  for (const full of [true, false]) {
+    const r = await page.evaluate((full) => {
+      const R = window.__run, A = R.app, flow = R.flow;
+      if (full) localStorage.removeItem('ts_run_meta_v1');
+      const run = flow.newRun(7, { p1: 'lutia', p2: 'gunner' }, 'single', { asc: full ? 3 : 0 });
+      if (full) { for (let a = 1; a < 4; a++) { run.path.push(...run.map.nodes.slice(0, 8), 'B'); run.st.elites += 2; flow.nextAct(run); run.step = null; run.steps = []; } run.path.push(...run.map.nodes.slice(0, 3), 'B'); }
+      else run.path.push(run.map.nodes[0]);
+      A.startRun(run);
+      flow.finishRun(run, full);
+      A.render();
+      const st = document.getElementById('rn-stage').getBoundingClientRect(), k = st.width / 1600;
+      const box = [...document.querySelectorAll('.pv-res-r > .rn-res-box')].pop().getBoundingClientRect(), foot = document.querySelector('.pv-res-f').getBoundingClientRect();
+      const num = (s) => Number(String(s).replace(/[^\d]/g, '')) || 0;
+      const vals = [...document.querySelectorAll('[data-ts="runAccount"] .rn-stat > span')].map((s) => num((s.nextElementSibling || {}).textContent));
+      return { gap: Math.round((foot.top - box.bottom) / k), footB: Math.round((foot.bottom - st.top) / k), sum: vals.slice(0, -1).reduce((t, v) => t + v, 0), total: vals[vals.length - 1], pts: run.result.pts, rows: vals.length };
+    }, full);
+    check(`${TAG} 结算（${full ? '通关满数据' : '第 1 层团灭'}）：页脚不压"账"、不出舞台；账面各行之和 = 本局星图点`, r.gap >= 8 && r.footB <= 880 && r.sum === r.total && r.total === r.pts, r);
+    await screen(page, c, `结算（${full ? '通关满数据' : '第 1 层团灭'}）`, 'result_' + (full ? 'full' : 'floor1'));
   }
 
   /* 1P 火枪少女：演员按角色认人；开枪三帧（弹道起点在枪口、跳字与命中同步） */

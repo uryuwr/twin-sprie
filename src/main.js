@@ -161,6 +161,8 @@ try {
   window.__ts = ctrl.testApi();
   // 新手教学测试钩子：battle() / run() = 当前气泡与已弹过的提示；store = 开关 / 记录 / 重置
   window.__tutor = { battle: () => tutorView.test(), run: () => null, store: tutorStore };
+  // 保护区 / 首领演出开关测试钩子（合体技引导 v2 · Q3）：zones = 保护区（设计坐标），perf = 是否在首领演出中
+  window.__tsGuard = () => { const g = ctrl.ctx && ctrl.ctx.services ? ctrl.ctx.services.guard : null; return g ? { zones: g.list() || [], perf: g.perfOn() } : null; };
   // 切入演出测试钩子：play(合成事件) 走与真实事件同一条路径（决定 → 拼 spec → 播放器）；stats / busy / skip / seek 供截图脚本用
   window.__cutin = { play: (ev) => cutinView.play(ev, ctrl.vm()), stats: () => JSON.parse(JSON.stringify(Object.assign({}, cutinView.stats, { player: cutinView.player ? cutinView.player.stats : null }))), busy: () => !!(cutinView.player && cutinView.player.busy()), skip: () => cutinView.player && cutinView.player.skip(), seek: (ms) => !!(cutinView.player && cutinView.player.seek(ms)) };
 

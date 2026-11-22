@@ -156,6 +156,7 @@ export function createGlobalStage(o) {
   const lights = createLights();
   /* GPU 特效层（特效规范 v1 §7）：粒子 / 拖尾 / 附着的批处理引擎；fx 模块经 api.vfx 发射，常驻状态（灼烧 / 星痕 / 易伤 / 虚弱）经 vfx.setUnit。 */
   const vfx = createVfx({ quality: 'high' });
+  vfx.onAtlasReady = () => { if (vfx.hasStatus()) kick(); };   // 常驻附着的精灵要等图集：生成完补画一帧（省电 / 静止时不会自己重画，性能坑 108）
   let vfxGL = null, vfxTokK = '', vfxHidden = false, fireScheme = null;   // fireScheme：null = 令牌里的当前方案；'A' | 'B' | 'C' = 强制（特效小样的火焰配色切换）   // vfxHidden：量测用（同一帧画 / 不画特效层 A/B，含演员着色器里的常驻附着）
   /* 世界层 UI（世界层迁 GPU 2026-11-21）：血条、意图牌、伏星位、星痕层数、状态小标、跳字、刻环（world_ui.js）；
    * 画质 low / 上下文丢失 / 着色器没好 → 不画（setEnabled(false)），战斗模块据此切回 DOM 版。 */
@@ -431,9 +432,8 @@ export function createGlobalStage(o) {
     const box = drawFn(R) || ABOX;
     if (!(box[2] > box[0] && box[3] > box[1])) return;
     const kp = VW.kpx, st = a.ref != null && !vfxHidden ? vfx.unitFx(a.ref) : null;
-    // 常驻附着（灼烧边缘火）往上窜：着色范围按火舌高度往上 / 两侧多留（特效规范 §5.1）
-    const fire = st && (st.burn > 0 || st.ignite > 0) ? Math.max(st.burn, 0.35 * st.ignite) : 0;
-    const pad = Math.ceil((st ? 10 : 6) * kp) + 2, padT = fire ? Math.ceil((16 + 46 * fire + 30 * (st.ignite || 0) + 6) * kp) : pad;
+    // 常驻附着都落在剪影内（灼烧 v2 余烬热染 / 易伤 v2 冷紫内缘，2026-11-22）：着色范围四周只多留描边宽度，不再为火舌往上扩
+    const pad = Math.ceil((st ? 10 : 6) * kp) + 2, padT = pad;
     const x0 = Math.max(0, Math.floor(box[0] - pad)), y0 = Math.max(0, Math.floor(box[1] - padT));
     const x1 = Math.min(scratchT.w, Math.ceil(box[2] + pad)), y1 = Math.min(scratchT.h, Math.ceil(box[3] + pad));
     if (x1 <= x0 || y1 <= y0) return;
@@ -470,6 +470,7 @@ export function createGlobalStage(o) {
     gl.uniform1f(u.uFogK, 0.09 * sstep(620, 470, fy));      // 后排轻雾；前排几乎没有（头部再保护 60%）
     gl.uniform1f(u.uAmbK, S.cur.post > 0.5 ? 1 : 0.6);
     gl.uniform1f(u.uFade, actA);
+    if (st && u.uStatGeo) gl.uniform4f(u.uStatGeo, VW.oy + (fy + VW.sy) * kp, figH * kp, TMP.x, TMP.y);   // 常驻附着几何：脚底 y、身高、头部中心（设备像素；TMP = 上面 toDev 过的头部中心）——灼烧从下往上染、易伤从上往下、头部都不画
     if (st) { gl.uniform4f(u.uStat, st.burn, st.ignite, st.vuln, st.weak); gl.uniform1f(u.uStatT, st.t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.activeTexture(gl.TEXTURE0); }
     else gl.uniform4f(u.uStat, 0, 0, 0, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -497,8 +498,7 @@ export function createGlobalStage(o) {
       const off = read();
       gl.bindFramebuffer(gl.FRAMEBUFFER, scratchT.fbo);
       const sil = read();
-      const fire = st && (st.burn > 0 || st.ignite > 0) ? Math.max(st.burn, 0.35 * st.ignite) : 0;
-      cb({ rect: [x0, y0, x1, y1], w, h, kp, fireH: (16 + 46 * fire + 30 * ((st && st.ignite) || 0)) * kp, burn: st ? st.burn : 0, ignite: st ? st.ignite : 0, on, off, sil });
+      cb({ rect: [x0, y0, x1, y1], w, h, kp, fireH: 0, burn: st ? st.burn : 0, ignite: st ? st.ignite : 0, vuln: st ? st.vuln : 0, on, off, sil });   // fireH：灼烧 v2 剪影外不冒火 = 0（旧口径留着字段，自检脚本照用）
     } catch (e) { try { cb(null, e); } catch (e2) { /* */ } }
     if (T) dropTarget(gl, T);
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.fbo);
@@ -1079,7 +1079,7 @@ export function createGlobalStage(o) {
     setScene, setParams, registerScene,
     /** 量演员实际不透明轮廓（主页排版）：下一次画到它时回调 [x0, y0, x1, y1]（设备像素）或 null。 */
     measureActor(a, cb) { measureQ.set(a, cb); kick(); },
-    /** 自检：下一次画到它时回调 { rect, w, h, kp, fireH, on, off, sil }（整体着色带 / 不带常驻附着、scratch 剪影，RGBA 自下而上的行序）；见 tools/scenarios/burn_edges.mjs。 */
+    /** 自检：下一次画到它时回调 { rect, w, h, kp, fireH, burn, ignite, vuln, on, off, sil }（整体着色带 / 不带常驻附着、scratch 剪影，RGBA 自下而上的行序）；见 tools/scenarios/burn_edges.mjs。 */
     probeActor(a, cb) { probeQ.set(a, cb); kick(); },
     addLayer, removeLayer,
     actorHost: () => actorHost,

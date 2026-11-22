@@ -115,6 +115,6 @@ export const ART = Object.freeze({
   a4_end_homeward: { src: cut('a4_end_homeward'), set: 'home', fit: 'cover', node: 'node_ate7y5s5d0' },   // tools/cut_bake.mjs（生图天空透明，垫了程序晨空；建议重出）
   a4_end_twinThread: { src: cut('a4_end_twinThread'), set: 'loom4', fit: 'cover', node: 'node_d8szcdrb8w' },
   a4_end_promise: { src: cut('a4_end_promise'), set: 'promise', fit: 'cover', node: 'node_99dpv0yzgp' },
-  a4_end_ensemble: { src: null, set: 'ensemble', node: 'node_xqf61wd545' },
+  a4_end_ensemble: { src: cut('a4_end_ensemble'), set: 'ensemble', fit: 'cover', node: 'node_5tz0t80c7p' },   // tools/cut_bake.mjs（片尾群像 v2，终幕技术美术 2026-11-22）
 });
 export const artOf = (k) => ART[k] || null;

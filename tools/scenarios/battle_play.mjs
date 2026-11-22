@@ -440,6 +440,98 @@ export default async function (page, c) {
     await c.shot('19_const_panel');
     const sl = await page.evaluate(() => [...document.querySelectorAll('[data-ts="runBattleBar"] [data-ts="itemSlots"]')].map((g) => g.querySelectorAll('[data-ts="itemSlot"]').length));
     check('首领战顶栏：两人各 2 个星露瓶位', sl.join() === '2,2', sl);
+    // 合体技引导 v2 · Q3（制作人定 B）：保护区 = 星位盘 + 首领 + 意图牌，浮窗 / 新手气泡不进；首领演出期间浮窗不弹、正在显示的新手提示收成"啾比有话 N"
+    const tipBox = () => page.evaluate(() => {
+      const t = document.querySelector('.ts-hud-tip'); if (!t || getComputedStyle(t).display === 'none') return null;
+      const st = document.getElementById('ts-stage').getBoundingClientRect(), z = st.width / 1600, r = t.getBoundingClientRect();
+      return { x: (r.left - st.left) / z, y: (r.top - st.top) / z, w: r.width / z, h: r.height / z };
+    });
+    const inZ = (b, zs) => !!b && zs.some((z) => b.x < z.x + z.w - 1 && b.x + b.w > z.x + 1 && b.y < z.y + z.h - 1 && b.y + b.h > z.y + 1);
+    const gz = await page.evaluate(() => {
+      const g = window.__tsGuard && window.__tsGuard();
+      const st = document.getElementById('ts-stage').getBoundingClientRect(), z = st.width / 1600;
+      const labs = [...document.querySelectorAll('.ts-const-lb')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => { const r = e.getBoundingClientRect(); return [((r.left + r.right) / 2 - st.left) / z, ((r.top + r.bottom) / 2 - st.top) / z]; });
+      return { g, labs };
+    });
+    const zs = gz.g ? gz.g.zones : [];
+    check('保护区：首领开盘后登记，罩住全部星位', zs.length > 0 && gz.labs.length > 0 && gz.labs.every(([x, y]) => zs.some((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)), gz);
+    const hd = await hitPoint(page, '.ts-const-head');
+    if (hd) { await page.mouse.move(hd.x, hd.y, { steps: 3 }); await page.waitForTimeout(250); }
+    const t1 = await tipBox();
+    check('悬停星位盘盘名：说明浮窗出现，且不进保护区', !!t1 && !inZ(t1, zs), { t1, zs });
+    const S9 = await state(page);
+    const ip = S9.const ? await worldPoint(page, 'intent', S9.const.eid) : null;
+    if (ip) {
+      await page.mouse.move(ip.x, ip.y, { steps: 3 }); await page.waitForTimeout(250);
+      const t2 = await tipBox();
+      check('悬停首领意图牌：浮窗不进保护区', !!t2 && !inZ(t2, zs), { t2, zs });
+    } else warn('首领意图牌没取到命中点，跳过意图浮窗检查');
+    await park(page);
+    // 新手提示：本段临时用 ?tips=1 打开（自动化环境缺省关），切一下人让教学视图重算候选
+    await page.evaluate(() => { window.__tutor.store.resetTips(); history.replaceState(null, '', location.pathname + '?tips=1'); });
+    await page.keyboard.press('Tab'); await idle(page); await page.keyboard.press('Tab'); await idle(page);
+    await waitCond(page, () => !!window.__tutor.battle().current, null, 2500);
+    const tu0 = await page.evaluate(() => window.__tutor.battle());
+    const bp = await hitPoint(page, '[data-ts="comboBtn"]');
+    check('合体按钮点得到', !!bp, bp);
+    if (bp) {
+      await page.mouse.click(bp.x, bp.y);
+      const sawPerf = await waitCond(page, () => { const g = window.__tsGuard(); return !!(g && g.perf); }, null, 3000);
+      if (hd) { await page.mouse.move(hd.x, hd.y, { steps: 2 }); await page.waitForTimeout(150); }
+      const during = await page.evaluate(() => { const b = document.querySelector('[data-ts="tutorBadge"]'); return { perf: window.__tsGuard().perf, tu: window.__tutor.battle(), badge: !!b && !b.hidden && b.getBoundingClientRect().width > 0, n: b ? b.textContent : '' }; });
+      const tipD = await tipBox();
+      check('合体技演出期间：演出开关打开、悬停不弹浮窗', sawPerf && during.perf && !tipD, { sawPerf, during, tipD });
+      if (tu0.current) check('演出开始时正在显示的新手提示收进左上"啾比有话 N"小签', during.badge && !during.tu.current && during.tu.parked.includes(tu0.current), { tu0, during });
+      else warn('这一刻没有新手提示在显示，跳过"收成小签"检查', tu0);
+      await c.shot('20_combo_perf');
+      await idle(page, 30000);
+      await page.waitForTimeout(200);
+      const after = await page.evaluate(() => { const b = document.querySelector('[data-ts="tutorBadge"]'); return { perf: window.__tsGuard().perf, badge: !!b && !b.hidden, tu: window.__tutor.battle() }; });
+      check('演出播完：开关关上', !after.perf, after);
+      if (tu0.current && after.badge) {
+        const bb = await hitPoint(page, '[data-ts="tutorBadge"]');
+        if (bb) await page.mouse.click(bb.x, bb.y);
+        await page.waitForTimeout(200);
+        const op = await page.evaluate(() => { const b = document.querySelector('[data-ts="tutorBadge"]'); return { badge: !!b && !b.hidden, tu: window.__tutor.battle(), zones: (window.__tsGuard() || {}).zones || [] }; });
+        const bub = await page.evaluate(() => { const e = document.querySelector('.tu-bub'); if (!e || e.hidden) return null; const st = document.getElementById('ts-stage').getBoundingClientRect(), z = st.width / 1600, r = e.getBoundingClientRect(); return { x: (r.left - st.left) / z, y: (r.top - st.top) / z, w: r.width / z, h: r.height / z }; });
+        check('点"啾比有话"：收起的提示重新出来、小签收起、气泡不进保护区', op.tu.current === tu0.current && !op.badge && !!bub && !inZ(bub, op.zones), { op, bub });
+        await c.shot('21_tutor_badge_open');
+      }
+    }
+    await page.evaluate(() => { window.__tutor.store.resetTips(); history.replaceState(null, '', location.pathname); });
+  }
+
+  /* ---------------- I 能力牌脚下小标（合体技引导 v2 · Q4，局内 UI 岗 2026-11-22；数据 selectors.powerList） ---------------- */
+  {
+    await page.evaluate(() => window.__run.quickBattle('H1', { seed: 3 }));
+    await page.waitForFunction(() => window.__ts && window.__ts.state() && window.__ts.state().enc === 'H1', null, { timeout: 30000 });
+    await page.evaluate(() => window.__ts.speed(0));
+    await idle(page);
+    const d0 = await page.evaluate(() => window.__ts.config().decks);
+    await page.evaluate((d0) => window.__ts.restart({ seed: 3, decks: { p1: ['swordMomentum', 'swordMomentum', 'starRule', d0.p1[0], d0.p1[1]], p2: ['ammoBelt', 'flameRounds', d0.p2[0], d0.p2[1], d0.p2[2]] } }), d0);
+    await idle(page);
+    const plays = await page.evaluate(async () => {
+      const S = window.__ts.state(), out = [];
+      for (const pid of ['p1', 'p2']) for (const c of S.players[pid].hand) if (['swordMomentum', 'starRule', 'ammoBelt', 'flameRounds'].includes(c.id)) { const r = window.__ts.dispatch({ type: 'playCard', pid, uid: c.uid, target: null }); await window.__ts.idle(); out.push(c.id + ':' + (r && r.ok !== false)); }
+      return out;
+    });
+    check('能力牌打出（2 张星辉剑势 + 星律 / 弹链 + 烈焰弹头）', plays.length === 5 && plays.every((x) => /:true$/.test(x)), plays);
+    await page.evaluate(() => window.__ts.speed(1));
+    await idle(page); await park(page); await page.waitForTimeout(300);
+    const wi = await worldItems(page);
+    const pw = wi ? wi.filter((o) => o.type === 'chip' && /^pw/.test(o.key) && o.visible).map((o) => ({ ref: o.ref, key: o.key, text: o.text, x: o.x, y: o.y, w: o.w, h: o.h }))
+      : await page.evaluate(() => [...document.querySelectorAll('.ts-hud-chip.is-power')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => ({ ref: e.closest('[data-ref]').dataset.ref, key: 'pw:' + e.dataset.power, text: e.textContent })));
+    const sw = pw.find((o) => o.ref === 'p1' && o.key === 'pw:swordMomentum');
+    check('能力小标：并进打出者脚下状态行（世界层同一套），同名合成一枚、层数 2', !!sw && sw.text === '2' && pw.filter((o) => o.ref === 'p1').length === 2 && pw.filter((o) => o.ref === 'p2').length === 2, pw);
+    check('能力小标在手牌上沿之上、舞台之内', pw.every((o) => o.y == null || (o.y + o.h <= 676 && o.x >= 0 && o.x + o.w <= 1600)), pw);
+    const sp = await worldPoint(page, 'chip', 'p1', 'pw:swordMomentum');
+    if (sp && !sp.dom) {
+      await page.mouse.move(sp.x, sp.y, { steps: 3 }); await page.waitForTimeout(250);
+      const tx = await page.evaluate(() => { const t = document.querySelector('.ts-hud-tip'); return t && getComputedStyle(t).display !== 'none' ? t.textContent : ''; });
+      check('悬停能力小标：名字 ×层数 + 合计效果 + 整场有效', /星辉剑势 ×2/.test(tx) && /整场有效/.test(tx), tx);
+    } else warn('能力小标没取到世界层命中点（DOM 回落），跳过悬停检查', sp);
+    await c.shot('22_power_chips');
+    await park(page);
   }
 
   await checkErrors(page, 'battle_play');

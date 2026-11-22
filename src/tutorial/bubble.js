@@ -6,14 +6,16 @@
  *   （自动收起只挂一个一次性 setTimeout，收起即清）。
  * - 只在值变化时写 DOM（位置、文字、显隐各自缓存；坑 #52 的写入计数在 stats.writes）。 */
 import { MO, EASE4 } from '../battle/shared.js';
+import { avoidPick } from '../ui/avoid.js';
 
 const W = 1600, H = 900, PAD = 16, GAP = 14, TOP = 56;
 export const CHUBI_S = new URL('../../assets/ui/tutorial/chubi_s.webp', import.meta.url).href;
 export const CHUBI_L = new URL('../../assets/ui/tutorial/chubi_l.webp', import.meta.url).href;
 
 /** 摆放：返回气泡左上角 {x, y, side}。纯函数（node 单测）。r = 目标矩形，w / h = 气泡尺寸；
- *  order = 先试哪一侧（缺省 上 → 下 → 右 → 左；战场上的敌人先试左边，免得压住头顶的意图牌）。 */
-export function placeBubble(r, w, h, area, order) {
+ *  order = 先试哪一侧（缺省 上 → 下 → 右 → 左；战场上的敌人先试左边，免得压住头顶的意图牌）；
+ *  avoid = 保护区（首领战的星位盘 + 首领 + 意图牌，合体技引导 v2 · Q3）：气泡不进，四面都碰就贴着保护区外侧摆，箭头照样指向目标。 */
+export function placeBubble(r, w, h, area, order, avoid) {
   const A = area || { x0: PAD, y0: TOP, x1: W - PAD, y1: H - PAD };
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
   const clampX = (x) => Math.max(A.x0, Math.min(A.x1 - w, x));
@@ -25,6 +27,8 @@ export function placeBubble(r, w, h, area, order) {
     { side: 'left', x: r.x - GAP - w, y: clampY(cy - h / 2), ok: r.x - GAP - w >= A.x0 },
   ];
   if (order) cand.sort((a, b) => order.indexOf(a.side) - order.indexOf(b.side));
+  const av = avoidPick(cand, w, h, avoid, A, r, GAP);
+  if (av) return { x: Math.round(av.x), y: Math.round(av.y), side: av.side };
   const c = cand.find((k) => k.ok) || { side: 'top', x: clampX(cx - w / 2), y: clampY(r.y - GAP - h) };
   return { x: Math.round(c.x), y: Math.round(c.y), side: c.side };
 }
@@ -60,10 +64,10 @@ export function createBubble(o) {
     if (id && typeof o.onClose === 'function') o.onClose(id);
   });
 
-  let order = null;
+  let order = null, avoid = null;
   function setPos(r) {
     const w = bub.offsetWidth || 360, h = bub.offsetHeight || 80;
-    const p = placeBubble(r, w, h, null, order);
+    const p = placeBubble(r, w, h, null, order, typeof avoid === 'function' ? avoid() : avoid);
     if (p.x !== last.bx || p.y !== last.by) { bub.style.transform = `translate(${p.x}px,${p.y}px)`; last.bx = p.x; last.by = p.y; stats.writes++; }
     if (p.side !== last.side) { bub.setAttribute('data-side', p.side); last.side = p.side; stats.writes++; }
     // 箭头指向目标中心（相对气泡的位置，夹在气泡边内）
@@ -76,10 +80,11 @@ export function createBubble(o) {
     }
   }
 
-  /** 显示一条：spec = { id, text, rect, ms?（自动收起，0 = 不自动收）, ring?（默认 true）, order?（先试哪一侧） }。 */
+  /** 显示一条：spec = { id, text, rect, ms?（自动收起，0 = 不自动收）, ring?（默认 true）, order?（先试哪一侧）, avoid?（保护区数组或返回它的函数） }。 */
   function show(spec) {
     if (!spec || !spec.rect) return;
     order = spec.order || null;
+    avoid = spec.avoid || o.avoid || null;
     const same = cur && cur.id === spec.id;
     cur = { id: spec.id, ms: spec.ms };
     if (spec.text !== last.t) { txt.textContent = spec.text; last.t = spec.text; stats.writes++; }

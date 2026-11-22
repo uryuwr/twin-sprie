@@ -639,7 +639,7 @@ await t('hud.css：只用令牌、无 infinite、无 backdrop-filter、类名 / 
   const trans = css.match(/transition:[^;]+;/g) || [];
   for (const tr of trans) assert.ok(/^transition:\s*(transform|opacity)\b/.test(tr) && !/,\s*(?!var|calc)[a-z-]+\s/.test(tr.replace(/calc\([^)]*\)|var\([^)]*\)|cubic-bezier\([^)]*\)/g, '')), '过渡只动 transform / opacity：' + tr);
   const cls = new Set((css.match(/\.[a-zA-Z][\w-]*/g) || []).map((c) => c.slice(1)));
-  for (const c of cls) assert.ok(/^ts-hud-/.test(c) || ['ts-unit', 'ts-hud', 'ts-over', 'is-player', 'is-local', 'is-buff', 'is-debuff', 'is-active', 'is-small', 'is-empty', 'is-on', 'is-soul', 'is-lan', 'is-down', 'is-rv', 'is-picking', 'is-cur', 'is-mini', 'is-passive'].includes(c), '类名没前缀：' + c);
+  for (const c of cls) assert.ok(/^ts-hud-/.test(c) || ['ts-unit', 'ts-hud', 'ts-over', 'is-player', 'is-local', 'is-buff', 'is-debuff', 'is-active', 'is-small', 'is-empty', 'is-on', 'is-soul', 'is-lan', 'is-down', 'is-rv', 'is-picking', 'is-cur', 'is-mini', 'is-passive', 'is-power', 'is-more'].includes(c), '类名没前缀：' + c);
 });
 
 await t('JS：无 rAF、无 Math.random、不 import CSS、不调 apply', () => {

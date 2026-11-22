@@ -4,7 +4,7 @@
  *   ① 新的旅程（主菜单 → 单人双控 → 选角 → 出发）→ 开场剧情 a1.open：标题卡 → 过场插画页 → 台词（逐字、立绘站位、表情）→ 选择支（真点选项）→ 回看 → 看完进坠毁的星舟
  *   ② 第二幕着陆 a2.land（没有插画 → 程序舞台代替）→ 两步跳过（第一次变"确认跳过"）
  *   ③ 首领战前 a1.bossPre（伊瑟开场白）→ 看完进战斗；④ 首领战后 a1.bossPost → 奖励；⑤ 幕末虫洞 a1.worm → 虫洞页
- *   ⑥ 终幕结局 a4.end：回家 / 留下 两人各投 → 揭晓"约定" → 结局分支台词 → 虫洞页；本机记下达成的结局、设置 → 剧情页签显示 ✓
+ *   ⑥ 终幕结局 a4.end：回家 / 留下 两人各投 → 揭晓"约定" → 结局分支台词 → 片尾群像插画（a4_end_ensemble，已加载、cover）→ 虫洞页；本机记下达成的结局、设置 → 剧情页签显示 ✓
  *   ⑦ 设置"剧情：跳过"后，新开局直接进坠毁的星舟（不出剧情界面）；⑧ showDialog（教学复用的对话框）：空格翻页、Esc 跳过、Promise 结果
  *   每屏：文字不溢出、按钮点得到、整页不滚动、__errors 为空；剧情结束后静止 2 秒 rAF 0；截图 work/shots/story_<尺寸>_*.png。 */
 import { check, warn, summary, watchConsole, checkErrors, clickSel, textOverflow } from './battle_lib.mjs';
@@ -213,6 +213,16 @@ export default async function (page, c) {
   s = await info(page);
   check(`${TAG} 揭晓后进结局分支（标题卡）`, s && s.kind === 'title', s);
   await look(page, c, '结局标题卡', 'ending_title');
+  // 片尾群像（a4_end_ensemble，结局分支之后、所有结局共用的最后一张插画；终幕技术美术 2026-11-22）
+  let ens = null;
+  for (let i = 0; i < 40 && !ens; i++) {
+    s = await info(page);
+    if (!s) break;
+    ens = await page.evaluate(async () => { const i = document.querySelector('.st-cutin img'); if (!i || !/a4_end_ensemble/.test(i.src)) return null; try { await i.decode(); } catch (e) { /* 下面按 naturalWidth 判 */ } return { ok: i.complete && i.naturalWidth > 0, w: i.naturalWidth, h: i.naturalHeight, fit: [...i.parentElement.classList].join(' ') }; });
+    if (!ens) { await page.keyboard.press('Space'); await page.waitForTimeout(60); }
+  }
+  check(`${TAG} 片尾群像插画已加载（cover）`, !!(ens && ens.ok && /is-cover/.test(ens.fit)), ens);
+  if (ens) { await page.waitForTimeout(1200); await look(page, c, '片尾群像', 'ending_ensemble'); }
   s = await advanceUntil(page, null, 40);
   check(`${TAG} 结局看完 → 虫洞页`, await waitScreen(page, 'worm'), await scr(page));
   const meta = await page.evaluate(() => JSON.parse(localStorage.getItem('ts_story_meta_v1') || 'null'));

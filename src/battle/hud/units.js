@@ -10,6 +10,8 @@ import { CMD, UI, PIDS } from '../contracts.js';
 import { h } from './dom.js';
 import { frac, previewSeg, statusSig, statusValue, reviveText, incomingLeft, trapNote } from './logic.js';
 import { statusIconKey, iconLw, ICON_COL, registerWorldHandler } from '../world_view.js';
+import { svg as uiIcon, ICONS as UI_ICONS } from '../../ui/icons.js';
+import { powersOf, powerSig, powerChips, powerTip } from './powers.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -23,7 +25,12 @@ export function createUnits(env) {
   // 世界层（GPU）：血条 / 格挡徽 / 状态小标 / 被动画在全局舞台上（env.world() 在画时）；悬停走渲染器命中测试（world_view 路由）
   let wTip = null;
   const wOffs = [];
-  const tipShow = (t) => { const w = env.world(); const r = w && w.rectOf(t.type, t.ref, t.key); if (!r) return; wTip = t.ref + ':' + t.key; env.over.tip.show(r, [t.key]); };
+  const tipShow = (t) => {
+    const w = env.world(); const r = w && w.rectOf(t.type, t.ref, t.key); if (!r) return;
+    wTip = t.ref + ':' + t.key;
+    if (String(t.key).indexOf('pw') === 0) { const u = units.get(t.ref), o = u ? powerTip(u.pl, t.key) : null; if (o) env.over.tip.show(r, null, o); return; }   // 能力小标：名字 ×层数 + 合计效果
+    env.over.tip.show(r, [t.key]);
+  };
   const tipHide = () => { if (wTip) { wTip = null; env.over.tip.hide(); } };
   wOffs.push(registerWorldHandler('chip', { enter: tipShow, leave: tipHide }), registerWorldHandler('passive', { enter: tipShow, leave: tipHide }));
 
@@ -102,7 +109,7 @@ export function createUnits(env) {
       am = { el, pips, n };
       W.show(el, false);
     }
-    const u = { ref, isPlayer, root, bar, lag, fill, pv, tx, blk, bn, bpv, st, soul, inc, incV, incT, nm, nmT, am, chips: new Map(), pchips: [], passives: null, sig: null, hp: NaN, max: NaN, tipOn: false };
+    const u = { ref, isPlayer, root, bar, lag, fill, pv, tx, blk, bn, bpv, st, soul, inc, incV, incT, nm, nmT, am, chips: new Map(), pchips: [], pwEls: [], pl: null, passives: null, sig: null, hp: NaN, max: NaN, tipOn: false };
     if (am) {
       bindInspect(am.el, () => { u.tipOn = true; env.over.tip.show(env.rectOf(am.el), ['ammo', 'load', 'fire']); }, () => { if (u.tipOn) { u.tipOn = false; env.over.tip.hide(); } });
     }
@@ -137,7 +144,26 @@ export function createUnits(env) {
     return { el, key: p.key, name: p.name };
   }
 
-  /** 状态行：签名变了才重排（按 statusList 的顺序 appendChild，已有节点只移动、不新建；被动小标排在最后）。 */
+  /** 能力小标（DOM 回落；合体技引导 v2 · Q4）：图标 + 层数，金圈 = 能力；悬停 = 名字 ×层数 + 合计效果。签名变了才整组重建（打出能力牌时）。 */
+  function powerChipEls(u) {
+    for (const el of u.pwEls) el.remove();
+    u.pwEls = [];
+    for (const c of powerChips(u.pl)) {
+      const el = h(doc, 'div', 'ts-hud-chip is-power' + (c.more ? ' is-more' : ''), null);
+      el.setAttribute('data-power', c.id || 'more');
+      if (c.more) h(doc, 'span', 'ts-hud-chip-v', el, c.more);
+      else {
+        if (UI_ICONS[c.icon]) { const ic = h(doc, 'span', 'ts-hud-chip-pi', el); ic.innerHTML = uiIcon(c.icon, { size: 14 }); }
+        else el.appendChild(icon(c.icon, { size: 14 }));
+        if (c.value != null) h(doc, 'span', 'ts-hud-chip-v', el, String(c.value));
+      }
+      const key = c.key;
+      bindInspect(el, () => { const o = powerTip(u.pl, key); if (!o) return; u.tipOn = true; env.over.tip.show(env.rectOf(el), null, o); }, () => { if (u.tipOn) { u.tipOn = false; env.over.tip.hide(); } });
+      u.pwEls.push(el);
+    }
+  }
+
+  /** 状态行：签名变了才重排（按 statusList 的顺序 appendChild，已有节点只移动、不新建；能力小标排在状态后面，被动小标排在最后）。 */
   function rebuildChips(u, list) {
     for (const c of u.chips.values()) c.on = false;
     if (list) {
@@ -159,6 +185,8 @@ export function createUnits(env) {
       }
     }
     for (const c of u.chips.values()) W.show(c.el, c.on);
+    powerChipEls(u);
+    for (const el of u.pwEls) { u.st.appendChild(el); env.stats.writes++; }
     for (let i = 0; i < u.pchips.length; i++) {
       const pc = u.pchips[i];
       const dup = u.chips.has(pc.key) && u.chips.get(pc.key).on;
@@ -255,8 +283,9 @@ export function createUnits(env) {
 
     // 状态行
     const list = statusList ? statusList(s, u.ref) : null;
-    const sig = statusSig(list);
-    if (sig !== u.sig) { u.sig = sig; rebuildChips(u, list); }
+    const pl = u.isPlayer ? powersOf(ctx.rules, s, u.ref) : null;   // 能力牌（selectors.powerList，CORE_REV 20）
+    const sig = statusSig(list) + powerSig(pl);
+    if (sig !== u.sig) { u.sig = sig; u.pl = pl; rebuildChips(u, list); }
     if (wv) worldUnit(wv, u, vm, d, fig, p, gain, list);
   }
 
@@ -278,6 +307,10 @@ export function createUnits(env) {
       const ik = statusIconKey(key);
       const lp = (key === 'lock' || key === 'day') && (it.value === 'p1' || it.value === 'p2') ? it.value : null;
       items.push({ key, icon: ik, lw: iconLw(ik), iconCol: ICON_COL[key] || col, col, value: statusValue(it), big: key === 'burn' || key === 'ward', dot: lp ? (lp === 'p1' ? '--c-p1' : '--c-p2') : null });
+    }
+    for (const c of powerChips(u.pl)) {   // 能力小标：金圈图标 + 层数（世界层 buildChips 认 pw / more）
+      if (c.more) items.push({ key: c.key, more: c.more, pw: true });
+      else { const ik = statusIconKey(c.icon); items.push({ key: c.key, icon: ik, lw: iconLw(ik), iconCol: '--gold-bright', col: '--gold-bright', value: c.value, pw: true }); }
     }
     for (const pc of u.pchips) if (!(u.chips.has(pc.key) && u.chips.get(pc.key).on)) items.push({ key: pc.key, passive: pc.name });
     wv.set('st:' + u.ref, 'chips', u.ref, { show: true, x: r1(x), y: r1(fig.y + UNIT.stDy), h: UNIT.stH, items });

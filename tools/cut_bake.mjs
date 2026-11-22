@@ -24,6 +24,7 @@ const JOBS = [
   { out: "a4_end_homeward", file: "终幕_v1/a4_end_homeward_skyfill.png" },   // 结局「归途」（生图天空是透明的，work/final_art/skyfill.mjs 垫了程序晨空；终幕技术美术接入 2026-11-22）
   { out: "a4_end_twinThread", file: "终幕_v1/a4_end_twinThread.png" },        // 结局「双股」
   { out: "a4_end_promise", file: "终幕_v1/a4_end_promise.png" },              // 结局「约定」
+  { out: "a4_end_ensemble", file: "终幕_v1/a4_end_ensemble_v2.png" },         // 片尾群像（v2 节点 node_5tz0t80c7p；终幕技术美术 2026-11-22）
 ];
 const want = process.argv.slice(2);
 const jobs = want.length ? JOBS.filter((j) => want.includes(j.out)) : JOBS;

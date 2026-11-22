@@ -116,6 +116,15 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
   ok(fld.side === 'left' && fld.x + 380 <= 1150 - 10, '战场上的敌人：先放左边（不压头顶的意图牌）', fld);
   const edge = placeBubble({ x: 120, y: 520, w: 70, h: 24 }, 380, 96, null, ['left', 'right', 'bottom', 'top']);
   ok(edge.side === 'right', '左边放不下 → 换右边', edge);
+  // 合体技引导 v2 · Q3：首领战保护区（星位盘 + 首领 + 意图牌）里不放气泡，箭头照样指目标
+  const Z = [{ x: 1028, y: 72, w: 416, h: 530 }];
+  const zin = (q) => q.x < 1444 && q.x + 380 > 1028 && q.y < 602 && q.y + 96 > 72;
+  for (const r of [{ x: 1296, y: 58, w: 280, h: 30 }, { x: 1150, y: 80, w: 160, h: 40 }, { x: 1100, y: 300, w: 60, h: 60 }, { x: 1300, y: 640, w: 200, h: 40 }]) {
+    const q = placeBubble(r, 380, 96, null, ['left', 'right', 'bottom', 'top'], Z);
+    ok(!zin(q), '气泡不进保护区', { r, q });
+  }
+  const far = { x: 300, y: 400, w: 60, h: 60 };
+  ok(JSON.stringify(placeBubble(far, 380, 96, null, null, Z)) === JSON.stringify(placeBubble(far, 380, 96)), '目标离保护区远：摆法不变');
 }
 
 /* ========== ④ 触发条件 ========== */

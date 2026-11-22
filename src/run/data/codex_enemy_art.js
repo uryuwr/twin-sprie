@@ -86,7 +86,7 @@ export const ENEMY_ART = Object.freeze({
   "starTide_p2": {"w":325,"h":360,"fx":0.46,"r":0.874,"cls":"B"},
   "stepLizard": {"w":346,"h":238,"fx":0.491,"r":1.264,"cls":"M"},
   "stepLizard_scale": {"w":346,"h":209,"fx":0.5,"r":1.118,"cls":"M"},
-  "vegaWeft": {"w":360,"h":283,"fx":0.575,"r":0.729,"cls":"B"},
+  "vegaWeft": {"w":360,"h":334,"fx":0.678,"r":0.845,"cls":"B"},
   "wardenPuppet": {"w":345,"h":337,"fx":0.458,"r":1.638,"cls":"M"},
   "wardenPuppet_tower": {"w":346,"h":324,"fx":0.457,"r":1.532,"cls":"M"},
   "warpLoom": {"w":360,"h":352,"fx":0.494,"r":0.88,"cls":"B"}

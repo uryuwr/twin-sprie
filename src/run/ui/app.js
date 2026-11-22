@@ -267,7 +267,7 @@ export function createRunApp(o) {
       settle(res);
       for (const [k, a] of q) A[k](...a);
       render();
-    }, from, { log: st.blog || null, onResult: settle, onCmd });
+    }, from, { log: st.blog || null, onResult: settle, onCmd, revivePct: flow.revivePctOf(run) });
   }
   function hideSelf() { stage.style.visibility = 'hidden'; stage.setAttribute('aria-hidden', 'true'); }
   function showSelf() { if (battleOn) return; stage.style.visibility = ''; stage.removeAttribute('aria-hidden'); }

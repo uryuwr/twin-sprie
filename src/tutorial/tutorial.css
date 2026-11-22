@@ -48,3 +48,15 @@
 .tu-otag[data-k="finish"] { background: var(--indigo-2); }
 .tu-otag[data-glow] { color: var(--gold-bright); box-shadow: 0 0 0 1px var(--gold-bright), var(--elev-1); }
 .tu-oglow { position: absolute; left: 0; top: 0; border-radius: var(--card-r); box-shadow: 0 0 0 2px var(--gold-bright), 0 0 18px 6px rgba(255, 214, 120, 0.5); }
+
+/* 首领演出时收起的提示："啾比有话 N"小签（搭档面板下方；合体技引导 v2 · Q3，制作人定 B）。吃指针，点开 = 显示收起的那条 */
+.tu-badge { position: absolute; display: inline-flex; align-items: center; gap: var(--sp-2); height: 40px; padding: 0 var(--sp-3) 0 6px; border: 0; border-radius: var(--radius-pill);
+  color: var(--text); background: var(--porcelain); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--elev-2); cursor: pointer; pointer-events: auto;
+  font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); white-space: nowrap; transition: background-color var(--mo-t2) var(--ease-enter); }
+.tu-badge[hidden] { display: none; }
+.tu-badge::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.tu-badge:hover { background: var(--porcelain-hi); }
+.tu-badge:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.tu-badge-av { width: 28px; height: 28px; object-fit: contain; user-select: none; }
+.tu-badge b { min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: var(--radius-pill); background: var(--danger-ink); color: var(--porcelain-hi);
+  font: var(--fw-num, 600) var(--fs-xs)/22px var(--font-num); text-align: center; }

@@ -147,6 +147,11 @@
 }
 /* 星蚀强化亚种的被动小标：和头顶星蚀环、地图异变节点同一个色（亚种分布岗 2026-11-21） */
 .ts-hud-chip.is-passive[data-passive="eclipsed"] { color: var(--eclipse); }
+/* 能力小标（合体技引导 v2 · Q4，局内 UI 岗 2026-11-22）：图标外一圈金线 = 能力（整场有效），金色层数；世界层同一画法（world_ui buildChips 的 pw） */
+.ts-hud-chip.is-power { color: var(--gold-bright); gap: 4px; }
+.ts-hud-chip.is-power > svg, .ts-hud-chip-pi { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 1px; border-radius: 50%;
+  background: var(--indigo); box-shadow: 0 0 0 1.5px var(--gold-bright); }
+.ts-hud-chip-pi > svg { width: 14px; height: 14px; }
 
 .ts-hud-soultag {
   position: absolute; left: 50%; top: 0; transform: translateX(-50%);

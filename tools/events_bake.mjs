@@ -29,15 +29,8 @@ for (const k of ["iceLight", "frozenPod", "caveDinner", "darkFishing", "vegaReco
 // 终幕事件插画（终幕技术美术接入 2026-11-22）：art/终幕_v1/a4_event_<键>.png（透明底主体）；事件页只用镜子，其余三张给剧情插画（subject 取景）
 const A4 = path.resolve(ROOT, "..", "doc", "twin-spire", "art", "终幕_v1");
 for (const k of ["pathEnd", "legacyVault", "lastNight", "mirror"]) JOBS.push({ key: k, out: k, w: 520, h: 440, src: path.join(A4, `a4_event_${k}.png`) });
-// 兜底插画（内容 / 美术接入岗 2026-11-22）：还没生专属图的事件，先借同幕已验收的敌人 / NPC 生图主体，同一烘焙 → assets/events/fb_<键>.webp。
-// 键与 src/run/ui/event_art.js 的 FB_* 一致；专属图生成后：源图加进上面各幕的列表、EVENT_ART_KEY 补 id、删掉 EVENT_ART_FALLBACK 里那条和不再用的 fb_ 文件（dist_assets_check 会报没引用的文件）。
-// bust：半身像（下沿是裁断的身体）不画接触阴影，改成下沿 22% 渐隐。
-const FB = {
-  wardenPuppet: [A2, "a2_enemy_guard"], soren: [A2, "a2_npc_soren"], merchant2: [A2, "a2_npc_merchant", true], mahe: [A2, "a2_npc_mahe", true],
-  hauler: [A2, "a2_elite_hauler"], apprentice: [A2, "a2_enemy_apprentice"],
-  trader3: [A3, "a3_npc_trader", true], anchor7: [A3, "a3_elite_anchor7"], eel: [A3, "a3_enemy_eel"],
-};
-for (const [k, [dir, f, bust]] of Object.entries(FB)) JOBS.push({ key: "fb_" + k, out: "fb_" + k, w: 520, h: 440, src: path.join(dir, f + ".png"), bust: !!bust });
+// 借敌人 / NPC 生图当兜底的 FB 表（2026-11-22）已撤：缺专属图的事件改用程序合成（tools/event_compose.mjs）。
+// 任务可带 bust: true（半身像：下沿裁断处不画接触阴影，改成下沿 22% 渐隐）。
 const X = 2;
 // 只烘部分：node tools/events_bake.mjs <out 键…>（不给 = 全部）
 const WANT = process.argv.slice(2);

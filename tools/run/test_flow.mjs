@@ -304,6 +304,13 @@ check('诺瓦锁定由 core 数据决定', !charOpen('nova') && charOpen('lutia'
   }
 }
 
+// 战后复活比例：结算与战斗胜利面板同一个数（进阶 8 = ASC_VAL.reviveHpPct；修胜利面板写死"20%"，局内 UI 岗 2026-11-22）
+{
+  const r0 = flow.newRun(5, { p1: 'lutia', p2: 'gunner' }, 'single');
+  check('战后复活比例：无进阶 = 20%', Math.round(flow.revivePctOf(r0) * 100) === 20, flow.revivePctOf(r0));
+  r0.asc = 8;
+  check('战后复活比例：进阶 8 = 15%', Math.round(flow.revivePctOf(r0) * 100) === 15, flow.revivePctOf(r0));
+}
 console.log('步骤覆盖：', JSON.stringify(seen));
 console.log(`${fails ? 'FAIL' : 'PASS'} test_flow：${passes} 项通过，${fails} 项失败`);
 process.exit(fails ? 1 : 0);

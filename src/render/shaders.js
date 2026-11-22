@@ -378,6 +378,7 @@ void main(){
   }
   // 虚弱：去饱和偏冷（常驻附着）
   if (uStat.w > 0.5) c = mix(c, vec3(luma(c))*vec3(0.9, 0.94, 1.06), 0.35);
+  if (uStat.x > 0.001 || uStat.y > 0.001) c = burnBody(c, P, s.a);   // 灼烧对身体颜色的改动（灼烧 v2 小样 b / c：被火光从下往上照亮；现状 / a 原样返回）
   // 后排远近雾（头部保护：脸要读得清）
   c = mix(c, uFogCol, uFogK*(1.0 - 0.6*prot));
   // 星魂：冷光、半透明发光
@@ -392,7 +393,8 @@ void main(){
  * statusFx 里有隐式导数采样（texture / fwidth），D3D 编译器没法按 uniform 分支跳过，会把它摊平成每个像素都跑（约 30 次采样）；
  * uStat 全 0 时它本来就返回 0，所以换这个程序输出逐像素不变（虚弱 uStat.w 仍在 main 里读）。 */
 const ST_LINE = 'vec4 st = (uStat.x + uStat.y + uStat.z > 0.0) ? statusFx(P, s.a) : vec4(0.0);';
-export const FS_ACTOR_LITE = FS_ACTOR.includes(ST_LINE) ? FS_ACTOR.replace(ST_LINE, 'vec4 st = vec4(0.0);') : FS_ACTOR;
+const BURN_LINE = 'if (uStat.x > 0.001 || uStat.y > 0.001) c = burnBody(c, P, s.a);';
+export const FS_ACTOR_LITE = (FS_ACTOR.includes(ST_LINE) ? FS_ACTOR.replace(ST_LINE, 'vec4 st = vec4(0.0);') : FS_ACTOR).replace(BURN_LINE, '');
 
 export const FS_POST = `#version 300 es
 precision highp float;

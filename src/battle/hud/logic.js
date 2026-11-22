@@ -6,6 +6,7 @@
 
 /** 另一名玩家（共用工具 src/battle/shared.js，唯一一份）。 */
 import { other } from '../shared.js';
+import { avoidPick } from '../../ui/avoid.js';
 export { other };
 
 export function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -79,8 +80,18 @@ export function stripStep(n, avail, cw, step) {
 }
 
 /** 浮窗摆放：先右、再左、再下、再上；左右摆时纵向夹在屏内（UI设计/方法论 §8"哪一侧放得下就放哪一侧"）。 */
-export function placeTip(r, w, h, gap, W, H, m) {
+export function placeTip(r, w, h, gap, W, H, m, avoid) {
   m = m == null ? 6 : m;
+  if (avoid && avoid.length) {   // 合体技引导 v2 · Q3：保护区（星位盘 + 首领 + 意图牌）里不放浮窗，四个方向都碰就贴着保护区外侧摆
+    const x = clamp(r.x + r.w / 2 - w / 2, m, W - w - m), yS = clamp(r.y, m, H - h - m);
+    const p = avoidPick([
+      { side: 'right', x: r.x + r.w + gap, y: yS, ok: r.x + r.w + gap + w <= W - m },
+      { side: 'left', x: r.x - gap - w, y: yS, ok: r.x - gap - w >= m },
+      { side: 'below', x, y: r.y + r.h + gap, ok: r.y + r.h + gap + h <= H - m },
+      { side: 'above', x, y: r.y - gap - h, ok: r.y - gap - h >= m },
+    ], w, h, avoid, { x0: m, y0: m, x1: W - m, y1: H - m }, r, gap);
+    if (p) return p;
+  }
   if (r.x + r.w + gap + w <= W - m) return { x: r.x + r.w + gap, y: clamp(r.y, m, H - h - m), side: 'right' };
   if (r.x - gap - w >= m) return { x: r.x - gap - w, y: clamp(r.y, m, H - h - m), side: 'left' };
   const x = clamp(r.x + r.w / 2 - w / 2, m, W - w - m);

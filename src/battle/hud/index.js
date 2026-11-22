@@ -21,6 +21,7 @@ import { createPanels } from './panels.js';
 import { createOverlay } from './overlay.js';
 import { bannerOf, pileBumps, denyAnchor, fallbackPile } from './logic.js';
 import { worldOf } from '../world_view.js';
+import { createGuard, isPerfEv } from './guard.js';
 
 /* 动效令牌：控制器 mount 前读一次放进 ctx.tokens（src/battle/shared.js readTokens，时长统一换算成毫秒）；
  * 单测桩没有控制器时用同一个函数自己读。实际时长 = 基准 / vm.speed。 */
@@ -36,7 +37,7 @@ export function createHud() {
   let speedK = null;
   const offs = [];
   const pend = new Set();   // 未到点的节拍（destroy 时直接放行，不让控制器干等）
-  let ownIcon = null, ownTip = null;
+  let ownIcon = null, ownTip = null, guard = null;
 
   function wait(ms) {
     return new Promise((res) => {
@@ -84,8 +85,9 @@ export function createHud() {
       };
       layerEls = { unit: mk('ts-unit', c.dom.world), hud: mk('ts-hud', c.dom.ui), over: mk('ts-over', c.dom.ui) };
       const tk = readTokens(doc, c);
+      guard = createGuard();
       env = {
-        doc, ctx: c, W, stats, icon, layers: layerEls, dur: tk.dur, ease: tk.ease, wait,
+        doc, ctx: c, W, stats, icon, layers: layerEls, dur: tk.dur, ease: tk.ease, wait, guard,
         svc: () => c.services || {},
         /** 世界层 UI（GPU）在画时给它，否则 null（DOM 版）：血条 / 格挡徽 / 状态小标推给它（世界层迁 GPU 2026-11-21）。 */
         world: () => { const w = worldOf(); return w && w.active() ? w : null; },
@@ -127,6 +129,7 @@ export function createHud() {
         ownIcon = icon; ownTip = over.tip;
         c.services.icon = icon;
         c.services.tip = over.tip;
+        c.services.guard = guard;   // 保护区 + 首领演出开关（合体技引导 v2 · Q3）
       }
       offs.push(c.on(UI.DENY, onDeny), c.on(UI.PICK, onPick), c.on(UI.HOTKEY, onHotkey));
       // 世界层开 / 关时（画质切换、上下文丢失 / 恢复）按最后一次 vm 重推一遍单位条（DOM 版的写入照旧）
@@ -145,6 +148,7 @@ export function createHud() {
         env.W.style(layerEls.hud, '--ts-hud-k', ks);
         env.W.style(layerEls.over, '--ts-hud-k', ks);
       }
+      if (!vm.busy && guard.perfOn()) guard.end();   // 首领演出：事件队列播完才算结束
       panels.update(vm);
       units.update(vm);
       over.update(vm);
@@ -155,6 +159,8 @@ export function createHud() {
 
     play(ev, vm) {
       if (!env || !ev) return;
+      if (ev.type === EV.BATTLE_START) guard.clear();
+      if (vm && isPerfEv(ev, vm.state)) { guard.start(); over.tip.hide(); }
       if (ev.type === EV.BATTLE_START) { panels.cancelPick(true); over.reset(); return; }
       if (!vm || !(vm.speed > 0)) return;
       switch (ev.type) {
@@ -194,9 +200,10 @@ export function createHud() {
       if (ctx && ctx.services) {
         if (ctx.services.icon === ownIcon) delete ctx.services.icon;
         if (ctx.services.tip === ownTip) delete ctx.services.tip;
+        if (ctx.services.guard === guard) delete ctx.services.guard;
       }
       if (layerEls) { layerEls.unit.remove(); layerEls.hud.remove(); layerEls.over.remove(); }
-      layerEls = null; env = null; units = null; panels = null; over = null; ctx = null; speedK = null; lastLocal = null;
+      layerEls = null; env = null; units = null; panels = null; over = null; ctx = null; speedK = null; lastLocal = null; guard = null;
     },
   };
 }

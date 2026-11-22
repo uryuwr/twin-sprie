@@ -242,15 +242,21 @@ export function createWorldUI(o) {
     const cy = sp.y + sp.h / 2, al = sp.alpha == null ? 1 : sp.alpha, list = [];
     for (const it of sp.items) {
       const x0 = x;
-      if (it.passive) {
+      if (it.more) {   // 能力小标折叠"+N"（局内 UI 岗 2026-11-22，合体技引导 v2 · Q4）
+        const t = it.more, tw = textW('n6', t, 15);
+        textRun('read', t, x, cy, { f: 'n6', size: 15, style: 'halo', body: C('--gold-bright'), halo: C('--text-halo-dark'), alpha: al });
+        x += tw;
+        list.push({ type: 'chip', key: it.key, x: x0, y: sp.y, w: tw, h: sp.h, text: t, texts: [{ t, size: 15 }] });
+      } else if (it.passive) {
         const t = it.passive, tw = textW('u4', t, 17, 0.12);
         textRun('read', t, x, cy, { f: 'u4', size: 17, style: 'halo', body: C('--text-on-indigo-dim'), halo: C('--text-halo-dark'), alpha: al, ls: 0.12 });
         x += tw;
         list.push({ type: 'passive', key: it.key, x: x0, y: sp.y, w: tw, h: sp.h, text: t, texts: [{ t, size: 17 }] });
       } else {
-        const big = it.big, isz = big ? 20 : 16, vsz = big ? 20 : 15;
+        const big = it.big, isz = big ? 20 : it.pw ? 14 : 16, vsz = big ? 20 : 15;
+        if (it.pw) { rect('read', x - 2, cy - isz / 2 - 2, isz + 4, isz + 4, isz / 2 + 2, C('--indigo'), 0, null, 1.5, C('--gold-bright'), 0, al * 0.92); }   // 能力：图标外一圈金线
         iconAt('read', it.icon || it.key, x, cy - isz / 2, isz, C(it.iconCol), 'ich', 1, null, null, al, it.lw || 0);
-        x += isz + 2;
+        x += isz + (it.pw ? 4 : 2);
         const t = it.value == null ? '' : String(it.value);
         if (t) {
           const tw = textW('n6', t, vsz);

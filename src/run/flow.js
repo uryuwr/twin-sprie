@@ -147,6 +147,8 @@ export const healOf = (P, pct) => Math.min(Math.floor(P.maxHp * pct), P.maxHp - 
 /** 营地休憩 / 共修回复比例（进阶 3：30% → 22%、10% → 7%；规则与界面文案都读这里）。 */
 export const restPctOf = (run) => (run && run.asc ? ascMods(run.asc).restPct : ECON.restPct);
 export const cotrainPctOf = (run) => (run && run.asc ? ascMods(run.asc).cotrainPct : ECON.cotrainPct);
+/** 战后复活回多少最大生命（进阶 8 改 ASC_VAL.reviveHpPct）；结算 battleWon 与战斗胜利面板同一个数。 */
+export const revivePctOf = (run) => (run && run.asc ? ascMods(run.asc).reviveHpPct : ECON.reviveHpPct);
 
 /* ---------- 进节点 ---------- */
 /** 本幕已打的普通战 / 精英数（遭遇池按幕的进度抽）。 */
@@ -302,7 +304,7 @@ export function battleWon(run, res, fx) {
   for (const p of PIDS) {
     const P = run.P[p];
     if (res.down[p] || res.hp[p] <= 0) {
-      const rp = run.asc ? ascMods(run.asc).reviveHpPct : ECON.reviveHpPct;   // 进阶 8：10%
+      const rp = revivePctOf(run);   // 进阶 8：ASC_VAL.reviveHpPct
       P.hp = Math.max(1, Math.round(P.maxHp * rp)); run.st.downs[p]++;
       fx && fx.toast(`${nameOf(run, p)}倒下过：战斗胜利后以 ${Math.round(rp * 100)}% 最大生命复活（${P.hp}）`);
     } else {

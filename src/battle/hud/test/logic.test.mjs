@@ -5,6 +5,8 @@ import {
   denyAnchor, resultView, encName, statusSig, statusValue, refName, findEnemy, soulDesc, phaseLabel, fallbackPile, reviveText, ENC_GROUPS, incomingLeft, trapNote,
 } from '../logic.js';
 import { ICON_KEYS } from '../icons.js';
+import { hitsAny } from '../../../ui/avoid.js';
+import { powerIcon, powerChips, powerTip, powerSig, POWER_MAX } from '../powers.js';
 import { ENEMIES } from '../../../core/data/enemies.js';
 import { HUD, W, H } from '../../layout.js';
 
@@ -102,6 +104,37 @@ t('placeTip：先右、再左、再下、再上，且不出屏', () => {
     const q = placeTip(r, w, hh, g, W, H);
     assert.ok(q.x >= 0 && q.x + w <= W && q.y >= 0 && q.y + hh <= H, JSON.stringify(q));
   }
+});
+
+t('placeTip + 保护区（合体技引导 v2 · Q3）：浮窗不进保护区；四面都碰就贴保护区外侧；没有保护区 = 老规则', () => {
+  const w = 300, hh = 260, g = HUD.tip.gap;
+  const zone = [{ x: 1028, y: 72, w: 416, h: 530 }];
+  const panel = { x: 1296, y: 58, w: 280, h: 30 };   // 星位盘面板标题（旧位置）：右边放不下、左边 / 下面都压盘
+  const p = placeTip(panel, w, hh, g, W, H, undefined, zone);
+  assert.ok(!hitsAny(p.x, p.y, w, hh, zone), JSON.stringify(p));
+  assert.equal(p.x, 1028 - g - w);
+  const intent = { x: 1150, y: 80, w: 160, h: 40 };   // 首领意图牌（在保护区里）
+  const q = placeTip(intent, w, 120, g, W, H, undefined, zone);
+  assert.ok(!hitsAny(q.x, q.y, w, 120, zone), JSON.stringify(q));
+  const free = { x: 100, y: 100, w: 20, h: 20 };
+  assert.deepEqual(placeTip(free, w, 120, g, W, H, undefined, zone), placeTip(free, w, 120, g, W, H));
+  assert.deepEqual(placeTip(panel, w, hh, g, W, H, undefined, null), placeTip(panel, w, hh, g, W, H));
+});
+
+t('能力小标（Q4）：图标按 vals 主键、1 层不写数字、多于 5 枚折成 +N、浮签合计', () => {
+  assert.equal(powerIcon({ onBigDet: { str: 2 } }), 'str');
+  assert.equal(powerIcon({ turnLoad: 1 }), 'load');
+  assert.equal(powerIcon({ turnThorns: 2, tauntDouble: true }), 'thorns');
+  assert.equal(powerIcon({}), 'buff');
+  const P = (id, n, up) => ({ id, name: id, n, up: up || 0, vals: {}, text: 'x' });
+  const two = powerChips([P('a', 2, 1), P('b', 1)]);
+  assert.deepEqual(two.map((c) => [c.key, c.value]), [['pw:a', 2], ['pw:b', null]]);
+  const many = powerChips([1, 2, 3, 4, 5, 6].map((i) => P('k' + i, 1)));
+  assert.equal(many.length, POWER_MAX); assert.equal(many[POWER_MAX - 1].more, '+2');
+  const tp = powerTip([P('a', 2, 1)], 'pw:a');
+  assert.equal(tp.title, 'a ×2 · 能力'); assert.ok(/其中 1 张已升级/.test(tp.lines[1].text));
+  assert.equal(powerTip([1, 2, 3, 4, 5, 6].map((i) => P('k' + i, 1)), 'pw+').lines.length, 6);
+  assert.equal(powerSig([]), ''); assert.notEqual(powerSig([P('a', 1)]), powerSig([P('a', 2)]));
 });
 
 t('bannerOf：回合开始 / 敌方阶段出横幅，其余不出', () => {

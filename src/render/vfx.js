@@ -479,7 +479,38 @@ export function createVfx(o) {
     }
   }
 
-  const AP = { x: 0, y: 0 }, AP2 = { x: 0, y: 0 };
+  const AP = { x: 0, y: 0 }, AP2 = { x: 0, y: 0 }, AP3 = { x: 0, y: 0 };
+  /** 灼烧的世界层部分（灼烧 v2 = 余烬热染，制作人 2026-11-22 选定）：从下半身各处往上飘的余烬片；层数（u.burn，6 封顶）越高越多、飘得越高。
+   *  身体本身的"被火光照"在演员着色器里（GLSL_STATUS burnBody / burnFx），剪影外不冒火。 */
+  function burnSprites(u, ref, t, qs, cx, cy, hy, s) {
+    const st = Math.min(6, u.burn);
+    const fy = anchorFn(ref, 'foot', AP3) ? AP3.y : cy + 90 * s;
+    const fh = Math.max(60, fy - hy), hs = Math.max(0.6, Math.min(2.2, fh / 200));   // 身高（设计像素）→ 尺寸系数（中型 200 = 1）
+    const n = Math.min(12, 3 + Math.round(st * 1.5)), W = fh * 0.22;
+    for (let j = 0; j < n; j++) {
+      const ph = (t * (0.45 + 0.09 * j) + j * 0.29 + u.seed * 0.013) % 1, sw = Math.sin(t * 1.7 + j * 2.3);
+      const x0 = ((((j * 53 + u.seed) % 11) / 10) * 2 - 1) * W;
+      J.cell = CELL_OF.ember; J.x = cx + x0 + sw * 7 * s; J.y = fy - fh * 0.08 - ph * fh * (0.45 + 0.05 * st); J.sx = J.sy = (4.4 + 2.8 * (1 - ph)) * s * Math.min(1.5, hs); J.rot = t * 3 + j;
+      J.row = J.row2 = R.ember; J.flags = F.CEL3; J.a = Math.sin(Math.PI * ph) * qs; J.outline = 0.8; J.core = 0; J.add = 0.15; J.t = t; J.seed = j * 0.21;
+      pushJ();
+    }
+  }
+  /** 易伤的世界层部分（易伤 v2，战斗视觉岗 2026-11-22）：脚下一道压扁的冷紫细环（慢转），环前半圈立着 n 枚紫色碎晶 = 层数（u.vuln，5 封顶）。
+   *  身上只有上半身外缘一线冷紫光（演员着色器），不再画整身裂纹噪点。和灼烧分开：灼烧暖色、从下往上；易伤冷紫、从上往下、碎晶在地上。 */
+  function vulnSprites(u, ref, t, qs, s) {
+    if (!anchorFn(ref, 'foot', AP2)) return;
+    const n = Math.min(5, Math.max(1, u.vuln | 0)), RX = 60 * s, RY = 17 * s;
+    J.cell = CELL_OF.brushRing; J.x = AP2.x; J.y = AP2.y; J.sx = 64 * s; J.sy = 19 * s; J.rot = t * 0.4;
+    J.row = J.row2 = R.vuln; J.flags = F.CEL3; J.a = (0.75 + 0.15 * Math.sin(t * 2.6)) * qs; J.outline = 1.2; J.core = 0; J.add = 0.1; J.t = t; J.seed = 0.7;
+    pushJ();
+    for (let j = 0; j < n; j++) {
+      const an = Math.PI * (0.5 + (j - (n - 1) / 2) * 0.42);   // 前半圈（下方 = 靠镜头）居中排开
+      const bob = 1.5 * s * Math.sin(t * 2.2 + j * 1.3);
+      J.cell = CELL_OF.shard0; J.x = AP2.x + Math.cos(an) * RX; J.y = AP2.y + Math.sin(an) * RY - 9 * s + bob; J.sx = J.sy = 9 * s; J.rot = -Math.PI / 2;
+      J.row = J.row2 = R.vuln; J.flags = F.CEL3; J.a = qs; J.outline = 1.2; J.core = 0.8; J.add = 0.12; J.t = t; J.seed = (j * 0.23) % 1;
+      pushJ();
+    }
+  }
   /** 常驻附着的世界层部分（A 风格）：星痕 = 环绕的识别色星芒；虚弱 = 头顶落下的灰蓝尘团；灼烧 = 往上飘的余烬屑；格挡 = 身前一面六角框；易伤 = 脚下一道紫色裂环。 */
   function packStatus(layer) {
     if (!anchorFn || !(units.size || charges.size) || !(tagMask & TAG.core)) return;
@@ -512,15 +543,7 @@ export function createVfx(o) {
             pushJ();
           }
         }
-        if (u.burn > 0) {
-          const n = Math.min(5, 1 + Math.ceil(u.burn * 0.7));
-          for (let j = 0; j < n; j++) {
-            const ph = (t * (0.7 + 0.13 * j) + j * 0.37 + u.seed * 0.013) % 1, sw = Math.sin(t * 2.1 + j * 1.9);
-            J.cell = CELL_OF.ember; J.x = cx + (((j * 37 + u.seed) % 9) - 4) * 9 * s + sw * 6 * s; J.y = cy + 20 * s - ph * 120 * s; J.sx = J.sy = (4.2 + 2.4 * (1 - ph)) * s; J.rot = t * 3 + j;
-            J.row = J.row2 = R.ember; J.flags = F.CEL3; J.a = Math.sin(Math.PI * ph) * qs; J.outline = 0.8; J.core = 0; J.add = 0.15; J.t = t; J.seed = j * 0.21;
-            pushJ();
-          }
-        }
+        if (u.burn > 0) burnSprites(u, ref, t, qs, cx, cy, hy, s);
         if (u.ward > 0) {
           // 星障外壳（v1.8）：腰间一圈压扁的星门紫六角片绕着转，片数 = 星障 %（满 8 片），后半圈淡；只在身体中段，不盖头顶的意图牌 / 星位盘
           const n = Math.max(1, Math.round(8 * u.ward / 100)), RX = 98 * s, RY = 30 * s;
@@ -545,12 +568,7 @@ export function createVfx(o) {
           J.row = J.row2 = R.block; J.flags = F.CEL3; J.a = (0.55 + 0.1 * Math.sin(t * 2.2)) * qs; J.outline = 1.4; J.core = 0; J.add = 0.1; J.t = t; J.seed = 0.4;
           pushJ();
         }
-      } else if (u.vuln > 0) {
-        if (!anchorFn(ref, 'foot', AP2)) continue;
-        J.cell = CELL_OF.brushRing; J.x = AP2.x; J.y = AP2.y; J.sx = 64 * s; J.sy = 19 * s; J.rot = t * 0.4;
-        J.row = J.row2 = R.vuln; J.flags = F.CEL3; J.a = (0.75 + 0.15 * Math.sin(t * 2.6)) * qs; J.outline = 1.2; J.core = 0; J.add = 0.1; J.t = t; J.seed = 0.7;
-        pushJ();
-      }
+      } else if (u.vuln > 0) vulnSprites(u, ref, t, qs, s);
     }
   }
 
@@ -631,11 +649,13 @@ export function createVfx(o) {
     const c = document.createElement('canvas'); c.width = w2; c.height = h2; return c;
   }
   function canCanvas() { return typeof OffscreenCanvas !== 'undefined' || (typeof document !== 'undefined' && !!document.createElement); }
+  let atlasCb = null;
   function prepareAtlas() {
     if (atlasJob || !canCanvas()) return;
     try { atlasJob = makeAtlasJob(makeCanvas); } catch (e) { report(e); return; }
     const ric = typeof requestIdleCallback === 'function' ? requestIdleCallback : (fn) => setTimeout(() => fn({ timeRemaining: () => 8 }), 40);
-    const slice = (dl) => { try { do { if (!atlasJob.step()) return; } while (dl.timeRemaining() > 6); } catch (e) { report(e); return; } ric(slice); };
+    // 生成完通知一次（onAtlasReady）：只有常驻附着、还没出过招时，GL 要等图集就绪才上传——省电 / 静止时舞台不会自己再画，余烬 / 星芒 / 碎晶会一直是空的，要请舞台补画一帧（性能坑 108）
+    const slice = (dl) => { try { do { if (!atlasJob.step()) { if (atlasCb) atlasCb(); return; } } while (dl.timeRemaining() > 6); } catch (e) { report(e); return; } ric(slice); };
     ric(slice);
   }
   if (o.prepare !== false) prepareAtlas();
@@ -646,6 +666,8 @@ export function createVfx(o) {
     group() { gNext = gNext % 63 + 1; GLIVE[gNext] = 0; for (const e of act) if (e.g === gNext) GLIVE[gNext]++; return gNext; },
     groupLive(g) { return g > 0 ? GLIVE[g] : 0; },
     setUnit, clearUnits, unitFx, ignite, rim,
+    /** 图集空闲生成完时回调一次（舞台挂 kick：省电 / 静止下补画常驻附着）。 */
+    set onAtlasReady(fn) { atlasCb = typeof fn === 'function' ? fn : null; },
     setQuality, setAnchor(fn) { anchorFn = fn; }, setScale(fn) { scaleFn = fn; },
     setPalette(p) { palette = withDeep(Object.assign(defaultPalette(), p || {})); rampData = null; rampRev++; }, get palette() { return palette; },
     setReporter(fn) { reporter = fn; },
@@ -925,46 +947,58 @@ export function createVfxGL(gl, vfx) {
 }
 
 /* ───────── 演员着色器里的常驻附着（游戏 FS_ACTOR 与小样精灵着色器共用；要求宿主先定义 tap(vec2 设备像素偏移)，以及 uNoise） ─────────
- * uStat = (灼烧 0..1, 引燃脉冲 0..1, 易伤 0/1, 虚弱 0/1)；uStatT = 秒；uStatPx = 设备像素 / 设计像素。
- * statusFx(P, a0) → 预乘色，叠在演员之上。A 风格：火舌 = 三阶硬边色块（焰芯 / 中段 / 粉红焰尖）+ 外缘一线深色描边（烟色），
- *   离剪影越远要求的噪声越高 → 一根根往上窜的舌头（坑_特效 VX2）；易伤 = 内缘一线紫光 + 裂纹。 */
-export const GLSL_STATUS = `
+ * uStat = (灼烧 0..1, 引燃脉冲 0..1, 易伤 0/1（+ 施放描边光编码）, 虚弱 0/1)；uStatT = 秒；uStatPx = 设备像素 / 设计像素。
+ * uStatGeo = (脚底 y, 身高, 头部中心 x, y)，设备像素、y 向下（舞台每个演员写一次；宿主不写时为 0 → 退回无几何的写法）。
+ * statusFx(P, a0) → 预乘色，叠在演员之上（只落在剪影内）；burnBody(c, P, a0) → 灼烧对身体颜色的改动（FS_ACTOR 只在有灼烧时调）。
+ * 灼烧 v2「余烬热染」（制作人 2026-11-22 选定，小样 doc/twin-spire/art/灼烧表现_v2/）：剪影外不冒火——身体从脚往上压一层橙红色调（像被火光照着，层数越高爬得越高）、
+ *   下半身剪影内侧一线暖光、身上零星余烬亮斑；世界层另有往上飘的余烬（vfx.js burnSprites）。头部不染。
+ *   （旧版"剪影外缘整圈往上窜的火舌"把怪物盖住，坑_特效 VX42。）
+ * 易伤 v2（战斗视觉岗 2026-11-22）：上半身外缘内侧一线冷紫光（从上往下淡，头部不画、慢呼吸），世界层脚下冷紫细环 + 层数碎晶（vulnSprites）。
+ *   旧版的整身紫色噪点裂纹去掉（盖模型）。和灼烧区分：冷紫 vs 橙红、从上往下 vs 从下往上、碎晶在地上 vs 余烬往上飘。 */
+const GLSL_HEAD = `
 uniform vec4 uStat;
 uniform float uStatT, uStatPx, uStatN;
 uniform vec3 uFire1, uFire2, uFire3, uFire4, uVulnCol;
-// 火只认实心剪影（战斗视觉岗 2026-11-21）：半透明的门扇 / 帷幕 / 光晕（α < 0.4）不冒火——原来 α > 0.001 就算剪影，衡的两扇淡瓷门烧成两块竖矩形火、渊幕整片帷幕起火
+uniform vec4 uStatGeo;
+// 只认实心剪影（战斗视觉岗 2026-11-21）：半透明的门扇 / 帷幕 / 光晕（α < 0.4）不当身体
 float fSolid(float a){ return smoothstep(0.4, 0.8, a); }
+// 离脚底的相对高度（0 = 脚底，1 = 头顶）；头部遮罩（脸上不放状态效果）
+float bHy(vec2 P){ return uStatGeo.y > 0.0 ? (uStatGeo.x - P.y) / uStatGeo.y : 0.5; }
+float bHeadOff(vec2 P){ float r = uStatGeo.y*0.2; return uStatGeo.y > 0.0 ? smoothstep(r*0.8, r*1.2, length(P - uStatGeo.zw)) : 1.0; }
+// 剪影内缘（离边 px 以内的实心像素）
+float innerRim(float a0, float px){
+  float aIn = min(min(tap(vec2(px, 0.0)).a, tap(vec2(-px, 0.0)).a), min(tap(vec2(0.0, px)).a, tap(vec2(0.0, -px)).a));
+  return step(0.3, clamp(a0 - aIn, 0.0, 1.0));
+}
+float burnTop(){ return 0.3 + 0.5*max(uStat.x, 0.35*uStat.y) + 0.15*uStat.y; }   // 热往上爬多高（相对身高；层数越高越高，引燃那一下窜高）
+vec4 burnFx(vec2 P, float a0){
+  vec4 o = vec4(0.0);
+  float s0 = fSolid(a0);
+  float k = max(uStat.x, 0.35*uStat.y);
+  float hy = bHy(P), ho = bHeadOff(P), top = burnTop();
+  float heat = (1.0 - smoothstep(top*0.45, top, hy)) * ho;
+  float fl = texture(uNoise, vec2(P.x/(uStatPx*70.0), uStatT*0.55)).r;              // 慢闪
+  float rim = innerRim(a0, 3.0*uStatPx) * heat * (0.55 + 0.45*fl);                 // 下半身剪影内侧一线暖光（边缘被火从下面照亮）
+  o.rgb += uFire2*rim*(0.7 + 0.3*k); o.a += rim*0.6;
+  // 余烬亮斑：高频噪声的峰，慢慢往上漂；层数越高越多
+  float w = texture(uNoise, vec2(P.x/(uStatPx*30.0), P.y/(uStatPx*30.0) + uStatT*0.22)).g;
+  float th = 0.86 - 0.08*k;
+  float sp = smoothstep(th, th + 0.02, w) * s0 * heat;
+  float spc = smoothstep(th + 0.035, th + 0.05, w);
+  o.rgb += mix(uFire2, uFire1, spc)*sp; o.a += sp*0.85;
+  return o;
+}
+vec3 burnBody(vec3 c, vec2 P, float a0){
+  float k = max(uStat.x, 0.35*uStat.y);
+  float hy = bHy(P), ho = bHeadOff(P), top = burnTop();
+  float heat = (1.0 - smoothstep(top*0.2, top, hy)) * ho;
+  float fl = 0.8 + 0.2*texture(uNoise, vec2(P.x/(uStatPx*70.0), uStatT*0.55)).r;
+  vec3 lit = c*vec3(1.02, 0.56, 0.36) + uFire2*0.12;                               // 一层橙红色调：压绿压蓝（不往黄走免得读成"镀金"，不加粉免得读成肉色，坑_特效 VX44）
+  return mix(c, lit, clamp(heat*fl*(0.45 + 0.4*k), 0.0, 0.78));
+}
 vec4 statusFx(vec2 P, float a0){
   vec4 o = vec4(0.0);
-  if (uStat.x > 0.001 || uStat.y > 0.001) {
-    float s0 = fSolid(a0);
-    float k = max(uStat.x, 0.35*uStat.y), ig = uStat.y;
-    float H = (16.0 + 46.0*k + 30.0*ig) * uStatPx;
-    float acc = 0.0;
-    float nT = clamp(uStatN, 2.0, 8.0);
-    for (int i = 1; i <= 8; i++) {
-      if (float(i) > nT) break;
-      float f = float(i)/nT;
-      float al = max(fSolid(tap(vec2(0.0, f*H)).a), 0.7*max(fSolid(tap(vec2(-5.0*uStatPx, f*H*0.6)).a), fSolid(tap(vec2(5.0*uStatPx, f*H*0.6)).a)));
-      acc = max(acc, al*(1.0 - f));
-    }
-    vec2 nuv = vec2(P.x/(uStatPx*22.0), P.y/(uStatPx*40.0) + uStatT*1.7);
-    float n = texture(uNoise, nuv).r*0.65 + texture(uNoise, nuv*vec2(2.3, 1.7) + vec2(0.37, uStatT*0.9)).g*0.35;
-    float need = 1.0 - acc;
-    float v = n*(0.9 + 0.35*k) + 0.08*ig;
-    float aw = max(fwidth(v), 0.008);
-    float live = step(0.001, acc) * (1.0 - s0*0.85);
-    float flame = smoothstep(need - aw, need + aw, v) * live;                       // 硬边火舌
-    float rim = smoothstep(need - 0.07 - aw, need - 0.07 + aw, v) * live * (1.0 - flame / max(live, 0.001));   // 外缘一线描边
-    float heat = clamp(acc*1.15 + (n - 0.5)*0.25, 0.0, 1.0);
-    vec3 fc = heat > 0.72 ? uFire1 : heat > 0.4 ? uFire2 : uFire3;                 // 三阶：焰芯 / 中段 / 粉红焰尖
-    float fa = flame * (0.82 + 0.18*k);
-    o.rgb += fc*fa; o.a += fa*0.9;
-    o.rgb += uFire4*rim*0.85; o.a += rim*0.6;
-    float up = clamp(s0 - fSolid(tap(vec2(0.0, -3.0*uStatPx)).a), 0.0, 1.0);
-    float br = up*step(0.45, n)*(0.4 + 0.6*k);                                      // 上缘烧灼：一线硬边暖光
-    o.rgb += uFire2*br*0.8; o.a += br*0.35;
-  }
+  if (uStat.x > 0.001 || uStat.y > 0.001) o += burnFx(P, a0);
   float vulnOn = step(0.95, uStat.z);
   float rimK = vulnOn > 0.5 ? (uStat.z - 1.0) / 0.9 : uStat.z / 0.45;
   if (rimK > 0.01) {                                                                 // 施放者描边光：剪影外缘一线暖白细光（不是一团雾）
@@ -973,13 +1007,13 @@ vec4 statusFx(vec2 P, float a0){
     float ra = step(0.3, edge) * rimK * 0.85;
     o.rgb += vec3(1.0, 0.95, 0.82) * ra; o.a += ra * 0.8;
   }
-  if (vulnOn > 0.5) {
-    float aIn = min(min(tap(vec2(2.5*uStatPx, 0.0)).a, tap(vec2(-2.5*uStatPx, 0.0)).a), min(tap(vec2(0.0, 2.5*uStatPx)).a, tap(vec2(0.0, -2.5*uStatPx)).a));
-    float rim = step(0.35, clamp(a0 - aIn, 0.0, 1.0));
-    float cr = texture(uNoise, vec2(P.x/(uStatPx*60.0), P.y/(uStatPx*60.0)) + vec2(uStatT*0.05, 0.0)).g;
-    float crack = step(abs(cr - 0.5), 0.03) * a0 * step(0.0, sin(uStatT*2.4 + P.y*0.02));
-    float va = rim*(0.55 + 0.2*sin(uStatT*2.6)) + crack*0.45;
-    o.rgb += uVulnCol * va; o.a += va*0.3;
+  if (vulnOn > 0.5) {                                                                // 易伤：上半身外缘内侧一线冷紫光，从上往下淡（和灼烧的"从下往上"反向），头部不画
+    float hy = bHy(P);
+    float up = smoothstep(0.25, 0.6, hy) * bHeadOff(P);
+    float rim = innerRim(a0, 2.5*uStatPx) * up;
+    float va = rim * (0.7 + 0.2*sin(uStatT*2.6));
+    o.rgb += uVulnCol * va; o.a += va*0.55;
   }
   return o;
 }`;
+export const GLSL_STATUS = GLSL_HEAD;
