@@ -333,6 +333,7 @@ const resetMeta = (m) => localStorage.setItem('ts_run_meta_v1', JSON.stringify(m
 /* ========== 星绘卡面（局外收藏，2026-11-22）：规则、确定性、保底、补偿、领取、迁移、偏好 ========== */
 {
   const SK = await import('../../src/run/skins.js');
+  SK.setSkinCollect(true);   // 收藏开关当前关着（生图卡面默认显示）；这里测的是收藏系统本身，打开再测
   const SA = await import('../../src/battle/cards/art/skins.js');
   const R = SK.SKIN_RULES;
   check('卡面：62 张、全是卡表里的卡、品级都是 RARITY 键', SA.SKIN_IDS.length === 62 && SA.SKIN_IDS.every((id) => core.CARDS[id] && core.RARITY[core.CARDS[id].rarity]), SA.SKIN_IDS.length);

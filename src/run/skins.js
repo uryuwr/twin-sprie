@@ -27,6 +27,10 @@ export const SKIN_RULES = Object.freeze({
   logMax: 40,
 });
 export const SKIN_KINDS = Object.freeze(['elite', 'boss', 'guard']);
+/** 收藏开关（制作人 2026-11-22：程序卡面质感不达标，先换回生图卡面）。false = 62 张生图卡面全部默认显示、精英 / 首领不再掉卡面；新程序卡面样本确认后再打开。 */
+export let SKIN_COLLECT = false;
+/** 单测用：临时打开 / 关闭收藏（掉落规则的单测要在打开状态下跑）。 */
+export function setSkinCollect(on) { SKIN_COLLECT = !!on; }
 /** meta.skins 的缺省（migrateMeta 补）。own 已拥有；use 逐张选择；auto 一键默认；dry 连续没掉的场数；noRare 连续没出稀有的掉落数；dup 连续重复数；log 领取记录（防重领 + 演出）。 */
 export const SKINS_DEF = Object.freeze({ own: [], use: {}, auto: true, dry: 0, noRare: 0, dup: 0, got: 0, pts: 0, log: [] });
 
@@ -120,6 +124,7 @@ export const claimed = (sk, key) => (sk && Array.isArray(sk.log) ? sk.log.find((
 
 /** 本局里 pid 这台机器该领的那一场：run.skinDrop = { k, n }（flow.battleWon 记；n 必须是当前第几场胜利，过期的不领）。 */
 export function pendingDrop(run) {
+  if (!SKIN_COLLECT) return null;
   const d = run && run.skinDrop;
   if (!d || !SKIN_KINDS.includes(d.k) || (d.n | 0) !== (run.battlesDone | 0)) return null;
   return d;
@@ -155,7 +160,7 @@ export function skinsAllFlag() {
 }
 /** 给 art/skins.js setSkinPrefs 的偏好（?skins=all 时 = 全部拥有 + 默认使用）。 */
 export function skinPrefs(meta) {
-  if (skinsAllFlag()) return { own: SKIN_IDS.slice(), use: {}, auto: true };
+  if (skinsAllFlag() || !SKIN_COLLECT) return { own: SKIN_IDS.slice(), use: {}, auto: true };
   const s = migrateSkins(meta && meta.skins ? JSON.parse(JSON.stringify(meta.skins)) : {});
   return { own: s.own, use: s.use, auto: s.auto };
 }

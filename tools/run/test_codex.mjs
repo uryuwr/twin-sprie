@@ -417,6 +417,7 @@ for (const t of tabs) {
 /* ---------- 6. 卡面收藏（星绘卡面，2026-11-22） ---------- */
 {
   const SK = await import('../../src/run/skins.js');
+  SK.setSkinCollect(true);   // 收藏开关当前关着（生图卡面默认显示）；这里测的是收藏系统本身，打开再测
   const SA = await import('../../src/battle/cards/art/skins.js');
   const flowM = await import('../../src/run/flow.js');
   const saveSk = (sk) => { const m = flowM.loadMeta(); m.skins = SK.migrateSkins(sk); flowM.saveMeta(m); };
