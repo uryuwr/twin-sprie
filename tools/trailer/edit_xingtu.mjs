@@ -15,7 +15,7 @@ export const FULL = {
     { key: "cold", clip: "c02_fight", at: "duo", from: 1.05, to: 2.45, flashOut: 0.15, note: "双人卡切入：露缇亚 / 菲尔左右对切" },
     // —— 标题：主菜单星盘仪 + 新 Logo B「途中双星」（游戏内实拍，不另叠标题字）
     { key: "title", clip: "c01_menu", at: "title", from: -1.2, to: 3.4, zoom: [1.0, 1.05], note: "主菜单「星途」，悬停菜单、星盘指针转动" },
-    { key: "select", clip: "c01_menu", at: "select", from: 0.3, toAt: "depart", toOff: -0.3, note: "选角：露缇亚 / 菲尔" },
+    { key: "select", clip: "c01_menu", at: "select", from: 0.3, toAt: "depart", toOff: -0.3, crop: [10, 300, 960, 540], note: "选角：只取露缇亚 / 菲尔两张角色卡（右侧锁定的诺瓦卡不入画）" },
     { key: "map", clip: "c01_menu", at: "chip", from: -0.2, to: 1.8, note: "第一幕星图：点推荐路线" },
     { key: "warp", clip: "c01_menu", at: "go", from: -0.1, toAt: "battle", toOff: 0.1, note: "开始推进 → 第一个节点 → 跃迁" },
     // —— 展示战
@@ -31,7 +31,7 @@ export const FULL = {
     { key: "event", clip: "c03_event", at: "event", from: 0.15, to: 2.55, note: "事件：回声洞窟" },
     { key: "shop", clip: "c03_shop", at: "shop", from: 0.0, to: 2.4, note: "商店" },
     // —— 首领
-    { key: "bossin", clip: "c04_bossin", at: "node", from: -1.6, toAt: "ready", toOff: -0.35, note: "首领节点 → 跃迁 → 守门者·伊瑟登场切入" },
+    { key: "bossin", clip: "c04_bossin", at: "node", from: -0.9, toAt: "ready", toOff: -0.35, note: "首领节点 → 跃迁 → 守门者·伊瑟登场切入" },
     { key: "open", clip: "c04_boss", at: "open", from: -0.3, to: 3.7, note: "阶段二：星位盘张开，出牌点亮星位" },
     { key: "form", clip: "c04_boss", at: "combo", from: -2.8, to: -0.1, note: "连星成形，合体按钮解锁" },
     { key: "combo", clip: "c04_boss", at: "combo", from: -0.1, to: 4.5, note: "合体技 · 双星启门：两人切入 → 一击" },
@@ -43,7 +43,7 @@ export const FULL = {
   cards: [
     { seg: "map", off: 0.75, dur: 2.0, html: "双人合作<i>·</i>爬塔卡牌" },
     { seg: "trip", off: 0.15, dur: 2.2, html: "每局都不同的星途" },
-    { seg: "combo", off: 0.0, dur: 1.9, html: "连星合体技" },
+    { seg: "combo", off: 2.3, dur: 1.9, html: "连星合体技" },
   ],
   subs: [
     { seg: "select", off: 0.15, text: "两个人，一起走这条星途。" },
@@ -52,7 +52,7 @@ export const FULL = {
     { seg: "open", off: 0.2, text: "打出的牌点亮星位，连星成形。" },
     { seg: "kill", off: 1.6, text: "第一幕，通关。" },
   ],
-  sfxGain: 1.0,
+  sfxGain: 0.55,
   music: [
     { clip: "c01_menu", id: "menu", from: "title", to: "map", gain: 0.55, fadeIn: 0.6, fadeOut: 0.8 },
     { clip: "c01_menu", id: "map1", from: "map", to: "fight", gain: 0.55, fadeIn: 0.5, fadeOut: 0.4 },

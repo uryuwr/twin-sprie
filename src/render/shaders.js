@@ -388,6 +388,12 @@ void main(){
   fragColor = (st + base*(1.0 - clamp(st.a, 0.0, 1.0))) * uFade;
 }`;
 
+/* 没有常驻附着（灼烧 / 易伤 / 施放描边）时用的整体着色：statusFx 整段编掉（图形程序 2026-11-22，千灯集显帧账）。
+ * statusFx 里有隐式导数采样（texture / fwidth），D3D 编译器没法按 uniform 分支跳过，会把它摊平成每个像素都跑（约 30 次采样）；
+ * uStat 全 0 时它本来就返回 0，所以换这个程序输出逐像素不变（虚弱 uStat.w 仍在 main 里读）。 */
+const ST_LINE = 'vec4 st = (uStat.x + uStat.y + uStat.z > 0.0) ? statusFx(P, s.a) : vec4(0.0);';
+export const FS_ACTOR_LITE = FS_ACTOR.includes(ST_LINE) ? FS_ACTOR.replace(ST_LINE, 'vec4 st = vec4(0.0);') : FS_ACTOR;
+
 export const FS_POST = `#version 300 es
 precision highp float;
 precision highp sampler3D;

@@ -127,12 +127,13 @@ export default async function (page, c) {
   /* ---------- ③ 出招点光瞬间：露缇亚星落斩打 e1，点光到峰值时定格 ---------- */
   const holdOnLight = (minLv) => page.evaluate((minLv) => new Promise((res) => {
     const g = window.__tsStage, t0 = performance.now();
-    let seen = -1;
+    let seen = -1, peak = 0;
     const f = () => {
       let lv = 0; for (let i = 0; i < 4; i++) lv = Math.max(lv, g.lights.pos[i * 4 + 3]);
+      if (lv > peak) peak = lv;
       const fr = g.stats().frames;
       if (seen < 0 && lv >= minLv) seen = fr;
-      if (seen >= 0 && fr > seen) { g.setActive(false); return res({ lv: +lv.toFixed(2), frames: fr }); }
+      if (seen >= 0 && fr > seen) { g.setActive(false); return res({ lv: +lv.toFixed(2), peak: +peak.toFixed(2), frames: fr }); }
       if (performance.now() - t0 > 9000) return res(null);
       requestAnimationFrame(f);
     };
@@ -141,10 +142,12 @@ export default async function (page, c) {
   const S0 = await state(page);
   const card = S0.players.p1.hand.find((h) => h.id === 'starMark' || h.id === 'strike');
   const foe = S0.enemies.find((e) => e.alive);
-  const lightP = holdOnLight(0.7);
+  // 普通攻击牌自己不追加点光（vfx_recipes TIER.common.lights = 0），亮的是导演 1 档命中光 k 0.8：起亮 30 ms、按 (1 − u)² 衰减，
+  // ≥ 0.7 只有约 20 ms，无头 rAF 16–31 ms 一帧会时有时无（特效美术 2026-11-22 核实）→ 按采样峰值 ≥ 0.5（约 50 ms 窗口）判
+  const lightP = holdOnLight(0.5);
   await page.evaluate(([u, t]) => window.__ts.dispatch({ type: 'playCard', pid: 'p1', uid: u, target: t }), [card.uid, foe.id]);
   const L1 = await lightP;
-  check(`${TAG} 出招：点光亮起（峰值 ≥ 0.7）`, !!L1, L1);
+  check(`${TAG} 出招：命中点光亮起（导演 1 档 k 0.8，采样峰值 ≥ 0.5）`, !!L1 && L1.peak >= 0.5, L1);
   await page.screenshot({ path: path.join(SHOTS, 'unified_light.png') });
   c.log('shot', path.join(SHOTS, 'unified_light.png'));
   await page.evaluate(() => window.__tsStage.setActive(true));

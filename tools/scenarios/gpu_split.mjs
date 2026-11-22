@@ -14,7 +14,19 @@ fs.mkdirSync(OUT, { recursive: true });
 
 export default async function (page, c) {
   watchConsole(page);
-  await open(page, 'enc=H1&seed=2&speed=1' + (process.env.Q ? '&quality=' + process.env.Q : ''));
+  // BOSS=B2c（等）：按第二幕局内入口开这场首领战（同 act2_perf / lamp_batch），拆它的底座帧；另加逐个演员关掉的项
+  const BOSS = process.env.BOSS || '';
+  if (BOSS) {
+    const u = new URL(page.url());
+    await page.goto(u.origin + '/?speed=1' + (process.env.Q ? '&quality=' + process.env.Q : ''));
+    await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 120000 });
+    await page.evaluate((enc) => {
+      const R = window.__run, run = R.flow.newRun(3, { p1: 'lutia', p2: 'gunner' }, 'single');
+      run.act = 2; run.steps = []; run.step = { t: 'battle', kind: 'boss', enc, tag: '' };
+      R.app.startRun(run);
+    }, BOSS);
+    await page.waitForFunction((enc) => window.__ts && window.__ts.state && window.__ts.state() && window.__ts.state().enc === enc, BOSS, { timeout: 30000 });
+  } else await open(page, 'enc=H1&seed=2&speed=1' + (process.env.Q ? '&quality=' + process.env.Q : ''));
   await page.waitForFunction(() => { const l3 = document.querySelector('.ts-l3'); return l3 && !l3.hasAttribute('data-actors'); }, null, { timeout: 20000 }).catch(() => {});
   await page.waitForFunction(() => window.__tsStage && window.__tsStage.stats().ready, null, { timeout: 20000 }).catch(() => {});
   await park(page); await idle(page, 30000); await page.waitForTimeout(2000);
@@ -27,10 +39,12 @@ export default async function (page, c) {
     if (what === 'env') return g.debugFlags({ envHold: off });
     if (what === 'bloom') return g.debugFlags({ noBloom: off });
     if (what === 'wui') return g.debugWui(off);
+    if (what.startsWith('actor:')) { const a = globalThis.__tsActorRenderer.actors.find((x) => x.id === what.slice(6)); if (a) a.setAlpha(off ? 0 : 1); return; }
     if (what === 'vfx') { g.debugVfx(off); for (const id of ['vfx-under', 'vfx-over']) g.debugLayer(id, off); return; }
     for (const id of what.split('+')) g.debugLayer(id, off);
   }, [what, off]);
   const items = ['env', 'bloom', 'actors', 'vfx', 'wui', 'fill-particles', 'fill2-under+fill2-over', 'intentLines+constBoard'];
+  if (BOSS) { for (const id of await page.evaluate(() => globalThis.__tsActorRenderer.actors.map((a) => a.id))) items.push('actor:' + id); for (const id of info.layers) if (!items.some((x) => x.split('+').includes(id))) items.push(id); }
   const out = { info, items: {} };
   const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]; };
   out.full = await bench();
@@ -50,7 +64,7 @@ export default async function (page, c) {
   out.full2 = +(await bench()).toFixed(3);
   c.log(`[gpu] 全开 ${out.full.toFixed(3)} / ${out.full2} ms；只剩复制 + 后期 ${out.floor} ms`);
   const vp = page.viewportSize();
-  fs.writeFileSync(path.join(OUT, `gpu_split_${process.env.IGPU ? 'igpu' : 'dgpu'}_${vp.width}x${vp.height}_${process.env.Q || 'auto'}.json`), JSON.stringify(out, null, 1));
+  fs.writeFileSync(path.join(OUT, `gpu_split_${BOSS ? BOSS + '_' : ''}${process.env.IGPU ? 'igpu' : 'dgpu'}_${vp.width}x${vp.height}_${process.env.Q || 'auto'}.json`), JSON.stringify(out, null, 1));
   check('拆账跑完', Object.keys(out.items).length === items.length);
   await checkErrors(page, 'gpu_split');
   summary('gpu_split');

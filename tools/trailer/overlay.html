@@ -47,8 +47,22 @@
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
   @keyframes cin { from { opacity: .0; } to { opacity: 1; } }
   @keyframes fadeout { to { opacity: 0; transform: translateY(-6px); } }
+  /* 居中元素的进场：关键帧里带上居中的 translate（墨途坑 #9：终点 transform: none 会冲掉居中） */
+  @keyframes riseC { from { opacity: 0; transform: translate(-50%, -50%) translateY(16px); } to { opacity: 1; transform: translate(-50%, -50%); } }
   @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
+  /* 正式 Logo B「途中双星」：SVG 由 src/menu/title_logo.js logoSVG('b') 导出（logo_b.svg / strand.svg，build 前现导），样式抄 src/run/ui/starmap.css、令牌值抄 tokens.css */
+  .lgx { position: absolute; left: 50%; top: 37%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; }
+  .lgx .lg { display: block; overflow: visible; filter: drop-shadow(0 6px 30px rgba(10,12,30,.5)); }
+  .lg .lg-i0 { stop-color: #fbf9f4; } .lg .lg-i1 { stop-color: #f3eee3; } .lg .lg-i2 { stop-color: #e4ddcf; }
+  .lg .lg-ink { stroke: #e7c97f; stroke-width: 16; stroke-opacity: .5; stroke-linejoin: round; paint-order: stroke; }
+  .lg .lg-star.lg-p1 { fill: var(--p1); } .lg .lg-star.lg-p2 { fill: var(--p2); } .lg .lg-star.lg-au { fill: #e7c97f; }
+  .lg .lg-gs.lg-p1 { stop-color: var(--p1); } .lg .lg-gs.lg-p2 { stop-color: var(--p2); }
+  .lg .lg-tw { transform-box: fill-box; transform-origin: center; }
+  .lg .lg-orb { fill: none; stroke-width: 12; stroke-linecap: round; } .lg .lg-orb.lg-o1 { stroke: var(--p1); } .lg .lg-orb.lg-o2 { stroke: var(--p2); } .lg .lg-orb.lg-back { opacity: .45; }
+  .lgx .hv-strand { display: block; height: 14px; margin-top: 14px; overflow: visible; }
+  .hv-strand .a { fill: none; stroke: var(--p1); stroke-width: 1.4; opacity: .85; } .hv-strand .b { fill: none; stroke: var(--p2); stroke-width: 1.4; opacity: .85; } .hv-strand .d { fill: #e7c97f; }
+  .end .lgx { animation: riseC 1s .5s cubic-bezier(.2,.8,.2,1) both; }
   /* ---- 标题 / 落版：「星途」+ 双星 ---- */
   .logo { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 26px; }
   .logo .w { font-family: "XSerif"; font-weight: 700; font-size: 168px; line-height: 1; color: var(--ivory); letter-spacing: .14em; text-shadow: 0 6px 40px rgba(10,12,30,.55); white-space: nowrap; }
@@ -62,9 +76,9 @@
   .demo { position: absolute; right: 40px; bottom: 30px; font-family: "XSans"; font-weight: 500; font-size: 17px; letter-spacing: .25em; color: rgba(243,238,227,.62); }
   .end { position: absolute; inset: 0; }
   .end .veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(44,49,96,.94) 0%, rgba(29,34,69,.97) 55%, rgba(20,24,50,1) 100%); animation: fadein .8s both; }
-  .end .logo { animation: rise 1s .5s cubic-bezier(.2,.8,.2,1) both; }
+  .end .logo { animation: riseC 1s .5s cubic-bezier(.2,.8,.2,1) both; }
   .end .gold { animation: fadein .8s 1.1s both; } .end .slogan { animation: fadein .8s 1.3s both; } .end .tag { animation: fadein .8s 1.7s both; } .end .demo { animation: fadein .6s 2s both; }
-  .title .logo { animation: rise 1s .15s cubic-bezier(.2,.8,.2,1) both; }
+  .title .logo { animation: riseC 1s .15s cubic-bezier(.2,.8,.2,1) both; }
   .title .shade { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(20,24,50,.62) 0%, rgba(20,24,50,.28) 45%, transparent 75%); animation: fadein .7s both; }
   .title .slogan { top: 60%; font-size: 28px; animation: fadein .8s .7s both; }
   .title.out .logo, .title.out .slogan, .title.out .shade { animation: fadeout .5s both; animation-delay: var(--out, 2s); }
@@ -73,10 +87,12 @@
 <body>
 <div class="stage" id="stage"></div>
 <script>
+  // 正式 Logo（build.mjs 导出到同目录）；取不到时退回文字版
+  window.__logoReady = Promise.all(["logo_b.svg", "strand.svg"].map((f) => fetch("/__trailer/" + f).then((r) => (r.ok ? r.text() : "")))).then(([svg, strand]) => { if (svg) window.__LOGO = { svg: svg.replace(/<\?xml[^>]*>/, ""), strand }; }).catch(() => {});
   window.__show = (o) => {
     const st = document.getElementById("stage");
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-    const logo = (o) => `<div class="logo"><div class="ds"><i class="a"></i><i class="b"></i></div><div class="w">${esc(o.title || "星途")}</div></div>`;
+    const logo = (o) => window.__LOGO ? `<div class="lgx">${window.__LOGO.svg}${window.__LOGO.strand}</div>` : `<div class="logo"><div class="ds"><i class="a"></i><i class="b"></i></div><div class="w">${esc(o.title || "星途")}</div></div>`;
     if (o.kind === "paper") st.innerHTML = `<div class="paper"></div>`;
     else if (o.kind === "border") st.innerHTML = `<div class="border"><b></b><i></i><u class="a"></u><u class="b"></u><u class="c"></u><u class="d"></u></div><div class="demo" style="bottom:24px;right:96px;font-size:14px;opacity:.75">实机画面 · 开发中</div>`;
     else if (o.kind === "sub") {
@@ -87,7 +103,7 @@
     else if (o.kind === "title")
       st.innerHTML = `<div class="title out" style="--out:${o.out || 2.5}s"><div class="shade"></div>${logo(o)}${o.slogan ? `<div class="slogan">${esc(o.slogan)}</div>` : ""}</div>`;
     else if (o.kind === "end")
-      st.innerHTML = `<div class="end"><div class="veil"></div>${logo(o)}<div class="gold"></div><div class="slogan">${esc(o.slogan || "")}</div><div class="tag">${esc(o.tag || "")}</div><div class="demo">${esc(o.demo || "实机画面 · 开发中")}</div></div>`;
+      st.innerHTML = `<div class="end"><div class="veil"></div>${logo(o)}${window.__LOGO ? "" : '<div class="gold"></div>'}<div class="slogan">${esc(o.slogan || "")}</div><div class="tag">${esc(o.tag || "")}</div><div class="demo">${esc(o.demo || "实机画面 · 开发中")}</div></div>`;
     return document.fonts.ready.then(() => !0);
   };
 </script>

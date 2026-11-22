@@ -1371,7 +1371,7 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   const hr = apply(S, { type: "playCard", pid: "p2", uid: hx2, target: hm.id });
   ok(hr.events.find((e) => e.type === "detonate").layers === 3 && hm.marks.p1 === 2, "半月棱镜：5 层只爆 3 层，剩 2", hm.marks);
   ok(selectors.preview(R(null, ["halfMoon"]), { type: "playCard", pid: "p2", uid: "c1", target: "e1" }) !== null, "preview 可用");
-  // 星盘守望（v1.7：保留 3 张、不再少抽）
+  // 星盘守望（v1.7：保留 2 张、不再少抽，数字读数据）
   S = R(["starWatch"]);
   ok(S.players.p1.hand.length === RULES.handDraw - (RELICS.starWatch.drawMinus || 0), "星盘守望：每回合照常抽牌（v1.7 去掉了少抽）", S.players.p1.hand.length);
   S.players.p1.hand = [];

@@ -566,6 +566,7 @@ async function finishSeed(R, sides) {
 async function toResult(R, side) {
   const page = side.page;
   const tryClick = async (sel, why) => { const t0 = now(); const r = await U.clickEl(page, sel); stepLog(R, side.name, 'result', why + (r.ok ? '' : '（点不到）'), now() - t0); await sleep(250); return r.ok; };
+  if ((await page.evaluate(() => window.__run.screen())) === 'result') { tag(R, '结算'); return; }   // 打通终幕已在通关结算页，不必再放弃本局（终幕关卡岗 2026-11-22）
   // 先回到能点设置的界面（着陆物资页没有设置钮时，先收下物资到地图）
   for (let i = 0; i < 12; i++) {
     const scr = await page.evaluate(() => window.__run.screen());

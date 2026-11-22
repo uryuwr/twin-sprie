@@ -121,8 +121,8 @@ export const RELICS = Object.freeze({
   iseHeart:     R({ id: 'iseHeart',     name: '伊瑟之心',   rarity: 'rare', source: 'boss', energyPlus: 1, noRest: true, wormholeHeal: 0.5 }),
   stellarEmber: R({ id: 'stellarEmber', name: '恒星余烬',   rarity: 'rare', source: 'boss', noDecay: true, ownMarkCap: 4 }),
   twinSlots:    R({ id: 'twinSlots',    name: '双生星位',   rarity: 'rare', source: 'boss', partnerOnly: true, trapReturn: 1, freeTraps: 2 }),
-  halfMoon:     R({ id: 'halfMoon',     name: '半月棱镜',   rarity: 'rare', source: 'boss', halfDet: true, detPer: 2, firstTurnBlock: 8 }),
-  starWatch:    R({ id: 'starWatch',    name: '星盘守望',   rarity: 'rare', source: 'boss', keepHand: 2, firstBlockPlus: 2 }),
+  halfMoon:     R({ id: 'halfMoon',     name: '半月棱镜',   rarity: 'rare', source: 'boss', halfDet: true, detPer: 2, firstTurnBlock: 4 }),   // v1.7 收带（卡牌与数值岗 2026-11-22）：首回合格挡 8 → 4（首领遗物每人每幕必拿，8 时第二 / 三幕中点 +13 / +25 超带）
+  starWatch:    R({ id: 'starWatch',    name: '星盘守望',   rarity: 'rare', source: 'boss', keepHand: 2 }),   // v1.7 收带：保留"去掉少抽"，撤掉每回合第一次格挡 +2（正式链新 loop 种子 1 / 2：连乘 18.6% / 20.7%）
   // —— 开局物资（坠毁的星舟，局内流程 §3.3 事件 0）与事件遗物 ——
   shieldCore:   R({ id: 'shieldCore',   name: '应急护盾核', rarity: 'common', source: 'supply', firstTurnBlock: 8 }),
   energyJar:    R({ id: 'energyJar',    name: '星辉储能瓶', rarity: 'common', source: 'supply', firstTurnEnergy: 1 }),

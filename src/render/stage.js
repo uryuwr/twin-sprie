@@ -12,7 +12,7 @@
 import { createRenderer as createMeshGL } from '../actors/mesh_rig.js';
 import { createLoop } from '../actors/loop.js';
 import { FOLD, PLANS, PLAN, W as DW, H as DH } from '../battle/layout.js';
-import { VS_FULL, VS_RECT, FS_ENV, FS_COPY, FS_DECAL, FS_ACTOR, FS_POST } from './shaders.js';
+import { VS_FULL, VS_RECT, FS_ENV, FS_COPY, FS_DECAL, FS_ACTOR, FS_ACTOR_LITE, FS_POST } from './shaders.js';
 import { actRig, actKey, makeLut, makeNoise, TOKEN_KEYS, parseColor } from './palette.js';
 import { PALETTE } from './palette_data.js';
 import { getTide, foldDist } from './tide.js';
@@ -178,7 +178,7 @@ export function createGlobalStage(o) {
   let vao = null, envT = null, sceneT = null, scratchT = null;
   let R = null;                                                                // mesh_rig 渲染器（同一上下文，演员部件用）
   const ST = { frames: 0, cost: 0, t0: 0, fps: 0, cpuMs: 0, envFrames: 0, last: 0 };
-  const DBG = { envHold: false, noBloom: false, noPlatCache: false };   // noPlatCache = 台面每帧现算（对照）   // 量测拆账（debugFlags）：envHold = 环境层不重画（复用上一张）、noBloom = 后期不做泛光 mip
+  const DBG = { envHold: false, noBloom: false, noPlatCache: false, fullActorFs: false };   // noPlatCache = 台面每帧现算（对照）；fullActorFs = 没有常驻附着的演员也用带 statusFx 的整体着色（对照）   // 量测拆账（debugFlags）：envHold = 环境层不重画（复用上一张）、noBloom = 后期不做泛光 mip
 
   function readTokens() {
     const out = {};
@@ -255,7 +255,7 @@ export function createGlobalStage(o) {
 
   /* —— 程序（KHR_parallel_shader_compile：不阻塞主线程，可用后再取 uniform 并预热） —— */
   const kpc = gl.getExtension('KHR_parallel_shader_compile');
-  const SRC = { env: [VS_FULL, FS_ENV], copy: [VS_FULL, FS_COPY], decal: [VS_RECT, FS_DECAL], actor: [VS_RECT, FS_ACTOR], post: [VS_FULL, FS_POST], wui: [WUI_VS, WUI_FS] };   // wui：世界层 UI，和别的程序一起并行编译（不在第一场战斗的第一帧里同步编）
+  const SRC = { env: [VS_FULL, FS_ENV], copy: [VS_FULL, FS_COPY], decal: [VS_RECT, FS_DECAL], actor: [VS_RECT, FS_ACTOR], actorLite: [VS_RECT, FS_ACTOR_LITE], post: [VS_FULL, FS_POST], wui: [WUI_VS, WUI_FS] };   // wui：世界层 UI，和别的程序一起并行编译（不在第一场战斗的第一帧里同步编）
   let progs = null;
   function buildPrograms() {
     progs = {};
@@ -304,7 +304,7 @@ export function createGlobalStage(o) {
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, dummyTex); gl.activeTexture(gl.TEXTURE0);
       gl.useProgram(P.post.p); gl.uniform1i(P.post.u.uScene, 0); gl.uniform1i(P.post.u.uLut, 1);   // 2D / 3D 采样器不能同一单元
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, lutTex); gl.activeTexture(gl.TEXTURE0);
-      for (const k of ['env', 'copy', 'decal', 'actor', 'post']) { gl.useProgram(P[k].p); gl.drawArrays(k === 'decal' || k === 'actor' ? gl.TRIANGLE_STRIP : gl.TRIANGLES, 0, k === 'decal' || k === 'actor' ? 4 : 3); }
+      for (const k of ['env', 'copy', 'decal', 'actor', 'actorLite', 'post']) { const st = k === 'decal' || k === 'actor' || k === 'actorLite'; gl.useProgram(P[k].p); gl.drawArrays(st ? gl.TRIANGLE_STRIP : gl.TRIANGLES, 0, st ? 4 : 3); }
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     } catch (e) { report(e); }
@@ -439,7 +439,9 @@ export function createGlobalStage(o) {
     if (x1 <= x0 || y1 <= y0) return;
     if (measureQ.size && measureQ.has(a)) measureNow(a, x0, y0, x1, y1);
     // —— 整体着色 → 场景 ——
-    const L = a._look, A = P.actor, u = A.u;
+    // 没有常驻附着（且不在自检）→ 用编掉 statusFx 的程序（FS_ACTOR_LITE，输出相同、少跑约 30 次采样）
+    const full = DBG.fullActorFs || (st && st.burn + st.ignite + st.vuln > 0) || (probeQ.size && probeQ.has(a));
+    const L = a._look, A = full ? P.actor : P.actorLite, u = A.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.fbo);
     gl.viewport(0, 0, sceneT.w, sceneT.h);
     gl.disable(gl.SCISSOR_TEST);
@@ -526,8 +528,9 @@ export function createGlobalStage(o) {
     } catch (e) { try { cb(null); } catch (e2) { /* */ } }
   }
 
-  function actorFrameUniforms() {
-    const A = P.actor, u = A.u;
+  function actorFrameUniforms() { actorUniforms(P.actor); actorUniforms(P.actorLite); }
+  function actorUniforms(A) {
+    const u = A.u;
     gl.useProgram(A.p);
     gl.uniform1i(u.uScratch, 0);
     gl.uniform2f(u.uRes, sceneT.w, sceneT.h);

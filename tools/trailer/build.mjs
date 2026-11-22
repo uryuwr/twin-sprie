@@ -79,6 +79,14 @@ function planSubs(E, T) {
   return { subs: out, bad };
 }
 
+// ---------- 正式 Logo（落版用）：从游戏源码现导 SVG，Logo 改了重新出片就跟上 ----------
+{
+  const m = await import("../../src/menu/title_logo.js");
+  const v = m.LOGO_DEFAULT || "b", L = m.logoSVG(v, { px: 320, id: "tl" });
+  const xmlns = (x) => x.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+  fs.writeFileSync(path.join(ROOT, "tools", "trailer", "logo_b.svg"), xmlns(L.svg));
+  fs.writeFileSync(path.join(ROOT, "tools", "trailer", "strand.svg"), xmlns(m.strandSVG(Math.round(L.w * 0.9))));
+}
 // ---------- 叠加层（浏览器里渲染，透明底）----------
 async function overlays(items, reuse) {
   const todo = items.filter((o) => !(reuse && fs.existsSync(o.file)));
@@ -89,6 +97,7 @@ async function overlays(items, reuse) {
   const page = tab.page;
   await page.goto(S.base + "__trailer/overlay.html");
   await page.waitForFunction(() => typeof window.__show === "function");
+  await page.evaluate(() => window.__logoReady);
   await tab.cdp.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
   for (const o of todo) {
     fs.mkdirSync(path.dirname(o.file), { recursive: !0 });

@@ -51,9 +51,12 @@ export default async function (page, c) {
     const g = window.__tsStage, m5 = () => { const a = []; for (let i = 0; i < 5; i++) a.push(g.bench(30)); a.sort((x, y) => x - y); return a[2]; };
     g.bench(30); g.bench(30);
     const rounds = [];
-    for (let r = 0; r < 3; r++) { globalThis.__tsPartBatchOff = true; const off = m5(); globalThis.__tsPartBatchOff = false; const on = m5(); rounds.push({ off: +off.toFixed(3), on: +on.toFixed(3) }); }
+    // 改前 / 改后整体对照：灯件合批（__tsPartBatchOff）+ 无附着演员的免状态着色（debugFlags fullActorFs）一起开关；另记只关合批的一列
+    const set = (off, lampOnly) => { globalThis.__tsPartBatchOff = off; g.debugFlags({ fullActorFs: off && !lampOnly }); };
+    for (let r = 0; r < 3; r++) { set(true); const off = m5(); set(true, true); const lampOff = m5(); set(false); const on = m5(); rounds.push({ off: +off.toFixed(3), lampOff: +lampOff.toFixed(3), on: +on.toFixed(3) }); }
+    set(false);
     const s = (k) => rounds.map((x) => x[k]).sort((a, b) => a - b)[1];
-    return { rounds, off: s('off'), on: s('on'), quality: g.stats().quality };
+    return { rounds, off: s('off'), lampOff: s('lampOff'), on: s('on'), quality: g.stats().quality };
   });
   /** 定格：演员速度 0、舞台停循环，按 t 画一帧；灯数 v（snap）；合批开 / 关各截一张舞台画布，逐像素比。 */
   async function pixelAB(phase, body, v) {
@@ -111,7 +114,7 @@ export default async function (page, c) {
     await page.waitForTimeout(600);
     const b = await benchAB();
     res[phase].bench = b;
-    c.log(`[bench] ${res.gpu} ${phase} 合批关 ${b.off} ms → 开 ${b.on} ms（${b.quality}）rounds ${JSON.stringify(b.rounds)}`);
+    c.log(`[bench] ${res.gpu} ${phase} 改前（合批关 + 全量着色）${b.off} ms · 只关合批 ${b.lampOff} ms → 改后 ${b.on} ms（${b.quality}）rounds ${JSON.stringify(b.rounds)}`);
     if (budgetRun && budgetAdapter) {
       check(`${phase} 集显中档底座 ≤ 4.5 ms`, b.on > 0 && b.on <= 4.5 && b.quality === 'mid', b);
     }
