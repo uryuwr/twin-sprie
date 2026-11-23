@@ -26,7 +26,7 @@ export const ICON_COL = Object.freeze({
   buff: '--buff', str: '--buff', ready: '--buff', debuff: '--debuff', weak: '--debuff', weakNext: '--debuff', vuln: '--debuff', clog: '--debuff',
   special: '--gold-bright', mark: '--gold-bright', energy: '--energy', none: '--text-on-indigo-dim', unknown: '--text-on-indigo-dim',
   burn: '--danger', fixedAim: '--danger', taunt: '--buff', thorns: '--buff', ammo: '--gold-bright', transfer: '--gold-bright',
-  frostWound: '--ice-mid', frozen: '--ice-mid', iceCrack: '--debuff', armor: '--block', edge: '--gold-bright',
+  frostWound: '--ice-mid', frozen: '--ice-mid', iceCrack: '--buff', armor: '--block', edge: '--gold-bright',
   suppressed: '--gold-bright', ward: '--block', dazed: '--debuff', rage: '--danger', intercept: '--buff', constHalf: '--gold-bright', constBoard: '--gold-bright', bothHit: '--danger',
   balance: '--buff', lonely: '--buff', high: '--buff', highWind: '--buff', grounded: '--gold-bright', featherFall: '--gold-bright',
   sporePod: '--debuff', sporeOcc: '--debuff',

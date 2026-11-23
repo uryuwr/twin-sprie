@@ -819,7 +819,8 @@ function cancelIceFire(X, e, key, n, by) {
       emit(X, EV.INTENT_BROKEN, { eid: e.id, from: e.intentId, to: 'daze', by: 'shock' });
     }
   }
-  hurtEnemy(X, e, canceled, 'thermalShock', '相消 ' + canceled + ' 层' + (key === 'burn' ? '灼烧' : '冻伤') + '，冷热冲击' + (threshold ? '（打断 +' + canceled * 3 + '）' : ''));
+  // CORE_REV 26：冲击伤害计给施加的一方（设计页「谁的功劳」：凛浇火算凛、菲尔灭霜算菲尔；两种座次同一口径）
+  hurtEnemy(X, e, canceled, 'thermalShock', '相消 ' + canceled + ' 层' + (key === 'burn' ? '灼烧' : '冻伤') + '，冷热冲击' + (threshold ? '（打断 +' + canceled * 3 + '）' : ''), by?.id);
   return n - canceled * ratio;
 }
 function addFrost(X, e, n, by) {
@@ -1151,14 +1152,21 @@ function dazeSkip(X, e) {
   if (e.intent) { e.intent = null; emit(X, EV.INTENT, { eid: e.id, intent: null }); }
 }
 
-function hurtEnemy(X, e, n, cause, label) {
+/** 直接伤害（不走格挡 / 力量 / 易伤）。src = 这次伤害算谁的（缺省无归属：满溢 / 融化 / 合体技 / 敌人钩子照旧 src null）。
+ *  CORE_REV 26：冷热冲击带 src（施加的一方，计入 stats.dmgBy）；它照常吃星障，但每次至少 1
+ *  （原来 1 点 × 70% 向下取整 = 0，首领开盘后"灭火换打断"只剩打断进度、冲击伤害整个没了）。 */
+function hurtEnemy(X, e, n, cause, label, src) {
   if (!e.alive) return;
   const n0 = n;
-  if (cause !== 'combo' && cause !== 'const' && e.ward > 0 && n > 0) n = Math.floor(n * (100 - e.ward) / 100);   // 星障（v1.8）：满溢 / 连星伤害也减；合体技不减
+  if (cause !== 'combo' && cause !== 'const' && e.ward > 0 && n > 0) {   // 星障（v1.8）：满溢 / 连星伤害也减；合体技不减
+    n = Math.floor(n * (100 - e.ward) / 100);
+    if (cause === 'thermalShock' && n < 1) n = 1;
+  }
   const hp0 = e.hp;
   if (X.S.phase === 'player') e.tdmg = (e.tdmg || 0) + n;
   e.hp -= n;
-  const ev = { src: null, target: e.id, amount: n, blocked: 0, hpLoss: Math.min(n, Math.max(hp0, 0)),
+  if (src && X.S.stats.dmgBy[src] != null) X.S.stats.dmgBy[src] += n;
+  const ev = { src: src || null, target: e.id, amount: n, blocked: 0, hpLoss: Math.min(n, Math.max(hp0, 0)),
     hp: Math.max(e.hp, 0), block: e.block, hit: 1, hits: 1, kind: 'direct' };
   if (cause) ev.cause = cause;   // 'combo'：合体技（只在有来源时带，旧事件流不变）
   emit(X, EV.DAMAGE, ev);
@@ -2885,7 +2893,7 @@ export function createBattle(config) {
 }
 
 /** 给 constellation.js 的改状态 / 发事件接口（函数声明会提升，这里直接引用）。 */
-const CK = { iceCap, meltIce, emit, setStatus, addBlock, hurtEnemy, drawN, relicNum, sharedRelic };   // relicNum：星位盘读「维迦的星屑」「星图碎屑」；sharedRelic：「经纬罗盘」
+const CK = { iceCap, meltIce, cancelIceFire, emit, setStatus, addBlock, hurtEnemy, drawN, relicNum, sharedRelic };   // relicNum：星位盘读「维迦的星屑」「星图碎屑」；sharedRelic：「经纬罗盘」
 
 /** 本幕的单回合单人上限（数值框架 §8.3）：RULES.actCaps[act] 没写就用第一幕的 caps。 */
 export function capsOf(R, act, charged) {

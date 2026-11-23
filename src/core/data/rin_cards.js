@@ -24,7 +24,7 @@ export function rinCards(def) {
   add('glacierBlade', '积霜之刃', A, 1, C, 'T1a', 'R1', { dmg: 7, frost: 2, growFrost: 1 }, { dmg: 4, hits: 2, frost: 0, frostHit: 2 });
   add('frostVine', '霜蔓', S, 1, U, 'T1a', 'R1', { target: 'enemy', spreadFrost: true, block: 4, draw: 1 }, { draw: 2 });
   add('rimeSight', '寒眸', S, 0, U, 'T1a', 'R1', { findFrost: 1, retain: true }, { findFrost: 2 });
-  add('iceLock', '凝冰锁', S, 1, U, 'T1b', 'R1', { target: 'enemy', frost: 4, freezeEase: 2, draw: 1, signature: true }, { cost: 0 });
+  add('iceLock', '凝冰锁', S, 1, U, 'T1b', 'R1', { target: 'enemy', frost: 4, freezeEase: 2, draw: 1, signature: true }, { cost: 0, draw: 0 });   // CORE_REV 26：升级减到 0 费后不再抽牌（0 费 + 抽 1 + 不消耗，两张互抽无限出；配凛冬将至的满溢 0 能量打穿首领）
   add('frostHeart', '寒心', P, 1, U, 'T1b', 'R1', { power: { onFreeze: 1 } }, { cost: 0 });
   add('winterComing', '凛冬将至', P, 1, R, 'T2', 'R1', { power: { frostLimit: 4, frostSpill: 2 } }, { cost: 0 });
   add('thousandFrost', '千霜葬', A, 2, R, 'T2', 'R1', { dmg: 9, aoe: true, shatter: 3, frozenShatter: true }, { frost: 3 });
@@ -60,7 +60,9 @@ export function rinCards(def) {
   add('iceSpur', '冰棱刺', A, 1, C, 'T0', null, { dmg: 5, hits: 2, mark: 1 }, { markHit: 1, mark: 1 });
   add('coldLight', '寒光', A, 1, C, 'T0', null, { dmg: 7, plusIfPartnerMark: 3 }, { dmg: 9, plusIfPartnerMark: 4, retain: true });   // CORE_REV 25：锻星质变 = 保留（握着等负面）
   add('breakIce', '破冰斩', A, 2, U, 'T1a', null, { dmg: 9, det: 5 }, { dmg: 13, retain: true });
-  add('unsealOne', '一环解封', S, 0, C, 'T1b', null, { unseal: 3, allCaps: 1, draw: 1 }, { allCaps: 2 });
+  // CORE_REV 26：消耗。原来 0 费 + 抽 1 + 不消耗，牌堆只剩两张时互相抽到，1 生命时解封不扣血 → 同回合打 100 次、三项上限 +100。
+  // 一环只能松一次：每张每场生效一次，上限累计 = 张数（设计页「本场上限各 +1」「以伤换伤」口径不变，1 生命保底照旧）。
+  add('unsealOne', '一环解封', S, 0, C, 'T1b', null, { unseal: 3, allCaps: 1, draw: 1, exhaust: true }, { allCaps: 2 });
   add('coldOpening', '趁寒', A, 1, U, 'T2', null, { dmg: 9, linkFrost: 2, draw: 1 }, { dmg: 12, linkFrost: 3 });
   add('silentNight', '长夜', S, 1, U, 'T2', null, { blockBoth: 5, draw: 1 }, { blockBoth: 6, retain: true });   // CORE_REV 25：V/B 1.34 → 1.04，升级改保留
   add('threeRings', '三环尽解', P, 1, R, 'T3', null, { power: { allLimits: 3, noIceDecay: 1, iceBacklash: 2 } },

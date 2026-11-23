@@ -184,3 +184,52 @@ test('审核 1123：星匣附赠位给未选的和解信物 ×3 同档权重（�
   lutia.flags.rinBond = 'mended';
   assert.equal(flow.bondTokenBoost(lutia), null, '露缇亚队没有和解信物');
 });
+
+/* CORE_REV 26（审核 1123「制作人保留的三项」）：局内的关系状态 / 松环数经 core_adapter.battleConfig 带进首领战后的实际结算。
+ * ③ 误会、解冻期的霜封照常冰火相消（原来直接把冻伤写到上限：灼烧 3 + 冻伤 6 并存），和解后共存；
+ * ② 霜封里的冷热冲击算凛的；① 松过环的凛打一环解封：每张每场只生效一次（原来两张互抽、1 生命 0 能量无限叠上限）。两种座次。 */
+test('CORE_REV 26：关系状态带进首领战——误会 / 解冻期霜封相消、和解后共存；松环后一环解封每张只生效一次', async () => {
+  const core = await import('../../src/core/index.js');
+  storage.clear();
+  for (const chars of [{ p1: 'gunner', p2: 'rin' }, { p1: 'rin', p2: 'gunner' }]) {
+    const rin = chars.p1 === 'rin' ? 'p1' : 'p2', fire = rin === 'p1' ? 'p2' : 'p1';
+    for (const [bond, burn, shock] of [['rift', 0, 3], ['thaw', 0, 3], ['mended', 3, 0]]) {
+      const run = make(chars);
+      assert.equal(run.flags.rinBond, 'rift');
+      run.flags.rinBond = bond;                       // 状态怎么变由上面的事件用例覆盖；这里只看状态 → 战斗规则
+      const cfg = battleConfig(run, 'B1', 7);
+      assert.deepEqual([cfg.rules.rinBond, cfg.rules.rinPid], [bond, rin]);
+      const fresh = () => {
+        const s = core.createBattle({ ...structuredClone(cfg), sim: { startPhase2: true } }).state;
+        const owner = s.enemies.find(e => e.id === s.const.eid);
+        s.const.formed = 2; s.const.unlocked = true; s.const.tally = { p1: 2, p2: 2 }; s.const.tally[rin] += 3;
+        owner.burn = 3; owner.burnBy = { p1: 0, p2: 0, [fire]: 3 }; owner.frost = 0;
+        for (const pid of ['p1', 'p2']) s.players[pid].energy = 3;
+        return { s, owner };
+      };
+      const { s, owner } = fresh();
+      const cap = 6;   // 冻伤上限：没松环、没打破限牌
+      const events = [];
+      for (const pid of ['p1', 'p2']) { const r = core.apply(s, { type: 'combo', pid, on: true }); assert.ok(r.ok, r.reason); events.push(...r.events); }
+      assert.ok(events.some(e => e.kind === 'rimeSeal'), '凛偏色 = 霜封');
+      const frost = bond === 'rift' ? cap - 3 : bond === 'thaw' ? cap - 6 : cap;
+      assert.deepEqual([owner.burn || 0, owner.frost || 0, owner.frozen], [burn, frost, 1], `凛在 ${rin}、${bond}`);
+      const sh = events.filter(e => e.type === 'damage' && e.cause === 'thermalShock');
+      assert.equal(sh.reduce((a, e) => a + e.amount, 0), shock);
+      assert.ok(sh.every(e => e.src === rin), '霜封里的冷热冲击算凛的');
+      const again = fresh();
+      for (const pid of ['p1', 'p2']) core.apply(again.s, { type: 'combo', pid, on: true });
+      assert.equal(core.checksum(again.s), core.checksum(s), '同配置同指令重放校验和一致');
+    }
+    // ① 松开两环（每场开战上限各 +2、反噬 4），再打两张一环解封：上限 = 2（环）+ 2（两张牌），打不出第三次
+    const run = make(chars);
+    run.flags.rinRings = 2;
+    const s = core.createBattle(battleConfig(run, 'E1', 9)).state, p = s.players[rin];
+    assert.equal(p.hp, p.maxHp - 4);
+    p.hand = [{ id: 'unsealOne', uid: 'u1' }, { id: 'unsealOne', uid: 'u2' }]; p.draw = []; p.discard = []; p.energy = 0; p.hp = 1;
+    let n = 0;
+    for (; n < 100; n++) { const c = p.hand.find(h => h.id === 'unsealOne'); if (!c || !core.apply(s, { type: 'playCard', pid: rin, uid: c.uid, target: null }).ok) break; }
+    assert.equal(n, 2, `凛在 ${rin}：两张一环解封同回合打了 ${n} 次`);
+    assert.deepEqual([p.bc.frostCap, p.bc.edgeCap, p.bc.armorCap, p.hp], [2, 2, 2, 1]);
+  }
+});

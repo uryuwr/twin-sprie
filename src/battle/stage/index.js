@@ -1129,7 +1129,7 @@ export function createStage(opts) {
         });
       } else wv.set(id, 'trap', rec.ref, { show: false });
     }
-    wv.prune('it:', keep); wv.prune('mk:', keep); wv.prune('ring:', keep); wv.prune('tp:', keep);
+    wv.prune('it:', keep); wv.prune('nm:', keep); wv.prune('mk:', keep); wv.prune('ring:', keep); wv.prune('tp:', keep);   // nm: 漏清会把上一场多出来的敌人名字留在下一场（验收 2026-11-23）
     if (ptr && !noRecheck) ptr.recheck();
   }
   function ringSpec(ref, f, hl, keep) {
@@ -1439,6 +1439,7 @@ export function createStage(opts) {
     const tf = t === 'p1' || t === 'p2' ? figOf(t) : null;
     if (ev.kind === 'attack' && tf) {
       const o = lungeOffset(rec.fig, tf);
+      if (!rec.actor.ranged) emit('stage:lunge', { box: rec.fig.box, dx: o.dx, dy: o.dy, dur: T.m * k });   // 近战敌人（苍翼俯冲）冲过配方卡时卡片同样让位（验收 2026-11-23）
       return rec.actor.act('lunge', { dx: o.dx, dy: o.dy, aim: anchor(t, 'chest'), dur: T.m * k, move: ev.move });   // 灰盒前摇 ≈ 260；骨骼在命中帧兑现；move = 招式 key（演员按招式选动作，例 苍翼俯冲）
     }
     if (ev.kind === 'attack' && t === '?') return rec.actor.act('windup', { dur: T.m * k });   // 揭晓后再冲
@@ -1481,6 +1482,7 @@ export function createStage(opts) {
     });
     if (!tf) return;
     const o = lungeOffset(rec.fig, tf);
+    if (!rec.actor.ranged) emit('stage:lunge', { box: rec.fig.box, dx: o.dx, dy: o.dy, dur: T.m * k });
     const ev2 = lastVm && lastVm.state ? lastVm.state.enemies[rec.idx] : null;
     return rec.actor.act('lunge', { dx: o.dx, dy: o.dy, aim: anchor(ev.target, 'chest'), dur: T.m * k, move: ev2 && ev2.intent ? ev2.intent.move : undefined });
   }
@@ -1730,7 +1732,7 @@ export function createStage(opts) {
     if (ptr) { ptr.destroy(); ptr = null; }
     for (const f of wOffs) f();
     wOffs.length = 0;
-    if (wv) { const none = new Set(); for (const p of ['it:', 'mk:', 'ring:', 'tp:']) wv.prune(p, none); wv.setAnchor(null); wv = null; }
+    if (wv) { const none = new Set(); for (const p of ['it:', 'nm:', 'mk:', 'ring:', 'tp:']) wv.prune(p, none); wv.setAnchor(null); wv = null; }
     if (wOn && ctx && ctx.dom && ctx.dom.stage) ctx.dom.stage.removeAttribute('data-wui');
     wOn = false;
     if (doc && doc.removeEventListener) doc.removeEventListener('pointerdown', onPinOutside, true);

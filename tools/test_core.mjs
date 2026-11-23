@@ -3578,5 +3578,63 @@ section("CORE_REV 25：审核 1123 规则修复（锻星扣层 / 连锁副目标
   }
 }
 
+section("CORE_REV 26：审核 1123「制作人保留的三项」（0 费抽牌循环探针 / 冷热冲击的直接伤害来源）");
+{
+  // —— 全卡表循环探针（"不做无限、回能 / 抽牌循环要有上限"）：同一张牌 2 / 3 份，起手 = 全在手里 / 只 1 张在手其余在弃牌堆，
+  //    能量只够打一次，牌堆里没有别的牌；打出次数超过张数 = 靠自己抽回自己无限出。
+  //    原来命中 10 项：一环解封 / 一环解封+（1 生命时解封不扣血，三项上限无限叠）、凝冰锁+（配凛冬将至满溢 0 能量打穿首领）+ 下面 7 项。
+  //    KNOWN 是其他职业 / 无色里**还没处理**的已知项（审核报告「修复记录 · 保留三项」待确认 ①）：它们循环时没有无上限的资源
+  //    （星芒倍增受星痕上限封顶、净化 / 拂尘 / 星径跃迁只换牌、弱点解析+ 只叠易伤回合数），改它们会动到露缇亚 + 菲尔的正式链标定，留给主策定。
+  //    新增的牌进了这张表就是 FAIL；处理掉一项后把它从 KNOWN 里删掉（表与实测必须逐项相等，白名单不许多留）。
+  const KNOWN = ["dustOff", "dustOff+", "multiply+", "purify", "purify+", "starPath", "weakSpot+"];
+  const spam = (id, up, n, inHand) => {
+    const d = up ? CARDS_UP[id] : CARDS[id];
+    const ch = ["lutia", "gunner", "rin"].includes(d.char) ? d.char : "lutia";
+    const S = createBattle(battleConfig({ enc: "E1", seed: 702, chars: ch === "gunner" ? { p1: "gunner", p2: "lutia" } : { p1: ch, p2: "gunner" }, firstBattle: true })).state, p = S.players.p1;
+    for (const e of S.enemies) e.hp = e.maxHp = 9999;
+    const cs = Array.from({ length: n }, (_, i) => ({ id, uid: "lp" + i, up: up ? 1 : 0 }));
+    p.hand = cs.slice(0, inHand); p.draw = []; p.discard = cs.slice(inHand); p.energy = d.cost > 0 ? d.cost : 0;
+    let k = 0;
+    for (; k < 40; k++) {
+      const c = p.hand.find((h) => h.id === id), e = S.enemies.find((x) => x.alive);
+      if (!c || !e || d.trap) break;
+      let r = null;
+      try { r = apply(S, { type: "playCard", pid: "p1", uid: c.uid, target: d.target === "enemy" ? e.id : d.target === "player" ? "p1" : null }); } catch (err) { r = null; }
+      if (!r || !r.ok) break;
+      while (p.pickDiscard > 0 && p.hand.length) if (!apply(S, { type: "discard", pid: "p1", uid: p.hand[0].uid }).ok) break;
+    }
+    return k;
+  };
+  const found = [];
+  for (const c of Object.values(CARDS)) for (const up of [false, true]) {
+    const d = up ? CARDS_UP[c.id] : c;
+    if (!d || d.power) continue;
+    if ([2, 3].some((n) => [n, 1].some((h) => spam(c.id, up, n, h) > n))) found.push(c.id + (up ? "+" : ""));
+  }
+  found.sort();
+  ok(!found.some((k) => CARDS[k.replace("+", "")].char === "rin"), "循环探针：凛的牌没有靠同名互抽无限出的（原来一环解封 / 一环解封+ / 凝冰锁+）", found);
+  ok(J(found) === J(KNOWN), "循环探针：全卡表命中项 = 已知待处理清单（新牌不许进表，处理掉的要从清单删掉）", { found, KNOWN });
+  ok(CARDS.unsealOne.exhaust === true && CARDS_UP.unsealOne.exhaust === true && CARDS.unsealOne.kw.includes("exhaust"), "一环解封：消耗（基础 / 升级），卡面带「消耗」词");
+  ok(CARDS.iceLock.draw === 1 && CARDS.iceLock.cost === 1 && CARDS_UP.iceLock.cost === 0 && !CARDS_UP.iceLock.draw, "凝冰锁：基础 1 费抽 1，升级 0 费不抽");
+  { const d = selectors.upgradeDiff("iceLock"); ok(d.big && d.tags.some((t) => t.k === "cost") && d.nums.some((n) => n.k === "draw" && n.from === 1 && n.to === 0), "凝冰锁升级对照：费用 −1 是质变，同时如实写出抽牌 1 → 0", d); }
+
+  // —— 冷热冲击的直接伤害：带来源、计入伤害统计、星障下每次至少 1；其它直接伤害（合体技 / 满溢 / 融化 / 敌人钩子）照旧没有来源 ——
+  for (const rin of PIDS) {
+    const fire = rin === "p1" ? "p2" : "p1";
+    const cfg = battleConfig({ enc: "B1", seed: 1, chars: rin === "p1" ? { p1: "rin", p2: "gunner" } : { p1: "gunner", p2: "rin" }, rinBond: "rift" });
+    const S = createBattle({ ...cfg, sim: { startPhase2: true } }).state, b = S.enemies.find((e) => e.id === S.const.eid);
+    b.burn = 1; b.burnBy = { p1: 0, p2: 0, [fire]: 1 };
+    const [u] = giveHand(S, rin, ["coldWake"]); S.players[rin].energy = 3;
+    const hp0 = b.hp, by0 = S.stats.dmgBy[rin], S0 = clone(S);
+    const r = apply(S, { type: "playCard", pid: rin, uid: u, target: b.id });
+    const sh = r.events.filter((e) => e.type === "damage" && e.cause === "thermalShock");
+    ok(b.ward === RULES.ward.pct && sh.length === 1 && sh[0].amount === 1 && sh[0].src === rin && hp0 - b.hp === 1 && S.stats.dmgBy[rin] - by0 === 1,
+      `冷热冲击（凛在 ${rin}，星障 30%）：1 对 = 1 点、来源是凛、计入她的伤害统计（原来 0 点、来源为空）`, { sh, ward: b.ward, dmgBy: S.stats.dmgBy });
+    // 重放：同一份开局 + 同一条指令 → 同一个校验和、同一串事件
+    const r2 = apply(S0, { type: "playCard", pid: rin, uid: u, target: b.id });
+    ok(checksum(S0) === checksum(S) && J(r2.events) === J(r.events) && J(load(serialize(S))) === J(S), `冷热冲击（凛在 ${rin}）：重放 / 存读档一致`);
+  }
+}
+
 console.log(`${fail ? "FAIL" : "PASS"} 规则核心单测：通过 ${pass}，失败 ${fail}`);
 process.exit(fail ? 1 : 0);

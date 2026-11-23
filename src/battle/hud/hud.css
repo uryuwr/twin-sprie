@@ -53,6 +53,10 @@
 /* ============ 图标（services.icon；颜色 = currentColor，默认色特异性 0，调用方用自己的类覆盖）============ */
 .ts-hud-ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .ts-hud-ic .ts-hud-icf { fill: currentColor; stroke: none; }
+/* 深色描边层（UI 图标 2026-11-23；icons.js 的 ICON_OL 登记的键才有这几条路径）：同形加宽描边 / 整块底衬，垫在主体线条下面。
+   线宽 4.4 = 主体 1.7 + 两侧各 1.35 网格（16 px 图标上约 0.9 px，与世界层 glyph_atlas 的 ico 风格同量） */
+.ts-hud-ic .ts-hud-ico { stroke: var(--hud-ic-ol, currentColor); stroke-width: 4.4; }
+.ts-hud-ic .ts-hud-icof, .ts-hud-ic .ts-hud-icu { fill: var(--hud-ic-ol, currentColor); stroke: var(--hud-ic-ol, currentColor); stroke-width: 2.7; }
 :where(.ts-hud-ic-attack) { color: var(--danger); }
 :where(.ts-hud-ic-defend, .ts-hud-ic-block, .ts-hud-ic-guard, .ts-hud-ic-plating) { color: var(--block); }
 :where(.ts-hud-ic-buff, .ts-hud-ic-str, .ts-hud-ic-ready) { color: var(--buff); }
@@ -62,9 +66,9 @@
 :where(.ts-hud-ic-none, .ts-hud-ic-unknown) { color: var(--text-on-indigo-dim); }
 /* 闭环 v1.2：灼烧用警示暖色（沿用 --danger）；挺身 / 反击按增益；直取按攻击；转轮 / 输送按金色 */
 :where(.ts-hud-ic-burn, .ts-hud-ic-fixedAim) { color: var(--danger); }
-:where(.ts-hud-ic-frostWound, .ts-hud-ic-frozen) { color: var(--ice-mid); }   /* 凛施加的冻伤 / 冻结：取凛的冰色（--ice-*，特效美术 2026-11-23），不借敌人的霜色 */
-:where(.ts-hud-ic-iceCrack) { color: var(--debuff); }
-:where(.ts-hud-ic-armor) { color: var(--block); }
+:where(.ts-hud-ic-frostWound, .ts-hud-ic-frozen, .ts-hud-ic-armor) { color: var(--ice-light); }   /* 凛的冰系（冻伤 / 冻结 / 霜铠）：取凛的冰色（--ice-*，特效美术 2026-11-23），不借敌人的霜色、也不和格挡同色；亮线 + 深描边，浅色 / 深色地面都读得出（UI 图标 2026-11-23：原 --ice-mid 在第一幕浅色地面上偏淡） */
+.ts-hud-ic-frostWound, .ts-hud-ic-frozen, .ts-hud-ic-armor { --hud-ic-ol: var(--ice-deep); }   /* 描边色 = 冰晶暗部；与 world_view 的 ICON_OL 同一张表 */
+:where(.ts-hud-ic-iceCrack) { color: var(--buff); }   /* 冰裂 = 敌人的冻结免疫，规则算增益（selectors BUFF_KEYS），图标与数字同色（验收 2026-11-23） */
 :where(.ts-hud-ic-edge) { color: var(--gold-bright); }
 :where(.ts-hud-ic-taunt, .ts-hud-ic-thorns) { color: var(--buff); }
 :where(.ts-hud-ic-ammo, .ts-hud-ic-transfer) { color: var(--gold-bright); }

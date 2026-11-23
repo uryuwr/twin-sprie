@@ -564,5 +564,60 @@ for (const fxOn of [true, false]) {
   T.ctrl.destroy();
 }
 
+/* CORE_REV 26（审核 1123「制作人保留的三项」）走界面路径（真控制器 + 四个真模块）：
+ * ① 一环解封：凛的牌组只有两张一环解封、开战 1 生命。原来两张互相抽回来、同回合无限出（三项上限跟着无限叠）；现在各打一次就进消耗堆。
+ *    旧修订的战斗档（指令日志里有第三次、第四次出牌）读档接着打：停在第一条不再合法的指令，不报错、呈现状态 = 真状态。
+ * ② 冷热冲击：菲尔点火、凛浇灭，伤害事件的来源是凛（原来为空），事件照常演完、重放校验一致。 */
+{
+  const chars = { p1: 'rin', p2: 'gunner' };
+  const base = core.battleConfig({ enc: 'E1', seed: 5, chars, firstBattle: true, decks: { p1: [{ id: 'unsealOne' }, { id: 'unsealOne' }] } });
+  const cfg = { ...base, run: true, chars, hp: { p1: 1, p2: 60 } };
+  const T = boot({ cfg, speed: 0 });
+  const { ctrl, api } = T;
+  await api.idle();
+  let n = 0;
+  for (; n < 12; n++) {
+    const c = ctrl.vm().state.players.p1.hand.find((x) => x.id === 'unsealOne');
+    if (!c || !R.canPlay(ctrl.vm().state, 'p1', c.uid).ok) break;
+    ctrl.ctx.dispatch({ type: CMD.PLAY_CARD, pid: 'p1', uid: c.uid, target: null });
+    await api.idle();
+  }
+  const p = api.state().players.p1;
+  ok(n === 2 && p.exhaust.filter((c) => c.id === 'unsealOne').length === 2 && p.hand.length === 0 && p.bc.frostCap === 2 && p.bc.edgeCap === 2 && p.bc.armorCap === 2 && p.hp === 1,
+    '一环解封（界面路径）：1 生命时两张各打一次就进消耗堆，上限各 +2（原来同回合无限出）', { n, bc: p.bc, hand: p.hand.length, exhaust: p.exhaust.length });
+  checkIdle(T, '一环解封消耗');
+  ok(api.replayCheck().ok, '一环解封消耗：回放校验一致');
+  // 旧档：改前的日志里同一回合还有第三、四次出牌（两张互相抽回来）——新规则下只接到第二条
+  const log = api.log(), plays = log.filter((c) => c.type === CMD.PLAY_CARD);
+  const old = log.concat(plays.map((c) => ({ ...c })), [{ type: CMD.END_TURN, pid: 'p1' }]);
+  const kept = ctrl.resume(cfg, old);
+  await api.idle();
+  ok(kept === log.length && api.log().length === log.length && T.errors.length === 0, '旧修订的战斗档读档：停在第一条不再合法的指令（第三次出牌），不报错', { kept, want: log.length, errors: T.errors.slice(0, 2) });
+  checkIdle(T, '旧档接着打');
+  T.ctrl.destroy();
+}
+for (const speed of [0, 25]) {
+  const chars = { p1: 'rin', p2: 'gunner' };
+  const deck = (id) => Array.from({ length: 10 }, () => ({ id }));
+  const base = core.battleConfig({ enc: 'E1', seed: 6, chars, firstBattle: true, rinBond: 'rift', decks: { p1: deck('coldWake'), p2: deck('snapShot') } });
+  const T = boot({ cfg: { ...base, run: true, chars }, speed });
+  const { ctrl, api } = T;
+  await api.idle();
+  const S0 = ctrl.vm().state, e = S0.enemies.find((x) => x.alive);
+  ctrl.ctx.dispatch({ type: CMD.PLAY_CARD, pid: 'p2', uid: S0.players.p2.hand.find((c) => c.id === 'snapShot').uid, target: e.id });
+  await api.idle();
+  ok((api.state().enemies.find((x) => x.id === e.id).burn | 0) === 1, '冷热冲击（界面路径，speed ' + speed + '）：菲尔先点 1 层火');
+  const n0 = api.events().length;
+  ctrl.ctx.dispatch({ type: CMD.PLAY_CARD, pid: 'p1', uid: ctrl.vm().state.players.p1.hand.find((c) => c.id === 'coldWake').uid, target: e.id });
+  await api.idle();
+  const sh = api.events().slice(n0).filter((x) => x.type === 'damage' && x.cause === 'thermalShock');
+  const e1 = api.state().enemies.find((x) => x.id === e.id);
+  ok(sh.length === 1 && sh[0].src === 'p1' && sh[0].amount === 1 && (e1.burn | 0) === 0 && (e1.frost | 0) === 2 && api.state().stats.dmgBy.p1 === 1,
+    '冷热冲击（界面路径，speed ' + speed + '）：凛浇灭 1 层火 → 冲击 1 点，来源是凛、计入她的伤害统计（原来来源为空）', { sh, dmgBy: api.state().stats.dmgBy });
+  checkIdle(T, '冷热冲击归属 speed ' + speed);
+  ok(api.replayCheck().ok, '冷热冲击归属 speed ' + speed + '：回放校验一致');
+  T.ctrl.destroy();
+}
+
 console.log((fail ? 'FAIL' : 'PASS') + ' 战斗整合测试：通过 ' + pass + '，失败 ' + fail);
 process.exit(fail ? 1 : 0);
