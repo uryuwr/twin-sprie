@@ -12,13 +12,16 @@
  *   osc:   [{ bone, ch: rot|fx|fy|sx|sy, amp, period, decay, t0?, phase? }]  阻尼振荡（挤压回弹）：amp·e^(−decay·(t−t0))·sin(2π(t−t0)/period + phase)，t ≥ t0。
  *   out:   { flash|alpha|air|ghost0|ghost1: [[t, 值, "缓动"?], …] }  写 c.out（赋值，不累加；air = 离地高度 ref 像素）。
  *          lift: [[t, 0..1], …]  持续姿态（modes）的离地高度在本动作里保留多少（1 = 照旧悬着，0 = 落回地面；苍翼高空里啄击 / 俯冲）。
+ *          soul: [[t, 0..1], …]  星魂姿势（idle.p.down.pose）在本动作里叠多少（down 写 0 → 1、revive 写 1 → 0）。c.state 已是 'down' 时待机层已经叠满，
+ *                这里只补差额（值 − 1），所以运行时在动作开始还是结束时切状态都接得上（同 lutia.js 的做法）。
  *   heavy / blocked：受击类动作的幅度倍数（c.heavy / c.blocked 时乘到 keys 与 osc 上；blocked 时不写 flash）。
  *   reach：动作自带的最大前移（ref 像素，= root 的 fx 在命中帧的值；setup 时从 keys 算出，写在 K.reach[名]，给运行时"扣掉自带前移"用）。
  * 待机（actions.idle.p）：
  *   waves: [{ bone, ch, amp, period, phase?(弧度), shape?: sin|bounce|heave, bias? }]
  *          值 = bias + amp·形状(2π·t/period + phase)（t = 待机时钟，运行时已加上实例相位 c.phase，同种怪不同步）；sin ∈ [−1, 1]，bounce = |sin(x/2)| ∈ [0, 1]（触底尖、顶部圆，弹跳），
  *          heave ∈ [0, 1]（慢吸 65% → 快呼 35%，沉重呼吸）。
- *   down:  { air, alpha, bob, period }   state 'down' 时的漂浮（敌人原型里用不到，接口要求有）。
+ *   down:  { air, alpha, bob, period, pose? }   state 'down' 时的漂浮（敌人原型里用不到，接口要求有）。
+ *          pose = { 骨骼: [rot, fx, fy, sx, sy] } 星魂的专门姿势（静态；凛 2026-11-23：垂首、收腿、横剑于膝），state 'down' 时叠在待机上，进出由动作的 out.soul 渐变。
  *   levels: [{ bone, a, b?, pose }]  连续量（第二幕 2026-11-21）：权重 clamp((c.level − a)/(b − a)) × pose（同 modes.pose 的写法），c.level 由运行时 react('level') 线性逼近。
  *   modes: { <姿态名>: { air, base, waves, pose } }   持续姿态（苍翼"高空"，2026-11-21）：运行时 react('mode', { name }) 把 c.modeK 在 0.4 秒里渐变到 1；
  *          waves 叠加（× modeK）、base = 姿态到位时原待机 waves 的倍数、pose = { 骨骼: [rot, fx, fy, sx, sy] } 静态偏移、air = 离地高度（也叠在动作的 air 之上）。
@@ -31,7 +34,7 @@ const TAU = Math.PI * 2;
 const CH = { rot: 0, fx: 1, fy: 2, sx: 3, sy: 4 };
 const EASE = { lin: 0, in: 1, out: 2, io: 3, in3: 4, out3: 5, back: 6, hold: 7 };
 const SHAPE = { sin: 0, bounce: 1, heave: 2 };
-const OUTS = ['flash', 'alpha', 'air', 'ghost0', 'ghost1', 'lift'];   // lift 排最后：姿态离地高度（modeAir）在本动作里保留的比例（0 = 落地），不写进 c.out
+const OUTS = ['flash', 'alpha', 'air', 'ghost0', 'ghost1', 'lift', 'soul'];   // lift / soul 排最后，不写进 c.out：lift = 姿态离地高度（modeAir）在本动作里保留的比例（0 = 落地）；soul = 星魂姿势的权重
 const ACTION_NAMES = ['attack', 'hit', 'cast', 'down', 'revive', 'death', 'move'];   // windup 不给：缺了由运行时退化成 cast 的前 40%
 
 function ease(k, u) {
@@ -118,6 +121,20 @@ function compileTrack(arr, where) {
   return { n, T, V, E };
 }
 
+/** 静态姿势 { 骨骼: [rot, fx, fy, sx, sy] } → [{ o, ch, v }]（缩放换成增量；rig 里没有的骨骼丢掉）。 */
+function compilePose(pose, B) {
+  const out = [];
+  for (const bone in pose || {}) {
+    if (B[bone] === undefined) continue;
+    const v = pose[bone];
+    for (let c = 0; c < 5; c++) {
+      const x = typeof v[c] === 'number' ? (c >= 3 ? v[c] - 1 : v[c]) : 0;
+      if (x !== 0) out.push({ o: B[bone] * 5, ch: c, v: x });
+    }
+  }
+  return out;
+}
+
 function compileAction(name, a, B) {
   const p = (a && a.p) || {}, where = `actions.${name}.p`;
   const keys = compileKeys(p.keys, B, where);
@@ -150,7 +167,7 @@ function setup(rig, B) {
     return { o: B[w.bone] * 5, ch: chOf(w.ch, `actions.idle.p.waves[${i}]`), amp: +w.amp || 0, w: TAU / Math.max(1e-3, +w.period || 2.6), ph: +w.phase || 0, sh, bias: +w.bias || 0 };
   });
   const d = ip.down || {};
-  const down = { air: d.air ?? 60, alpha: d.alpha ?? 0.55, bob: d.bob ?? 0, w: TAU / (d.period || 2.4) };   // bob 缺省 0：星魂姿势静态，down / revive 首尾不跳（美术风格/坑.md C4）
+  const down = { air: d.air ?? 60, alpha: d.alpha ?? 0.55, bob: d.bob ?? 0, w: TAU / (d.period || 2.4), pose: compilePose(d.pose, B) };   // bob 缺省 0：星魂姿势静态，down / revive 首尾不跳（美术风格/坑.md C4）
   // 姿态（modes，苍翼 2026-11-21）：{ 名: { air, base, waves, pose } }，由运行时 react('mode', { name }) 渐变 c.modeK
   const modes = {};
   for (const name in ip.modes || {}) {
@@ -160,15 +177,7 @@ function setup(rig, B) {
       if (sh === undefined) throw new Error(`beast: ${wh}.waves[${i}] 的 shape ${w.shape} 不认识`);
       return { o: B[w.bone] * 5, ch: chOf(w.ch, `${wh}.waves[${i}]`), amp: +w.amp || 0, w: TAU / Math.max(1e-3, +w.period || 2.6), ph: +w.phase || 0, sh, bias: +w.bias || 0 };
     });
-    const pose = [];
-    for (const bone in m.pose || {}) {
-      if (B[bone] === undefined) continue;
-      const v = m.pose[bone];
-      for (let c = 0; c < 5; c++) {
-        const x = typeof v[c] === 'number' ? (c >= 3 ? v[c] - 1 : v[c]) : 0;
-        if (x !== 0) pose.push({ o: B[bone] * 5, ch: c, v: x });
-      }
-    }
+    const pose = compilePose(m.pose, B);
     modes[name] = { air: +m.air || 0, base: typeof m.base === 'number' ? m.base : 1, waves: mw, pose };
   }
   // 连续量（levels，第二幕技术美术 2026-11-21）：[{ bone, a, b?, pose: [rot, fx, fy, sx, sy] }]，权重 = clamp((c.level − a)/(b − a))（b 缺省 a + 1，可 b < a 反向），
@@ -213,7 +222,8 @@ function idle(P, t, c) {
     for (let i = 0; i < LV.length; i++) { const L = LV[i]; let w = (lv - L.a) * L.inv; if (w <= 0) continue; if (w > 1) w = 1; addCh(P, L.o, L.ch, w * L.v, F); }
   }
   if (c.state === 'down') {
-    const d = K.down;
+    const d = K.down, DP = d.pose;
+    for (let i = 0; i < DP.length; i++) addCh(P, DP[i].o, DP[i].ch, DP[i].v, F);
     c.out.air = d.air + d.bob * Math.sin(d.w * tt);
     c.out.alpha = d.alpha;
   }
@@ -262,6 +272,15 @@ function run(A, P, t, c) {
     else if (j < 0) v = tr.V[tr.n - 1];
     else { const t0 = tr.T[j - 1]; v = tr.V[j - 1] + (tr.V[j] - tr.V[j - 1]) * ease(tr.E[j], (t - t0) / Math.max(1e-6, tr.T[j] - t0)); }
     if (tr.key === 'lift') { if (c.modeAir) out.air += c.modeAir * (v - 1); continue; }   // 高空俯冲 / 啄击时先落下来
+    if (tr.key === 'soul') {                                // 星魂姿势：待机层在 state 'down' 时已叠满，这里只补差额
+      const base = c.state === 'down' ? 1 : 0, k = v - base, DP = c.K.down.pose;
+      if (k !== 0) for (let q = 0; q < DP.length; q++) {
+        const d = DP[q];
+        if (d.ch < 3) addCh(P, d.o, d.ch, k * d.v, F);
+        else P[d.o + d.ch] *= (1 + v * d.v) / (1 + base * d.v);   // 缩放是相乘的：把已叠的 (1 + base·v) 换成 (1 + 权重·v)，首尾才逐值相等
+      }
+      continue;
+    }
     out[tr.key] = tr.key === 'air' && c.modeAir ? v + c.modeAir : v;   // 姿态的离地高度（高空）叠在动作的 air 之上
   }
 }

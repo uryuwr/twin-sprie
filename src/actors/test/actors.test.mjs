@@ -12,6 +12,7 @@
  *   ⑧ GPU：帧里不建 / 不删 GPU 资源；上下文丢失时照样推进时间、恢复后重传纹理补画；release / dispose 释放
  *   ⑨ 每帧零分配（预热后 heapUsed 增量 / 帧）
  *   ⑩ 适配器（domstub）：DOM 结构与写入、setPose 映射、lunge / return、远程、anchors、fallback、destroy
+ *   ⑬ 星魂姿势：beast 的 idle.p.down.pose + 动作 out.soul（down 渐入 / revive 渐出 / 先切状态也接得上）
  *   ⑪ 首领生图演员扩展：mesh.weights 显式权重、beast.action 工厂、react('mode') 姿态渐变 / 省电到位 / 高空 air 与 lift、适配器 setMode 与按招式选动作
  */
 import inspector from 'node:inspector/promises';
@@ -709,6 +710,52 @@ for (const refreshHz of [32, 60, 120]) {
   a2.react('level', { v: 2 });
   ok(a2._dbg.c.level === 2, '⑫ 省电（still）：连续量直接到位，不放过程', a2._dbg.c.level);
   r2.dispose();
+}
+
+/* ======================= ⑬ 星魂姿势（战斗视觉岗 2026-11-23：凛的星魂专门姿态）=======================
+ * beast 的 idle.p.down.pose：state 'down' 时叠在待机上；动作的 out.soul 轨道在 down / revive 里渐变，c.state 已是 'down' 时只补差额（值 − 1）。 */
+{
+  const soulRig = () => beastRig({
+    id: 'tsoul', motion: 'beast', kind: 'hero', cls: 'hero', faceDrawn: 1,
+    actions: {
+      idle: { dur: 2, p: { waves: [], down: { air: 100, alpha: 0.6, bob: 0, pose: { body: [0.2, 0, 0, 1, 1], front: [-0.1, 0, 6, 1.1, 1] } } } },
+      attack: { dur: 0.6, hit: 0.3, p: {} }, hit: { dur: 0.3, p: {} }, cast: { dur: 0.5, hit: 0.25, p: { keys: { body: [[0, 0], [0.25, 0.05], [0.5, 0]] } } },
+      down: { dur: 0.4, end: 'down', p: { out: { soul: [[0, 0], [0.1, 0], [0.4, 1]], air: [[0, 0], [0.1, 0], [0.4, 100]], alpha: [[0, 1], [0.4, 0.6]] } } },
+      revive: { dur: 0.4, end: 'idle', p: { out: { soul: [[0, 1], [0.2, 0]], air: [[0, 100], [0.2, 0]], alpha: [[0, 0.6], [0.2, 1]] } } },
+      death: { dur: 0.5, end: 'dead', p: {} },
+    },
+  });
+  const { resetPose } = await import('../mesh_rig.js');
+  const mo = getMotion('beast'), tpl = buildTemplate(soulRig(), mo, null);
+  const bd = tpl.B.body * 5, fr = tpl.B.front * 5, nr = (x, y) => near(x, y, 1e-5);
+  const poseOf = (state, act, t) => {
+    const P = resetPose(new Float32Array(tpl.nb * 5)), c = { K: tpl.K, out: { air: 0, flash: 0, alpha: 1 }, state, phase: 0, level: 0 };
+    mo.idle(P, 0.3, c);
+    if (act) tpl.fns[act](P, t, c);
+    return { P, out: c.out };
+  };
+  const idle0 = poseOf('idle'), soul = poseOf('down');
+  ok(nr(idle0.P[bd], 0) && nr(soul.P[bd], 0.2) && nr(soul.P[fr], -0.1) && nr(soul.P[fr + 2], 6) && nr(soul.P[fr + 3], 1.1) && nr(soul.out.air, 100) && nr(soul.out.alpha, 0.6),
+    '⑬ down.pose：state down 时叠上星魂姿势（转角 / 平移 / 缩放）+ 上浮 + 半透明，idle 时没有', [idle0.P[bd], soul.P[bd], soul.P[fr + 3]]);
+  const d0 = poseOf('idle', 'down', 0.05), dm = poseOf('idle', 'down', 0.25), d1 = poseOf('idle', 'down', 0.4);
+  ok(nr(d0.P[bd], 0) && nr(dm.P[bd], 0.1) && nr(dm.out.air, 50) && nr(d1.P[bd], 0.2) && nr(d1.P[fr + 3], 1.1) && nr(d1.out.air, 100),
+    '⑬ out.soul：down 动作里（状态还是 idle）姿势按轨道 0 → 1 渐入，结束时与星魂待机逐值相等', [d0.P[bd], dm.P[bd], d1.P[bd]]);
+  const dAlt = poseOf('down', 'down', 0.25);
+  ok(nr(dAlt.P[bd], dm.P[bd]) && nr(dAlt.P[fr + 2], dm.P[fr + 2]), '⑬ out.soul：运行时先切了状态（待机层已叠满）也是同一个姿势（只补差额）', [dAlt.P[bd], dm.P[bd]]);
+  const r0 = poseOf('down', 'revive', 0), rm = poseOf('down', 'revive', 0.1), r1 = poseOf('down', 'revive', 0.3);
+  ok(nr(r0.P[bd], 0.2) && nr(rm.P[bd], 0.1) && nr(rm.out.air, 50) && nr(r1.P[bd], 0) && nr(r1.P[fr + 3], 1) && nr(r1.out.air, 0) && nr(r1.out.alpha, 1),
+    '⑬ out.soul：revive（状态是 down）里 1 → 0 渐出，落地后回到常态', [r0.P[bd], rm.P[bd], r1.P[bd]]);
+  const cs = poseOf('down', 'cast', 0.25);
+  ok(nr(cs.P[bd], 0.25) && nr(cs.out.air, 100), '⑬ 星魂状态下施放：星魂姿势与上浮照旧，动作叠在上面', [cs.P[bd], cs.out.air]);
+  // 运行时走一遍：down → 星魂待机 → revive，状态与姿势接得上
+  const env = fakeEnv(), r = createActorRenderer(fakeCanvas(fakeGL()), { source: fakeSource({ tsoul: () => soulRig() }), env });
+  await r.preload(['tsoul']);
+  const a = r.spawn('tsoul', { ref: 'p1' }); a.place({ x: 400, y: 600, s: 1, face: 1, figH: 210 }); env.run(100);
+  a.playAction('down'); env.run(700);
+  ok(a.state === 'down' && nr(a._dbg.P[bd], 0.2), '⑬ 运行时：down 演完停在 down，姿势 = 星魂姿势', [a.state, a._dbg.P[bd]]);
+  a.playAction('revive'); env.run(700);
+  ok(a.state === 'idle' && nr(a._dbg.P[bd], 0), '⑬ 运行时：revive 演完回 idle，星魂姿势撤掉', [a.state, a._dbg.P[bd]]);
+  r.dispose();
 }
 
 if (process.env.SELFCHECK === '1') ok(false, 'SELFCHECK：故意的失败');
