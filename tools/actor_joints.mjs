@@ -10,8 +10,10 @@
 // 覆盖：assets/actors 下全部演员（含主角 / 回退版），每个动作（idle 跑满 6 秒、attack 带前冲、heavy 受击、down → 星魂待机 → revive、
 //   death、transform、move、attack_<招式>…），连续量 levels 两端、持续姿态 modes、备战前倾；有变体规格的基础种另跑个体微差两端（壮 / 瘦），
 //   LOOKS 里每个亚种 + 强化档 ^2。程序演员用 node tools/run.mjs actor_joints_proc 取实际身体纹理，再走同一套逐帧检查。
-// 运行（在 twin-spire 下）：node tools/actor_joints.mjs [id …] [--thr 6] [--no-variants] [--json work/joints/report.json] [--verbose] [--shots]
+// 运行（在 twin-spire 下）：node tools/actor_joints.mjs [id …] [--thr 6] [--jump 4] [--no-variants] [--json work/joints/report.json] [--verbose] [--shots]
 //   --shots：每个超阈值的贴合组在最坏那一帧出一张 CPU 光栅图（红框 = 缝），外加绑定姿势图 → work/shots/joints/
+//   ③ 起步瞬移（--jump 4 设计px，2026-11-23 露缇亚出招第 0 帧瞬移 40 px 之后加）：每个动作第 0 帧和上一状态最后一帧比，
+//      根骨骼关节（含前冲 / 视图 y 偏移）位移 > jump → FAIL；各骨骼关节的最大位移 > 2×jump 记 WARN（受击 / 变身不计：挨打那一下与新演员登场本来就是跳变）。
 //   退出码：有 FAIL = 1。
 import fs from "node:fs";
 import path from "node:path";
@@ -54,11 +56,12 @@ const FLOAT_OK = {
 const GLOW_PART = /^(glow|halo|light|aura)/;   // 发光件：叠在身体上的光，不算肢体（不参与贴合 / 漂浮判定）
 
 function args(argv) {
-  const o = { ids: [], thr: 6, fail: 12, variants: true, json: null, verbose: false, shots: false };
+  const o = { ids: [], thr: 6, fail: 12, jump: 4, variants: true, json: null, verbose: false, shots: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--thr") o.thr = +argv[++i];
     else if (a === "--fail") o.fail = +argv[++i];
+    else if (a === "--jump") o.jump = +argv[++i];
     else if (a === "--no-variants") o.variants = false;
     else if (a === "--json") o.json = argv[++i];
     else if (a === "--verbose") o.verbose = true;
@@ -271,9 +274,26 @@ async function scanOne(r, id, o) {
       P.measure(tag, frame * DT, u0());
     }
   };
+  // ③ 起步瞬移：关节位置（设计 px；x 前冲已在根骨骼姿势里，y 前冲走视图偏移 offY）
+  const SD = a._dbg.S, sk = tpl.skel, JX = new Float64Array(sk.n), JY = new Float64Array(sk.n);
+  const jump = { root: 0, rootAt: null, bone: 0, boneName: "", boneAt: null };
+  const joints = (X, Y) => {
+    const W = a._dbg.W, u = SD.u;
+    for (let b = 0; b < sk.n; b++) { const k = b * 6, x = sk.jx[b], y = sk.jy[b]; X[b] = u * (W[k] * x + W[k + 2] * y + W[k + 4]); Y[b] = u * (W[k + 1] * x + W[k + 3] * y + W[k + 5]) + SD.offY; }
+  };
+  const PX0 = new Float64Array(sk.n), PY0 = new Float64Array(sk.n);
   const play = (name, opts, tag = name, maxT = 5) => {
+    a._update(0); joints(PX0, PY0);                     // 上一状态最后一帧（setState 之后、动作之前）
+    const seen = SD.alpha * SD.oAlpha >= 0.35;
     let done = false; a.playAction(name, opts).then(() => { done = true; }, () => { done = true; });
     let t = 0; a._update(0); P.measure(tag, 0, u0());
+    if (seen && a.action === name) {
+      joints(JX, JY);
+      const r = tpl.root, dr = Math.hypot(JX[r] - PX0[r], JY[r] - PY0[r]);
+      if (dr > jump.root) { jump.root = dr; jump.rootAt = tag; }
+      // 各骨骼：受击第 0 帧就是挨打那一下（挤压 osc 从峰值起、heavy 放大），变身是新演员淡入登场，两者的起步跳变是设计，不计
+      if (name !== "hit" && name !== "transform") for (let b = 0; b < sk.n; b++) { const d = Math.hypot(JX[b] - PX0[b], JY[b] - PY0[b]); if (d > jump.bone) { jump.bone = d; jump.boneName = sk.names[b]; jump.boneAt = tag; } }
+    }
     for (; t < maxT && !done && a.action === name; t += DT) { a._update(DT); P.measure(tag, t + DT, u0()); }
   };
   const runAll = (pre) => {
@@ -310,7 +330,7 @@ async function scanOne(r, id, o) {
   if (o.shots) for (const gr of P.groups) if (gr.snap) renderSnap(tpl, gr.snap, gr.mark, path.join(ROOT, "work/shots/joints", `${id.replace(/[~^]/g, "_")}_${segs[gr.A].part}-${segs[gr.A].boneName}_${segs[gr.B].part}-${segs[gr.B].boneName}.png`));
   if (o.shots) { for (let j = 0; j < P.inst.length; j++) skinMesh(P.inst[j], P.W0, null); renderSnap(tpl, P.inst.map((I) => I.pos), null, path.join(ROOT, "work/shots/joints", `${id.replace(/[~^]/g, "_")}_bind.png`)); }
   a.destroy(); r.release([id]);
-  return { id, cls, g, nSamples: S.length, segs, islands: isl, groups: P.groups, drift: P.drift };
+  return { id, cls, g, nSamples: S.length, segs, islands: isl, groups: P.groups, drift: P.drift, jump };
 }
 
 function allowed(id, names) {
@@ -373,18 +393,21 @@ export async function scanJoints(all, source, argv) {
       const line = `${sev} ${gr.same ? "网格拉伸" : "部件脱节"} ${nm(A)} ↔ ${nm(B)}  缝 ${gr.worst.toFixed(1)} 设计px  ${gr.at}`;
       if (sev === "FAIL") { bad.push(line); fails.push(`${J.id}：${line.slice(5)}`); } else if (sev === "WARN") { bad.push(line); warns.push(`${J.id}：${line.slice(5)}`); } else if (o.verbose) bad.push(line);
     }
+    const J0 = res.jump;
+    if (J0.root > o.jump) { const line = `FAIL 起步瞬移 根骨骼第 0 帧位移 ${J0.root.toFixed(1)} 设计px  ${J0.rootAt}`; bad.push(line); fails.push(`${J.id}：${line.slice(5)}`); }
+    if (J0.bone > 2 * o.jump) { const line = `WARN 起步跳变 ${J0.boneName} 第 0 帧位移 ${J0.bone.toFixed(1)} 设计px  ${J0.boneAt}`; bad.push(line); warns.push(`${J.id}：${line.slice(5)}`); }
     if (o.verbose) for (const D of res.drift) if (D.worst > 1) bad.push(`  关节漂移 ${D.name}：离父骨骼挂点 ${D.worst.toFixed(1)} 设计px  ${D.at}`);
     const worst = res.groups.reduce((m, gr) => Math.max(m, gr.worst), 0);
     const worstOk = res.groups.reduce((m, gr) => Math.max(m, gr.worst), 0);
     void worstOk;
-    console.log(`${bad.some((l) => l.startsWith("FAIL")) ? "FAIL" : bad.some((l) => l.startsWith("WARN")) ? "WARN" : "ok  "} ${J.id.padEnd(26)} 采样 ${String(res.nSamples).padStart(5)}（格 ${res.g}）  贴合组 ${String(res.groups.length).padStart(3)}  最大缝 ${worst.toFixed(1)} 设计px  漂浮件 ${res.islands.length}`);
+    console.log(`${bad.some((l) => l.startsWith("FAIL")) ? "FAIL" : bad.some((l) => l.startsWith("WARN")) ? "WARN" : "ok  "} ${J.id.padEnd(26)} 采样 ${String(res.nSamples).padStart(5)}（格 ${res.g}）  贴合组 ${String(res.groups.length).padStart(3)}  最大缝 ${worst.toFixed(1)} 设计px  漂浮件 ${res.islands.length}  第0帧 根 ${J0.root.toFixed(1)} / 骨 ${J0.bone.toFixed(1)}`);
     for (const l of bad) console.log("     " + l);
   }
   r.dispose();
-  console.log(`\n${jobs.length} 个演员 / 外观，缝 > ${o.thr} 设计px 报 WARN、> ${o.fail} 报 FAIL，用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒；FAIL ${fails.length} 条、WARN ${warns.length} 条`);
+  console.log(`\n${jobs.length} 个演员 / 外观，缝 > ${o.thr} 设计px 报 WARN、> ${o.fail} 报 FAIL，起步根骨骼位移 > ${o.jump} 报 FAIL，用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒；FAIL ${fails.length} 条、WARN ${warns.length} 条`);
   if (o.json) {
     fs.mkdirSync(path.dirname(path.resolve(o.json)), { recursive: true });
-    fs.writeFileSync(o.json, JSON.stringify(rep.map((x) => ({ id: x.id, cls: x.cls, islands: x.islands, groups: x.groups.map((g) => ({ a: x.segs[g.A].part + "/" + x.segs[g.A].boneName, b: x.segs[g.B].part + "/" + x.segs[g.B].boneName, same: g.same, worst: +g.worst.toFixed(2), at: g.at })), drift: x.drift.map((d) => ({ bone: d.name, worst: +d.worst.toFixed(2), at: d.at })) })), null, 1));
+    fs.writeFileSync(o.json, JSON.stringify(rep.map((x) => ({ id: x.id, cls: x.cls, islands: x.islands, groups: x.groups.map((g) => ({ a: x.segs[g.A].part + "/" + x.segs[g.A].boneName, b: x.segs[g.B].part + "/" + x.segs[g.B].boneName, same: g.same, worst: +g.worst.toFixed(2), at: g.at })), drift: x.drift.map((d) => ({ bone: d.name, worst: +d.worst.toFixed(2), at: d.at })), jump0: { root: +x.jump.root.toFixed(2), rootAt: x.jump.rootAt, bone: +x.jump.bone.toFixed(2), boneName: x.jump.boneName, boneAt: x.jump.boneAt } })), null, 1));
   }
   return { scanned: rep.map((x) => x.id), fails, warns };
 }

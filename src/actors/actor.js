@@ -113,7 +113,7 @@ export function createActor(host, tpl, opts = {}) {
     act: null, fn: null, at: 0, pt: 0, rate: 1, gen: 0, hitFired: false, startAt: -1,
     resolve: null, settled: true, onHit: null, onEnd: null,
     // 前冲：offset = base + delta × progress(pt)；hold = 动作结束后停住的位置
-    baseX: 0, baseY: 0, dX: 0, dY: 0, prog: 0, rMin: 0, rHit: 0, travelOn: false, offX: 0, offY: 0,
+    baseX: 0, baseY: 0, dX: 0, dY: 0, prog: 0, rMin: 0, rHit: 0, tMin: 0, travelOn: false, offX: 0, offY: 0,
     // 表情
     faceMode: AUTO_FACE, expr: NO_FACE, blinkT: -1, blinkAt: 0, dbl: false, carry: null, carryT: -1,
     // 闪白 / 着色
@@ -149,7 +149,9 @@ export function createActor(host, tpl, opts = {}) {
     if (A.name === 'move' || A.hit < 0) return easeInOutSine(clamp01(t / A.dur));
     if (t >= A.hit) return 1;
     const span = S.rHit - S.rMin;
-    if (span > 1) return clamp01((rootTx - S.rMin) / span);
+    // 先后撤再前冲：后撤段（根骨骼走到最低点之前）进度恒为 0，否则 t = 0 的进度 = −rMin / 跨度 > 0，
+    // 第 0 帧人先瞬移一段再退回（露缇亚 dx 400 时 39.6 设计 px，坑 PA84 / PA88）。最低点处 root = rMin，进度从 0 连续起步。
+    if (span > 1) return t <= S.tMin ? 0 : clamp01((rootTx - S.rMin) / span);
     return smooth(A.hit * 0.3, A.hit, t);
   }
 
@@ -328,7 +330,7 @@ export function createActor(host, tpl, opts = {}) {
 
   /** 动作的根骨骼前移量采样（命中帧的根平移、命中前的最小值）：只在 playAction 时调一次。 */
   function sampleReach(A, fn) {
-    S.rMin = 0; S.rHit = 0;
+    S.rMin = 0; S.rHit = 0; S.tMin = 0;
     if (!fn) return;
     const th = A.hit >= 0 ? A.hit : A.dur * 0.5;
     let mn = Infinity;
@@ -339,7 +341,7 @@ export function createActor(host, tpl, opts = {}) {
       motion.idle(P2, S.gt + c.phase, c);
       fn(P2, t, c);
       const r = P2[R0 + 1];
-      if (r < mn) mn = r;
+      if (r < mn) { mn = r; S.tMin = t; }
       if (i === 12) S.rHit = r;
     }
     S.rMin = mn;

@@ -13,6 +13,7 @@
  *   ⑨ 每帧零分配（预热后 heapUsed 增量 / 帧）
  *   ⑩ 适配器（domstub）：DOM 结构与写入、setPose 映射、lunge / return、远程、anchors、fallback、destroy
  *   ⑬ 星魂姿势：beast 的 idle.p.down.pose + 动作 out.soul（down 渐入 / revive 渐出 / 先切状态也接得上）
+ *   ⑭ 前冲起步不瞬移：先后撤再前冲的动作，第 0 帧脚底 = 站位、后撤段不往前、命中帧到 dx
  *   ⑪ 首领生图演员扩展：mesh.weights 显式权重、beast.action 工厂、react('mode') 姿态渐变 / 省电到位 / 高空 air 与 lift、适配器 setMode 与按招式选动作
  */
 import inspector from 'node:inspector/promises';
@@ -755,6 +756,30 @@ for (const refreshHz of [32, 60, 120]) {
   ok(a.state === 'down' && nr(a._dbg.P[bd], 0.2), '⑬ 运行时：down 演完停在 down，姿势 = 星魂姿势', [a.state, a._dbg.P[bd]]);
   a.playAction('revive'); env.run(700);
   ok(a.state === 'idle' && nr(a._dbg.P[bd], 0), '⑬ 运行时：revive 演完回 idle，星魂姿势撤掉', [a.state, a._dbg.P[bd]]);
+  r.dispose();
+}
+
+/* ======================= ⑭ 前冲起步不瞬移（战斗视觉岗 2026-11-23：露缇亚出招第 0 帧瞬移 40 设计 px）=======================
+ * 测试动作 atk 先后撤（root −30 @0.15）再前冲（+120 @0.3）。旧口径进度 = (root − rMin) / 跨度，t = 0 就是 30/150 = 0.2 → 脚底先跳出 0.2·dx。
+ * 现在后撤段（最低点之前）进度恒 0：第 0 帧脚底 = 站位，后撤段只往后不往前，命中帧照旧到 dx。 */
+{
+  const { r, env } = await setup({ ids: ['thero'] });
+  const h = r.spawn('thero', { ref: 'p1' }); placeHero(h);
+  r.setIdleMode('still'); env.run(100);
+  const out = { x: 0, y: 0 };
+  h.getAnchor('foot', out); const x0 = out.x;
+  let atHit = null, f0 = null, fwd = -Infinity;
+  h.playAction('attack', { dx: 300, dy: 0, onHit: (a) => { a.getAnchor('foot', out); atHit = out.x; } });
+  for (let i = 0; i < 9; i++) {   // 0 → 0.15 秒（后撤段），逐 1/60 秒
+    env.run(1000 / 60);
+    h.getAnchor('foot', out);
+    if (f0 === null) f0 = out.x;
+    fwd = Math.max(fwd, out.x - x0);
+  }
+  env.run(600); await flush();
+  ok(near(f0, x0, 1), '⑭ 前冲第 0 帧脚底 = 站位（不先跳出 0.2·dx）', { f0, x0 });
+  ok(fwd <= 0.5, '⑭ 后撤段脚底只往后不往前', fwd);
+  ok(atHit !== null && near(atHit, x0 + 300, 6), '⑭ 命中帧照旧到 dx', { atHit, want: x0 + 300 });
   r.dispose();
 }
 
