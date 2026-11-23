@@ -258,6 +258,48 @@ const step = (H, n, dt = 1 / 30) => { for (let i = 0; i < n; i++) H.layer.update
   ok(uploads.length === 5 && uploads[4] === false, '色带独立更新时关闭预乘', uploads.slice());
 }
 
+/* ⑨ 战场精修 v2（stage_look2.js；缺省 v1 不受影响） */
+{
+  const { FS_ENV } = await import('../shaders.js');
+  const L2 = await import('../stage_look2.js');
+  const fr = L2.buildEnv2(FS_ENV, 'frame'), bk = L2.buildEnv2(FS_ENV, 'bake');
+  ok(fr.startsWith('#version 300 es') && bk.startsWith('#version 300 es'), '⑨ v2 两个程序都能按锚点拼出来');
+  ok(fr.length - FS_ENV.length < 400 && fr.includes('texelFetch(uL2Tex') && !fr.includes('l2Back'), '⑨ 每帧程序只多一次远中景 texelFetch（烘焙函数不进每帧程序）', fr.length - FS_ENV.length);
+  ok(bk.includes('l2Back(p)') && bk.includes('l2Plat(p, m, w, fe, nearY)') && bk.includes('l2Fg(p)'), '⑨ 烘焙程序带远中景 / 前景 / 台面三段');
+  ok(!FS_ENV.includes('uL2'), '⑨ 缺省 FS_ENV 一个字不改（v2 只在拼出来的程序里）');
+  for (const k of [1, 2, 3, 4]) {
+    const P = L2.look2Params(k), bad = [];
+    for (const [n, v] of Object.entries(P.env)) if (!v || v.length !== 3 || !v.every(Number.isFinite)) bad.push(n);
+    for (const n of ['rim', 'bounce']) if (!P[n].every(Number.isFinite)) bad.push(n);
+    ok(!bad.length && P.K.length === 4 && P.act === k, '⑨ 第 ' + k + ' 幕 v2 参数齐全', bad);
+  }
+  const Pa = new Float32Array(64), Ca = new Float32Array(64), Pb = new Float32Array(64), Cb = new Float32Array(64);
+  let maxN = 0, finite = true, same = true;
+  for (const act of [1, 2, 3, 4]) {
+    const cols = L2.look2PartCols(act);
+    for (let t = 0; t < 60; t += 0.73) for (const near of [false, true]) {
+      const n = L2.look2ParticlesInto(t, act, cols, null, near, Pa, Ca), n2 = L2.look2ParticlesInto(t, act, cols, null, near, Pb, Cb);
+      maxN = Math.max(maxN, n + (near ? 0 : L2.LOOK2_PART.near));
+      for (let i = 0; i < n * 4; i++) { if (!Number.isFinite(Pa[i]) || !Number.isFinite(Ca[i])) finite = false; if (Pa[i] !== Pb[i] || Ca[i] !== Cb[i]) same = false; }
+    }
+  }
+  ok(maxN <= 16 && L2.LOOK2_PART.far + L2.LOOK2_PART.near <= 24, '⑨ 氛围粒子 ≤ 16（主基调上限 24）', maxN);
+  ok(finite && same, '⑨ 粒子位置有限、同一时刻可复现（定格 / 截图）');
+  // 有物理：灯烬向上且加速；海雪向下、速度趋于终速；微粒越近隙口转得越快
+  const o = [0, 0, 0, 0], q = [0, 0, 0, 0];
+  let up = 0, acc = 0, n = 0, fall = 0, term = 0, m = 0;
+  for (let i = 0; i < 6; i++) for (let t = 0.5; t < 40; t += 0.37) {
+    const y = (tt) => (L2.look2PartPos('ember', i, tt, false, o), o[1]);
+    const a0 = y(t), a1 = y(t + 0.1), a2 = y(t + 0.2);
+    if (Math.abs(a2 - a0) < 50) { n++; if (a1 < a0) up++; if ((a2 - a1) <= (a1 - a0) + 1e-6) acc++; }
+    const s = (tt) => (L2.look2PartPos('snow', i, tt, false, q), q[1]);
+    const b0 = s(t), b1 = s(t + 0.1), b2 = s(t + 0.2);
+    if (Math.abs(b2 - b0) < 50) { m++; if (b1 > b0) fall++; if ((b2 - b1) >= (b1 - b0) - 1e-6) term++; }
+  }
+  ok(up / n > 0.97 && acc / n > 0.97, '⑨ 灯烬：浮力向上、越升越快', { n, up, acc });
+  ok(fall / m > 0.97 && term / m > 0.97, '⑨ 海雪：向下落、阻力下速度只增不减（趋于终速）', { m, fall, term });
+}
+
 if (process.env.SELFCHECK === '1') ok(false, '自检：故意失败一条');
 console.log((fail ? 'FAIL' : 'PASS') + ` render.test：${pass} 通过，${fail} 失败`);
 process.exit(fail ? 1 : 0);

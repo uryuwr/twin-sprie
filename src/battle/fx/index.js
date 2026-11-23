@@ -839,6 +839,7 @@ export function createFx(opts) {
     gsv = g.vfx;
     gsv.setAnchor((ref, part, out) => host.anchor(ref, part, out));
     gsv.setScale((ref) => scaleOf(ref, lastVm));
+    try { if (new URLSearchParams(globalThis.location ? globalThis.location.search : '').get('vfxlook') === 'v3') gsv.look = 'v3'; } catch (e) { /* 没有地址栏（node） */ }   // 特效精修小样开关：?vfxlook=v3（缺省 v2 = 现状）
     player = createVfxPlayer(gsv, host);
     return true;
   }

@@ -53,6 +53,7 @@ export async function checkErrors(page, label) {
 /** 打开 /?query，等 __ready（或 __fatal），再等开局演出播完。返回启动耗时（ms）。 */
 export async function open(page, query, opts = {}) {
   const u = new URL(page.url());
+  if (process.env.STAGELOOK && !/(?:^|&)stagelook=/.test(query || '')) query = (query ? query + '&' : '') + 'stagelook=' + process.env.STAGELOOK;   // 战场精修开关（STAGELOOK=v2 时各战斗场景一律带上）
   const url = u.origin + u.pathname + (query ? '?' + query : '');
   const t0 = Date.now();
   await page.goto(url);

@@ -22,6 +22,7 @@ import { fsAstro, FS_SKY, FS_VEIL, pageUniforms } from './shaders_pages.js';
 import { attachFillLayers } from './fill_layers.js';
 import { createVfx, createVfxGL, paletteFromTokens, VFX_TOKEN_KEYS, FIRE_SCHEMES, fireTokenKeys } from './vfx.js';
 import { createWorldUI, createWorldGL, WUI_VS, WUI_FS } from './world_ui.js';
+import { buildEnv2, look2Params, attachLook2Layers } from './stage_look2.js';   // 战场精修 v2（?stagelook=v2；缺省 v1 = 现状）
 
 const KEY = '__tsStage';
 const MAX_PX = 2.6e6;                 // 画布像素封顶（1600×900×1.8；更大的窗按比例降）
@@ -168,6 +169,7 @@ export function createGlobalStage(o) {
     scene: 'none', def: sceneDef('none'), cur: Object.assign({}, sceneDef('none')), act: '1',
     t: 1.6, envT: -1, envDirty: true, still: getPowerSave(), active: true, reduced: false,
     quality: 'high', q: QUALITY.high, ready: false, lost: false,
+    look: 'v1', boss: 0,                                                       // 战场精修（stage_look2.js）：look 'v1' 现状 / 'v2' 精修；boss = 首领战（虫洞门）
   };
   const tw = { on: false, t: 0, dur: 0, from: {}, to: {} };                    // 参数补间
   const warp = { on: false, w: 1, dur: 1.8, map: null, xf: [0, 0, 1, 1], gate: { x: 0, y: 0 }, pending: null };
@@ -261,6 +263,49 @@ export function createGlobalStage(o) {
   function buildPrograms() {
     progs = {};
     for (const k in SRC) progs[k] = compileProgram(gl, SRC[k][0], SRC[k][1]);
+    env2P = null; env2Bad = false;
+    if (S.look === 'v2') env2Build();   // 地址栏要了精修：和别的程序一起并行编译（不等第一次用）
+  }
+  /* —— 战场精修 v2（stage_look2.js）：单独一个程序 FS_ENV2（FS_ENV 按锚点插入，缺省程序一个字不改，统一渲染坑 U1）；
+   *    只在要用时编译；编译失败 = 回退现状（不报致命错误）。远中景 / 前景两张图按"尺寸 + 幕 + 首领"烘一次。 —— */
+  let env2P = null, env2BP = null, env2Bad = false, l2B = null, l2F = null, l2Key = '';   // env2P 每帧程序、env2BP 烘焙 / 台面缓存程序
+  const L2 = { bakes: 0, bakeMs: 0, rig: null };
+  function env2Build() {
+    if (env2P || env2Bad) return;
+    try { env2P = compileProgram(gl, VS_FULL, buildEnv2(FS_ENV, 'frame')); env2BP = compileProgram(gl, VS_FULL, buildEnv2(FS_ENV, 'bake')); } catch (e) { env2Bad = true; report(e); }
+  }
+  /** 取 v2 程序（已链接好才返回）；没好 / 失败 → null。 */
+  function env2() {
+    if (P.env2) return P.env2;
+    if (env2Bad || !S.ready) return null;
+    env2Build();
+    if (!env2P) return null;
+    if (kpc && !(gl.getProgramParameter(env2P, kpc.COMPLETION_STATUS_KHR) && gl.getProgramParameter(env2BP, kpc.COMPLETION_STATUS_KHR))) { (env.setTimeout || setTimeout)(kick, 32); return null; }   // 并行编译还没完：这几帧先画现状
+    for (const pr of [env2P, env2BP]) if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { env2Bad = true; report(new Error('战场精修 v2 着色器链接失败：' + gl.getProgramInfoLog(pr))); return null; }
+    P.env2b = { p: env2BP, u: uniforms(gl, env2BP), actK: null };
+    P.env2 = { p: env2P, u: uniforms(gl, env2P), actK: null };
+    S.envDirty = true;
+    return P.env2;
+  }
+  /** v2 此刻生效：要了 v2、画质不是 low、程序可用、战斗场景（低画质 / 失败 / 页面场景回退现状）。 */
+  function look2On() { return S.look === 'v2' && S.quality !== 'low' && !env2Bad && !!P.env2 && S.def.platA > 0; }
+  /** 烘远中景（模式 1）与前景（模式 2）两张图：环境 FBO 分辨率；键 = 尺寸 + 视图 + 幕 + 首领。程序已在用、uniform 已设好。 */
+  function l2Bake(u) {
+    gl.activeTexture(gl.TEXTURE0);   // makeTarget 会把新纹理绑在当前单元上：只许动 0 号（下面重绑噪声），不碰 2 号的地图快照
+    if (!l2B || l2B.w !== envT.w || l2B.h !== envT.h) {
+      dropTarget(gl, l2B); dropTarget(gl, l2F);
+      l2B = makeTarget(gl, envT.w, envT.h, false); l2F = makeTarget(gl, envT.w, envT.h, false); l2Key = '';
+    }
+    const key = envT.w + 'x' + envT.h + '|' + VW.ox + '|' + VW.oy + '|' + VW.kpx + '|' + actKey(S.act) + '|' + S.boss;
+    if (key === l2Key) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex); return; }
+    l2Key = key;
+    const t0 = perfNow();
+    for (const U of [3, 4, 5]) { gl.activeTexture(gl.TEXTURE0 + U); gl.bindTexture(gl.TEXTURE_2D, dummyTex); }   // 画进 l2B / l2F 时不能同时绑在采样器上（反馈回路）
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    for (const [T, mode] of [[l2B, 1], [l2F, 2]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.uniform1f(u.uL2Mode, mode); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.uniform1f(u.uL2Mode, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, envT.fbo);
+    L2.bakes++; L2.bakeMs = Math.round((perfNow() - t0) * 100) / 100;   // 提交耗时（GPU 异步，这里只是 CPU 侧）
   }
   function programsDone() {
     if (!kpc) return true;
@@ -354,7 +399,7 @@ export function createGlobalStage(o) {
    * 环境帧里台面带两次 texelFetch + mix 代替整段台面着色（集显中档约省 0.5 ms）。只在尺寸 / 缩放 / 换幕 / 填充开关变了时重建，不加循环。 */
   let platT0 = null, platT1 = null, platKey = '';
   function platCache(u, fill1) {
-    const key = envT.w + 'x' + envT.h + '|' + VW.ox + '|' + VW.oy + '|' + VW.kpx + '|' + actKey(S.act) + '|' + fill1;
+    const key = envT.w + 'x' + envT.h + '|' + VW.ox + '|' + VW.oy + '|' + VW.kpx + '|' + actKey(S.act) + '|' + fill1 + (look2On() ? '|v2|' + S.boss : '');
     if (key === platKey) return;
     platKey = key;
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, dummyTex);   // 画缓存时不能同时把它绑在采样器上（反馈回路）
@@ -373,12 +418,21 @@ export function createGlobalStage(o) {
   /* —— 每幕色板 → uniform / LUT（只在换幕时） —— */
   function applyAct() {
     const k = actKey(S.act);
-    if (rig && rig.key === k) return;
+    if (rig && rig.key === k) { if (P.env2 && P.env2.actK !== k) { envActUniforms(P.env2, k); envActUniforms(P.env2b, k); } return; }
     if (!tokens) tokens = readTokens();
     rig = actRig(k, tokens);
     if (vfxTokK !== k) { vfxTokK = k; vfx.setPalette(paletteFromTokens(readVfxTokens(), parseColor)); }
-    const u = P.env.u;
-    gl.useProgram(P.env.p);
+    envActUniforms(P.env, k);
+    if (P.env2) { envActUniforms(P.env2, k); envActUniforms(P.env2b, k); }
+    gl.bindTexture(gl.TEXTURE_3D, lutTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);   // mesh_rig 传图后会留着"预乘"，3D 纹理不许
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, makeLut(k, 32));
+    S.envDirty = true;
+  }
+  /** 环境程序（现状 / v2 各一个）的本幕 uniform。 */
+  function envActUniforms(E, k) {
+    const u = E.u;
+    gl.useProgram(E.p);
     for (const name in rig.env) if (u[name]) gl.uniform3fv(u[name], rig.env[name]);
     const pal = PALETTE.acts[k].pal;   // 窗里程序生成的星球：地点带、地点雾、地面、地面暗部
     gl.uniform3fv(u.cLoc, parseColor(pal.loc)); gl.uniform3fv(u.cLocFog, parseColor(pal.locFog));
@@ -396,10 +450,14 @@ export function createGlobalStage(o) {
     gl.uniform1f(u.uWinV0, FOLD.win.v0);
     gl.uniform4f(u.uPlat, pl.horizonY, pl.platform.farY, nearY, FOLD.faceH);
     gl.uniform4f(u.uPlat2, FOLD.farBow, FOLD.depth, FOLD.fogY, FOLD.handY);
-    gl.bindTexture(gl.TEXTURE_3D, lutTex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);   // mesh_rig 传图后会留着"预乘"，3D 纹理不许
-    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, makeLut(k, 32));
-    S.envDirty = true;
+    if (u.uL2Tex) gl.uniform1i(u.uL2Tex, 5);
+    if (u.uL2Mode) {                   // v2 烘焙程序：本幕的远中景 / 台面参数（stage_look2.js look2Params）
+      const L = L2.rig = look2Params(k);
+      for (const name in L.env) if (u[name]) gl.uniform3fv(u[name], L.env[name]);
+      gl.uniform4fv(u.uL2K, L.K); gl.uniform1f(u.uL2Act, L.act); gl.uniform1i(u.uL2Tex, 5); gl.uniform1f(u.uL2Mode, 0);
+      l2Key = '';
+    }
+    E.actK = k;
   }
 
   /* —— 帧 —— */
@@ -463,7 +521,8 @@ export function createGlobalStage(o) {
     let lx = FOLD.gate.x - fx, ly = FOLD.gate.y - cy; const ln = Math.hypot(lx, ly) || 1; lx /= ln; ly /= ln;
     gl.uniform2f(u.uRimDir, lx * 2.5 * kp, ly * 2.5 * kp);
     const pulse = tide.active ? tide.at(foldDist(fx, cy)) : 0;
-    gl.uniform1f(u.uRimK, (tide.active ? 0.34 + 0.8 * pulse : 0.45) * S.cur.post);
+    const near2 = look2On() && L2.rig ? 1 + L2.rig.rimNear * Math.exp(-Math.hypot(fx - FOLD.gate.x, (cy - FOLD.gate.y) / FOLD.squash) / 650) : 1;   // 精修：离隙口越近轮廓光越强
+    gl.uniform1f(u.uRimK, (tide.active ? 0.34 + 0.8 * pulse : 0.45) * S.cur.post * near2);
     const soul = L.downK || 0;
     gl.uniform1f(u.uSoul, soul);
     gl.uniform1f(u.uOutW, (1.4 + 1.8 * soul) * kp);
@@ -537,6 +596,7 @@ export function createGlobalStage(o) {
     const L = rig.light;
     gl.uniform3fv(u.uAmb, L.amb); gl.uniform3fv(u.uShadowN, L.shadowN); gl.uniform3fv(u.uRimCol, L.rim);
     gl.uniform3fv(u.uFogCol, L.fog); gl.uniform3fv(u.uOutCol, L.outCol); gl.uniform3fv(u.uBounce, L.bounce); gl.uniform3fv(u.uSoulCol, L.soul);
+    if (look2On() && L2.rig) { gl.uniform3fv(u.uRimCol, L2.rig.rim); gl.uniform3fv(u.uBounce, L2.rig.bounce); }   // 精修：轮廓光 = 隙口光色；台面反光更亮、带隙口光
     gl.uniform1f(u.uProtect, 1); gl.uniform1f(u.uSatKeep, 0.92);
     const kp = VW.kpx;
     for (let i = 0; i < 4; i++) {
@@ -597,7 +657,9 @@ export function createGlobalStage(o) {
 
   function renderEnv() {
     if (S.def.prog && !warp.on && renderPage()) return;
-    const E = P.env, u = E.u, c = S.cur;
+    const v2 = S.look === 'v2' && S.quality !== 'low' && S.def.platA > 0 && !!env2();   // 精修只在战斗场景（有平台的场景）
+    const E = v2 ? P.env2 : P.env, u = E.u, c = S.cur;
+    if (v2) applyAct();
     gl.bindFramebuffer(gl.FRAMEBUFFER, envT.fbo);
     gl.viewport(0, 0, envT.w, envT.h);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
@@ -624,6 +686,16 @@ export function createGlobalStage(o) {
     const fill1 = c.fill1 == null ? 1 : +c.fill1;
     if (u.uFill1) gl.uniform1f(u.uFill1, fill1);   // 战斗填充 ①（缺省开；setParams({ fill1: 0 }) = 原来的细金环线，对照 / 量代价）
     const useCache = !DBG.noPlatCache && platA > 0;
+    if (v2) {   // 精修：远中景 / 前景按"尺寸 + 幕 + 首领"烘一次、台面缓存带 v2 受光与材质——都用烘焙程序；帧里的程序只 texelFetch
+      const B = P.env2b, bu = B.u;
+      gl.useProgram(B.p);
+      gl.uniform2f(bu.uRes, envT.w, envT.h); gl.uniform3f(bu.uXf, VW.ox * sc, VW.oy * sc, VW.kpx * sc);
+      gl.uniform1f(bu.uFill1, fill1); gl.uniform1f(bu.uL2Boss, S.boss);
+      l2Bake(bu);
+      if (useCache) platCache(bu, fill1);
+      gl.useProgram(E.p);
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, l2B.tex); gl.activeTexture(gl.TEXTURE0);
+    }
     if (useCache) platCache(u, fill1);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, useCache ? platT0.tex : dummyTex);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, useCache ? platT1.tex : dummyTex);
@@ -936,6 +1008,7 @@ export function createGlobalStage(o) {
   const onRestored = () => {
     if (api.disposed) return;
     S.lost = false; sceneT = scratchT = envT = null; platT0 = platT1 = null; platKey = ''; mapTex = null; rig = null; R = null; pass.R = null; vfxGL = null; vfxTokK = '';
+    l2B = l2F = null; l2Key = ''; delete P.env2; delete P.env2b;   // 战场精修：程序 / 烘焙图随上下文重建（buildPrograms 里按 S.look 重编）
     wuiGL = null; wui.atlas.lost();
     buildPrograms(); waitPrograms();
   };
@@ -1076,6 +1149,14 @@ export function createGlobalStage(o) {
     get still() { return S.still; },
     get quality() { return S.quality; },
     get warping() { return warp.on; },
+    /** 战场精修：此刻生效的观感（'v1' 现状 / 'v2' 精修；要了 v2 但画质 low / 程序失败 / 不在战斗 → 'v1'）。 */
+    get look() { return look2On() ? 'v2' : 'v1'; },
+    /** 切战场观感（'v1' | 'v2'）：v2 程序第一次用时编译；返回请求的观感。 */
+    setLook(l) { l = l === 'v2' ? 'v2' : 'v1'; if (l === S.look) return l; S.look = l; if (l === 'v2' && S.ready) env2Build(); platKey = ''; l2Key = ''; S.envDirty = true; kick(); return l; },   // v2 程序在这里就开始（并行）编译
+    /** 战场标签（局内开战时 battle_bridge 给）：{ boss } = 首领 / 守关首领战（精修画虚洞门）。 */
+    setStageTag(t) { const b = t && t.boss ? 1 : 0; if (b === S.boss) return; S.boss = b; platKey = ''; l2Key = ''; S.envDirty = true; kick(); },
+    /** 精修量测：{ want, on, bakes, bakeMs, env2Bad, boss }。 */
+    lookStats() { return { want: S.look, on: look2On(), bakes: L2.bakes, bakeMs: L2.bakeMs, env2Bad, boss: S.boss, l2: l2B ? [l2B.w, l2B.h] : null, l2Key }; },
     setScene, setParams, registerScene,
     /** 量演员实际不透明轮廓（主页排版）：下一次画到它时回调 [x0, y0, x1, y1]（设备像素）或 null。 */
     measureActor(a, cb) { measureQ.set(a, cb); kick(); },
@@ -1143,7 +1224,7 @@ export function createGlobalStage(o) {
         scene: S.scene, act: S.act, ready: S.ready, still: S.still, quality: S.quality, env: S.q.env,
         canvas: [canvas.width, canvas.height], fps: Math.round(ST.fps * 10) / 10, cpuMs: Math.round(ST.cpuMs * 1000) / 1000,
         frames: ST.frames, envFrames: ST.envFrames, running: loop.running, fpsTarget: loop.running ? loop.fps : 0,
-        layers: layers.map((L) => L.id || '?'), platBuilds: ST.platBuilds || 0, envHeld: ST.envHeld || 0, lights: lights.count, warp: warp.on ? Math.round(warp.w * 100) / 100 : 1, autoMs: ST.autoMs,
+        layers: layers.map((L) => L.id || '?'), platBuilds: ST.platBuilds || 0, envHeld: ST.envHeld || 0, lights: lights.count, warp: warp.on ? Math.round(warp.w * 100) / 100 : 1, autoMs: ST.autoMs, rig: rig ? rig.key : null,
         loop: { frames: loop.counts.frames, rafs: loop.counts.rafs, timers: loop.counts.timers },
       };
     },
@@ -1159,7 +1240,7 @@ export function createGlobalStage(o) {
         for (const k in P) gl.deleteProgram(P[k].p);
         for (const t of [noiseTex, dummyTex, mapTex]) if (t) gl.deleteTexture(t);
         if (lutTex) gl.deleteTexture(lutTex);
-        dropTarget(gl, envT); dropTarget(gl, sceneT); dropTarget(gl, scratchT); dropTarget(gl, platT0); dropTarget(gl, platT1);
+        dropTarget(gl, envT); dropTarget(gl, sceneT); dropTarget(gl, scratchT); dropTarget(gl, platT0); dropTarget(gl, platT1); dropTarget(gl, l2B); dropTarget(gl, l2F);
         if (R) R.dispose();
         if (vfxGL) vfxGL.dispose();
         if (wuiGL) wuiGL.dispose();
@@ -1174,8 +1255,10 @@ export function createGlobalStage(o) {
   api.ok = true;
   try { attachFillLayers(api, { noiseTex: () => noiseTex }); } catch (e) { report(e); }
   attachVfxLayers();   // 战斗填充（① 在 FS_ENV；③ 粒子与 ② 只在 high 档，见 fill_layers.js）
+  try { attachLook2Layers(api, { on: look2On, want: () => S.look === 'v2', fgTex: () => (l2F && look2On() ? l2F.tex : null), shift: () => [VW.sx * VW.kpx, -VW.sy * VW.kpx] }); } catch (e) { report(e); }   // 战场精修 v2：前景边缘 + 远 / 近两层粒子（v1 时整层不画）
   attachWorldUI();     // 世界层 UI（血条 / 意图牌 / 伏星位 / 星痕 / 状态小标 / 跳字 / 刻环）
   S.quality = pickQuality();
+  try { if (/(?:^|[?&])stagelook=v2(?:&|$)/.test(String(win.location.search).slice(1))) S.look = 'v2'; } catch (e) { /* 缺省现状 */ }   // 战场精修小样开关
   try { if (win.matchMedia) S.reduced = false; } catch (e) { /* 不跟随系统减少动态（制作人 2026-11-20：用省电模式代替） */ }
   buildPrograms();
   fit();

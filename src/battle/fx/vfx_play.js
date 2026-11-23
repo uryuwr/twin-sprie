@@ -20,6 +20,7 @@ import { FOE, FAM, FAM_PAL, foeRecipe } from './vfx_enemy.js';
 import { ENEMIES } from '../../core/data/enemies.js';
 import { ITEMS } from '../../core/data/items.js';
 import { detSide } from '../director.js';
+import { LOOK3 } from './vfx_look3.js';   // 特效精修 v3（小样阶段）：vfx.look === 'v3' 时，表里的牌用精修版母题（配方、节拍、音效不变）
 
 const WHITE = [1, 1, 1];
 const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -96,6 +97,9 @@ export function createVfxPlayer(vfx, host) {
       markRow: MARK_ROW[o.markKey] != null ? MARK_ROW[o.markKey] : R.slash, markRow2: MARK_ROW[o.markKey2] != null ? MARK_ROW[o.markKey2] : null,
       mz: null, mz2: null, grip: null,
       budget: o.budget || null,
+      over: o.over || null, srcRef: o.src || null,   // v3：本牌的精修母题表（按母题名覆盖）；出手者的引用（现取枪口挂点用）
+      /** v3：不占本牌点光预算的点光（枪口照亮菲尔自己、爆点照亮地面）；舞台只有 4 盏，时长要短。 */
+      hostLight(x, y, c, k, r, dur, gy) { host.light({ x, y, gy: gy != null ? gy : y + 110, color: c, k, r, dur }); },
       n(base) {
         const b = C.budget;
         let n = Math.max(1, Math.round(base * C.tk));
@@ -127,7 +131,7 @@ export function createVfxPlayer(vfx, host) {
     if (!list || !list.length || vfx.muteAttacks) return;
     for (const it of list) {
       if (C.ord < it.min) continue;
-      const fn = MOTIFS[it.m];
+      const fn = (C.over && C.over[it.m]) || MOTIFS[it.m];
       if (!fn) { report(new Error('vfx 母题不存在：' + it.m)); continue; }
       try { fn(C, phaseArg ? Object.assign({}, it.a, phaseArg) : it.a); } catch (e) { report(e); }
     }
@@ -255,8 +259,9 @@ export function createVfxPlayer(vfx, host) {
       uid: ev.uid, id: ev.id, pid: ev.pid, rec, T, target: ev.target || null,
       budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights }, rnd: makeRng(hashStr(ev.id + '|' + (ev.uid || ''))),
       hitN: 0, aoeDone: false, rareDone: false, unc: false,
+      over: vfx.look === 'v3' ? LOOK3[ev.id] || null : null,
     };
-    const base = { T, theme: rec.theme, src: ev.pid, rnd: cur.rnd, budget: cur.budget };
+    const base = { T, theme: rec.theme, src: ev.pid, rnd: cur.rnd, budget: cur.budget, over: cur.over };
     if (ev.slot != null && def && def.type === 'trap') {
       const owner = ev.target || ev.pid, slot = pt(owner + '#t' + ev.slot, 'chest');
       run(ctx(Object.assign({}, base, { ref: owner, slot })), rec.cast);
@@ -266,6 +271,7 @@ export function createVfxPlayer(vfx, host) {
     const C = ctx(Object.assign({}, base, { ref: tgt || ev.pid }));
     if (!tgt) C.at = C.src;
     run(C, rec.cast);
+    if (cur.over && cur.over._cast && !vfx.muteAttacks) { try { cur.over._cast(C, {}); } catch (e) { report(e); } }   // v3：出牌那一刻的预兆（枪口蓄光）
     vfx.cue({ type: 'card', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key || null, theme: rec.theme, recipe: rec });
     // 非攻击牌的全体母题（热浪、燎原、星火相引…）在施放时放
     if (rec.aoe.length && def && def.type !== 'attack') { run(C, rec.aoe); cur.aoeDone = true; }
@@ -371,7 +377,7 @@ export function createVfxPlayer(vfx, host) {
     cur.hitN++;
     const shot = rec.travel.length > 0 || rec.launch.length > 0;
     const gun = rec.p.guns === 2 ? (cur.hitN + 1) % 2 : 0;
-    const base = { T, theme: rec.theme, src: cur.pid, ref: tgt, rnd: cur.rnd, budget: cur.budget, hit: (ev.hit | 0) - 1, hits: ev.hits | 0, lead: 0, gun };
+    const base = { T, theme: rec.theme, src: cur.pid, ref: tgt, rnd: cur.rnd, budget: cur.budget, hit: (ev.hit | 0) - 1, hits: ev.hits | 0, lead: 0, gun, over: cur.over };
     const C = ctx(base);
     // 弹道类：落点等子弹飞到（按枪口到目标的距离算飞行时长，0.07–0.16 秒）；近战 0
     const lead = shot ? flightOf(C.mz.x, C.mz.y, C.at.x, C.at.y) : 0;
@@ -625,10 +631,10 @@ export function createVfxPlayer(vfx, host) {
     const own = cur && (!ev.src || ev.src === cur.pid) ? cur : null;
     if (ev.key === 'burn') {
       vfx.ignite(ev.target);
-      const C = ctx({ T: own ? own.T : TIER.common, theme: 'fire', src: own ? own.pid : null, ref: ev.target, rnd: own ? own.rnd : makeRng(19), budget: own ? own.budget : null });
+      const C = ctx({ T: own ? own.T : TIER.common, theme: 'fire', src: own ? own.pid : null, ref: ev.target, rnd: own ? own.rnd : makeRng(19), budget: own ? own.budget : null, over: own ? own.over : null });
       C.at = pt(ev.target, 'chest') || C.at;
       const lead = own && (own.rec.travel.length || own.rec.launch.length) ? (own.lead != null ? own.lead : host.lead != null ? host.lead : 0.06) : 0;
-      if (!vfx.muteAttacks) later(lead, () => MOTIFS.ignite(C, {}));
+      if (!vfx.muteAttacks) later(lead, () => ((C.over && C.over.ignite) || MOTIFS.ignite)(C, {}));
       return;
     }
     if (ev.key === 'vuln' || ev.key === 'weak' || ev.key === 'weakNext' || ev.key === 'str') {

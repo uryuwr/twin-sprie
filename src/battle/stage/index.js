@@ -304,6 +304,14 @@ export function createStage(opts) {
    *  没有时返回 null，heroFor 退回按战斗状态里的角色名认（battleConfig 的 names 就是 CHARACTERS[chars].name，结果相同）。
    *  只在 mount 和 battleStart 时读一次（config() 会深拷贝，不放进每次 update）。 */
   let cfgChars = null;
+  /** 本幕（全局舞台色板 + 面板环境光）：读开战配置的 act（局内 = run.act，core_adapter.battleConfig 写、控制器 normalize 保留）交给演员层；
+   *  演员层在舞台还没切到战斗时记下，等 #ts-stage 亮出来按这一幕 setScene（不依赖地图跃迁）。battleStart 与「新的一场」各读一次。 */
+  let actBk = '';
+  function applyCfgAct() {
+    if (!cast || !cast.setAct) return;
+    const c = ctx && (typeof ctx.config === 'function' ? safeConfig() : ctx.config);
+    if (c && c.act) cast.setAct(+c.act);
+  }
   function readChars() {
     try {
       const c = ctx && (typeof ctx.config === 'function' ? ctx.config() : ctx.config);
@@ -656,6 +664,7 @@ export function createStage(opts) {
     if (!mounted || !vm || !vm.state || !vm.scene) return;
     const st = vm.state, sc = vm.scene;
     lastVm = vm;
+    { const bk = st.enc + '|' + st.seed; if (bk !== actBk) { actBk = bk; applyCfgAct(); } }   // 新的一场但 battleStart 没演（页面隐藏时读档接着打：开局演出被重放作废）：补一次本幕
     if (cast) {
       cast.sync(vm);                  // 演出速度 → 演员渲染器（值没变时渲染器自己跳过）
       // 按角色认人（局内选角可能把火枪少女排在 1P）：该用的演员变了就原地换，并整体重排一次
@@ -1243,7 +1252,7 @@ export function createStage(opts) {
     if (ev.type === EV.BATTLE_START) {
       dmgGen++; fxLeadMsg = null; comboBoss = null;   // 上一场还没落地的受击作废
       cfgChars = readChars(); resetMotion(); prevForm = null; reactInit = false;
-      if (cast && cast.setAct) { const c = ctx && (typeof ctx.config === 'function' ? safeConfig() : ctx.config); if (c && c.act) cast.setAct(+c.act); }
+      applyCfgAct(); actBk = '';   // actBk 清空：重打同一遭遇同一种子时 update 也再核一次（值没变时 setAct 不置脏）
       if (gs) { gs.lights.clear(); if (gs.scene === 'battle') gs.setParams({ dim: 0 }); }
       return;
     }   // 重开：停掉上一场残留的前冲 / 闪光（不写值）

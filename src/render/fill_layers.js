@@ -219,7 +219,7 @@ export function attachFillLayers(gs, o) {
       prewarm(gl) { ensure(gl); },   // 舞台着色器就绪时先编（第一场战斗首帧不再同步编译三个填充程序）
       update(dt) { if (!gs.still) t += dt; },
       draw(pass) {
-        const gl = pass.gl; if (!gl || gs.params.fill3 === 0) return;
+        const gl = pass.gl; if (!gl || gs.params.fill3 === 0 || gs.look === 'v2') return;   // 战场精修 v2 有自己的粒子（stage_look2.js）
         const q = ensure(gl).part; palette(gl);
         const n = fillParticlesInto(t, +actKey(gs.params.act), cols, P, C);   // 写进预分配的 P / C，帧里零分配
         const X = xf(pass);
@@ -234,12 +234,12 @@ export function attachFillLayers(gs, o) {
     },
     {
       id: 'fill2-under', scenes: ['battle'], order: 'under',
-      draw(pass) { if (!high() || !pass.gl) return; ensure(pass.gl); palette(pass.gl); fullPass(pass, prog.under, [[20, 180, 230, 260], [1390, 130, 210, 240], [790, 80, 150, 110]]); },
+      draw(pass) { if (!high() || !pass.gl || gs.look === 'v2') return; ensure(pass.gl); palette(pass.gl); fullPass(pass, prog.under, [[20, 180, 230, 260], [1390, 130, 210, 240], [790, 80, 150, 110]]); },
       restored: lostProg,
     },
     {
       id: 'fill2-over', scenes: ['battle'], order: 'over',
-      draw(pass) { if (!high() || !pass.gl) return; ensure(pass.gl); palette(pass.gl); fullPass(pass, prog.over, [[0, 540, 420, 360], [1180, 540, 420, 360]]); },
+      draw(pass) { if (!high() || !pass.gl || gs.look === 'v2') return; ensure(pass.gl); palette(pass.gl); fullPass(pass, prog.over, [[0, 540, 420, 360], [1180, 540, 420, 360]]); },
       restored: lostProg,
     },
   ];

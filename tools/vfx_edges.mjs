@@ -26,12 +26,16 @@ export { TIER } from './src/battle/fx/vfx_recipes.js';
 export { MOTIFS } from './src/battle/fx/vfx_motifs.js';
 export { ENEMY_FX } from './src/battle/fx/vfx_enemy.js';
 export { ENEMIES } from './src/core/data/enemies.js';
+export * as SH3 from './src/render/fx2/shaders3.js';
+export { LOOK3 } from './src/battle/fx/vfx_look3.js';
 `;
+const V3 = process.env.LOOK === 'v3';   // 特效精修 v3（小样阶段）：LOOK=v3 只查 LOOK3 的精修母题 + 常驻附着，用 v3 着色程序画
 const res = await build({ stdin: { contents: entry, resolveDir: ROOT, loader: 'js', sourcefile: 'edges_entry.js' }, bundle: true, format: 'iife', globalName: 'TSVFX', write: false, target: 'es2020', logLevel: 'warning' });
 const lib = res.outputFiles[0].text;
 
 const page = String.raw`
 (function () {
+  var V3 = !!window.__V3;
   var L = window.TSVFX, SH = L.SH, out = { motifs: {}, fails: [], checked: 0, strips: 0, atlas: null };
   var POS = { p1: [430, 600], p2: [215, 492], e1: [1072, 606], e2: [1410, 606] };
   function anchor(ref, part, o) {
@@ -63,7 +67,20 @@ const page = String.raw`
     try { fn(); } catch (e) { out.fails.push({ motif: tag, err: String(e && e.message || e) }); return; }
     for (var s = 0; s < 60; s++) { vfx.step(1 / 30, 1 / 30); if (s % 3 === 0) collect(tag); }
   }
-  Object.keys(L.MOTIFS).forEach(function (m) {
+  if (V3) {
+    vfx.look = 'v3';
+    Object.keys(L.LOOK3).forEach(function (card) {
+      Object.keys(L.LOOK3[card]).forEach(function (m) {
+        TIERS.forEach(function (t) {
+          runFor('v3:' + card + '.' + m, function () {
+            var C = player._ctx({ T: L.TIER[t], theme: 'fire', src: 'p2', ref: 'e1', rnd: L.makeRng(L.hashStr(card + m + t)), lead: 0.1, over: L.LOOK3[card] });
+            L.LOOK3[card][m](C, { n: 3 });
+          });
+        });
+      });
+    });
+  }
+  (V3 ? [] : Object.keys(L.MOTIFS)).forEach(function (m) {
     TIERS.forEach(function (t) {
       runFor(m, function () {
         var C = player._ctx({ T: L.TIER[t], theme: /flame|fire|muzzle|tracer|ignite|rose|petal|heart|blast|spray|heat|consume|spread|barrage|gun|ember|casing|cylinder|counter|orbitShell|flare/i.test(m) ? 'fire' : 'star', src: 'p2', ref: 'e1', rnd: L.makeRng(L.hashStr(m + t)),
@@ -77,7 +94,7 @@ const page = String.raw`
   var fkey = null, fint = null;
   var hostE = Object.assign({}, host, { unitKey: function () { return fkey; }, intentOf: function () { return fint; } });
   var pe = L.createVfxPlayer(vfx, hostE);
-  Object.keys(L.ENEMY_FX).forEach(function (k) {
+  (V3 ? [] : Object.keys(L.ENEMY_FX)).forEach(function (k) {
     var def = L.ENEMIES[k]; if (!def || !def.moves) return;
     Object.keys(def.moves).forEach(function (mv) {
       var m = def.moves[mv], tag = 'foe:' + k + '.' + mv;
@@ -106,7 +123,7 @@ const page = String.raw`
   var atlasData = vfx.atlasData();
   out.atlas = L.edgeCheck(atlasData).filter(function (r) { return !r.ok; });
   var TA = tex(L.ATLAS, L.ATLAS, atlasData, false), TN = tex(L.NOISE, L.NOISE, vfx.noiseData(), true), TR = tex(L.RAMP_W, L.RAMP_ROWS, vfx.rampData(), false);
-  var SP = prog(SH.SP_VS, SH.SP_FS), ST = prog(SH.ST_VS, SH.ST_FS);
+  var SP = prog(SH.SP_VS, V3 ? L.SH3.SP3_FS : SH.SP_FS), ST = prog(SH.ST_VS, V3 ? L.SH3.ST3_FS : SH.ST_FS);
   var MASK = prog(SH.ST_VS, '#version 300 es\nprecision highp float; out vec4 o; void main(){ o = vec4(1.0); }');
   // 调试：超标像素处的 u / |v| / 内半宽 / 条带长度（最后画的那条），定位是哪种情况漏出来
   var DBG = prog(SH.ST_VS, '#version 300 es\nprecision highp float; in vec2 vUV; in float vHw; flat in vec4 vE; out vec4 o; void main(){ o = vec4(vUV.x, abs(vUV.y), min(vHw/64.0, 1.0), min(vE.z/1024.0, 1.0)); }');
@@ -191,7 +208,7 @@ const page = String.raw`
   window.__edges = out;
 })();
 `;
-const html = `<!doctype html><meta charset="utf-8"><body><script>${lib.replace(/<\/script/gi, '<\\/script')}</script><script>${page}</script>`;
+const html = `<!doctype html><meta charset="utf-8"><body><script>window.__V3 = ${V3};</script><script>${lib.replace(/<\/script/gi, '<\\/script')}</script><script>${page}</script>`;
 const file = path.join(OUT, 'edges.html');
 fs.writeFileSync(file, html);
 
@@ -206,9 +223,9 @@ const r = await pg.evaluate(() => window.__edges || null);
 await browser.close();
 if (!r) { console.log('FAIL 页面没跑完', errs.join(' | ')); process.exit(1); }
 if (r.dump) { fs.writeFileSync(path.join(ROOT, 'work', 'shots', 'edges_dump.png'), Buffer.from(r.dump.png.split(',')[1], 'base64')); delete r.dump.png; }
-fs.writeFileSync(path.join(OUT, 'edges.json'), JSON.stringify(r, null, 1));
+fs.writeFileSync(path.join(OUT, V3 ? 'edges_v3.json' : 'edges.json'), JSON.stringify(r, null, 1));
 const bad = Object.entries(r.motifs).filter(([, m]) => m.maxEdge > 0 || m.stripEdge > 2).map(([k, m]) => `${k}(精灵 ${m.maxEdge} / 条带 ${m.stripEdge})`);
-console.log(`矩形边自检 v2：${Object.keys(r.motifs).length} 个母题 + 常驻附着；精灵单独渲染 ${r.checked} 个、条带 ${r.strips} 组；图集不合格格 ${r.atlas.length}`);
+console.log(`矩形边自检 ${V3 ? 'v3（精修母题，LOOK=v3）' : 'v2'}：${Object.keys(r.motifs).length} 个母题 + 常驻附着；精灵单独渲染 ${r.checked} 个、条带 ${r.strips} 组；图集不合格格 ${r.atlas.length}`);
 console.log(bad.length ? 'FAIL 边上有像素：' + bad.join(' ') : 'PASS 全部精灵四边 α = 0、条带轮廓 α ≤ 2/255');
 if (r.atlas.length) console.log('FAIL 图集格边：' + JSON.stringify(r.atlas));
 const errFails = r.fails.filter((f) => f.err);

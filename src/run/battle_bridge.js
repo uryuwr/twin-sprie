@@ -172,6 +172,7 @@ export function createBattleBridge(ctrl) {
       bar.hidden = false;
       barHTML = '';
       dom.stage.classList.add('ts-runmode');
+      { const gs = getGlobalStage(); if (gs && gs.setStageTag) gs.setStageTag({ boss: step.kind === 'boss' || step.kind === 'guard' }); }   // 战场精修 v2：首领战画虫洞门（缺省 v1 不读）
       warpIn(cfg, from);
       dom.stage.style.visibility = '';
       ctrl.setActive(true);

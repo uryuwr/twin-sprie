@@ -622,7 +622,10 @@ export function createController(opts) {
       return o;
     }
     const out = { seed, enc, decks, run: true };
-    for (const k of ['hp', 'names', 'relics', 'firstHand', 'chars', 'maxHp', 'subs', 'rules', 'echo', 'items']) if (c[k] != null) out[k] = cloneJ(c[k]);   // items：v1.8 星露瓶位（core_adapter.battleConfig；局内 UI 岗 2026-11-22 补：原白名单漏了，星露进不了战斗）   // echo：终幕·织机守卫回响的首领（core.battleConfig 的 o.echo）   // subs：敌人亚种（core_adapter.battleConfig 掷出）；rules：进阶的规则覆盖（core_adapter.battleConfig ← src/run/ascension.js，局外成长岗 2026-11-21）
+    // act：本局第几幕（core 不读；stage 在 battleStart 读它切全局舞台色板与面板环境光）。原白名单漏了它：不经地图跃迁进第二幕到终幕
+    //   （读档回到战斗、局域网客户端加入 / 重连、quickBattle）背景停在第一幕，面板环境光所有局内战斗都停在第一幕（战斗视觉岗 2026-11-23，坑 SV2 / AP1）。
+    //   局域网主机的战斗通道存的就是这份配置，重连补发的 bstart 也靠它带上幕号。
+    for (const k of ['hp', 'names', 'relics', 'firstHand', 'chars', 'maxHp', 'subs', 'rules', 'echo', 'items', 'act']) if (c[k] != null) out[k] = cloneJ(c[k]);   // items：v1.8 星露瓶位（core_adapter.battleConfig；局内 UI 岗 2026-11-22 补：原白名单漏了，星露进不了战斗）   // echo：终幕·织机守卫回响的首领（core.battleConfig 的 o.echo）   // subs：敌人亚种（core_adapter.battleConfig 掷出）；rules：进阶的规则覆盖（core_adapter.battleConfig ← src/run/ascension.js，局外成长岗 2026-11-21）
     return out;
   }
 

@@ -314,7 +314,7 @@ export function createCast(o) {
     if (!(n >= 1)) return;
     act = n;
     if (doc && doc.documentElement) writeAmb(doc.documentElement, n);   // 面板吃本幕环境光（UI 动效统一 §2.4）
-    if (gs && !gs.disposed && gs.scene === 'battle') gs.setParams({ act: n });
+    if (gs && !gs.disposed && gs.scene === 'battle' && gs.params.act !== String(n)) gs.setParams({ act: n });   // 跃迁已按这一幕切好就不再置脏（不让环境重画一遍）
   }
   if (own && win && typeof win.MutationObserver === 'function' && o.stageEl) {
     mo = new win.MutationObserver(syncVisible);

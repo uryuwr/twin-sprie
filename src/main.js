@@ -204,10 +204,11 @@ try {
       screen: () => A.screenName(),
       /** 测试用：不经点击直接开一局（chars = {p1, p2} 角色键），停在开局物资。 */
       newRun: (chars, seed) => { A.startRun(flow.newRun(seed || 1, chars || { p1: 'lutia', p2: 'gunner' }, 'single')); return A.screenName(); },
-      /** 测试用（开发 / 构建产物都可用）：开一局并直接进一场战斗（enc = core 遭遇 id，kind = fight / elite / boss）。 */
+      /** 测试用（开发 / 构建产物都可用）：开一局并直接进一场战斗（enc = core 遭遇 id，o.kind = fight / elite / boss，o.act = 第几幕 1–4）。 */
       quickBattle: (enc, o) => {
         o = o || {};
         const run = flow.newRun(o.seed || 1, o.chars || { p1: 'lutia', p2: 'gunner' }, 'single');
+        if (o.act >= 1 && o.act <= 4) run.act = o.act | 0;   // 第几幕（色板 / 红线 / 遗物池按幕）：缺省第一幕
         run.steps = []; run.step = { t: 'battle', kind: o.kind || 'fight', enc: enc || 'E1', tag: '' };
         A.startRun(run);
         return A.screenName();

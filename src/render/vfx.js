@@ -13,8 +13,9 @@
 import { CELL_OF, SHAPES, ATLAS, NOISE, RAMP_W, RAMP_ROWS, buildNoise, buildRamps, makeAtlasJob, cellTable } from './fx2/atlas.js';
 import { SP_FL, ST_FL, DS_FL, STRIP_PAD, F, ANALYTIC, SP_VS, SP_FS, ST_VS, ST_FS, DS_VS, DS_FS } from './fx2/shaders.js';
 import { R, rowsFromPalette } from './fx2/palette.js';
+import { F3, EMIT_MASK, ANALYTIC3, SP3_FS, ST3_FS, BL_VS, BLUR_FS, COMP_FS } from './fx2/shaders3.js';   // 特效精修 v3（小样阶段）：只在 look === 'v3' 时用
 
-export { F, R, SHAPES, CELL_OF, ANALYTIC };
+export { F, R, SHAPES, CELL_OF, ANALYTIC, F3, ANALYTIC3 };
 
 /* ───────── v1 兼容：基本形种类（boss_fx.js 等旧调用方用；新母题不用） ───────── */
 export const K = Object.freeze({ DOT: 0, SPARK: 1, STAR: 2, RING: 3, FLAME: 4, PETAL: 5, CASING: 6, FLASH: 7, BEAM: 8, ARC: 9, HEX: 10, SIGIL: 11, FLARE: 12, SHARD: 13 });
@@ -55,7 +56,7 @@ export function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.lengt
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const packRGB = (c) => (c ? Math.round(clamp01(c[0]) * 255) * 65536 + Math.round(clamp01(c[1]) * 255) * 256 + Math.round(clamp01(c[2]) * 255) : 16777215);
-const cellName = (c) => SHAPES[c] || (c === ANALYTIC.dot ? 'dot' : c === ANALYTIC.ring ? 'ring' : 'capsule');
+const cellName = (c) => SHAPES[c] || (c === ANALYTIC.dot ? 'dot' : c === ANALYTIC.ring ? 'ring' : c === ANALYTIC3.glow ? 'glow' : c === ANALYTIC3.flame ? 'flame' : 'capsule');
 
 /**
  * 建一个特效引擎（纯 CPU 部分；GL 见 createVfxGL）。
@@ -78,6 +79,8 @@ export function createVfx(o) {
 
   const T = { t: 0, slowK: 1, slowLeft: 0, freezeLeft: 0, statusT: 0 };
   let timeK = 1, forceTier = null, reduceFlash = false;
+  let look = o.look === 'v3' ? 'v3' : 'v2';   // 观感开关（特效精修小样）：缺省 v2 = 现状；v3 = 精修版母题 + 着色 + 特效自发光泛光
+  const bloom3 = { k1: 0.34, k2: 0.4, dark: 1.0, on: true };   // v3 泛光合成量（窄 / 宽 / 垫暗），小样调参用
 
   const SCR = { flash: null, streak: null, zoom: null, dim: null, bloom: null };
   const screenOut = { fx: 0.5, fy: 0.5, fr: 0.3, fk: 0, fc: [1, 1, 1], sx: 0.5, sy: 0.5, sk: 0, sc: [1, 1, 1], zx: 0.5, zy: 0.5, zk: 1, dim: 0, bloom: 0, active: false };
@@ -110,7 +113,7 @@ export function createVfx(o) {
       for (let i = 0; i < CAP_MAX; i++) if (!POOL[i].alive) { e = POOL[i]; break; }
       if (!e) return -1;
     }
-    const cell = typeof p.cell === 'number' ? p.cell : ANALYTIC[p.cell] != null ? ANALYTIC[p.cell] : CELL_OF[p.cell] != null ? CELL_OF[p.cell] : ANALYTIC.dot;
+    const cell = typeof p.cell === 'number' ? p.cell : ANALYTIC[p.cell] != null ? ANALYTIC[p.cell] : CELL_OF[p.cell] != null ? CELL_OF[p.cell] : ANALYTIC3[p.cell] != null ? ANALYTIC3[p.cell] : ANALYTIC.dot;
     e.alive = true; e.g = g; GLIVE[g]++;
     e.cell = cell; e.born = T.t; e.delay = p.delay > 0 ? p.delay : 0; e.life = p.life > 0 ? p.life : 0.3;
     e.x = p.x || 0; e.y = p.y || 0; e.vx = p.vx || 0; e.vy = p.vy || 0; e.gx = p.gx || 0; e.gy = p.gy || 0; e.k = p.k || 0;
@@ -368,8 +371,8 @@ export function createVfx(o) {
 
   /* ───────── 打包 ───────── */
   const SP = new Float32Array(SP_MAX * SP_FL), ST = new Float32Array(ST_VMAX * ST_FL), DS = new Float32Array(DS_MAX * DS_FL);
-  const pk = { sp: SP, st: ST, ds: DS, under: 0, over: 0, nUnder: 0, nLow: 0, nHigh: 0, nStripU: 0, nStrip: 0, nDist: 0, nImpact: 0 };
-  let w = 0, tagMask = 0xffff;
+  const pk = { sp: SP, st: ST, ds: DS, under: 0, over: 0, nUnder: 0, nLow: 0, nHigh: 0, nStripU: 0, nStrip: 0, nDist: 0, nImpact: 0, nEmit: 0 };
+  let w = 0, tagMask = 0xffff, em = 0;   // em = 本帧带自发光标志的实例 / 条带数（v3 泛光只在 > 0 的帧跑）
   const J = { x: 0, y: 0, sx: 0, sy: 0, rot: 0, cell: 0, row: 0, row2: 0, flags: 0, r: 1, g: 1, b: 1, a: 1, ero: 0, edge: 0, outline: 0, core: 0, heatOff: 0, heatK: 1, noiseK: 0.2, add: 0, t: 0, seed: 0, nScale: 1, nScroll: 0, warp: 0, ringTh: 1, c2: 16777215, lit: 0 };
   function pushJ() {
     if (w >= SP_MAX) return;
@@ -382,6 +385,7 @@ export function createVfx(o) {
     SP[o + 20] = J.t; SP[o + 21] = J.seed; SP[o + 22] = J.nScale; SP[o + 23] = J.nScroll;
     SP[o + 24] = J.warp; SP[o + 25] = J.ringTh; SP[o + 26] = J.c2; SP[o + 27] = J.lit;
     w++;
+    if (J.flags & EMIT_MASK) em++;
   }
   function resetJ() { J.r = J.g = J.b = 1; J.ero = 0; J.edge = 0; J.heatOff = 0; J.heatK = 1; J.noiseK = 0.15; J.add = 0; J.nScale = 1; J.nScroll = 0; J.warp = 0; J.ringTh = 1; J.c2 = 16777215; J.lit = 0; }
   const PP = { x: 0, y: 0 };
@@ -449,6 +453,7 @@ export function createVfx(o) {
     let len = 0, wmax = 0; CL[0] = 0; for (let i = 1; i < m; i++) { len += Math.hypot(PX[i] - PX[i - 1], PY[i] - PY[i - 1]); CL[i] = len; }
     for (let i = 0; i < m; i++) if (PW[i] > wmax) wmax = PW[i];
     if (len < 1) return;
+    if (s.flags & EMIT_MASK) em++;
     // 条带刚长出来（长度不到最大宽度的 3 倍）时按长度收窄：否则几个挤在一起的点、法线乱转，几何折成"蝴蝶结"，第一两帧冒出一团（vfx_edges 查出来的截断边）
     const wk = wmax > 0 ? Math.min(1, len / (3 * wmax)) : 1;
     if (wk < 1) for (let i = 0; i < m; i++) PW[i] *= wk;
@@ -640,7 +645,7 @@ export function createVfx(o) {
   }
 
   function pack() {
-    w = 0;
+    w = 0; em = 0;
     const bounds = [0, 0, 0];
     for (let L = 0; L < 3; L++) {
       for (let i = 0; i < act.length; i++) {
@@ -681,7 +686,7 @@ export function createVfx(o) {
       DS[o + 8] = 0; DS[o + 9] = 0; DS[o + 10] = 0; DS[o + 11] = d.sy;
       nd++;
     }
-    pk.nDist = nd; pk.nImpact = 0;
+    pk.nDist = nd; pk.nImpact = 0; pk.nEmit = em;
     if (impOn) {
       const age = T.t - impact.born - impact.delay;
       if (age >= 0) {
@@ -741,7 +746,11 @@ export function createVfx(o) {
     get quality() { return qName; }, get q() { return Q; },
     /** 精灵实例数组（stride 个 float / 实例）；pack() 之后有效。 */
     get inst() { return SP; }, get stride() { return SP_FL; },
-    get counts() { return { live: act.length, emitters: emitters.length, under: pk.nUnder, over: pk.nLow + pk.nHigh, units: units.size, strips: strips.length, stripVerts: pk.nStripU + pk.nStrip, dists: pk.nDist, impact: pk.nImpact }; },
+    get counts() { return { live: act.length, emitters: emitters.length, under: pk.nUnder, over: pk.nLow + pk.nHigh, units: units.size, strips: strips.length, stripVerts: pk.nStripU + pk.nStrip, dists: pk.nDist, impact: pk.nImpact, emit: pk.nEmit | 0 }; },
+    /** 观感开关（特效精修小样，2026-11-23）：'v2' 现状（缺省）| 'v3' 精修。只影响之后放出的母题与绘制用的着色程序。 */
+    get look() { return look; }, set look(v) { look = v === 'v3' ? 'v3' : 'v2'; },
+    /** v3 泛光合成量（调参 / 量测：on = false 关掉泛光遍）。 */
+    bloom3,
     get screenFx() { return screenOut; },
     setTimeScale(k) { timeK = k > 0 ? k : 1; }, get timeK() { return timeK; },
     get forceTier() { return forceTier; }, set forceTier(v) { forceTier = v || null; },
@@ -890,6 +899,64 @@ export function createVfxGL(gl, vfx) {
     return { vao, buf };
   };
   const spV = mkVao(7, SP_FL, 1, SP_MAX), stV = mkVao(5, ST_FL, 0, ST_VMAX), dsV = mkVao(3, DS_FL, 1, DS_MAX);
+  /* —— v3（特效精修小样）：精灵 / 条带的超集程序 + 泛光三件，第一次用到才编译；look === 'v2' 时一行都不走（SPg / STg 原样） —— */
+  let G3 = null, emitMode = 0;
+  function use3() {
+    if (vfx.look !== 'v3') return null;
+    if (G3 === false) return null;
+    if (!G3) {
+      try {
+        const sp = compile(gl, SP_VS, SP3_FS, 'sprite3'), st = compile(gl, ST_VS, ST3_FS, 'strip3'), blur = compile(gl, BL_VS, BLUR_FS, 'blur3'), comp = compile(gl, BL_VS, COMP_FS, 'comp3');
+        gl.useProgram(sp.p); gl.uniform4fv(sp.u.uCell, cellTable()); gl.useProgram(null);
+        G3 = { sp, st, blur, comp, vao: gl.createVertexArray(), B: null };
+      } catch (e) { G3 = false; if (typeof console !== 'undefined') console.error(e); return null; }
+    }
+    return G3;
+  }
+  function mkT(w, h) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return { tex: t, fbo: f };
+  }
+  function dropB(B) { if (B) for (const k of ['a', 'b', 'c', 'd']) { gl.deleteTexture(B[k].tex); gl.deleteFramebuffer(B[k].fbo); } }
+  /** v3 泛光：只把带自发光标志的特效画进 1/4 分辨率缓冲 → 窄高斯（1/4）+ 宽高斯（1/8，两轮）→ 叠回当前场景（先按发光强度垫暗、再加）。
+   *  只在本帧有自发光实例时调用；不读场景、不动场景 alpha。返回后帧缓冲 / 视口 / 混合恢复成 draw() 里的状态。 */
+  function bloom(P, xf, res, amb) {
+    const g = G3, fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), vp = gl.getParameter(gl.VIEWPORT);
+    const w = Math.max(16, res[0] >> 2), h = Math.max(16, res[1] >> 2), w2 = Math.max(8, w >> 1), h2 = Math.max(8, h >> 1);
+    if (!g.B || g.B.w !== w || g.B.h !== h) { dropB(g.B); g.B = { w, h, a: mkT(w, h), b: mkT(w, h), c: mkT(w2, h2), d: mkT(w2, h2) }; }
+    const B = g.B, s = w / res[0], x4 = [xf[0] * s, xf[1] * s, xf[2] * s], r4 = [res[0] * s, res[1] * s];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, B.a.fbo); gl.viewport(0, 0, w, h);
+    gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    emitMode = 1;
+    drawSprites(0, P.nUnder + P.nLow + P.nHigh, x4, r4, amb);
+    drawStrips(0, P.nStripU + P.nStrip, x4, r4, amb);
+    emitMode = 0;
+    gl.disable(gl.BLEND); gl.bindVertexArray(g.vao);
+    gl.useProgram(g.blur.p); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(g.blur.u.uSrc, 0);
+    const pass = (src, dst, dw, dh, dx, dy) => { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.viewport(0, 0, dw, dh); gl.bindTexture(gl.TEXTURE_2D, src.tex); gl.uniform2f(g.blur.u.uDir, dx, dy); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+    pass(B.a, B.b, w, h, 1 / w, 0); pass(B.b, B.a, w, h, 0, 1 / h);
+    pass(B.a, B.c, w2, h2, 1 / w2, 0); pass(B.c, B.d, w2, h2, 0, 1 / h2);
+    pass(B.d, B.c, w2, h2, 2 / w2, 0); pass(B.c, B.d, w2, h2, 0, 2 / h2);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(vp[0], vp[1], vp[2], vp[3]);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.useProgram(g.comp.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, B.a.tex); gl.uniform1i(g.comp.u.uB1, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, B.d.tex); gl.uniform1i(g.comp.u.uB2, 1);
+    const bk = vfx.bloom3;
+    gl.uniform3f(g.comp.u.uK, bk.k1, bk.k2, bk.dark);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   let copy = null, packed = null, frameKey = -1;
   function ensureCopy(w, h) {
     if (copy && copy.w === w && copy.h === h) return copy;
@@ -931,7 +998,9 @@ export function createVfxGL(gl, vfx) {
   }
   function drawSprites(first, n, xf, res, amb) {
     if (!n) return;
-    gl.useProgram(SPg.p); uni(SPg, xf, res, amb); bindTex(SPg);
+    const g3 = use3(), PG = g3 ? g3.sp : SPg;
+    gl.useProgram(PG.p); uni(PG, xf, res, amb); bindTex(PG);
+    if (g3) gl.uniform1f(PG.u.uEmit, emitMode);
     gl.bindVertexArray(spV.vao); gl.bindBuffer(gl.ARRAY_BUFFER, spV.buf);
     if (first > 0) for (let i = 0; i < 7; i++) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, SP_FL * 4, first * SP_FL * 4 + i * 16);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
@@ -939,7 +1008,9 @@ export function createVfxGL(gl, vfx) {
   }
   function drawStrips(first, n, xf, res, amb) {
     if (!n) return;
-    gl.useProgram(STg.p); uni(STg, xf, res, amb); bindTex(STg);
+    const g3 = use3(), PG = g3 ? g3.st : STg;
+    gl.useProgram(PG.p); uni(PG, xf, res, amb); bindTex(PG);
+    if (g3) gl.uniform1f(PG.u.uEmit, emitMode);
     gl.bindVertexArray(stV.vao);
     gl.drawArrays(gl.TRIANGLES, first, n);
   }
@@ -1014,7 +1085,8 @@ export function createVfxGL(gl, vfx) {
       if (!packed) return 0;
       amb = amb || WHITE;
       const P = packed;
-      const nAll = range === 'under' ? P.nUnder + P.nStripU : P.nLow + P.nHigh + P.nStrip + P.nDist + P.nImpact;
+      const g3 = P.nEmit > 0 && vfx.bloom3.on && vfx.q.dist ? use3() : null;   // v3：本帧有自发光实例才跑泛光（待机 / v2 / 低画质不跑）
+      const nAll = range === 'under' ? P.nUnder + P.nStripU : P.nLow + P.nHigh + P.nStrip + P.nDist + P.nImpact + (g3 ? 1 : 0);
       if (!nAll) return 0;
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);   // 不写 alpha（alpha 只记演员覆盖）
       lastXf[0] = xf[0]; lastXf[1] = xf[1]; lastXf[2] = xf[2]; lastRes[0] = res[0]; lastRes[1] = res[1]; lastAmb = amb;
@@ -1024,6 +1096,7 @@ export function createVfxGL(gl, vfx) {
         drawSprites(P.nUnder, P.nLow, xf, res, amb);
         drawStrips(P.nStripU, P.nStrip, xf, res, amb);
         drawSprites(P.nUnder + P.nLow, P.nHigh, xf, res, amb);
+        if (g3) bloom(P, xf, res, amb);
         if (P.nImpact) { gl.disable(gl.BLEND); grab(res); gl.enable(gl.BLEND); drawScene(P.nDist, P.nImpact, xf, res); }
       }
       gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -1035,6 +1108,7 @@ export function createVfxGL(gl, vfx) {
     dispose() {
       try {
         for (const P of [SPg, STg, DSg]) gl.deleteProgram(P.p);
+        if (G3) { for (const k of ['sp', 'st', 'blur', 'comp']) gl.deleteProgram(G3[k].p); gl.deleteVertexArray(G3.vao); dropB(G3.B); }
         for (const t of [T.atlas, T.noise, T.ramp]) gl.deleteTexture(t);
         for (const v of [spV, stV, dsV]) { gl.deleteBuffer(v.buf); gl.deleteVertexArray(v.vao); }
         if (copy) { gl.deleteTexture(copy.tex); gl.deleteFramebuffer(copy.fbo); }
