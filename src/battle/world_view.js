@@ -8,7 +8,7 @@
  * 本文件只在浏览器里起作用；node 单测里 worldOf() 为 null，模块照常走 DOM 版。
  */
 import { inner, ICONS } from '../ui/icons.js';
-import { ICON_PATHS } from './hud/icons.js';
+import { ICON_PATHS, ICON_OL } from './hud/icons.js';
 import { TRAP_GLYPH } from './stage/shapes.js';
 import { partsFromSvg, partsFromHud } from '../render/glyph_atlas.js';
 import { MO } from './shared.js';
@@ -26,12 +26,14 @@ export const ICON_COL = Object.freeze({
   buff: '--buff', str: '--buff', ready: '--buff', debuff: '--debuff', weak: '--debuff', weakNext: '--debuff', vuln: '--debuff', clog: '--debuff',
   special: '--gold-bright', mark: '--gold-bright', energy: '--energy', none: '--text-on-indigo-dim', unknown: '--text-on-indigo-dim',
   burn: '--danger', fixedAim: '--danger', taunt: '--buff', thorns: '--buff', ammo: '--gold-bright', transfer: '--gold-bright',
-  frostWound: '--ice-mid', frozen: '--ice-mid', iceCrack: '--buff', armor: '--block', edge: '--gold-bright',
+  frostWound: '--ice-light', frozen: '--ice-light', armor: '--ice-light', iceCrack: '--buff', edge: '--gold-bright',   // 凛的冰系：亮线（--ice-light）+ 深描边（ICON_OL：--ice-deep）
   suppressed: '--gold-bright', ward: '--block', dazed: '--debuff', rage: '--danger', intercept: '--buff', constHalf: '--gold-bright', constBoard: '--gold-bright', bothHit: '--danger',
   balance: '--buff', lonely: '--buff', high: '--buff', highWind: '--buff', grounded: '--gold-bright', featherFall: '--gold-bright',
   sporePod: '--debuff', sporeOcc: '--debuff',
   soul: '--text-on-indigo-dim', lock: '--text-on-indigo-dim', reveal: '--text-on-indigo-dim', hand: '--text-on-indigo-dim', draw: '--text-on-indigo-dim', discard: '--text-on-indigo-dim', exhaust: '--text-on-indigo-dim',
 });
+/** 带深色硬描边的图标键 → 描边色令牌（= hud.css 的 --hud-ic-ol 表；世界层用 glyph_atlas 的 ico 风格画）。 */
+export { ICON_OL };
 /** 意图主类 → v2 图标键。 */
 const INTENT_ICON = Object.freeze({ attack: 'i-attack', defend: 'i-defend', buff: 'i-buff', debuff: 'i-debuff', special: 'i-special', none: 'i-unknown' });
 

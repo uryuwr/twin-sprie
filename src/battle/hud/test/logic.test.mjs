@@ -4,7 +4,9 @@ import {
   other, frac, previewSeg, pageInfo, endTurnView, readyView, pipAngles, star4, stripStep, placeTip, bannerOf, pileBumps,
   denyAnchor, resultView, encName, statusSig, statusValue, refName, findEnemy, soulDesc, phaseLabel, fallbackPile, reviveText, ENC_GROUPS, incomingLeft, trapNote,
 } from '../logic.js';
-import { ICON_KEYS } from '../icons.js';
+import fs from 'node:fs';
+import { ICON_KEYS, ICON_PATHS, ICON_OL } from '../icons.js';
+import { ICON_COL } from '../../world_view.js';
 import { hitsAny } from '../../../ui/avoid.js';
 import { powerIcon, powerChips, powerTip, powerSig, POWER_MAX } from '../powers.js';
 import { ENEMIES } from '../../../core/data/enemies.js';
@@ -228,6 +230,21 @@ t('图标覆盖：意图主类 + 状态键 + 界面用', () => {
     'block', 'energy', 'soul', 'reveal', 'hand', 'draw', 'discard', 'exhaust', 'guard', 'mark',
     'burn', 'taunt', 'thorns', 'fixedAim', 'ammo', 'transfer'];   // 闭环 v1.2
   for (const k of need) assert.ok(ICON_KEYS.includes(k), '缺图标 ' + k);
+});
+
+t('凛的状态图标：图形两两不同；深色描边三处同表（icons.js ICON_OL / hud.css --hud-ic-ol / world_view ICON_COL）（UI 图标 2026-11-23）', () => {
+  const keys = ['frostWound', 'frozen', 'iceCrack', 'armor', 'edge', 'plating'];
+  for (const k of keys) assert.ok(ICON_PATHS[k], '缺图标 ' + k);
+  assert.equal(new Set(keys.map((k) => JSON.stringify(ICON_PATHS[k]))).size, keys.length, '有两个图标图形完全相同');
+  assert.equal(new Set(keys.map((k) => ICON_PATHS[k][0][0])).size, keys.length, '有两个图标的外轮廓（第一条路径）相同：冻结 / 冰裂 / 晶簇曾经都是同一个六棱晶');
+  for (const k of ICON_KEYS) if (ICON_PATHS[k].some((p) => p[1] === 2)) assert.ok(ICON_OL[k], k + ' 用了底衬（画法 2）却没登记描边色');
+  const css = fs.readFileSync(new URL('../hud.css', import.meta.url), 'utf8');
+  for (const [k, tok] of Object.entries(ICON_OL)) {
+    assert.ok(ICON_PATHS[k], 'ICON_OL 里有不存在的键 ' + k);
+    assert.match(css, new RegExp('\\.ts-hud-ic-' + k + '\\b[^{]*\\{[^}]*--hud-ic-ol:\\s*var\\(' + tok + '\\)'), 'hud.css 没给 ' + k + ' 配同一个描边色');
+    assert.equal(ICON_COL[k], '--ice-light', k + '：带冰色描边的图标主体取亮冰色（两种地面都要读得出）');
+  }
+  assert.equal(ICON_COL.iceCrack, '--buff', '冰裂是敌人的增益，图标不取减益色');
 });
 
 t('图标覆盖：全部敌人招式的意图附带（extra）都有图标（玩法系统/坑.md #137）', () => {

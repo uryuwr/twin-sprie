@@ -9,7 +9,7 @@ import { UNIT, HUD } from '../layout.js';
 import { CMD, UI, PIDS } from '../contracts.js';
 import { h } from './dom.js';
 import { frac, previewSeg, statusSig, statusValue, reviveText, incomingLeft, trapNote } from './logic.js';
-import { statusIconKey, iconLw, ICON_COL, registerWorldHandler } from '../world_view.js';
+import { statusIconKey, iconLw, ICON_COL, ICON_OL, registerWorldHandler } from '../world_view.js';
 import { svg as uiIcon, ICONS as UI_ICONS } from '../../ui/icons.js';
 import { powersOf, powerSig, powerChips, powerTip } from './powers.js';
 
@@ -306,7 +306,7 @@ export function createUnits(env) {
       const col = key === 'burn' ? '--danger' : key === 'ward' ? '--block' : it.kind === 'buff' ? '--buff' : it.kind === 'debuff' ? '--debuff' : '--text-on-indigo';
       const ik = statusIconKey(key);
       const lp = (key === 'lock' || key === 'day') && (it.value === 'p1' || it.value === 'p2') ? it.value : null;
-      items.push({ key, icon: ik, lw: iconLw(ik), iconCol: ICON_COL[key] || col, col, value: statusValue(it), big: key === 'burn' || key === 'ward', dot: lp ? (lp === 'p1' ? '--c-p1' : '--c-p2') : null });
+      items.push({ key, icon: ik, lw: iconLw(ik), iconCol: ICON_COL[key] || col, ol: ICON_OL[key] || null, col, value: statusValue(it), big: key === 'burn' || key === 'ward', dot: lp ? (lp === 'p1' ? '--c-p1' : '--c-p2') : null });
     }
     for (const c of powerChips(u.pl)) {   // 能力小标：金圈图标 + 层数（世界层 buildChips 认 pw / more）
       if (c.more) items.push({ key: c.key, more: c.more, pw: true });

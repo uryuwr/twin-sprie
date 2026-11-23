@@ -28,7 +28,7 @@ import { hEl, sEl, makeWriter, anim, wait, r1 } from './dom.js';
 import { formation, ENEMY_LOOK, lookOf } from './formation.js';
 import { hitTier, stopOf, HIT, DETONATE_TIER, DET, detSide } from '../director.js';
 import { bindInspect, registerInspector, registerLocator } from '../inspect.js';
-import { wireWorld, intentIconKey, statusIconKey, iconLw, ICON_COL, registerWorldHandler, createWorldPointer } from '../world_view.js';
+import { wireWorld, intentIconKey, statusIconKey, iconLw, ICON_COL, ICON_OL, registerWorldHandler, createWorldPointer } from '../world_view.js';
 import { createIntentLines, parsePath, ENEMY_GLYPH } from './intent_lines.js';
 import { gazePlan, sweepRing, focusRing, localRing, linkPath, bodyRect, inRect, intentNumber, intentKey, lungeOffset } from './geom.js';
 import { createGreyActor } from './actor.js';
@@ -1090,7 +1090,7 @@ export function createStage(opts) {
         const ik = iv.frozen ? statusIconKey('frozen') : intentIconKey(iv.kind || 'none', iv.hits);
         wv.set(id, 'intent', rec.id, {
           show: true, hit: true, boxed: true, x: rec.itRect.x, y: rec.itRect.y, w: rec.itRect.w, h: rec.itRect.h,
-          icon: ik, iconLw: iconLw(ik), iconCol: ICON_COL[iv.frozen ? 'frozen' : iv.kind || 'none'] || '--text-on-indigo',
+          icon: ik, iconLw: iconLw(ik), iconCol: ICON_COL[iv.frozen ? 'frozen' : iv.kind || 'none'] || '--text-on-indigo', iconOl: iv.frozen ? ICON_OL.frozen || null : null,
           num: intentNumber(iv), target: iv.target || '', charged: !!iv.charged, lit: lineShown.has(rec.id),
           ...chgSpec(rec.ch),
           extra: (iv.extra || []).slice(0, 2).map((x) => { const k2 = statusIconKey(x); return { icon: k2, col: ICON_COL[x] || '--text-on-indigo', lw: iconLw(k2) }; }),

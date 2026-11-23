@@ -7,10 +7,13 @@
  *   意图附带：fixedAim（直取）；界面用（v1.2）：ammo（转轮）transfer（输送）
  *   界面用：block energy soul ready reveal hand draw discard exhaust mark guard
  * 缺键时画一个通用圆点并 console.warn 一次（不把键名给玩家）。
+ * 深色描边（UI 图标 2026-11-23）：ICON_OL 里登记的键（凛的冰系：冻伤 / 冻结 / 霜铠）在主体线条下面垫一层更宽的同形描边 .ts-hud-ico，
+ *   再加可选的整块底衬 .ts-hud-icu（路径表第二项写 2）；颜色 = hud.css 给的 --hud-ic-ol（冰晶暗部 --ice-deep），主体取 --ice-light：
+ *   浅色地面靠深描边、深色地面靠亮线，两种地面都读得出。世界层同一画法（glyph_atlas 的 ico 风格：G 通道硬描边）。
  */
 import { SVGNS } from './dom.js';
 
-// [路径, 是否实心]；实心的路径加 ts-hud-icf（fill: currentColor）
+// [路径, 画法]：缺省 = 描线；1 = 实心（ts-hud-icf，fill: currentColor）；2 = 底衬（只画在深色描边层，ts-hud-icu；没登记描边的键不要用）
 const SHIELD = 'M12 3 L19 5.8 V11.6 C19 16 16 19.2 12 21 C8 19.2 5 16 5 11.6 V5.8 Z';
 const SWORD = 'M7 17 L19.5 4.5 M19.5 4.5 L19.5 8 M19.5 4.5 L16 4.5 M5 13 L11 19 M7 17 L3.8 20.2';
 const BROKEN = 'M7 17 L11 13 M13.2 10.8 L19.5 4.5 M19.5 4.5 L19.5 8 M19.5 4.5 L16 4.5 M5 13 L11 19 M7 17 L3.8 20.2';
@@ -32,7 +35,7 @@ const P = {
   weakNext: [[BROKEN], [RING(17.5, 17.5, 3.2)], ['M17.5 15.8 V17.5 H18.9']],
   vuln: [[SHIELD], ['M12.5 6 L10.6 10.4 L13.6 12.6 L11.2 17.5']],
   clog: [[CARD], ['M9.5 12.8 H14.5']],
-  plating: [['M12 3 L18 7 V15 L12 21 L6 15 V7 Z M12 3 V21 M6 7 L12 11 L18 7']],
+  plating: [['M12 2.6 L14.8 7.8 L13.8 20.2 H10 L9.2 7.8 Z'], ['M9.6 14 L5.6 11.4 L3.6 15.2 L6.4 20.2 H10 M14.4 11.2 L18.6 6.6 L20.6 11.4 L17.6 20.2 H13.9']],   // 晶簇：三根晶体从同一处簇生（中间最高、右边次之、左边最矮，两侧外倾），和 v2 的 plating 同形（UI 图标 2026-11-23：原来是带刻面的六棱晶，和冻结 / 冰裂撞形）
   lock: [[RING(12, 12, 5.5)], ['M12 3.5 V7.5 M12 16.5 V20.5 M3.5 12 H7.5 M16.5 12 H20.5']],
   // —— 闭环 v1.2 ——
   // 灼烧：火舌（卡池_火枪少女 §8：不用星形，和星痕区分）
@@ -123,10 +126,11 @@ const P = {
   dragPlus: [['M3.6 18.4 C7.4 18.4 8.2 12 12 12 C15.8 12 16.6 5.6 20.4 5.6'], ['M15.6 16.4 H21.2 M18.4 13.6 V19.2']],   // 拖拽 +1
   devour: [['M3 7.5 L12 12.4 L21 7.5 M3 16.5 L12 11.6 L21 16.5'], ['M7 9.6 L8 11.6 L9 10.2 M15 10.2 L16 11.6 L17 9.6']],   // 吞噬（锁定）
   frost: [['M12 3 V21 M4.2 7.5 L19.8 16.5 M4.2 16.5 L19.8 7.5 M10 4.6 L12 6.4 L14 4.6 M10 19.4 L12 17.6 L14 19.4']],   // 霜痕（玩家）
-  frostWound: [['M6 18 L9 6 L12 13 L17 3 L15 17 L10 21 Z'], ['M8 18 L14 12']],
-  frozen: [['M12 2 L20 7 V17 L12 22 L4 17 V7 Z'], ['M12 6 V18 M7 9 L17 15 M7 15 L17 9']],
-  iceCrack: [['M12 2 L20 7 V17 L12 22 L4 17 V7 Z'], ['M14 4 L10 10 L14 11 L9 19']],
-  armor: [['M12 3 L20 6 V11 Q20 17 12 21 Q4 17 4 11 V6 Z'], ['M12 6 L15 11 L12 16 L9 11 Z']],
+  // —— 凛的状态（UI 图标 2026-11-23 重画：五个图标 + 敌方晶簇两两轮廓不同——圆霜花 / 方冰块 / 裂成两半的扁冰面 / 尖底棱盾 / 斜剑 / 三根晶柱）——
+  frostWound: [[RING(12, 12, 6.4), 2], ['M12 8.2 L15.3 10.1 V13.9 L12 15.8 L8.7 13.9 V10.1 Z'], ['M12 3 V8.2 M12 15.8 V21 M15.3 10.1 L19.8 7.5 M15.3 13.9 L19.8 16.5 M8.7 13.9 L4.2 16.5 M8.7 10.1 L4.2 7.5']],   // 冻伤：霜斑（深色圆斑上一朵六出霜花：六边芯 + 六道短芒；和身上的霜花斑特效同形）
+  frozen: [['M4.5 8.5 L8.5 4.5 H19.5 V16 L15.5 20 H4.5 Z', 2], ['M4.5 8.5 H15.5 V20 H4.5 Z'], ['M4.5 8.5 L8.5 4.5 H19.5 V16 L15.5 20 M15.5 8.5 L19.5 4.5'], ['M7.6 15.4 L11.4 11.6']],   // 冻结：一整块方冰（正面 + 顶面 + 侧面，正面一道反光）
+  iceCrack: [['M2.6 8.6 L4.8 6.4 H11.8 L9.4 10.6 L12.4 12.6 L10 17.4 H2.6 Z', 1], ['M14.6 8 H21.4 V16.8 L19.2 19 H12.8 L15.2 14.2 L12.2 12.2 Z', 1]],   // 冰裂：一块实心扁冰面沿锯齿裂成两半、右半下错（实心 = 裂缝是留白的闪电形，16 px 下最先读到；扁而宽，和方冰块的轮廓分开）
+  armor: [['M12 2.8 L19.4 6.2 L18.4 14 L12 21.2 L5.6 14 L4.6 6.2 Z', 2], ['M12 2.8 L19.4 6.2 L18.4 14 L12 21.2 L5.6 14 L4.6 6.2 Z'], ['M7 9.4 L12 11.8 L17 9.4 M8.2 13.8 L12 15.8 L15.8 13.8']],   // 霜铠：冰片叠成的棱盾（直边、尖底，两道甲片接缝；格挡是弧边盾。不画中脊：中脊 + V 会读成立方体）
   edge: [['M7 16 L15 4 L20 3 L17 9 L10 17 Z'], ['M4 13 L12 20 M3 21 L7 17']],
   frostPlus: [['M9 4.5 V16.5 M3.8 7.5 L14.2 13.5 M3.8 13.5 L14.2 7.5'], ['M16.4 18.4 H21.6 M19 15.8 V21']],   // 霜痕 +2
   frostBurst: [['M12 6 V18 M6.8 9 L17.2 15 M6.8 15 L17.2 9'], ['M12 1.8 V3.4 M12 20.6 V22.2 M2.4 12 H4 M20 12 H21.6 M5 5 L6.2 6.2 M17.8 17.8 L19 19 M5 19 L6.2 17.8 M17.8 6.2 L19 5']],   // 雪牙引爆霜痕
@@ -155,6 +159,8 @@ const P = {
   unknown: [[RING(12, 12, 4), 1]],
 };
 
+/** 带深色描边的键 → 描边色令牌（世界层 world_view 读这张表；DOM 版的同一组键在 hud.css 里给 --hud-ic-ol，两处要一致）。 */
+export const ICON_OL = Object.freeze({ frostWound: '--ice-deep', frozen: '--ice-deep', armor: '--ice-deep' });
 /** 图标键列表（单测核对"意图主类与状态键全覆盖"用）。 */
 export const ICON_KEYS = Object.freeze(Object.keys(P));
 /** 路径表（世界层图集在 src/ui/icons.js 没有这个键时回退用；只读）。 */
@@ -170,12 +176,10 @@ export function createIcons(doc) {
     svg.setAttribute('class', 'ts-hud-ic ts-hud-ic-' + key);
     svg.setAttribute('aria-hidden', 'true');
     const parts = P[key];
-    for (let i = 0; i < parts.length; i++) {
-      const p = doc.createElementNS(SVGNS, 'path');
-      p.setAttribute('d', parts[i][0]);
-      if (parts[i][1]) p.setAttribute('class', 'ts-hud-icf');
-      svg.appendChild(p);
-    }
+    const add = (d, cls) => { const p = doc.createElementNS(SVGNS, 'path'); p.setAttribute('d', d); if (cls) p.setAttribute('class', cls); svg.appendChild(p); };
+    // 深色描边层（先画、垫在下面）：底衬整块填，其余部件按原形加宽描一遍
+    if (ICON_OL[key]) for (let i = 0; i < parts.length; i++) add(parts[i][0], parts[i][1] === 2 ? 'ts-hud-icu' : parts[i][1] ? 'ts-hud-ico ts-hud-icof' : 'ts-hud-ico');
+    for (let i = 0; i < parts.length; i++) if (parts[i][1] !== 2) add(parts[i][0], parts[i][1] ? 'ts-hud-icf' : '');
     return svg;
   }
   /** @param {string} key  @param {{size?: number}} [opts] */

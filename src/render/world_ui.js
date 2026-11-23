@@ -147,11 +147,12 @@ export function createWorldUI(o) {
     return str.length ? pen - x - ls * sz : 0;
   }
   function textW(f, str, sz, ls) { return atlas.measure(f, str, sz, ls || 0); }
-  /** 图标（方形 sz），左上角 (x, y)。 */
-  function iconAt(bn, key, x, y, sz, col, style, s, px, py, alpha, lw) {
-    const c = atlas.icon(key, sz, style || 'ic', lw || 0);
+  /** 图标（方形 sz），左上角 (x, y)。ol = 深色硬描边的颜色（给了就走 ico 风格：硬描边 + 细晕，凛的冰系状态用；UI 图标 2026-11-23）。 */
+  function iconAt(bn, key, x, y, sz, col, style, s, px, py, alpha, lw, ol) {
+    const st = ol ? 'ico' : style || 'ic';
+    const c = atlas.icon(key, sz, st, lw || 0);
     if (!c) return false;
-    cellAt(bn, c, x + c.ox, y + c.oy, s == null ? 1 : s, px == null ? x + sz / 2 : px, py == null ? y + sz / 2 : py, col, NONE4, style === 'ich' ? HALO_ICON : NONE4, alpha == null ? 1 : alpha, true);
+    cellAt(bn, c, x + c.ox, y + c.oy, s == null ? 1 : s, px == null ? x + sz / 2 : px, py == null ? y + sz / 2 : py, col, ol || NONE4, st === 'ich' || st === 'ico' ? HALO_ICON : NONE4, alpha == null ? 1 : alpha, true);
     return true;
   }
   let HALO_ICON = NONE4;
@@ -255,7 +256,7 @@ export function createWorldUI(o) {
       } else {
         const big = it.big, isz = big ? 20 : it.pw ? 14 : 16, vsz = big ? 20 : 15;
         if (it.pw) { rect('read', x - 2, cy - isz / 2 - 2, isz + 4, isz + 4, isz / 2 + 2, C('--indigo'), 0, null, 1.5, C('--gold-bright'), 0, al * 0.92); }   // 能力：图标外一圈金线
-        iconAt('read', it.icon || it.key, x, cy - isz / 2, isz, C(it.iconCol), 'ich', 1, null, null, al, it.lw || 0);
+        iconAt('read', it.icon || it.key, x, cy - isz / 2, isz, C(it.iconCol), 'ich', 1, null, null, al, it.lw || 0, it.ol ? C(it.ol) : null);
         x += isz + (it.pw ? 4 : 2);
         const t = it.value == null ? '' : String(it.value);
         if (t) {
@@ -317,7 +318,7 @@ export function createWorldUI(o) {
     const pn = prog(el, 'numPulse'), ns = pn >= 0 && pn < 1 ? kfAt([[0, 1], [0.4, 1.3], [1, 1]], pn, IT)[0] : 1;
     const pt = prog(el, 'tgtPop'), ts = pt >= 0 && pt < 1 ? 1.8 + (1 - 1.8) * EASE.impact(pt) : 1;
     for (const p of parts) {
-      if (p.k === 'icon') iconAt('read', sp.icon, px, cy - 11, 22, C(sp.iconCol), 'ic', 1, null, null, al, sp.iconLw || 0);
+      if (p.k === 'icon') iconAt('read', sp.icon, px, cy - 11, 22, C(sp.iconCol), 'ic', 1, null, null, al, sp.iconLw || 0, sp.iconOl ? C(sp.iconOl) : null);
       else if (p.k === 'chg') textRun('read', '✦', px, cy, { f: 'n6', size: 15, style: 'halo', body: C('--gold-bright'), halo: C('--text-halo-dark'), alpha: al });
       else if (p.k === 'num') { textRun('read', sp.num, px, cy, { f: 'n6', size: 20, style: 'halo', body: C(sp.lit ? '--gold-bright' : '--text-on-indigo'), halo: C('--text-halo-dark'), alpha: al, s: ns, px: px + p.w / 2, py: cy }); texts.push({ t: sp.num, size: 20 }); }
       else if (p.k === 'dot') rect('read', px + 6 - 6 * ts, cy - 6 * ts, 12 * ts, 12 * ts, 6 * ts, C(sp.target === 'p1' ? '--c-p1' : '--c-p2'), 0, null, 2, C('--indigo-3'), 0, al);

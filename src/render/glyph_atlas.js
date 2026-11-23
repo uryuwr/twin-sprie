@@ -19,6 +19,7 @@ export const STYLES = Object.freeze({
   label: { outline: 0, halo: 4.5 },    // 浮签：瓷白 / 识别色字 + 宽柔晕
   ic: { outline: 0, halo: 0 },
   ich: { outline: 0, halo: 2 },        // 图标带一圈细晕（亮底上也读得出）
+  ico: { outline: 0.9, halo: 2 },      // 图标带深色硬描边 + 细晕（凛的冰系状态：亮线 + 冰晶暗部描边，浅色地面上也读得出；部件表里 under 的底衬只在这个风格下画）
 });
 
 const DIGITS = '0123456789';
@@ -27,7 +28,7 @@ const DIGITS = '0123456789';
  * @param {object} o
  *   doc      document（没有就不栅格化，只给近似宽度）
  *   fonts    { num: 'css font-family 串', ui: '…' }
- *   icons    (key) → [{ d, fill, half, circle: [cx, cy, r], dash }] | null   图标路径（24 网格）
+ *   icons    (key) → [{ d, fill, half, circle: [cx, cy, r], dash, under }] | null   图标路径（24 网格；under = 底衬，只进描边 / 柔晕通道，不进字身）
  *   size     图集边长（缺省 1024；kpx 大于 1.3 时 2048）
  */
 export function createGlyphAtlas(o) {
@@ -171,8 +172,9 @@ export function createGlyphAtlas(o) {
     const k = px / (parts.vb || 24);
     // 光学线宽（ui/icons.js：16 → 2.05、24 → 1.6、32 → 1.45、48 → 1.25 网格单位）
     const lwG = lw || (sz <= 17 ? 2.05 : sz <= 26 ? 1.6 : sz <= 36 ? 1.45 : 1.25);
-    const paint = (ctx, col, extra) => {
+    const paint = (ctx, col, extra, body) => {
       for (const p of parts) {
+        if (p.under && (body || !(S.outline > 0))) continue;   // 底衬：只在带硬描边的风格下画，且不进字身通道
         ctx.save();
         ctx.translate(at.x + pad, at.y + pad); ctx.scale(k, k);
         ctx.globalAlpha = p.half ? 0.5 : 1;
@@ -180,7 +182,7 @@ export function createGlyphAtlas(o) {
         try { path = p.circle ? null : new Path2D(p.d); } catch (e) { path = null; }
         if (p.circle) { path = new Path2D(); path.arc(p.circle[0], p.circle[1], p.circle[2], 0, Math.PI * 2); }
         if (!path) { ctx.restore(); continue; }
-        if (p.fill) { ctx.fillStyle = col; ctx.fill(path); if (extra) { ctx.strokeStyle = col; ctx.lineWidth = extra; ctx.stroke(path); } }
+        if (p.fill || p.under) { ctx.fillStyle = col; ctx.fill(path); if (extra) { ctx.strokeStyle = col; ctx.lineWidth = extra; ctx.lineJoin = 'round'; ctx.stroke(path); } }
         else {
           ctx.strokeStyle = col; ctx.lineWidth = lwG + (extra || 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
           if (p.dash && ctx.setLineDash) ctx.setLineDash(p.dash);
@@ -195,8 +197,8 @@ export function createGlyphAtlas(o) {
         paint(ctx, 'rgb(0,0,255)', 0);
         ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0;
       }
-      if (S.outline > 0) paint(ctx, 'rgb(0,255,0)', S.outline * 2 / k);
-      paint(ctx, 'rgb(255,0,0)', 0);
+      if (S.outline > 0) paint(ctx, 'rgb(0,255,0)', S.outline * 2 * scale / k);
+      paint(ctx, 'rgb(255,0,0)', 0, true);
     });
     c = { u0: at.x / size, v0: at.y / size, u1: (at.x + w) / size, v1: (at.y + h) / size, w: w / scale, h: h / scale, ox: -pad / scale, oy: -pad / scale, adv: sz };
     cells.set(ck, c);
@@ -288,8 +290,8 @@ export function partsFromSvg(inner) {
   }
   return out;
 }
-/** hud/icons.js 的旧表（[[d, 实心?], …]）→ 部件表。 */
+/** hud/icons.js 的旧表（[[d, 画法], …]；画法 1 = 实心，2 = 底衬）→ 部件表。 */
 export function partsFromHud(list) {
   if (!list) return null;
-  return list.map((p) => ({ d: p[0], fill: !!p[1], half: false, dash: null }));
+  return list.map((p) => ({ d: p[0], fill: p[1] === 1 || p[1] === true, under: p[1] === 2, half: false, dash: null }));
 }
