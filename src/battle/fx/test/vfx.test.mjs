@@ -6,7 +6,7 @@
  *   ④ 常驻状态：setUnit 值没变返回 false；灼烧层数涨 = 引燃脉冲；unitFx 的量在 0..1；常驻附着不让 busy() 变 true；
  *   ⑤ 稀有收尾：屏幕级量（闪光、推镜）出现过，之后归零；stopFloor 只给稀有卡的收尾段。
  * 运行：node src/battle/fx/test/vfx.test.mjs（SELFCHECK=1 故意造一条失败）。 */
-import { createVfx, K } from '../../../render/vfx.js';
+import { createVfx, K, ANALYTIC, ANALYTIC3 } from '../../../render/vfx.js';
 import { RAMP_ROWS } from '../../../render/fx2/atlas.js';
 import { createVfxPlayer } from '../vfx_play.js';
 import { recipeFor, RECIPE_IDS, TIER, parseRecipe, specOf } from '../vfx_recipes.js';
@@ -695,36 +695,52 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     const plain = hit('shatter', 0), harvest = hit('shatter', 5);
     ok(!plain.cells.has('icicle') && harvest.cells.has('icicle') && harvest.cells.has('frost'), '⑧ 碎冰：只在收割冻伤的那一段炸出冰棱碎片 + 霜晶');
   }
-  // 常驻附着：冻伤霜斑 / 冻结冰壳 / 霜铠冰片
+  // 常驻附着：冻伤霜晶 / 冻结冰封壳 / 霜铠冰片（v3 缺省 + v2 兼容均校验）
   {
     const v = createVfx({ quality: 'mid', prepare: false });
     v.setAnchor(host.anchor);
     ok(v.setUnit('e1', { frost: 3 }) === true && v.setUnit('e1', { frost: 3 }) === false, '⑧ 冻伤：值没变 setUnit 返回 false');
     ok(v.hasStatus(), '⑧ 冻伤需要图集就绪补画');
-    const read = () => { const pk = v.pack(), out = []; for (let i = 0; i < pk.under + pk.over; i++) { const o = i * v.stride; out.push({ x: v.inst[o], y: v.inst[o + 1], sy: v.inst[o + 3], cell: v.inst[o + 5], row: v.inst[o + 6] % RAMP_ROWS, a: v.inst[o + 11], under: i < pk.under }); } return out; };
-    const iceOnly = (list) => list.every((e) => (e.cell === CO.frost || e.cell === CO.icicle || e.cell === CO.crack) && (e.row === RR.ice || e.row === RR.iceLt));
+    const read = (eng) => { const pk = eng.pack(), out = []; for (let i = 0; i < pk.under + pk.over; i++) { const o = i * eng.stride; out.push({ x: eng.inst[o], y: eng.inst[o + 1], sx: eng.inst[o + 2], sy: eng.inst[o + 3], cell: eng.inst[o + 5], row: eng.inst[o + 6] % RAMP_ROWS, a: eng.inst[o + 11], under: i < pk.under }); } return { list: out, pk }; };
+    const ICE_CELLS_V3 = new Set([CO.frost, CO.icicle, CO.crack, ANALYTIC.ring, ANALYTIC3.glow, ANALYTIC3.iceCrystal, ANALYTIC3.iceBlock]);
+    const iceOnlyV3 = (list) => list.every((e) => ICE_CELLS_V3.has(e.cell) && (e.row === RR.ice || e.row === RR.iceLt));
+    const iceOnlyV2 = (list) => list.every((e) => (e.cell === CO.frost || e.cell === CO.icicle || e.cell === CO.crack) && (e.row === RR.ice || e.row === RR.iceLt));
     const plateOnly = (list) => list.every((e) => e.cell === CO.icicle && e.row === RR.plate);
     const headY = POS.e1.head[1], footY = POS.e1.foot[1];
-    const counts = [1, 2, 3, 4, 6, 8, 12].map((n) => { v.setUnit('e1', { frost: n }); v.step(1 / 30); return read(); });
-    ok(counts.every(iceOnly), '⑧ 冻伤只用霜晶 / 冰行（不出余烬、不用紫环碎晶）');
-    ok(counts.map((l) => l.length).join() === '1,2,2,6,8,10,10', '⑧ 冻伤层数 → 霜斑处数（1 / 2–3 / 4–5 / 6–7 / 8+ → 1–5，4 层起每处加一粒）', counts.map((l) => l.length));
-    ok(counts.every((l) => l.every((e) => !e.under && e.y - e.sy * 0.74 > headY + 40 && e.y < footY)), '⑧ 冻伤霜斑贴在身上、不进头部');
+    // —— v3（缺省）：演员冷霜着色 + 世界层外侧细霜屑 + ≥4 层两侧萌芽冰晶 + 脚下霜环，常驻零自发光 ——
+    const counts3 = [1, 2, 3, 4, 6, 8, 12].map((n) => { v.setUnit('e1', { frost: n }); v.step(1 / 30); return { n, ...read(v), fx: Object.assign({}, v.unitFx('e1')) }; });
+    ok(counts3.every((r) => iceOnlyV3(r.list) && r.pk.nEmit === 0), '⑧ v3 冻伤只用冰系形状与色行、常驻不触发泛光');
+    ok(counts3[0].list.length < counts3[3].list.length && counts3[3].list.length <= counts3[5].list.length && counts3[3].list.some((e) => e.under && e.cell === ANALYTIC3.iceCrystal),
+      '⑧ v3 冻伤随层数递增，≥ 4 层背后两侧萌出切面冰晶', counts3.map((r) => r.list.length));
+    ok(counts3.every((r) => r.fx.frost > 0 && r.fx.frost <= 1) && counts3[5].fx.frost > counts3[0].fx.frost, '⑧ v3 冻伤驱动演员冷霜着色（随层数递增）', counts3.map((r) => +r.fx.frost.toFixed(2)));
+    ok(counts3.every((r) => r.list.filter((e) => !e.under).every((e) => e.y - e.sy * 0.75 > headY + 20 && e.y < footY)), '⑧ v3 冻伤身前精灵避开头顶与脚底');
     v.setUnit('e1', { frozen: 1 }); v.step(1 / 30);
-    const fz = read();
-    ok(iceOnly(fz) && fz.filter((e) => e.under).length === 4 && fz.filter((e) => !e.under).length === 3, '⑧ 冻结：身后 3 根冰棱 + 冰裂画在演员之下、身前 3 根在演员之上', fz.map((e) => e.under));
-    ok(fz.every((e) => e.y - e.sy * 0.74 > headY + 60) && fz.filter((e) => !e.under).every((e) => e.a <= 0.5), '⑧ 冻结冰壳最高到腰、身前半透明（不遮挡模型）', fz.map((e) => [Math.round(e.y - e.sy * 0.74), +e.a.toFixed(2)]));
+    const fz3 = read(v), fzFx = v.unitFx('e1');
+    ok(iceOnlyV3(fz3.list) && fz3.pk.nEmit === 0 && fzFx && fzFx.frozen === 1, '⑧ v3 冻结：冰系形状与色行 + 演员冰封着色 + 零泛光');
+    ok(fz3.list.filter((e) => e.under && e.cell === ANALYTIC3.iceCrystal).length === 3 && fz3.list.some((e) => !e.under && e.cell === ANALYTIC3.iceBlock && e.a <= 0.45),
+      '⑧ v3 冻结：背后 3 根高耸切面冰晶 + 身前半透明多面冰封棱罩', fz3.list.map((e) => [e.cell, e.under, +e.a.toFixed(2)]));
+    ok(fz3.list.filter((e) => !e.under).every((e) => e.a <= 0.52) && fz3.list.filter((e) => e.cell === ANALYTIC3.iceBlock || e.cell === ANALYTIC3.iceCrystal).every((e) => e.y + e.sy * 0.66 <= footY + 2),
+      '⑧ v3 冻结：身前通透不糊怪、冰壳平底绝不探入脚下血条');
     v.setUnit('e1', null);
-    const arm = [1, 2, 3, 4, 5, 9].map((n) => { v.setUnit('p1', { armor: n }); v.step(1 / 30); return read(); });
+    const arm = [1, 2, 3, 4, 5, 9].map((n) => { v.setUnit('p1', { armor: n }); v.step(1 / 30); return read(v).list; });
     ok(arm.every(plateOnly) && arm.map((l) => l.length).join() === '1,1,2,2,3,3', '⑧ 霜铠层数 → 身前冰片 1 / 1 / 2 / 2 / 3 / 3，色行走霜甲', arm.map((l) => l.length));
     ok(arm.every((l) => l.every((e) => e.x > POS.p1.chest[0] + 30 && e.y > POS.p1.head[1] + 60)), '⑧ 霜铠冰片在身前、胸口以下');
     v.setUnit('p1', { armor: 0 }); v.step(1 / 30);
-    ok(read().length === 0 && !v.hasStatus(), '⑧ 冰系状态清零后不画、不补画');
+    ok(read(v).list.length === 0 && !v.hasStatus(), '⑧ 冰系状态清零后不画、不补画');
     // 和灼烧 / 易伤同时在身上：各画各的，互不顶替
     v.setUnit('e1', { burn: 3, vuln: 2, frost: 4, frozen: 1 }); v.step(1 / 30);
-    const mix = read();
-    ok(mix.filter((e) => e.cell === CO.ember).length === 8 && mix.filter((e) => e.cell === CO.thorn).length === 2 && mix.filter((e) => e.cell === CO.frost).length === 6 && mix.filter((e) => e.cell === CO.icicle).length === 6,
-      '⑧ 冻伤 / 冻结与灼烧余烬、易伤碎晶共存，各自计数', mix.length);
+    const mix = read(v).list;
+    ok(mix.filter((e) => e.cell === CO.ember).length === 8 && mix.filter((e) => e.cell === CO.thorn).length === 2 && mix.some((e) => e.cell === ANALYTIC3.iceBlock) && mix.some((e) => e.cell === CO.frost),
+      '⑧ v3 冻伤 / 冻结与灼烧余烬、易伤碎晶共存，互不顶替', mix.length);
     ok(!v.busy(), '⑧ 冰系常驻附着不让 busy');
+    // —— v2 兼容路径（显式 look = 'v2'）：旧对照页口径保持不变 ——
+    const v2 = createVfx({ quality: 'mid', look: 'v2', prepare: false });
+    v2.setAnchor(host.anchor);
+    const counts2 = [1, 2, 3, 4, 6, 8, 12].map((n) => { v2.setUnit('e1', { frost: n }); v2.step(1 / 30); return read(v2).list; });
+    ok(counts2.every(iceOnlyV2) && counts2.map((l) => l.length).join() === '1,2,2,6,8,10,10', '⑧ v2 兼容：冻伤层数与霜斑处数保持不变', counts2.map((l) => l.length));
+    v2.setUnit('e1', { frozen: 1 }); v2.step(1 / 30);
+    const fz2 = read(v2).list;
+    ok(iceOnlyV2(fz2) && fz2.filter((e) => e.under).length === 4 && fz2.filter((e) => !e.under).length === 3 && !v2.unitFx('e1'), '⑧ v2 兼容：冻结旧路径与演员着色隔离开');
   }
   // 冷热冲击 / 融化：冰火并置，不走通用爪痕；合招冰火交织：冰 / 火两股，不出两人识别色
   {

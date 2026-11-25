@@ -11,7 +11,7 @@
  * 预算：都经 KIT.sp 计入本张牌的预算组（TIER.parts 不变）；数量用 C.n（跟档、跟画质）。
  */
 import { F, R, F3 } from '../../render/vfx.js';
-import { KIT, flightOf } from './vfx_motifs.js';
+import { MOTIFS, KIT, flightOf } from './vfx_motifs.js';
 
 const { sp, live, HOLD } = KIT;
 const TAU = Math.PI * 2, PI = Math.PI;
@@ -2816,6 +2816,101 @@ function frostBladePart(C, a) {
   chips(C, x, y, 3, -0.16, 0.45, { s: 7, sp0: 210, sp1: 440, gy: 500, life: 0.4 });
 }
 
+/** 冻伤 / 冻结附上那一瞬的 v3 精修演出（其余状态仍回落 MOTIFS.statusPop）：
+ *  - frost（冻伤）：冷托 + 1 枚锐利切面霜晶绽开 + 细冷霜环 + 两侧 2–3 枚斜生切面霜针（不出 icicle，守碎冰单测）+ 脚下霜波 + 下沉雪屑 + 冷色剪影描边；
+ *  - frozen（冻结）：冷气向内猛收 → 折射扭曲 + 地面冰裂与寒环 + 5 根前后分层错落拔起的切面冰晶簇（背后高耸、身前斜锁，告别平排尖刺）+ 通透冰封棱罩一瞬凝实 + 碎冰屑崩落。 */
+function statusPop3(C, a) {
+  a = a || {};
+  const key = a.key;
+  if (key !== 'frost' && key !== 'frozen') return MOTIFS.statusPop(C, a);
+  const s = C.s || 1, x = C.at.x, y = C.at.y, f = C.atFoot;
+  if (key === 'frost') {
+    const n = Math.max(1, (a.n | 0) || 1), k = Math.min(1.25, 0.92 + 0.08 * n);
+    under(C, x, y + 6 * s, 38 * s * k, { a: 0.22, life: 0.18 });
+    sp(C, { cell: 'frost', x, y: y + 4 * s, s: 12 * s * k, s1: 28 * s * k, sp: 7, rot: C.rnd() * 0.5, vrot: 0.5, life: 0.24,
+      row: R.ice, flags: ICE.flags, heatOff: -0.06, heatK: 1.1, noiseK: 0.06, outline: 1.5, core: 0.7, e1: 1.05, es: 0.45, fo: 0.92, hold: HOLD, tag: 'core', seed: C.rnd() });
+    sp(C, { cell: 'dot', x, y: y + 4 * s, s: 8 * s * k, s1: 3 * s, sp: 2.5, life: 0.07, row: R.iceLt, flags: FLOW, heatOff: 0.42, noiseK: 0, outline: 0, core: 4 * s, fo: 0.7, tag: 'core', seed: 0 });
+    ring(C, x, y + 6 * s, 12 * s, 54 * s * k, { life: 0.24, row: R.iceLt, emit: false, th: 0.24, heat: 0.35 });
+    ring(C, f.x, f.y - 2 * s, 14 * s, 68 * s * k, { life: 0.30, sy: 0.26, row: R.iceLt, emit: false, th: 0.26, heat: 0.25, layer: 'under', delay: 0.02 });
+    const nC = n >= 3 ? 3 : 2;
+    for (let i = 0; i < nC; i++) {
+      const sg = i === 0 ? -1 : i === 1 ? 1 : (C.rnd() < 0.5 ? -1 : 1);
+      const sx0 = (i === 0 ? 18 : i === 1 ? 15 : 11) * s * k;
+      sp(C, { cell: 'iceCrystal', x: x + sg * (28 + i * 10) * s, y: y + (10 - i * 8) * s, s: sx0 * 0.45, s1: sx0, sp: 7, sy: 1.45, rot: sg * (0.48 + i * 0.14),
+        life: 0.28, delay: 0.02 + i * 0.025, hold: HOLD, row: i === 1 ? R.iceLt : R.ice, flags: ICE.flags, heatOff: -0.04, heatK: 1.08, noiseK: 0.06,
+        outline: 1.3, core: 0.45, e1: 1.05, es: 0.52, fo: 0.88, tag: 'shape', seed: (0.18 + i * 0.31) % 1 });
+    }
+    const nM = C.n(2 + Math.min(4, n));
+    for (let i = 0; i < nM; i++) {
+      const an = (C.rnd() - 0.5) * 2.2, v = lerp(24, 68, C.rnd()) * s;
+      sp(C, { cell: 'frost', x: x + (C.rnd() - 0.5) * 68 * s, y: y + (C.rnd() - 0.5) * 32 * s, vx: Math.sin(an) * v, vy: 12 * s + C.rnd() * 24 * s, k: 2.5, gy: 42,
+        life: lerp(0.38, 0.56, C.rnd()), delay: 0.03 + C.rnd() * 0.06, s: lerp(4.5, 7.5, C.rnd()) * s, s1: 2.5 * s, rot: C.rnd() * TAU, vrot: (C.rnd() - 0.5) * 3,
+        row: R.iceLt, flags: ICE.flags, heatOff: 0.1, noiseK: 0.06, outline: 0.9, core: 0.4, fi: 0.06, fo: 0.65, tag: 'spark', seed: C.rnd() });
+    }
+    if (C.ref) C.vfx.rim(C.ref, 0.55);
+    return;
+  }
+  // key === 'frozen'（瞬冻封壳）：向内锁气 → 折射脉冲 + 多面冰罩凝实 + 前后分层冰晶簇拔起 + 碎冰屑崩落
+  const fy = f.y;
+  ring(C, x, y, 88 * s, 20 * s, { life: 0.11, sp: 1.5, row: R.iceLt, emit: false, th: 0.38, fi: 0.1, es: 0.92, heat: 0.35 });
+  under(C, x, y + 10 * s, 72 * s, { a: 0.28, life: 0.32, delay: 0.03 });
+  ring(C, f.x, fy - 2 * s, 22 * s, 128 * s, { life: 0.38, sy: 0.28, row: R.iceLt, emit: false, th: 0.30, layer: 'under', delay: 0.03, heat: 0.32 });
+  KIT.decal(C, 'crack', f.x, fy - 1 * s, 108, { row: R.iceLt, life: 0.85, delay: 0.03 });
+  C.vfx.distort({ x, y: y + 6 * s, r0: 26 * s, r1: 140 * s, w: 0.11, strength: 10, life: 0.28, delay: 0.03 });
+  // 瞬凝多面冰封棱罩（尖冠晶体从 55% 猛胀到 108% 再无缝收进常驻冰壳；主角是棱罩与切面晶簇，不再贴大号雪花）
+  sp(C, { cell: 'iceBlock', x, y: fy - 54 * s, s: 38 * s, s1: 72 * s, sp: 8, sy: 1.04, rot: 0, life: 0.36, delay: 0.035, hold: HOLD,
+    row: R.ice, flags: ICE.flags, heatOff: 0.02, heatK: 1.08, noiseK: 0.06, a: 0.68, add: 0.18, outline: 1.6, core: 0.6, e1: 1.05, es: 0.58, fo: 0.88, tag: 'core', seed: 0.27 });
+  sp(C, { cell: 'frost', x, y: y + 4 * s, s: 10 * s, s1: 24 * s, sp: 8, rot: 0.2, life: 0.14, delay: 0.035, row: R.iceLt, flags: ICE.flags, heatOff: 0.22, noiseK: 0.06, outline: 1.3, core: 0.9, e1: 1.05, es: 0.35, fo: 0.88, tag: 'core', seed: C.rnd() });
+  sp(C, { cell: 'dot', x, y: y + 4 * s, s: 15 * s, s1: 4 * s, sp: 2.5, life: 0.08, delay: 0.035, row: R.iceLt, flags: FLOW, heatOff: 0.45, noiseK: 0, outline: 0, core: 7 * s, fo: 0.7, tag: 'core', seed: 0 });
+  // 5 根前后分层外展拔起的切面冰晶簇（背后 3 根外展高耸、身前 2 根斜锁，全都在 fy 之上）
+  const spires = [
+    { dx: -52, h: 76, w: 0.56, rot: -0.34, dl: 0.03, layer: 'under', row: R.ice, a: 0.94, sd: 0.21 },
+    { dx:  12, h: 88, w: 0.54, rot:  0.09, dl: 0.02, layer: 'under', row: R.ice, a: 0.94, sd: 0.64 },
+    { dx:  54, h: 70, w: 0.56, rot:  0.36, dl: 0.04, layer: 'under', row: R.ice, a: 0.92, sd: 0.38 },
+    { dx: -54, h: 44, w: 0.58, rot: -0.38, dl: 0.06, layer: 'high',  row: R.ice, a: 0.76, sd: 0.14 },
+    { dx:  56, h: 40, w: 0.58, rot:  0.38, dl: 0.07, layer: 'high',  row: R.ice, a: 0.74, sd: 0.78 },
+  ];
+  for (const sp0 of spires) {
+    const sh = sp0.h * s, sw = sh * sp0.w;
+    sp(C, { cell: 'iceCrystal', x: f.x + sp0.dx * s, y: fy - 5 * s - sh * 0.64, s: sw * 0.35, s1: sw, sp: 8, sy: 1 / sp0.w, rot: sp0.rot,
+      life: 0.42, delay: sp0.dl, hold: HOLD, layer: sp0.layer, row: sp0.row, flags: ICE.flags, heatOff: -0.02, heatK: 1.08, noiseK: 0.06,
+      a: sp0.a, outline: 1.5, core: 0.55, e1: 1.05, es: 0.58, fo: 0.85, tag: 'shape', seed: sp0.sd });
+  }
+  chips(C, x, y + 6 * s, 5, -PI / 2, 1.35, { delay: 0.04, s: 7, sp0: 210, sp1: 460, gy: 720, life: 0.42 });
+  const nSnow = C.n(4);
+  for (let i = 0; i < nSnow; i++) {
+    sp(C, { cell: 'frost', x: x + (C.rnd() - 0.5) * 90 * s, y: y - 10 * s + (C.rnd() - 0.5) * 44 * s, vx: (C.rnd() - 0.5) * 90 * s, vy: 10 * s + C.rnd() * 35 * s, k: 2.5, gy: 55,
+      life: lerp(0.45, 0.72, C.rnd()), delay: 0.06 + C.rnd() * 0.08, s: lerp(5, 8.5, C.rnd()) * s, s1: 2.5 * s, rot: C.rnd() * TAU, vrot: (C.rnd() - 0.5) * 4,
+      row: R.iceLt, flags: ICE.flags, heatOff: 0.14, noiseK: 0.06, outline: 0.9, core: 0.4, fi: 0.06, fo: 0.65, tag: 'spark', seed: C.rnd() });
+  }
+  C.hostLight(x, y, C.pal.ice2 || C.th.glow, 0.75, 210, 260, fy);
+  if (C.ref) C.vfx.rim(C.ref, 0.95);
+}
+/** 碎冰收割（v3）：保留 icicle + frost（守碎冰单测），补切面冰晶爆裂 + 折射扭曲 + 冷霜细环。 */
+function iceShatter3(C, a) {
+  const n = Math.max(1, (a && a.n) | 0), k = Math.min(1.5, 0.84 + 0.08 * n), x = C.at.x, y = C.at.y, s = C.s || 1;
+  under(C, x, y, 48 * s * k, { a: 0.26, life: 0.22 });
+  sp(C, { cell: 'frost', x, y, s: 14 * s * k, s1: 38 * s * k, sp: 7, rot: C.rnd() * 0.6, life: 0.22,
+    row: R.iceLt, flags: ICE.flags, heatOff: 0.12, heatK: 1.1, noiseK: 0.06, outline: 1.6, core: 1.2, e1: 1.05, es: 0.4, fo: 0.9, hold: HOLD, tag: 'core', seed: C.rnd() });
+  sp(C, { cell: 'dot', x, y, s: 12 * s * k, s1: 3 * s, sp: 2.5, life: 0.07, row: R.iceLt, flags: FLOW, heatOff: 0.45, noiseK: 0, outline: 0, core: 6 * s, fo: 0.7, tag: 'core', seed: 0 });
+  ring(C, x, y, 16 * s * k, 84 * s * k, { life: 0.24, row: R.iceLt, emit: false, th: 0.28, heat: 0.35 });
+  C.vfx.distort({ x, y, r0: 18 * s * k, r1: 105 * s * k, w: 0.1, strength: 8, life: 0.24 });
+  chips(C, x, y, 4 + Math.min(5, n), 0, PI, { s: 9.5 * k, sp0: 250, sp1: 580, gy: 760, life: 0.52 });
+  for (let i = 0; i < 3; i++) {
+    const an = -PI / 2 + (i - 1) * 1.15 + (C.rnd() - 0.5) * 0.25, v = lerp(160, 320, C.rnd()) * s;
+    sp(C, { cell: 'iceCrystal', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, k: 4, gy: 620, life: 0.44,
+      s: (9 + 2 * k) * s, sy: 1.35, rot: an + PI / 2, vrot: (i - 1) * 5, row: R.ice, flags: ICE.flags, heatOff: 0.05, heatK: 1.08, noiseK: 0.06,
+      outline: 1.2, core: 0.4, e1: 1.05, es: 0.55, fo: 0.8, tag: 'spark', seed: (0.2 + i * 0.31) % 1 });
+  }
+  const nM = C.n(2 + Math.min(3, n >> 1));
+  for (let i = 0; i < nM; i++) {
+    const an = C.rnd() * TAU, v = lerp(90, 260, C.rnd()) * s;
+    sp(C, { cell: 'frost', x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, k: 3.5, gy: 320, life: 0.48,
+      s: 6.5 * s, s1: 2.5 * s, rot: C.rnd() * TAU, vrot: (C.rnd() - 0.5) * 6, row: R.iceLt, flags: ICE.flags, heatOff: 0.14, noiseK: 0.06, outline: 0.9, core: 0.4, fo: 0.7, tag: 'spark', seed: C.rnd() });
+  }
+  if (C.ref) C.vfx.rim(C.ref, 0.8);
+}
+
 const PARTS = {
   muzzle: (C, a) => muzzle3(C, a),
   tracer: tracerPart,
@@ -2838,6 +2933,8 @@ const PARTS = {
   frostBlade: frostBladePart,
   cylinder: cylinderPart,
   spray: spray3,
+  statusPop: statusPop3,
+  iceShatter: iceShatter3,
 };
 /** 缺省 v3 的母题表：共用零件在下，单卡 LOOK3 同名键在上。显式 v2 不要调。 */
 export function overFor(id) {

@@ -565,111 +565,116 @@ export function createVfx(o) {
       pushJ();
     }
   }
-  /** v3 冻伤常驻：不再在胸口贴大号雪花贴纸。配合演员着色器自下而上结霜（iceBody / iceFx），世界层只做三件干净层次——
-   *  layer 0（脚底 + 身后）：脚下一道冷白霜环 + 柔冷底色；层数 ≥ 4 时身体两侧背后萌出两枚小切面冰晶（预告快要冻结）；
-   *  layer 1（身前外侧）：仅在身体外侧边缘点出 1–2 枚极小切面霜刃 + 2–6 粒细碎六角冰屑沿两侧缓缓下沉（与灼烧上飘余烬反向，完全避开脸部与胸口星痕牌）。 */
+  /** v3 冻伤常驻：配合演员着色器自下而上结晶寒霜（iceBody / iceFx），世界层做三层清晰递进、绝不贴胸口大号雪花贴纸——
+   *  layer 0（脚底 + 身后）：脚下冷霜地晕 + 细冰裂（随层数加重）；层数 ≥ 4 时两侧背后萌出切面冰晶簇（清晰预告快要冻结）；
+   *  layer 1（身前外侧）：外侧轮廓边生出 2 枚（≥6 层 3 枚）清晰锐利的切面霜晶（深冰描边，亮底清晰可读）+ 2–6 粒细碎六角雪屑沿两侧缓缓下沉。 */
   function frostSprites3(u, ref, t, qs, s, cx, cy, hy, fy0, layer) {
     const fy = Math.min(fy0, cy + 0.92 * Math.max(22 * s, cy - hy));
     const fh = Math.max(60, fy0 - hy), hs = Math.max(0.7, Math.min(1.8, fh / 200)), bodyH = Math.max(54 * s, fy - hy);
-    const RX = Math.max(36 * s, bodyH * 0.34), st = Math.min(8, u.frost | 0), k = Math.min(1, st / 6);
+    const RX = Math.max(40 * s, bodyH * 0.38), st = Math.min(8, u.frost | 0), k = Math.min(1, st / 6);
     if (layer === 0) {
-      if (!u.frozen) {   // 冻结时地面改由冻结冰裂 + 冰池接管，避免叠加太乱
-        J.cell = ANALYTIC3.glow; J.x = cx; J.y = fy - 2 * s; J.sx = RX * (1.2 + 0.25 * k); J.sy = 12 * s * hs; J.rot = 0;
-        J.row = J.row2 = R.ice; J.flags = 0; J.a = (0.14 + 0.14 * k) * qs; J.outline = 0; J.core = 0; J.heatOff = -0.15; J.add = 0; J.t = t; J.seed = 0.2;
+      if (!u.frozen) {
+        J.cell = ANALYTIC3.glow; J.x = cx; J.y = fy - 2 * s; J.sx = RX * (1.28 + 0.28 * k); J.sy = 14 * s * hs; J.rot = 0;
+        J.row = J.row2 = R.ice; J.flags = 0; J.a = (0.20 + 0.16 * k) * qs; J.outline = 0; J.core = 0; J.heatOff = -0.22; J.add = 0; J.t = t; J.seed = 0.2;
         pushJ();
         resetJ();
-        J.cell = ANALYTIC.ring; J.x = cx; J.y = fy - 1 * s; J.sx = RX * (1.18 + 0.24 * k); J.sy = J.sx * 0.26; J.rot = 0;
-        J.row = J.row2 = R.iceLt; J.flags = F.CEL2; J.ringTh = 0.34; J.a = (0.34 + 0.28 * k) * (0.9 + 0.1 * Math.sin(t * 1.8)) * qs; J.outline = 0; J.core = 0; J.heatOff = 0.15; J.add = 0.08; J.t = t; J.seed = 0.41;
+        J.cell = CELL_OF.crack; J.x = cx; J.y = fy - 1 * s; J.sx = RX * (1.02 + 0.34 * k); J.sy = 13 * s * hs; J.rot = 0.35;
+        J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.10; J.noiseK = 0.06; J.a = (0.42 + 0.28 * k) * qs; J.outline = 1.0; J.core = 0; J.add = 0.04; J.t = t; J.seed = 0.41;
         pushJ();
         resetJ();
       }
-      if (st >= 4 && !u.frozen) {   // ≥ 4 层（逼近冻结线）：身体两侧脚边长出两枚小切面冰棱预告即将冰封
-        const bh = bodyH * (0.20 + 0.08 * Math.min(1, (st - 3) / 3));
+      if (st >= 4 && !u.frozen) {   // ≥ 4 层（逼近冻结线）：身体两侧脚边长出两枚带切面的预告冰晶，越靠近 6 层越高
+        const bh = bodyH * (0.26 + 0.12 * Math.min(1, (st - 3) / 3));
         for (let j = 0; j < 2; j++) {
           const sg = j ? 1 : -1;
-          J.cell = ANALYTIC3.iceCrystal; J.sy = bh; J.sx = bh * 0.56; J.rot = sg * (0.36 + 0.04 * j);
-          J.x = cx + sg * RX * 0.84; J.y = fy - 4 * s - J.sy * 0.62;
-          J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.06; J.heatK = 1.08; J.noiseK = 0.06; J.a = 0.76 * (0.94 + 0.06 * Math.sin(t * 1.7 + j * 2)) * qs; J.outline = 1.2; J.core = 0.4; J.add = 0.04; J.t = t; J.seed = j ? 0.72 : 0.18;
+          J.cell = ANALYTIC3.iceCrystal; J.sy = bh; J.sx = bh * 0.58; J.rot = sg * (0.38 + 0.04 * j);
+          J.x = cx + sg * RX * 0.94; J.y = fy - 4 * s - J.sy * 0.62;
+          J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.12; J.heatK = 1.08; J.noiseK = 0.06; J.a = 0.84 * (0.94 + 0.06 * Math.sin(t * 1.7 + j * 2)) * qs; J.outline = 1.4; J.core = 0.4; J.add = 0.03; J.t = t; J.seed = j ? 0.72 : 0.18;
           pushJ();
         }
         resetJ();
       }
       return;
     }
-    // layer === 1：外侧极小切面霜刃（2–3 层 1 枚，4+ 层 2 枚；避开胸口中央与脸部）
-    const nEdge = st >= 4 ? 2 : st >= 2 ? 1 : 0;
+    // layer === 1：外侧轮廓切面霜晶（1 层 1 枚，2–5 层 2 枚，6+ 层 3 枚；深冰描边 + 亮切面，在亮底上也一眼读出"结霜"）
+    const nEdge = st >= 6 ? 3 : st >= 2 ? 2 : 1;
+    const edges = [
+      [ 1, 0.96, 0.08, 0.52, 1.00, 0.24],
+      [-1, 0.96, 0.16, -0.58, 0.90, 0.63],
+      [-1, 0.78, -0.06, -0.40, 0.78, 0.37],
+    ];
     for (let j = 0; j < nEdge; j++) {
-      const sg = j ? -1 : 1, eh = (13 + 1.4 * Math.min(6, st)) * s * hs;
-      J.cell = ANALYTIC3.iceCrystal; J.sy = eh; J.sx = eh * 0.58; J.rot = sg * 0.58;
-      J.x = cx + sg * RX * 0.92; J.y = cy + bodyH * (j ? 0.12 : 0.02);
-      J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.04; J.heatK = 1.08; J.noiseK = 0.06; J.a = 0.82 * (0.9 + 0.1 * Math.sin(t * 2.1 + j * 2.4)) * qs; J.outline = 1.1; J.core = 0.35; J.add = 0.05; J.t = t; J.seed = j ? 0.63 : 0.24;
+      const e = edges[j], eh = (16 + 1.5 * Math.min(6, st)) * s * hs * e[4];
+      J.cell = ANALYTIC3.iceCrystal; J.sy = eh; J.sx = eh * 0.60; J.rot = e[3];
+      J.x = cx + e[0] * RX * e[1]; J.y = cy + bodyH * e[2];
+      J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.10; J.heatK = 1.08; J.noiseK = 0.06; J.a = 0.88 * (0.92 + 0.08 * Math.sin(t * 2.1 + j * 2.4)) * qs; J.outline = 1.4; J.core = 0.4; J.add = 0.04; J.t = t; J.seed = e[5];
       pushJ();
     }
     resetJ();
-    // 细碎六角冰屑沿身体外侧缓缓下沉（尺寸 4.5–7.5 px，彻底告别旧版大号贴纸）
-    const nMote = Math.min(6, 1 + Math.ceil(st * 0.65));
-    const yTop = Math.max(hy + bodyH * 0.32, cy - bodyH * 0.16), ySpan = Math.max(24 * s, fy - 8 * s - yTop);
+    // 细碎六角雪屑沿身体外侧缓缓下沉（6–9 px，清晰精致、避开胸口星痕牌与脸部）
+    const nMote = Math.min(6, 2 + Math.floor(st * 0.65));
+    const yTop = Math.max(hy + bodyH * 0.30, cy - bodyH * 0.18), ySpan = Math.max(24 * s, fy - 8 * s - yTop);
     for (let j = 0; j < nMote; j++) {
       const ph = (t * (0.28 + 0.05 * (j % 3)) + j * 0.37 + u.seed * 0.017) % 1;
-      const sg = (j % 2 ? 1 : -1), lane = 0.62 + 0.36 * ((j * 37 + u.seed) % 11) / 10;
-      const sw = Math.sin(t * 1.4 + j * 2.1) * 4.5 * s;
+      const sg = (j % 2 ? 1 : -1), lane = 0.74 + 0.36 * ((j * 37 + u.seed) % 11) / 10;
+      const sw = Math.sin(t * 1.4 + j * 2.1) * 5 * s;
       J.cell = CELL_OF.frost; J.x = cx + sg * RX * lane + sw; J.y = yTop + ph * ySpan;
-      J.sx = J.sy = (4.6 + 2.4 * (1 - ph * 0.45) * (j % 3 === 0 ? 1.18 : 0.86)) * s * Math.min(1.4, hs);
+      J.sx = J.sy = (5.8 + 2.8 * (1 - ph * 0.4) * (j % 3 === 0 ? 1.18 : 0.88)) * s * Math.min(1.4, hs);
       J.rot = t * 0.45 * sg + j * 1.1;
-      J.row = J.row2 = j % 2 ? R.iceLt : R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = j % 2 ? 0.08 : -0.04; J.heatK = 1.08; J.noiseK = 0.06;
-      J.a = Math.sin(Math.PI * ph) * 0.88 * qs; J.outline = 0.9; J.core = 0.35; J.add = 0.05; J.t = t; J.seed = (j * 0.19) % 1;
+      J.row = J.row2 = j % 2 ? R.ice : R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = j % 2 ? -0.10 : 0.06; J.heatK = 1.08; J.noiseK = 0.06;
+      J.a = Math.sin(Math.PI * ph) * 0.92 * qs; J.outline = 1.15; J.core = 0.35; J.add = 0.04; J.t = t; J.seed = (j * 0.19) % 1;
       pushJ();
     }
     resetJ();
   }
   /** v3 冻结常驻：立体的二次元多面冰封棱罩——
-   *  layer 0（演员之下）：冰地板冷晕 + 地面放射冰裂 + 身后 3 根不对称高耸切面冰晶簇（高达体高 ~78%，撑起霸气的冰封剪影且零遮挡角色）；
-   *  layer 1（演员之上）：1 块多面通透冰封棱罩（iceBlock，平底严格贴地绝不探进血条，半透明 0.36 + 锐利斜向折光高光）+ 前方两侧 2 枚斜插锁地冰晶楔 + 2 粒缓缓飘落的冷晶微尘。 */
+   *  layer 0（演员之下）：冰地板冷晕 + 地面放射冰裂 + 身后 3 根外展高耸的切面冰晶簇（宽身怪物左右也能张开霸气冰冠剪影，且零遮挡角色）；
+   *  layer 1（演员之上）：1 块锐利尖冠的多面通透冰封棱罩（iceBlock，平底严格贴地、R.ice 切面对比清晰 + 双斜向折光高光）+ 前方两侧 2 枚斜插锁地冰晶楔 + 2 粒缓缓飘落的冷晶微尘。 */
   function frozenSprites3(u, ref, t, qs, s, cx, cy, hy, fy0, layer) {
     const fy = Math.min(fy0, cy + 0.92 * Math.max(22 * s, cy - hy));
     const fh = Math.max(60, fy0 - hy), hs = Math.max(0.7, Math.min(1.8, fh / 200)), bodyH = Math.max(54 * s, fy - hy);
-    const RX = Math.max(38 * s, bodyH * 0.36);
+    const RX = Math.max(42 * s, bodyH * 0.40);
     if (layer === 0) {
-      J.cell = ANALYTIC3.glow; J.x = cx; J.y = fy - 2 * s; J.sx = RX * 1.65; J.sy = 16 * s * hs; J.rot = 0;
-      J.row = J.row2 = R.ice; J.flags = 0; J.a = 0.28 * qs; J.outline = 0; J.core = 0; J.heatOff = -0.15; J.add = 0; J.t = t; J.seed = 0.11;
+      J.cell = ANALYTIC3.glow; J.x = cx; J.y = fy - 2 * s; J.sx = RX * 1.72; J.sy = 16 * s * hs; J.rot = 0;
+      J.row = J.row2 = R.ice; J.flags = 0; J.a = 0.30 * qs; J.outline = 0; J.core = 0; J.heatOff = -0.22; J.add = 0; J.t = t; J.seed = 0.11;
       pushJ();
       resetJ();
-      J.cell = CELL_OF.crack; J.x = cx; J.y = fy - 1 * s; J.sx = RX * 1.48; J.sy = 16 * s * hs; J.rot = 0.24;
-      J.row = J.row2 = R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = 0.08; J.noiseK = 0.06; J.a = 0.74 * qs; J.outline = 1.0; J.core = 0; J.add = 0.05; J.t = t; J.seed = 0.83;
+      J.cell = CELL_OF.crack; J.x = cx; J.y = fy - 1 * s; J.sx = RX * 1.56; J.sy = 16 * s * hs; J.rot = 0.24;
+      J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.06; J.noiseK = 0.06; J.a = 0.78 * qs; J.outline = 1.1; J.core = 0; J.add = 0.04; J.t = t; J.seed = 0.83;
       pushJ();
       resetJ();
-      // 身后 3 根不对称切面冰晶簇（左倾 / 中高 / 右倾，平底严格锚在 fy − 5s 之上）
+      // 身后 3 根外展切面冰晶簇（左右大斜展包住宽体型两侧 + 偏中后顶尖，平底严格锚在 fy − 5s 之上）
       const backs = [
-        [-0.44, 0.56, 0.56, -0.22, 0.21],
-        [ 0.07, 0.62, 0.54,  0.05, 0.64],
-        [ 0.48, 0.52, 0.54,  0.24, 0.38],
+        [-0.86, 0.56, 0.56, -0.34, 0.21],
+        [ 0.22, 0.66, 0.54,  0.10, 0.64],
+        [ 0.88, 0.52, 0.56,  0.36, 0.38],
       ];
       for (let j = 0; j < backs.length; j++) {
         const b = backs[j], sh = bodyH * b[1];
         J.cell = ANALYTIC3.iceCrystal; J.sy = sh; J.sx = sh * b[2]; J.rot = b[3];
         J.x = cx + b[0] * RX; J.y = fy - 5 * s - sh * 0.66;
-        J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.06; J.heatK = 1.08; J.noiseK = 0.06;
-        J.a = 0.82 * (0.95 + 0.05 * Math.sin(t * 1.2 + j * 1.9)) * qs; J.outline = 1.5; J.core = 0.45; J.add = 0.04; J.t = t; J.seed = b[4];
+        J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.10; J.heatK = 1.08; J.noiseK = 0.06;
+        J.a = 0.86 * (0.95 + 0.05 * Math.sin(t * 1.2 + j * 1.9)) * qs; J.outline = 1.6; J.core = 0.45; J.add = 0.04; J.t = t; J.seed = b[4];
         pushJ();
       }
       resetJ();
       return;
     }
-    // layer === 1：半透明多面冰封棱罩（包住躯干、底部齐平于 fy、脸部依然通透清晰）
-    const bh = bodyH * 0.48;
-    J.cell = ANALYTIC3.iceBlock; J.sx = Math.max(48 * s, RX * 1.38); J.sy = bh; J.rot = 0;
+    // layer === 1：半透明多面冰封棱罩（尖冠不对称晶体，R.ice 切面明暗分明，底部齐平于 fy，脸部清晰可见）
+    const bh = bodyH * 0.52;
+    J.cell = ANALYTIC3.iceBlock; J.sx = Math.max(50 * s, RX * 1.38); J.sy = bh; J.rot = 0;
     J.x = cx; J.y = fy - 2 * s - bh * 0.66;
-    J.row = J.row2 = R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.08; J.heatK = 1.06; J.noiseK = 0.06;
-    J.a = 0.36 * (0.94 + 0.06 * Math.sin(t * 1.1)) * qs; J.outline = 1.4; J.core = 0.35; J.add = 0.22; J.t = t; J.seed = 0.27;
+    J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.06; J.heatK = 1.08; J.noiseK = 0.06;
+    J.a = 0.40 * (0.94 + 0.06 * Math.sin(t * 1.1)) * qs; J.outline = 1.6; J.core = 0.35; J.add = 0.16; J.t = t; J.seed = 0.27;
     pushJ();
     resetJ();
     // 身前两侧 2 枚低位锁地冰晶楔（把冰封罩牢牢钉在冰面上）
     for (let j = 0; j < 2; j++) {
-      const sg = j ? 1 : -1, wh = bodyH * (j ? 0.27 : 0.30);
-      J.cell = ANALYTIC3.iceCrystal; J.sy = wh; J.sx = wh * 0.58; J.rot = sg * 0.34;
-      J.x = cx + sg * RX * 0.76; J.y = fy - 4 * s - wh * 0.62;
-      J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.02; J.heatK = 1.08; J.noiseK = 0.06;
-      J.a = 0.46 * (0.94 + 0.06 * Math.sin(t * 1.4 + j * 2.2)) * qs; J.outline = 1.3; J.core = 0.4; J.add = 0.08; J.t = t; J.seed = j ? 0.78 : 0.14;
+      const sg = j ? 1 : -1, wh = bodyH * (j ? 0.28 : 0.32);
+      J.cell = ANALYTIC3.iceCrystal; J.sy = wh; J.sx = wh * 0.58; J.rot = sg * 0.36;
+      J.x = cx + sg * RX * 0.84; J.y = fy - 4 * s - wh * 0.66;
+      J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.08; J.heatK = 1.08; J.noiseK = 0.06;
+      J.a = 0.48 * (0.94 + 0.06 * Math.sin(t * 1.4 + j * 2.2)) * qs; J.outline = 1.4; J.core = 0.4; J.add = 0.06; J.t = t; J.seed = j ? 0.78 : 0.14;
       pushJ();
     }
     resetJ();
@@ -677,10 +682,10 @@ export function createVfx(o) {
     const yTop = Math.max(hy + bodyH * 0.25, cy - bodyH * 0.22), ySpan = Math.max(24 * s, fy - 12 * s - yTop);
     for (let j = 0; j < 2; j++) {
       const sg = j ? 1 : -1, ph = (t * 0.22 + j * 0.5 + u.seed * 0.013) % 1;
-      J.cell = CELL_OF.frost; J.x = cx + sg * RX * 1.02 + Math.sin(t * 1.1 + j * 3) * 4 * s; J.y = yTop + ph * ySpan;
-      J.sx = J.sy = (5.0 + 1.8 * (1 - ph)) * s * Math.min(1.4, hs); J.rot = t * 0.35 * sg + j;
-      J.row = J.row2 = R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = 0.1; J.noiseK = 0.06;
-      J.a = Math.sin(Math.PI * ph) * 0.48 * qs; J.outline = 0.8; J.core = 0.35; J.add = 0.06; J.t = t; J.seed = 0.33 + j * 0.4;
+      J.cell = CELL_OF.frost; J.x = cx + sg * RX * 1.08 + Math.sin(t * 1.1 + j * 3) * 4 * s; J.y = yTop + ph * ySpan;
+      J.sx = J.sy = (5.4 + 2.0 * (1 - ph)) * s * Math.min(1.4, hs); J.rot = t * 0.35 * sg + j;
+      J.row = J.row2 = R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = 0.08; J.noiseK = 0.06;
+      J.a = Math.sin(Math.PI * ph) * 0.48 * qs; J.outline = 0.95; J.core = 0.35; J.add = 0.05; J.t = t; J.seed = 0.33 + j * 0.4;
       pushJ();
     }
     resetJ();
@@ -1308,9 +1313,69 @@ vec3 burnBody(vec3 c, vec2 P, float a0){
   vec3 lit = c*vec3(1.02, 0.56, 0.36) + uFire2*0.12;                               // 一层橙红色调：压绿压蓝（不往黄走免得读成"镀金"，不加粉免得读成肉色，坑_特效 VX44）
   return mix(c, lit, clamp(heat*fl*(0.45 + 0.4*k), 0.0, 0.78));
 }
+vec3 iceBody(vec3 c, vec2 P, float a0){
+  float s0 = fSolid(a0);
+  if (s0 < 0.01) return c;
+  float hy = bHy(P), ho = bHeadOff(P);
+  float fr = uIceStat.x, fz = uIceStat.y;
+  if (fr > 0.001 && fz < 0.5) {
+    float top = 0.30 + 0.58 * fr;
+    float climb = (1.0 - smoothstep(top * 0.22, top, hy)) * ho;
+    float wc = texture(uNoise, P / (uStatPx * 34.0)).g;
+    float rime = smoothstep(0.42 - 0.14 * fr, 0.76, wc) * climb;
+    vec3 chill = c * vec3(0.76, 0.90, 1.08) + uIce2 * 0.11;
+    vec3 pale = mix(chill, mix(uIce2, uIce1, 0.65), 0.46);
+    c = mix(c, chill, clamp(climb * (0.36 + 0.36 * fr), 0.0, 0.68));
+    c = mix(c, pale, clamp(rime * 0.55, 0.0, 0.56));
+  }
+  if (fz > 0.5) {
+    float bodyK = mix(0.42, 0.78, ho);
+    float wc = texture(uNoise, P / (uStatPx * 46.0)).g;
+    vec3 glazed = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.74, 0.90, 1.08), c * vec3(0.72, 0.90, 1.12), 0.58) + uIce2 * 0.15;
+    c = mix(c, glazed, bodyK * 0.74);
+    float diag = (P.x * 0.68 + P.y * 0.52) / (uStatPx * 58.0);
+    float facet = smoothstep(0.35, 0.65, fract(diag * 0.75 + wc * 0.14));
+    c = mix(c, mix(c * 0.88, uIce1, 0.24), (1.0 - facet) * 0.28 * bodyK);
+  }
+  return c;
+}
+vec4 iceFx(vec2 P, float a0){
+  vec4 o = vec4(0.0);
+  float s0 = fSolid(a0);
+  if (s0 < 0.01) return o;
+  float hy = bHy(P), ho = bHeadOff(P);
+  float fr = uIceStat.x, fz = uIceStat.y;
+  if (fr > 0.001 && fz < 0.5) {
+    float top = 0.30 + 0.58 * fr;
+    float zone = (1.0 - smoothstep(top * 0.38, top, hy)) * ho;
+    float wc = texture(uNoise, P / (uStatPx * 30.0)).g;
+    float tw = 0.76 + 0.24 * sin(uStatT * 2.1 + P.x / (uStatPx * 36.0));
+    float rim = innerRim(a0, 2.2 * uStatPx) * zone * smoothstep(0.28, 0.68, wc);
+    float ra = rim * (0.36 + 0.30 * fr) * tw;
+    o.rgb += mix(uIce2, uIce1, 0.58) * ra; o.a += ra * 0.55;
+    float w = texture(uNoise, vec2(P.x / (uStatPx * 22.0), P.y / (uStatPx * 22.0) - uStatT * 0.05)).g;
+    float th = 0.89 - 0.05 * fr;
+    float sp = smoothstep(th, th + 0.02, w) * s0 * zone * tw;
+    o.rgb += mix(uIce1, vec3(1.0), 0.65) * sp; o.a += sp * 0.75;
+  }
+  if (fz > 0.5) {
+    float hoK = mix(0.45, 1.0, ho);
+    float rim = innerRim(a0, 2.4 * uStatPx);
+    float sh = 0.88 + 0.12 * sin(uStatT * 1.6);
+    float ra = rim * 0.52 * sh * hoK;
+    o.rgb += mix(uIce2, uIce1, 0.72) * ra; o.a += ra * 0.56;
+    float d = fract((P.x * 0.64 + P.y * 0.56) / (uStatPx * 92.0) - uStatT * 0.04);
+    float b1 = (1.0 - smoothstep(0.02, 0.075, abs(d - 0.28))) * 0.34;
+    float b2 = (1.0 - smoothstep(0.008, 0.025, abs(d - 0.40))) * 0.42;
+    float gloss = (b1 + b2) * s0 * hoK;
+    o.rgb += mix(uIce1, vec3(1.0), 0.75) * gloss; o.a += gloss * 0.55;
+  }
+  return o;
+}
 vec4 statusFx(vec2 P, float a0){
   vec4 o = vec4(0.0);
   if (uStat.x > 0.001 || uStat.y > 0.001) o += burnFx(P, a0);
+  if (uIceStat.x > 0.001 || uIceStat.y > 0.001) o += iceFx(P, a0);
   float vulnOn = step(0.95, uStat.z);
   float rimK = vulnOn > 0.5 ? (uStat.z - 1.0) / 0.9 : uStat.z / 0.45;
   if (rimK > 0.01) {                                                                 // 施放者描边光：剪影外缘一线暖白细光（不是一团雾）

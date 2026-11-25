@@ -4,10 +4,10 @@
  *   冻伤 = 身上几处霜斑（六角雪晶）、冻结 = 脚下一圈半透明冰棱（最高到腰，不罩脸）、霜铠 = 身前几片冰片。
  * 性能：没有动画、没有 rAF；只在"层数 → 斑数 / 片数"或站位变化时写 DOM（写入计入 stats.writes），静止时零写入。 */
 
-/** 霜斑落点（胸口为原点、身高按 200 设计 px 归一；与 GPU 版 FROST_SPOTS 同一套位置）：[x, y, 尺寸]。 */
-const SPOTS = [[34, -20, 1], [-38, -26, 0.9], [-32, 12, 0.85], [40, 16, 0.8], [0, -36, 0.75]];
-/** 冻结冰壳：脚下一圈冰棱 [x, 高, 半宽]（两侧高、正中低，正中不挡腿）；整组按 --foot（胸口到脚底）下移到地面。 */
-const SHELL = [[-58, 70, 11], [-40, 92, 13], [-20, 52, 10], [22, 56, 10], [42, 96, 13], [60, 72, 11], [-4, 30, 9]];
+/** 霜斑落点（外侧轻点，避开胸口中央星痕小标与脸部）：[x, y, 尺寸]。 */
+const SPOTS = [[46, -12, 0.72], [-48, -16, 0.68], [-42, 18, 0.64], [48, 20, 0.62], [32, -32, 0.56]];
+/** 冻结冰壳：脚下一组高低错落的切面冰晶 + 居中半透明棱面罩（底部严格贴齐 y=0，不探进血条）。 */
+const SHELL = [[-54, 78, 12], [-34, 108, 15], [2, 118, 16], [38, 102, 14], [56, 74, 12], [-22, 46, 10], [24, 48, 10]];
 /** 霜铠冰片（胸口为原点，身前朝右为正面）：[x, y, 高, 倾角°]。 */
 const PLATES = [[70, 30, 32, 0], [54, 40, 26, -22], [86, 42, 26, 22]];
 
@@ -15,15 +15,16 @@ const r1 = (v) => Math.round(v * 10) / 10;
 function flake(x, y, k) {
   // 六角雪晶：三根主臂 + 每根臂梢一对小枝（双描边：外深内亮，亮底 / 暗底都读得出）
   const d = 'M0 -10V10M-8.66 -5L8.66 5M-8.66 5L8.66 -5M0 -10l-3 -3M0 -10l3 -3M0 10l-3 3M0 10l3 3M-8.66 -5l-1.2 -4M-8.66 -5l-4.1 0.8M8.66 5l1.2 4M8.66 5l4.1 -0.8M-8.66 5l-1.2 4M-8.66 5l-4.1 -0.8M8.66 -5l1.2 -4M8.66 -5l4.1 0.8';
-  return `<g transform="translate(${x} ${y}) scale(${r1(k * 0.9)})"><path class="fk-o" d="${d}"/><path class="fk-i" d="${d}"/></g>`;
+  return `<g transform="translate(${x} ${y}) scale(${r1(k * 0.82)})"><path class="fk-o" d="${d}"/><path class="fk-i" d="${d}"/></g>`;
 }
 function spike(x, h, w, base) {
   const y0 = base || 0;
-  return `<path class="ic" d="M${x - w} ${y0}Q${r1(x - w * 0.35)} ${r1(y0 - h * 0.55)} ${x} ${y0 - h}Q${r1(x + w * 0.35)} ${r1(y0 - h * 0.55)} ${x + w} ${y0}Z"/>` +
-    `<path class="ic-hi" d="M${r1(x - w * 0.2)} ${r1(y0 - 4)}L${r1(x - w * 0.05)} ${r1(y0 - h * 0.8)}"/>`;
+  return `<path class="ic" d="M${x - w} ${y0}L${r1(x - w * 0.72)} ${r1(y0 - h * 0.62)}L${x} ${y0 - h}L${r1(x + w * 0.66)} ${r1(y0 - h * 0.56)}L${x + w} ${y0}Z"/>` +
+    `<path class="ic-hi" d="M${r1(x - w * 0.16)} ${r1(y0 - 4)}L${x} ${r1(y0 - h * 0.86)}"/>`;
 }
+const PRISM = '<path class="ic" opacity="0.52" d="M-44 0L-56 -48L-28 -86L6 -94L42 -78L54 -40L44 0Z"/><path class="ic-hi" d="M-26 -72L18 -14M-8 -80L30 -28"/>';
 const SVG = '<svg viewBox="-120 -140 240 320" width="240" height="320" aria-hidden="true">' +
-  '<g class="z">' + SHELL.map(([x, h, w]) => spike(x, h, w)).join('') + '</g>' +
+  '<g class="z">' + SHELL.map(([x, h, w]) => spike(x, h, w)).join('') + PRISM + '</g>' +
   '<g class="f">' + SPOTS.map(([x, y, k]) => flake(x, y, k)).join('') + '</g>' +
   '<g class="a">' + PLATES.map(([x, y, h, deg]) => `<g transform="translate(${x} ${y}) rotate(${deg})">${spike(0, h, 7, h * 0.5)}</g>`).join('') + '</g>' +
   '</svg>';

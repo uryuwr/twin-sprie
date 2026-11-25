@@ -147,22 +147,26 @@ void main(){
     heat = clamp((1.0 - ty*1.05) * (1.0 - ax/max(w, 0.06)*0.55) + 0.12, 0.0, 1.0);
     eo = clamp(1.0 - ty*0.9, 0.0, 1.0);
     n = clamp(nb*1.2 - 0.1, 0.0, 1.0);
-  } else if (cell < 105.5) {                           // ICE_CRYSTAL（105）：二次元切面冰晶棱柱（尖朝 −y、平底贴在 y = +0.66 不探入脚下血条）
+  } else if (cell < 105.5) {                           // ICE_CRYSTAL（105）：二次元切面冰晶棱柱（尖朝 −y、平底贴在 y = +0.66；纯多项式收尖避免 D3D/ANGLE 下 pow(0) 出 NaN）
     vec2 p = vQ;
     if (seed > 0.5) p.x = -p.x;
     float h = clamp((0.66 - p.y) / 1.40, 0.0, 1.0);
-    float wL = mix(0.22 + 0.14*smoothstep(0.0, 0.30, h), 0.36*pow(max(1.0 - (h - 0.28)/0.72, 0.0), 0.90), smoothstep(0.22, 0.36, h));
-    float wR = mix(0.20 + 0.12*smoothstep(0.0, 0.42, h), 0.32*pow(max(1.0 - (h - 0.40)/0.60, 0.0), 0.84), smoothstep(0.34, 0.48, h));
+    float uL = clamp((h - 0.28) / 0.72, 0.0, 1.0), tL = 1.0 - uL;
+    float uR = clamp((h - 0.40) / 0.60, 0.0, 1.0), tR = 1.0 - uR;
+    float wL = mix(0.22 + 0.14*smoothstep(0.0, 0.30, h), 0.36*tL*(0.88 + 0.12*tL), smoothstep(0.22, 0.36, h));
+    float wR = mix(0.20 + 0.12*smoothstep(0.0, 0.42, h), 0.32*tR*(0.84 + 0.16*tR), smoothstep(0.34, 0.48, h));
     float sdM = min(min(p.x + wL, wR - p.x) * 0.86, min(0.66 - p.y, p.y + 0.74));
     vec2 q2 = p - vec2(0.24, 0.34);
     vec2 sp2 = vec2(q2.x*0.936 + q2.y*0.352, -q2.x*0.352 + q2.y*0.936);
     float h2 = clamp((0.30 - sp2.y) / 0.72, 0.0, 1.0);
-    float w2 = 0.16 * pow(max(1.0 - max(0.0, h2 - 0.22)/0.78, 0.0), 0.88) * (0.75 + 0.25*smoothstep(0.0, 0.25, h2));
+    float u2 = clamp((h2 - 0.22) / 0.78, 0.0, 1.0), t2 = 1.0 - u2;
+    float w2 = 0.16 * t2 * (0.88 + 0.12*t2) * (0.75 + 0.25*smoothstep(0.0, 0.25, h2));
     float sdS = min((w2 - abs(sp2.x))*0.88, min(0.30 - sp2.y, sp2.y + 0.42));
     bool hasSide = fract(seed * 7.3) > 0.25;
     float sdN = hasSide ? max(sdM, sdS) : sdM;
     sdN = min(sdN, min(0.76 - abs(p.x), 0.76 - abs(p.y)));
     sd = sdN * vHalf;
+    float inBody = smoothstep(-0.005, 0.025, sdN);
     float ridge = -0.03 + 0.06 * h;
     float fac = smoothstep(-0.02, 0.02, p.x - ridge);
     float sideK = (hasSide && sdS > sdM) ? 0.18 : 0.0;
@@ -170,36 +174,38 @@ void main(){
     float rLine = (1.0 - smoothstep(0.008, 0.036, abs(p.x - ridge))) * smoothstep(0.06, 0.20, h);
     float glintBand = 1.0 - smoothstep(0.025, 0.065, abs((p.x*0.55 + p.y*0.68) + 0.08 - 0.05*sin(t*1.1 + seed*6.28)));
     float rimBev = (1.0 - smoothstep(0.0, 0.055, sdN)) * (1.0 - fac*0.5);
-    det = clamp(max(max(rLine*0.9, glintBand*0.72), rimBev*0.65), 0.0, 1.0);
+    det = clamp(max(max(rLine*0.9, glintBand*0.72), rimBev*0.65), 0.0, 1.0) * inBody;
     eo = clamp(0.86 - h*0.62 + n*0.22, 0.0, 1.0);
-  } else {                                             // ICE_BLOCK（106）：二次元多面通透冰封棱罩（不对称晶冠 + 平底锚地 + 双斜向折光高光）
+  } else {                                             // ICE_BLOCK（106）：二次元多面通透冰封棱罩（尖冠不对称晶体切面、绝无平顶横线、平底锚地 + 双斜向折光高光）
     vec2 p = vQ;
     if (seed > 0.5) p.x = -p.x;
+    // 主晶柱：尖冠顶点 (-0.12, -0.70)，左右斜顶切面自然交汇成锐角晶冠，两侧向底略收并平切在 y = +0.66
     float p0 = 0.66 - p.y;
-    float p1 = 0.58 + p.x*0.955 - (p.y - 0.05)*0.295;
-    float p2 = 0.56 - p.x*0.960 - (p.y - 0.08)*0.280;
-    float p3 = 0.50 + p.x*0.60 + (p.y + 0.16)*0.80;
-    float p4 = 0.52 - p.x*0.55 + (p.y + 0.08)*0.835;
-    float p5 = 0.70 + p.y + p.x*0.12;
-    float sdA = min(min(p0, p5), min(min(p1, p2), min(p3, p4)));
-    float b0 = 0.64 - p.y;
-    float b1 = (p.x - 0.18)*0.96 + (p.y - 0.10)*0.28;
-    float b2 = 0.66 - p.x*0.94 - (p.y - 0.10)*0.34;
-    float b3 = 0.44 + (p.x - 0.38)*0.52 + (p.y + 0.38)*0.85;
-    float b4 = 0.42 - (p.x - 0.40)*0.60 + (p.y + 0.36)*0.80;
+    float p1 = 0.56 + p.x*0.955 - (p.y - 0.06)*0.295;
+    float p2 = 0.54 - p.x*0.960 - (p.y - 0.08)*0.280;
+    float p3 = (p.x + 0.12)*0.764 + (p.y + 0.70)*0.646;
+    float p4 = -(p.x + 0.12)*0.660 + (p.y + 0.70)*0.751;
+    float sdA = min(p0, min(min(p1, p2), min(p3, p4)));
+    // 右肩副晶尖：顶点 (+0.42, -0.46)，和主晶组成不对称二次元冰冠剪影
+    float b0 = 0.65 - p.y;
+    float b1 = (p.x - 0.14)*0.96 + (p.y - 0.08)*0.28;
+    float b2 = 0.66 - p.x*0.94 - (p.y - 0.12)*0.34;
+    float b3 = (p.x - 0.42)*0.80 + (p.y + 0.46)*0.60;
+    float b4 = -(p.x - 0.42)*0.82 + (p.y + 0.46)*0.57;
     float sdB = min(b0, min(min(b1, b2), min(b3, b4)));
     float sdN = min(max(sdA, sdB), min(0.75 - abs(p.x), 0.75 - abs(p.y)));
     sd = sdN * vHalf;
-    float fL = smoothstep(-0.02, 0.02, p.x*0.82 - p.y*0.32 + 0.14);
-    float fR = smoothstep(-0.02, 0.02, p.x*0.72 + p.y*0.48 - 0.16);
-    float bev = 1.0 - smoothstep(0.02, 0.16, sdN);
-    heat = clamp(0.46 - 0.18*fL - 0.16*fR + 0.26*bev*(1.0 - 0.6*fR) + 0.10*smoothstep(0.4, -0.5, p.y), 0.06, 0.96);
+    float inBody = smoothstep(-0.005, 0.025, sdN);
+    float fL = smoothstep(-0.02, 0.02, p.x*0.84 - p.y*0.26 + 0.12);
+    float fR = smoothstep(-0.02, 0.02, p.x*0.70 + p.y*0.44 - 0.14);
+    float bev = (1.0 - smoothstep(0.015, 0.15, sdN)) * inBody;
+    heat = clamp(0.42 - 0.16*fL - 0.16*fR + 0.30*bev*(1.0 - 0.55*fR) + 0.12*smoothstep(0.45, -0.55, p.y), 0.06, 0.96);
     float sh = 0.04 * sin(t*0.9 + seed*6.28);
     float g1 = 1.0 - smoothstep(0.028, 0.062, abs((p.x*0.62 + p.y*0.58) + 0.14 - sh));
-    float g2 = 1.0 - smoothstep(0.012, 0.028, abs((p.x*0.62 + p.y*0.58) - 0.05 - sh));
-    float ridgeIn = (1.0 - smoothstep(0.008, 0.026, abs(sdN - 0.13))) * 0.75;
-    float crease = (1.0 - smoothstep(0.006, 0.022, abs(p.x*0.82 - p.y*0.32 + 0.14))) * 0.65;
-    det = clamp(max(max(g1*0.82, g2*0.95), max(ridgeIn, crease)), 0.0, 1.0);
+    float g2 = 1.0 - smoothstep(0.012, 0.026, abs((p.x*0.62 + p.y*0.58) - 0.05 - sh));
+    float ridgeIn = (1.0 - smoothstep(0.008, 0.024, abs(sdN - 0.12))) * 0.78;
+    float crease = (1.0 - smoothstep(0.006, 0.020, abs(p.x*0.84 - p.y*0.26 + 0.12))) * 0.72;
+    det = clamp(max(max(g1*0.85, g2*0.96), max(ridgeIn, crease)), 0.0, 1.0) * inBody;
     eo = clamp(0.55 + (0.66 - p.y)*0.28 + n*0.25, 0.0, 1.0);
   }
   vec4 o = shade(sd, heat, eo, det, n, vD, vE, rows, fl, vC.rgb, unpackRGB(vG.z), vG.w);

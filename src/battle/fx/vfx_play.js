@@ -279,7 +279,7 @@ export function createVfxPlayer(vfx, host) {
   }
   function cardEnd(uid) {
     if (cur && cur.uid === uid) {
-      if (cur.shatter && !vfx.muteAttacks) for (const t in cur.shatter) { const C = ctx({ T: cur.T, theme: 'ice', src: cur.pid, ref: t, rnd: cur.rnd }); MOTIFS.iceShatter(C, { n: cur.shatter[t] }); }   // 没等到命中（非攻击牌收割）就在出牌结束时炸
+      if (cur.shatter && !vfx.muteAttacks) for (const t in cur.shatter) { const C = ctx({ T: cur.T, theme: 'ice', src: cur.pid, ref: t, rnd: cur.rnd, over: vfx.look === 'v3' ? overFor(cur.id) : null }); ((C.over && C.over.iceShatter) || MOTIFS.iceShatter)(C, { n: cur.shatter[t] }); }   // 没等到命中（非攻击牌收割）就在出牌结束时炸
       cur = null;
     }
   }
@@ -394,7 +394,7 @@ export function createVfxPlayer(vfx, host) {
     later(lead, () => {
       vfx.cue({ type: 'land', ev, at: C.at, src: C.src, mz: C.mz, lead, tier: T.key || null, theme: rec.theme, recipe: rec, last });
       run(C, rec.hit);
-      if (sh && !vfx.muteAttacks) MOTIFS.iceShatter(C, { n: sh });   // 碎冰：收割冻伤的那一段，碎冰从目标身上炸开
+      if (sh && !vfx.muteAttacks) ((C.over && C.over.iceShatter) || MOTIFS.iceShatter)(C, { n: sh });   // 碎冰：收割冻伤的那一段，碎冰从目标身上炸开
       if (last) {
         run(C, rec.final);
         rareExtras(C, C.at, false);
@@ -653,10 +653,10 @@ export function createVfxPlayer(vfx, host) {
     if (!(ev.delta > 0) || vfx.muteAttacks) return;
     if (ev.key !== 'frost' && ev.key !== 'frozen' && ev.key !== 'armor') return;
     const own = cur && (!ev.src || ev.src === cur.pid) ? cur : null;
-    const C = ctx({ T: TIER.common, theme: 'ice', ref: ev.target, rnd: makeRng(hashStr('ice' + ev.key + ev.target + (ev.value | 0))) });
+    const C = ctx({ T: TIER.common, theme: 'ice', ref: ev.target, rnd: makeRng(hashStr('ice' + ev.key + ev.target + (ev.value | 0))), over: vfx.look === 'v3' ? overFor(own ? own.id : null) : null });
     C.at = pt(ev.target, 'chest') || C.at;
     const lead = own && (own.rec.travel.length || own.rec.launch.length) ? (own.lead || 0) : 0;
-    later(lead, () => MOTIFS.statusPop(C, { key: ev.key, n: ev.delta }));
+    later(lead, () => ((C.over && C.over.statusPop) || MOTIFS.statusPop)(C, { key: ev.key, n: ev.delta }));
   }
 
   /** 伏星翻开（TRAP_FLIP）：封印碎开（盖牌人色）+ 配方里的追加母题；按这张伏星牌的品级。 */
