@@ -4,15 +4,15 @@
 //     星痕照常、引爆加成一起减、预览分解带「昼鳞 ×0.5」、预览 = 结算）、✦ 日落之咬（夜面的人 ≥ 3 层引爆才减半：边界 2 / 3 层、昼面的人引爆不算、
 //     下一回合清零）、晨昏线（本回合昼鳞失效、回合末恢复）、星位盘「晨昏环」轮转（rot、标签顺时针挪一格、点亮按轮转后的标签、constReset 带 rot、回放一致）、
 //     合体技「晨昏归位」（未解锁 / 没能量拒绝、付 1 能量、取消退回、55 伤害、清格挡与力量）。
-//   守门者·千灯（B2c）：灯数（开场 8、招式随灯数加伤、敌方回合末 +1 封顶）、熄灯（单次 ≥ 12 熄 1 盏，边界 11 / 12、多段同一张牌只熄 1 盏、
+//   守门者·千灯（B2c）：灯数（开场 8、招式随灯数加伤、敌方回合末 +1 封顶）、熄灯（单次 ≥ 灯火阈值 LAMP_AT，边界是阈值 − 1 / 阈值、多段同一张牌只熄 1 盏、
 //     引爆并在第一段算一次、反击 / 灼烧不算、预览 douse）、添灯 +2 封顶、灯落（阶段二灯数 4、上限 4）、灯阵盘（灯笼熄 1 + 压制、灯芯添油熄 2）、
-//     合体技「万家灯火」（熄全部灯 + 55）、✦ 万灯齐明 = 12 + 2 × 灯数。
+//     合体技「万家灯火」（熄全部灯 + 55）、✦ 万灯齐明 = 基础 + 2 × 灯数。
 //   两位都跑随机合法指令对局（阶段一 / 直接阶段二）：同 seed 同指令逐位一致、load(serialize) 接着跑、applyEvent 回放（含首领专属字段与星位盘）、
 //     逐事件增量自洽、预览 = 结算、两版 incoming 一致、拒绝不改状态。
 //   首领池：boss2 = B2 / B2b / B2c，各带 hint、act 2；三位阶段二合体技都是 55（= 251 × 22% 向下取整）、第二幕起各付 1 能量。
 // 输出：每条 FAIL，最后一行汇总；有 FAIL 时退出码 1。SELFCHECK=1 故意造一条失败。
 import { PIDS } from "../src/battle/contracts.js";
-import { createBattle, apply, applyEvent, serialize, load, checksum, selectors, STARTER_DECK, ENCOUNTERS, ENEMIES, CARDS, RULES } from "../src/core/index.js";
+import { createBattle, apply, applyEvent, serialize, load, checksum, selectors, STARTER_DECK, ENCOUNTERS, ENEMIES, CARDS, RULES, hpCoefOf } from "../src/core/index.js";
 import { incomingRule, intentView } from "../src/core/engine.js";
 import { touch, rngNext } from "../src/core/simapi.js";
 import { LAMP_CAP, ENEMIES as EN0 } from "../src/core/data/enemies.js";
@@ -37,6 +37,7 @@ const TC = {
   tSk2: { name: "测·二费技", cost: 2, block: 3 },
   tAtk0: { name: "测·零费攻", cost: 0, dmg: 1 },
   tThorn: { name: "测·反击", cost: 0, thorns: 20 },
+  tDet: { name: "测·小引爆", cost: 1, dmg: 1, det: 1 },   // 1 + 引爆 1 层 = 2，低于熄灯线，只让灯芯的形状熄灯
 };
 const DECK = STARTER_DECK.p1;
 
@@ -76,9 +77,9 @@ section("首领池：boss2 = 衡 / 环暮 / 千灯");
   // 三位同档：阶段一总生命 300（× hpMult 1.4）、阶段二 250、合体技 = 250 × 22% = 55、第二幕起各付 1 能量
   for (const [id, body] of [["B2b", "huanmu"], ["B2c", "qiandeng"]]) {
     const S = mk(id).state, e = boss(S, body);
-    ok(e.maxHp === Math.round(ENEMIES[body].hp[0] * (RULES.hpMult * (RULES.actHp?.[2] || 1))), `${id} 阶段一生命 = 基础 × hpMult 1.4 × 第二幕倍率（v1.8 actHp）`, e.maxHp);
+    ok(e.maxHp === Math.round(ENEMIES[body].hp[0] * RULES.hpMult * hpCoefOf(RULES, 2, "boss", body)), `${id} 阶段一生命 = 基础 × hpMult 1.4 × 这只的系数`, e.maxHp);
     const S2 = p2State(id), e2 = boss(S2, body);
-    ok(e2.maxHp === Math.round(ENEMIES[body].phase2.hp * 1.4 * (RULES.actHp ? RULES.actHp[2] : 1)) && e2.phase === 2, `${id} 阶段二生命 = 基础 × 1.4 × 第二幕倍率`, [e2.maxHp, e2.phase]);
+    ok(e2.maxHp === Math.round(ENEMIES[body].phase2.hp * RULES.hpMult * hpCoefOf(RULES, 2, "boss", body)) && e2.phase === 2, `${id} 阶段二生命 = 基础 × 1.4 × 这只的系数`, [e2.maxHp, e2.phase]);
     const c = ENEMIES[body].constellation.combo;
     ok(c.pct == null && RULES.comboPct[2] > 0 && RULES.comboPct[2] <= 0.25 && c.cost === 1, `${id} 合体技比例按幕取（RULES.comboPct[2] = ${RULES.comboPct[2]}，≤ 25%）、各付 1 能量`, c);   // 星位盘岗 2026-11-21：比例改按幕参数
     ok(S2.const && S2.const.src === body, `${id} 阶段二开星位盘`, S2.const && S2.const.src);
@@ -86,7 +87,7 @@ section("首领池：boss2 = 衡 / 环暮 / 千灯");
   const hu = mk("B2").state;
   const uni = createBattle({ seed: 1, encDef: { tier: "boss", act: 2, list: [["hengUnion", 0]] }, decks: { p1: DECK, p2: DECK } }).state;
   const tot = hu.enemies.reduce((s, e) => s + e.maxHp, 0) + uni.enemies[0].maxHp;
-  { const k = (RULES.actHp ? RULES.actHp[2] : 1); ok(tot >= 500 * k && tot <= 600 * k, "衡总生命在同档 550 ± 10% 内（× 第二幕倍率；三位同档靠条件通过率，生命按机制节奏各自校准）", tot); }
+  { const k = hpCoefOf(RULES, 2, "boss", "hengSun"); ok(tot >= 500 * k && tot <= 600 * k, "衡总生命在同档 550 ± 10% 内（× 衡自己的系数；三位同档靠条件通过率，生命按机制节奏各自校准）", tot); }
   // 关键词：被动 / 意图附带 / 状态键都有说明
   for (const k of ["dayNight", "dayScale", "day", "dayFace", "nightFace", "sunsetHalf", "nightDet", "dayOff", "lamps", "douse", "kindle"]) {
     const kw = selectors.keyword(k);
@@ -261,7 +262,7 @@ section("千灯：灯数 / 熄灯 / 添灯 / 万灯齐明");
   const r = play(S, "p1", b, e.id);
   ok(e.lamps === 7 && r.events.some((x) => x.type === "status" && x.key === "lamps" && x.delta === -1), `单次 ${LA}：熄 1 盏（status lamps −1）`, e.lamps);
   ok(e.intent.dmg === QM.fist.dmg + 7, "意图当场跟着降 1", e.intent.dmg);
-  // 同一张牌两段 ≥ 12：只熄 1 盏
+  // 同一张牌两段都过阈值：只熄 1 盏
   const [c] = giveHand(S, "p2", ["t12x2"]);
   play(S, "p2", c, e.id);
   ok(e.lamps === 6, "两段都过阈值的一张牌只熄 1 盏", e.lamps);
@@ -270,7 +271,7 @@ section("千灯：灯数 / 熄灯 / 添灯 / 万灯齐明");
   const [d] = giveHand(S, "p1", ["pinShot"]);
   const rd = play(S, "p1", d, e.id);
   ok(dmgOn(rd.events, e.id) === 12 && e.lamps === 5, "引爆连同牌面 12：熄 1 盏", [dmgOn(rd.events, e.id), e.lamps]);
-  // 敌方回合末 +1；万灯齐明 = 12 + 2 × 灯数
+  // 敌方回合末 +1；万灯齐明 = 基础 + 2 × 灯数
   const n0 = e.lamps;
   endBoth(S);
   ok(e.lamps === n0 + 1, "敌方回合末自点 1 盏", [n0, e.lamps]);
@@ -312,10 +313,10 @@ section("千灯：灯落 / 灯阵盘 / 万家灯火");
   const S = p2State("B2c", 5), e = boss(S, "qiandeng");
   // 灯芯（o2 c o5）：添油熄 2
   S.const.lit[1] = { by: "p1", age: 0 }; S.const.lit[4] = { by: "p1", age: 0 };
-  e.marks.p1 = 2; touch(S);
-  const [u] = giveHand(S, "p2", ["pinShot"]);
+  e.marks.p1 = 1; touch(S);
+  const [u] = giveHand(S, "p2", ["tDet"]);
   const r = play(S, "p2", u, e.id);
-  ok(r.events.some((x) => x.type === "constForm" && x.shape === "wick") && e.lamps === 2, "灯芯（经过引爆位）：熄 2 盏", e.lamps);
+  ok(r.events.some((x) => x.type === "constForm" && x.shape === "wick") && e.lamps === 2, "灯芯（经过引爆位）：熄 2 盏（攻击 2 点，低于熄灯线，不另熄）", e.lamps);
   // 万家灯火：熄全部 + 55
   unlock(S);
   const hp0 = e.hp;

@@ -43,6 +43,8 @@ export function createPanels(env) {
   const floorT = h(doc, 'span', 'ts-hud-floor-t', floor);
   const round = h(doc, 'div', 'ts-hud-round', L);
   place(round, HUD.round);
+  const roundTier = h(doc, 'b', 'ts-hud-tier', round);
+  roundTier.setAttribute('data-ts', 'battleTier');
   const roundN = h(doc, 'span', 'ts-hud-round-n', round);
   const roundS = h(doc, 'span', 'ts-hud-round-s', round);
   const sys = h(doc, 'div', 'ts-hud-sys', L);
@@ -356,6 +358,9 @@ export function createPanels(env) {
     W.text(roundN, '第 ' + s.turn + ' 回合');
     W.text(roundS, phaseLabel(s));
     W.attr(round, 'data-phase', s.phase);
+    const tierName = s.tier === 'elite' ? '精英' : s.tier === 'boss' ? '首领' : '普通';
+    W.text(roundTier, tierName);
+    W.attr(round, 'data-tier', s.tier === 'elite' || s.tier === 'boss' ? s.tier : 'normal');
 
     // 能量（当前角色）
     W.cls(en, 'ts-p1', vm.local === 'p1');

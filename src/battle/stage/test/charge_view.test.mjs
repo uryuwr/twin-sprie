@@ -44,7 +44,7 @@ test('首领蓄力（环暮·日落之咬）：有星位盘的首领列出「星
   assert.ok(c.conds.some((x) => x.kind === 'halve'), '日落之咬有减半条件');
   // v1.9 打断阈值按乘本幕倍率前的生命计算。
   const b = c.conds.find((x) => x.kind === 'break'), e = S.enemies[0];
-  assert.ok(b && b.need === Math.ceil(e.maxHp / S.rules.actHp[S.act] * S.rules.chargeBreak.boss), JSON.stringify(b));
+  assert.ok(b && b.need === Math.ceil(e.maxHp / core.hpCoefOf(S.rules, S.act, S.tier, e.key) * S.rules.chargeBreak.boss), JSON.stringify(b));
   assert.ok(/失衡/.test(b.text) && !/过载/.test(b.text));
   const ii = core.selectors.interruptInfo(S, e.id);
   assert.equal(ii.ways.find((w) => w.kind === 'damage').to, 'daze');

@@ -1,26 +1,28 @@
 /* cards 模块 · 卡图运行时准备（只在浏览器里跑；node 单测不加载本文件）。
  * 启动时一次：
  *   1. 卡背景：一个临时 WebGL2 上下文，用折隙片元着色器（与统一渲染同一套折隙语言：壁、双股星丝、星云、星点、光束；色板 = src/render/palette_data.js，
- *      噪声贴图 = render/palette.js 的 makeNoise）按"类型 × 品级"渲染 12 张静态图（卡图盒 168×140 的 3 倍），
- *      程序卡图（glyphs.js）再在对应背景上画招式图形烘成一张；全部 toBlob 成 webp 的 blob URL，然后立即释放 GL 上下文（不常驻）。
+ *      噪声贴图 = render/palette.js 的 makeNoise）按"类型 × 品级"渲染 12 张静态图（卡图盒 168×140 的 3 倍），给纹章兜底用。
+ *      程序卡面是 C v3 徽记线描（art/c3）：整张 504×420 自己带靛釉底，toBlob 成 webp。首批在主线程画，其余空闲分片画（画家是 2D，不进 glyph Worker）。
+ *      然后立即释放 GL 上下文（不常驻）。
  *   2. 人物卡图：assets/cards/<id>.webp（tools/cards_bake.mjs 离线烘好），URL 由调用方给（构建产物带哈希，见 art/assets.js）。
  *   3. 往文档里插一张 <style id="ts-card-art">：.ts-card-bgl[data-k=…] / .ts-card-figl[data-k=…] 的 background-image 都在这里。
  *      卡面 DOM 只带 data-k，不带 URL：art 准备好之前建的卡（包括局内界面缓存的 outerHTML）也会在规则插入后自动显示；准备好之前显示靛色兜底。
  * 性能：只在启动时花一次（window.__cardArt.ms 记耗时）；之后没有任何循环，卡面悬停只用 CSS 过渡。 */
 import { PALETTE } from '../../../render/palette_data.js';
 import { makeNoise, parseColor } from '../../../render/palette.js';
-import { PAINT, BG_PX, glyphsOf, setGlyphColors } from './glyphs.js';
+import { CARDS_UP } from '../../../core/data/cards.js';
+import { PAINT, BG_PX, setGlyphColors } from './glyphs.js';
 import { setIllustRows, ILLUST } from './illust.js';
 import { ELEMENT_TOKENS } from './elements.js';
 import { rampFromColors } from './illust_kit.js';
-import { glyphFor } from './glyphs.js';
 import { paletteFromTokens, VFX_TOKEN_KEYS } from '../../../render/vfx.js';
 import { rowsFromPalette } from '../../../render/fx2/palette.js';
 import { FIGURES } from './figures.js';
 import { BAKED } from './figures_baked.js';
-import { bgKey, glyphKey } from './keys.js';
+import { bgKey, c3Key } from './keys.js';
 import { setArtHooks } from './index.js';
 import { hash32, rng } from './seed.js';
+import { createPainter3, KITS, readTokens } from './c3/index.js';
 
 /** 背景生成参数：类型定构图（隙口位置 / 压扁 / 星丝扭转 / 同心环 / 星盘刻度 / 星丝根数 / 点缀色取自哪一幕的哪个色），品级定强度。 */
 export const BG_TYPE = Object.freeze({
@@ -213,20 +215,21 @@ async function run(o) {
   if (G2) G2.free();   // 背景画完立即释放 GPU 上下文（之后的程序卡图只用 2D 画布）
   await step();
   const tBg = performance.now() - tGL0 - tInit;
-  // 2) 程序卡图：按"图形键 + 类型 + 档位"去重；首批 = 起始牌 + 存档牌组用到的（o.priority），__ready 之前要好；其余后台烘
+  // 2) C v3 程序卡面：每张非凛牌烘基础版，有 up 再烘升级版。三人共有牌按出牌人分三张。
+  //    首批 = 起始牌 + 存档牌组（o.priority），且只烘 firstChars 里的出牌人；__ready 之前要好。其余空闲分片烘。
   const pri = new Set(o.priority || []);
   const all = new Map();
   for (const [id, c] of Object.entries(o.CARDS || {})) {
-    for (const g of glyphsOf(id)) {
-      if (!PAINT[g]) continue;
-      const tier = tierOf(c.rarity), k = glyphKey(g, c.type, tier);
-      const j = all.get(k) || { k, id, g, tier, bk: bgKey(BG_TYPE[c.type] ? c.type : 'skill', tier), first: false };
-      const ow = (/@(\w+)$/.exec(g) || [])[1];   // 三人共有牌的生成键带出牌人：首批只烘 firstChars 里的人
-      if (pri.has(id) && (!ow || !o.firstChars || o.firstChars.includes(ow))) j.first = true;
-      all.set(k, j);
+    if (c.char === 'rin') continue;
+    const asses = c.char === 'any' ? ['lutia', 'gunner', 'nova'] : [''];
+    const ups = c.up ? [false, true] : [false];
+    for (const as of asses) for (const up of ups) {
+      const k = c3Key(id, as, up);
+      const first = pri.has(id) && (!as || !o.firstChars || o.firstChars.includes(as));
+      all.set(k, { k, id, as, up, c3: true, first });
     }
   }
-  LATE.cards = o.CARDS || {}; LATE.tierOf = tierOf; LATE.keepBg = !!o.keepBg;
+  LATE.cards = o.CARDS || {}; LATE.tierOf = tierOf; LATE.rar = o.RARITY; LATE.keepBg = !!o.keepBg; LATE.painter = null;
   LATE.doc = doc; LATE.bgCv = bgCv; LATE.rules = rules; LATE.left = all.size; LATE.allJobs = all;
   LATE.stats = { mode: 'worker', left: all.size, worker: 0, workerMaxMs: 0, idle: 0, sync: 0, flush: 0, slices: 0, maxSlice: 0, maxJob: 0, done: false };
   const firstJobs = [...all.values()].filter((j) => j.first), restJobs = [...all.values()].filter((j) => !j.first);
@@ -255,17 +258,18 @@ async function run(o) {
   LATE.style = st;
   LATE.stats.left = LATE.left;
   const res = { ms: Math.round(performance.now() - t0), drawMs: Math.round(tDraw), initMs: Math.round(tInit), bgMs: Math.round(tBg), glyphMs: Math.round(tGlyph), maxBlock: Math.round(maxBlock),
-    bg: Object.keys(BG_TYPE).length * tiers.length, glyph: all.size, first: nFirst, fig: nFig, gl: !!G2, late: LATE.stats };
+    bg: Object.keys(BG_TYPE).length * tiers.length, glyph: 0, c3: all.size, first: nFirst, fig: nFig, gl: !!G2, late: LATE.stats };
   globalThis.__cardArt = res;
   setArtHooks({ demand: demandOne, flush: flushAll });
+  const glyphLeft = [...LATE.allJobs.values()].some((j) => !j.c3 && !LATE.done.has(j.k));
   if (LATE.left <= 0) { if (wk) wk.terminate(); finishLate(); }
-  else if (wk) startWorker(wk, bgCv).then((ok) => { if (!ok) { LATE.stats.mode = 'idle'; scheduleIdle(); } });
-  else { LATE.stats.mode = 'idle'; scheduleIdle(); }
+  else if (glyphLeft && wk) startWorker(wk, bgCv).then((ok) => { if (!ok) { LATE.stats.mode = 'idle'; scheduleIdle(); } });
+  else { if (wk) { try { wk.terminate(); } catch (e) { /* 忽略 */ } LATE.worker = null; } LATE.stats.mode = 'idle'; scheduleIdle(); }
   return res;
 }
 
 /* ---------- 首批以外的程序卡图：后台 Worker 烘（没有 Worker 时退回空闲分片）/ 用到时同步补 / 全量页面前一次烘完 ---------- */
-const LATE = { allJobs: new Map(), doc: null, bgCv: null, style: null, rules: null, stats: null, worker: null, queue: [], done: new Set(), wait: new Map(), left: 0, est: 5, scheduled: false, rows: null, gcol: null };
+const LATE = { allJobs: new Map(), doc: null, bgCv: null, style: null, rules: null, stats: null, worker: null, queue: [], done: new Set(), wait: new Map(), left: 0, est: 5, scheduled: false, rows: null, gcol: null, rar: null, painter: null };
 const SLICE_MS = 8;   // 空闲分片（退回路径）：每片不超过 8 ms（按上一张的耗时估计下一张放不放得下）
 /** 一张程序卡图到手：记完成、写规则（样式表还没插就进首批规则表）、唤醒等它的首批。 */
 function emit(k, u) {
@@ -310,8 +314,9 @@ function workerFailed() {
   LATE.wait.clear();
   scheduleIdle();
 }
-/** 主线程画一张（同步补 / 空闲分片 / Worker 不可用时）：类型 × 品级背景的拷贝 + 招式图形 / 程序插画。 */
+/** 主线程画一张。C v3 整张自带底；旧图形键仍是「折隙背景 + 招式」（现在的队列不再产生这种任务）。 */
 function paintJob(j) {
+  if (j.c3) return paintC3(j);
   const base = LATE.bgCv[j.bk];
   const cv = LATE.doc.createElement('canvas'); cv.width = base.width; cv.height = base.height;
   const x = cv.getContext('2d', CPU2D);
@@ -319,6 +324,12 @@ function paintJob(j) {
   x.setTransform(BG_PX, 0, 0, BG_PX, 0, 0);
   PAINT[j.g](x, rng(hash32(j.id + j.g)), j.tier);   // 第 3 个参数 = 档位（程序插画按它加细节；旧图形忽略）
   return cv;
+}
+function paintC3(j) {
+  if (!LATE.painter) LATE.painter = createPainter3({ doc: LATE.doc, tok: readTokens(LATE.doc), RARITY: LATE.rar, KITS });
+  const base = LATE.cards[j.id];
+  const c = j.up && CARDS_UP[j.id] ? CARDS_UP[j.id] : base;
+  return LATE.painter.paint(c, { as: j.as || undefined, up: !!j.up, W: 168 * BG_PX, H: 140 * BG_PX });
 }
 function addRule(k, u) {
   const sh = LATE.style && LATE.style.sheet;
@@ -341,24 +352,23 @@ function scheduleIdle() {
   const ric = globalThis.requestIdleCallback ? (fn) => globalThis.requestIdleCallback(fn, { timeout: 3000 }) : (fn) => setTimeout(() => fn(null), 16);
   ric(idleSlice);
 }
-/** 空闲分片（退回路径）：画 + 立即 getImageData 一个像素把光栅化做在本片里，toBlob 只剩编码；单片不超过 SLICE_MS。 */
+/** 空闲分片：一片只画一张 C v3（单张大约数毫秒到三十毫秒，再叠一张就会超 8 ms）。画完立刻 getImageData，把光栅化留在本片，toBlob 只剩编码。 */
 function idleSlice(dl) {
   LATE.scheduled = false;
   if (!LATE.bgCv) return;
   const S = LATE.stats, t0 = performance.now();
-  for (;;) {
-    const el = performance.now() - t0;
-    if (el > 0 && (el + LATE.est > SLICE_MS || (dl && dl.timeRemaining && dl.timeRemaining() < LATE.est))) break;
-    const j = nextJob();
-    if (!j) break;
-    const ts = performance.now(), cv = paintJob(j);
-    cv.getContext('2d', CPU2D).getImageData(0, 0, 1, 1);
-    const c = performance.now() - ts;
-    LATE.est = Math.max(2, LATE.est * 0.6 + c * 0.4); S.maxJob = Math.max(S.maxJob, Math.round(c * 10) / 10); S.idle++;
-    LATE.done.add(j.k); LATE.left--;
-    cv.toBlob((b) => { if (b) addRule(j.k, URL.createObjectURL(b)); }, 'image/webp', 0.9);
+  const j = (dl && dl.timeRemaining && dl.timeRemaining() < 1) ? null : nextJob();
+  if (!j) {
+    if (pendingJobs().length || LATE.queue.length) scheduleIdle(); else finishLate();
+    return;
   }
-  S.slices++; S.maxSlice = Math.max(S.maxSlice, Math.round((performance.now() - t0) * 10) / 10); S.left = Math.max(0, LATE.left);
+  const cv = paintJob(j);
+  cv.getContext('2d', CPU2D).getImageData(0, 0, 1, 1);
+  const c = performance.now() - t0;
+  LATE.est = Math.max(2, LATE.est * 0.6 + c * 0.4); S.maxJob = Math.max(S.maxJob, Math.round(c * 10) / 10); S.idle++;
+  LATE.done.add(j.k); LATE.left--;
+  cv.toBlob((b) => { if (b) addRule(j.k, URL.createObjectURL(b)); }, 'image/webp', 0.9);
+  S.slices++; S.maxSlice = Math.max(S.maxSlice, Math.round(c * 10) / 10); S.left = Math.max(0, LATE.left);
   if (pendingJobs().length || LATE.queue.length) scheduleIdle(); else finishLate();
 }
 /** 同步烘一张并立即写规则（toDataURL 同步编码，建卡的这一帧就有图）。 */
@@ -390,10 +400,10 @@ export function cardBgCanvas(type, tier) {
   cv.getContext('2d').drawImage(base, 0, 0);
   return cv;
 }
-/** 预览 / 对比页用：在背景拷贝上同步画一张卡的程序卡面（prepareCardArt 时要传 keepBg: true）。char = 出牌人（三人共有的牌按它）。 */
+/** 预览 / 对比页用：同步画一张 C v3 程序卡面（基础版）。char = 出牌人（三人共有的牌按它）。 */
 export function paintCardArt(id, char) {
-  const c = LATE.cards && LATE.cards[id], g = glyphFor(id, char);
-  if (!LATE.bgCv || !c || !g || !PAINT[g]) return null;
-  const tier = LATE.tierOf(c.rarity);
-  return paintJob({ k: g, id, g, tier, bk: bgKey(BG_TYPE[c.type] ? c.type : 'skill', tier) });
+  const c = LATE.cards && LATE.cards[id];
+  if (!LATE.doc || !c || c.char === 'rin') return null;
+  const as = c.char === 'any' ? (char || 'lutia') : '';
+  return paintC3({ id, as, up: false });
 }

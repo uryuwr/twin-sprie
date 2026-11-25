@@ -17,7 +17,22 @@ export function markSeen(run, p, ids) {
  * 没有 run.unl（旧存档）或列表为空时一律不过滤、不改随机消耗（= 全解锁 = 现行口径）。 */
 const lockSet = (run, k) => { const a = run && run.unl && run.unl[k]; return a && a.length ? new Set(a) : null; };
 /** 卡池过滤（商店货架 / 柜台、事件三选一、以物易物都走它）：core.cardPool 去掉这一局还没解锁的卡。 */
-export function poolOf(run, src, opts) { const L = lockSet(run, 'lockCards'), pool = core.cardPool(src, opts); return L ? pool.filter((id) => !L.has(id)) : pool; }
+export function poolOf(run, src, opts) {
+  const o = Object.assign({ act: (run && run.act) || 1 }, opts || {});
+  const L = lockSet(run, 'lockCards');
+  let pool = core.cardPool(src, o);
+  if (L) pool = pool.filter((id) => !L.has(id));
+  let deck = o.deck, ch = o.char;
+  if (!deck && run && run.P && src !== 'colorless' && src !== 'duo') {
+    ch = ch || src;
+    for (const pid of ['p1', 'p2']) if (run.P[pid] && run.P[pid].ch === ch) { deck = run.P[pid].deck; break; }
+  }
+  if (deck && ch && core.blockedOffers) {
+    const blocked = core.blockedOffers(deck, ch, o.act || 1);
+    if (blocked.size) pool = pool.filter((id) => !blocked.has(id));
+  }
+  return pool;
+}
 const tiersOf = (run) => core.openTiers(run.battlesDone, run.elitesDone > 0, run.act || 1);   // 第二幕起多开 T3（卡池扩充 v1.5）
 
 /** 用局内的某条随机流跑一段 core 的随机函数（{s} 状态写回 run.rs）。 */
@@ -44,7 +59,7 @@ export function rollCards(run, R, p, kind, ownOnly, chOver) {
   // 事件：罕见（本角色池）/ 稀有（本角色 + 通用 + 双人）三选一，不受分层限制（事件奖励本来就是"超前拿一张"）
   const rarity = kind === 'unc' ? 'uncommon' : 'rare';
   const tiers = (run.act || 1) >= 2 ? core.openTiers(99, true, run.act) : undefined;   // 第二幕起事件也能出 T3 新卡（第一幕缺省分层，结果逐位不变）
-  let pool = poolOf(run, chOver || P.ch, { rarity, tiers, for: P.ch });   // for：卡的 notFor（援护不给菲尔）
+  let pool = poolOf(run, chOver || P.ch, { rarity, tiers, for: P.ch, deck: chOver ? undefined : P.deck, char: chOver || P.ch });   // for：卡的 notFor（援护不给菲尔）
   if (chOver) pool = pool.filter((id) => !transferWhy(id, 'gift'));   // 别人的卡池（终幕「没送出的礼物」）：标志牌等不能流通的不出
   if (!ownOnly) pool = pool.concat(poolOf(run, 'colorless', { rarity, tiers, for: P.ch }), poolOf(run, 'duo', { rarity, tiers, for: P.ch }));
   const ids = R.shuffle('reward', pool).slice(0, 3);

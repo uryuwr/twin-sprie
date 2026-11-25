@@ -11,8 +11,19 @@ export const RULES = Object.freeze({
   // `tools/sim/run.mjs --act --loop` 在 1.2 时激进配合 / 不配合 / 中点 = 98% / 85% / 92%；1.4 时 78–81% / 55–56% / 67–68%（两个种子，N = 150），
   // 对上第一幕 ≈ 70% 与 U7（配合 80–88%、不配合 50–60%）。只动这一个全局旋钮（数值框架：进阶只改此系数）。
   hpMult: 1.4,
-  // v1.8 各幕敌人生命倍率（卡牌与数值岗 2026-11-22）：独奏引爆 / 星露 / 新卡让玩家整体变强，按幕收回到目标带（中点 70 / 60 / 55 / 80）。生成与转阶段时 × hpMult × actHp[幕]，部件不乘
-  actHp: Object.freeze({ 1: 1.33, 2: 1.54, 3: 1.76, 4: 1.76 }),   // v1.9（卡牌与数值岗 2026-11-22）：守势破限 / 伏星开局兑现 / 锻星（升级质变 + 精英跳过换升级）让玩家整体变强，按幕收回到目标带（中点 70 / 60 / 55 / 80，正式链种子 1 / 2、N 300，见 design/构筑改版_v1.9.html「平衡」）；v1.8 为 1.17 / 1.2 / 1.31 / 1.22
+  // CORE_REV 29：按幕、按档的生命系数（N=300 模拟链标定对准 70 / 60 / 55 / 80 目标带）。生成与转阶段 round(基础 × hpMult × 系数)，部件不乘。
+  // 打断阈值仍除以同一个系数，回到乘倍率之前的生命。同档里不能共用系数的身体写在 enemyHpCoef（守卫与经纬都是首领档；第二幕三首领拉平）。
+  actTierHp: Object.freeze({
+    1: Object.freeze({ normal: 1.24, elite: 1.38, boss: 1.42 }),
+    2: Object.freeze({ normal: 1.50, elite: 1.80, boss: 1.92 }),
+    3: Object.freeze({ normal: 1.58, elite: 1.72, boss: 1.76 }),
+    4: Object.freeze({ normal: 1.58, elite: 1.54, boss: 1.88, guard: 1.54 }),
+  }),
+  enemyHpCoef: Object.freeze({
+    hengSun: 1.88, hengMoon: 1.88, hengUnion: 1.88,
+    huanmu: 1.78, qiandeng: 2.12,
+    loomGuard: 1.54, starTide: 1.54, shuttleLord: 1.54,
+  }),
   // 星魂（制作人 2026-11-20 采纳）：每回合一次星魂之助（护佑 3 格挡 / 星引 抽 1 / 星印 刻 1）；搭档花 2 能量唤醒，回 20% 最大生命，每场 1 次
   soulBlock: 3, soulDraw: 1, soulMark: 1,
   reviveCost: 2, reviveHpPct: 0.2,
@@ -20,8 +31,8 @@ export const RULES = Object.freeze({
   caps: Object.freeze({ normal: 14, elite: 18, boss: 20 }),
   chargedCaps: Object.freeze({ normal: 14, elite: 22, boss: 26 }),
   // 第二幕起按幕取（数值框架 §8.3；engine.capsOf(R, act, charged)，--check 同一口径）。第一幕仍是上面的 caps / chargedCaps。
-  actCaps: Object.freeze({ 2: Object.freeze({ normal: 17, elite: 23, boss: 27 }), 3: Object.freeze({ normal: 17, elite: 24, boss: 28 }), 4: Object.freeze({ normal: 17, elite: 24, boss: 28 }) }),
-  actChargedCaps: Object.freeze({ 2: Object.freeze({ normal: 17, elite: 27, boss: 35 }), 3: Object.freeze({ normal: 17, elite: 28, boss: 36 }), 4: Object.freeze({ normal: 17, elite: 28, boss: 36 }) }),
+  actCaps: Object.freeze({ 2: Object.freeze({ normal: 14, elite: 18, boss: 20 }), 3: Object.freeze({ normal: 17, elite: 24, boss: 28 }), 4: Object.freeze({ normal: 17, elite: 24, boss: 28 }) }),
+  actChargedCaps: Object.freeze({ 2: Object.freeze({ normal: 14, elite: 22, boss: 26 }), 3: Object.freeze({ normal: 17, elite: 28, boss: 36 }), 4: Object.freeze({ normal: 17, elite: 28, boss: 36 }) }),
   // 星痕对拍（数值框架 §3.4①）
   markCap: 6,       // 每个目标、每种颜色最多 6 层
   detPerTurn: 4,    // 每个目标每个玩家回合最多被引爆 4 次
@@ -77,6 +88,18 @@ export const RULES = Object.freeze({
   // 【仅模拟】noConst：不开首领星座盘（tools/sim --approx 用旧的"星座近似"做前后对比）
   noConst: false,
 });
+
+/** 这一只的生命系数：具名身体优先，其次本幕本档，再其次旧存档的 actHp，最后 1。 */
+export function hpCoefOf(rules, act, tier, key) {
+  if (!rules) return 1;
+  const named = rules.enemyHpCoef && key && rules.enemyHpCoef[key];
+  if (named) return named;
+  const table = rules.actTierHp && rules.actTierHp[act || 1];
+  const t = tier || 'normal';
+  if (table && table[t] != null) return table[t];
+  if (rules.actHp && rules.actHp[act || 1] != null) return rules.actHp[act || 1];
+  return 1;
+}
 
 /** RULES + 覆盖 → 纯 JSON 的完整副本（嵌套对象也复制）。 */
 export function mergeRules(over) {

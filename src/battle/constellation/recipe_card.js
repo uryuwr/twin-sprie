@@ -1,4 +1,4 @@
-/* 星位盘左侧的合体技配方。切换招式只切换本机预览，发动仍由星位盘原有按钮走规则指令。 */
+/* 合体技配方：入口条常驻在战场上方，悬停或键盘焦点才在它上方展开，移开就收起。切换招式只切换本机预览，发动仍由星位盘原有按钮走规则指令。 */
 export function createRecipeCard(panel) {
   const doc = panel.ownerDocument;
   function node(tag, cls, parent, text) {
@@ -8,7 +8,15 @@ export function createRecipeCard(panel) {
     parent.appendChild(el);
     return el;
   }
-  const card = node('section', 'ts-recipe', panel);
+  const dock = node('div', 'ts-recipe-dock', panel.parentNode || panel);
+  dock.setAttribute('data-ts', 'comboRecipeDock');
+  const peek = node('button', 'ts-recipe-peek', dock);
+  peek.type = 'button';
+  peek.setAttribute('data-ts', 'comboRecipePeek');
+  peek.setAttribute('aria-expanded', 'false');
+  node('b', 'ts-recipe-peek-k', peek, '合体技配方');
+  const peekHint = node('span', 'ts-recipe-peek-h', peek, '悬停展开');
+  const card = node('section', 'ts-recipe', dock);
   card.setAttribute('data-ts', 'comboRecipe');
   card.setAttribute('aria-label', '合体技配方');
   const tabs = node('div', 'ts-recipe-tabs', card);
@@ -18,6 +26,20 @@ export function createRecipeCard(panel) {
   const ward = node('span', 'ts-recipe-ward', panel.querySelector('.ts-const-head'));
   let selected, model, board, players, local, lan, signature;
   let buttons = [];
+  function syncPeek() {
+    const open = dock.hasAttribute('data-open');
+    peek.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const next = open ? '移开收起' : '悬停展开';
+    if (peekHint.textContent !== next) peekHint.textContent = next;
+  }
+  function openDock() { dock.setAttribute('data-open', ''); syncPeek(); }
+  function closeDock() { if (!dock.hasAttribute('data-open')) return; dock.removeAttribute('data-open'); syncPeek(); }
+  dock.addEventListener('pointerenter', openDock);
+  dock.addEventListener('pointerleave', closeDock);
+  dock.addEventListener('focusin', openDock);
+  dock.addEventListener('focusout', (e) => { if (!dock.contains(e.relatedTarget)) closeDock(); });
+  function onDocPointer(e) { if (!dock.contains(e.target)) closeDock(); }
+  doc.addEventListener('pointerdown', onDocPointer);
 
   function draw() {
     if (!model) return;
@@ -83,12 +105,15 @@ export function createRecipeCard(panel) {
     selected = undefined;
     signature = null;
     model = null;
-    card.hidden = true;
+    closeDock();
+    dock.hidden = true;
     ward.hidden = true;
   }
   reset();
   return {
     reset,
+    dock,
+    destroy() { doc.removeEventListener('pointerdown', onDocPointer); dock.remove(); },
     update(data, v, vm) {
       if (!data?.kinds?.length) { reset(); return; }
       const playerState = vm.state.players;
@@ -97,7 +122,7 @@ export function createRecipeCard(panel) {
       if (key === signature) return;
       signature = key;
       model = data; board = v; players = playerState; local = vm.local; lan = vm.mode === 'lan';
-      card.hidden = false;
+      dock.hidden = false;
       ward.hidden = !data.tally;
       ward.textContent = '星障 ' + data.ward + '%';
       if (data.kinds.length !== buttons.length || data.kinds.some((k, i) => buttons[i].getAttribute('data-kind') !== (k.kind || 'classic') || buttons[i].firstElementChild.textContent !== k.name)) {

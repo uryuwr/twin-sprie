@@ -241,7 +241,7 @@ export const title = {
       if (!sv) return;
       A.startRun(sv);
     },
-    // 全屏游玩：不在全屏 → 进入并记偏好（以后打开游戏第一次点击自动全屏）；已经全屏 → 退出并关掉偏好
+    // 全屏游玩：不在全屏 → 进入并记偏好（下次打开不会自动全屏）；已经全屏 → 退出并关掉偏好
     fullscreen(A) { toggleFs(A.doc); },
   },
 };

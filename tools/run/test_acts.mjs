@@ -83,7 +83,7 @@ for (const n of [1, 2, 3]) {
   check(`第 ${n} 幕 首领池至少一位在 core、都属于本幕`, bp.length >= 1 && bp.every((id) => (core.ENCOUNTERS[id].act || 1) === n && core.ENCOUNTERS[id].tier === 'boss'), A.pools.boss);
   check(`第 ${n} 幕 界面信息`, actInfo(n).n === A.name && actInfo(n).region.length === A.regions.length);
 }
-check('第二幕上限按 core RULES.actCaps[2]', J(core.RULES.actCaps && core.RULES.actCaps[2]) === J({ normal: 17, elite: 23, boss: 27 }), core.RULES.actCaps);
+check('第二幕上限按 core RULES.actCaps[2]', J(core.RULES.actCaps && core.RULES.actCaps[2]) === J({ normal: 14, elite: 18, boss: 20 }), core.RULES.actCaps);
 check('第二幕事件 11 个常规 + 凛同行事件（菲尔队 212 / 其他搭档 213）+ 伏击', EVENTS_2.length === 13 && EVENTS_2.some((e) => e.id === 212) && EVENTS_2.some((e) => e.id === 213) && AMBUSH_2.ambush && eventsOfAct(2) === EVENTS_2 && ambushOf(2) === AMBUSH_2);
 check('事件 id 全局不重复', new Set(ALL_EVENTS.map((e) => e.id).concat([20, 220, 320])).size === ALL_EVENTS.length + 3);
 check('第三幕事件 11 个 + 伏击', EVENTS_3.length === 11 && AMBUSH_3.ambush && eventsOfAct(3) === EVENTS_3 && ambushOf(3) === AMBUSH_3);

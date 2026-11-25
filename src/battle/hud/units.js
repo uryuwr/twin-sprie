@@ -29,7 +29,8 @@ export function createUnits(env) {
     const w = env.world(); const r = w && w.rectOf(t.type, t.ref, t.key); if (!r) return;
     wTip = t.ref + ':' + t.key;
     if (String(t.key).indexOf('pw') === 0) { const u = units.get(t.ref), o = u ? powerTip(u.pl, t.key) : null; if (o) env.over.tip.show(r, null, o); return; }   // 能力小标：名字 ×层数 + 合计效果
-    env.over.tip.show(r, [t.key]);
+    const u = units.get(t.ref), chip = u && u.chips.get(t.key);
+    env.over.tip.show(r, [t.key], chip && chip.lines && chip.lines.length ? { lines: chip.lines } : undefined);
   };
   const tipHide = () => { if (wTip) { wTip = null; env.over.tip.hide(); } };
   wOffs.push(registerWorldHandler('chip', { enter: tipShow, leave: tipHide }), registerWorldHandler('passive', { enter: tipShow, leave: tipHide }));
@@ -130,7 +131,7 @@ export function createUnits(env) {
     W.show(dot, false);
     const c = { el, v, dot, key, on: false };
     // 悬停出关键词浮窗（矩形在悬停那一刻换算一次，不在 pointermove 里读布局）
-    bindInspect(el, () => { u.tipOn = true; env.over.tip.show(env.rectOf(el), [key]); }, () => { if (u.tipOn) { u.tipOn = false; env.over.tip.hide(); } });   // 触屏：长按 = 悬停（规范 §9）
+    bindInspect(el, () => { u.tipOn = true; const cur = u.chips.get(key); env.over.tip.show(env.rectOf(el), [key], cur && cur.lines && cur.lines.length ? { lines: cur.lines } : undefined); }, () => { if (u.tipOn) { u.tipOn = false; env.over.tip.hide(); } });   // 触屏：长按 = 悬停（规范 §9）
     u.chips.set(key, c);
     return c;
   }
@@ -171,6 +172,7 @@ export function createUnits(env) {
         const it = list[i];
         const c = u.chips.get(it.key) || makeChip(u, it.key);
         c.on = true;
+        c.lines = it.lines || null;
         W.text(c.v, statusValue(it));
         W.cls(c.el, 'is-buff', it.kind === 'buff');
         W.cls(c.el, 'is-debuff', it.kind === 'debuff');

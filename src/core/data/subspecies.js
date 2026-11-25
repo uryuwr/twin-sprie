@@ -113,14 +113,14 @@ export const SUBSPECIES = Object.freeze([
   {
     key: 'lampAcolyte_veil', base: 'lampAcolyte', look: 'veil', name: '纱灯学徒', w: 1,
     looks: '长袍转成灰紫，袍上一列发光的织星符文，身侧多挂一盏小灯笼。',
-    mech: '灯刺 7（本种 8）并附带虚弱。',
-    patch(d) { d.moves.stab.dmg = 7; d.moves.stab.weakT = 1; },
+    mech: '灯刺 5（本种 6）并附带虚弱。',
+    patch(d) { d.moves.stab.dmg = 5; d.moves.stab.weakT = 1; },
   },
   {
     key: 'sandRay_glass', base: 'sandRay', look: 'glass', name: '琉璃沙脊鳐', w: 1,
     looks: '翼膜变得像琉璃一样透亮，里面一道道发光的脉络；尾巴更长。',
-    mech: '伏沙：潜沙改为 8 格挡并让下一次攻击 +2（本种 12 格挡）——它潜下去那回合要准备好接下一击。',
-    patch(d) { d.moves.burrow = { label: '潜沙', block: 8, extra: ['ambush'], custom(e, H) { H.setStatus(e, 'nextPlus', Math.max(e.nextPlus || 0, 2), e.id); } }; d.passives.push('ambush'); },
+    mech: '伏沙：掠击 7（本种 9），潜沙改为 14 格挡（本种 12）并让下一次攻击 +2——刚潜完那一下会打回 9。',
+    patch(d) { d.moves.skim.dmg = 7; d.moves.burrow = { label: '潜沙', block: 14, extra: ['ambush'], custom(e, H) { H.setStatus(e, 'nextPlus', Math.max(e.nextPlus || 0, 2), e.id); } }; d.passives.push('ambush'); },
   },
   {
     key: 'stepLizard_scale', base: 'stepLizard', look: 'scale', name: '石鳞砂阶蜥', w: 1,

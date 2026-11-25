@@ -3,7 +3,7 @@
  *   canPlay cardTargets cardView intentOf statusList incoming trapGuard soulOptions canRevive pile keyword passives trapView
  * 结算类（读规则内部数据，只在空闲时调，此时呈现状态 = 真状态）：check preview */
 import { PIDS, REJECT } from '../battle/contracts.js';
-import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, ammoCapOf, breakAtOf, isCharged, checkOf, isCheckMove } from './engine.js';
+import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, powerSum, actHpOf, ammoCapOf, breakAtOf, isCharged, checkOf, isCheckMove } from './engine.js';
 import { clone } from './serial.js';
 import { KEYWORDS } from './data/keywords.js';
 import { ENEMIES } from './data/enemies.js';
@@ -485,6 +485,36 @@ function findAnyInst(s, pid, uid) {
 
 const intentOf = (s, eid) => { const e = enemyOf(s, eid); return e ? e.intent : null; };
 
+/** 这只敌人按当前在场的人算出的冻结线：取活着的人里最低的那条（谁先能冻住就显示谁的）。没人活着时用档位基数。 */
+function freezeInfo(s, eid) {
+  const e = enemyOf(s, eid);
+  if (!e) return null;
+  const base = e.part ? 6 : s.tier === 'boss' ? 10 : s.tier === 'elite' ? 8 : 6;
+  const living = ['p1', 'p2'].map((id) => s.players[id]).filter((p) => p && !p.down);
+  let line = Math.max(1, base - (e.freezeEase || 0));
+  if (living.length) {
+    let best = line;
+    for (const p of living) {
+      const t = Math.max(1, base - (e.freezeEase || 0) - relicNum(s, p, 'freezeEase') - powerSum(s, p, 'freezeLine'));
+      if (t < best) best = t;
+    }
+    line = best;
+  }
+  const frost = e.frost || 0;
+  const left = Math.max(0, line - frost);
+  const lines = [];
+  if (e.frozen) lines.push({ name: '冻结', text: '这一招已经顺延。冻伤已减半。冰裂期间再冻一次也不会顺延。' });
+  else if (e.iceCrack) lines.push({ name: '冰裂', text: `还剩 ${e.iceCrack} 个敌方回合免疫普通冻结。` });
+  else lines.push({ name: '冻伤', text: `冻伤 ${frost} / 冻结线 ${line}。再 ${left} 层冻住。冻住后这一招顺延一回合，冻伤减半。` });
+  for (const p of living) {
+    const who = p.name || '你';
+    if (powerSum(s, p, 'onFreeze')) lines.push({ name: who, text: `${who}的寒心：冻住的那一回合获得 1 能量、抽 1（每回合一次）。` });
+    if (relicNum(s, p, 'firstFreeze') && !(p.bc && p.bc.firstFreeze)) lines.push({ name: '霜晶坠', text: `${who}的霜晶坠：本场第一次冻住时获得 1 能量、抽 ${relicNum(s, p, 'freezeDraw') || 0}。` });
+    if (p.bc && p.bc.frostRemnant) lines.push({ name: '余寒', text: `${who}的余寒 ${p.bc.frostRemnant}：下一张冻伤牌加上。` });
+  }
+  return { line, left, show: frost + '/' + line, lines };
+}
+
 const BUFF_KEYS = { armor: 1, edge: 1, iceCrack: 1, str: 1, plating: 1, lock: 1, taunt: 1, thorns: 1, nextPlus: 1, bell: 1, high: 1, day: 1, lamps: 1, mimic: 1, biteUp: 1, exam: 1 };
 /** 终幕：值是字符串 / 题号的状态按值换成各自的显示键（各有图标与说明）：潮汐 tide → tideEbb / tideFlood，考题 exam → exam1–exam6。 */
 const STATUS_SHOW = { tide: (v) => (v === 'flood' ? 'tideFlood' : 'tideEbb'), exam: (v) => 'exam' + v };
@@ -495,17 +525,25 @@ function statusList(s, ref) {
   const keys = ref === 'p1' || ref === 'p2' ? ['pickDiscard', 'str', 'weak', 'weakNext', 'vuln', 'clog', 'taunt', 'thorns', 'intercept', 'drag', 'frost', 'armor', 'edge'] : ['frost', 'frozen', 'iceCrack', 'burn', 'str', 'weak', 'vuln', 'plating', 'lock', 'nextPlus', 'bell', 'suppressed', 'ward', 'dazed', 'rage', 'high', 'grounded', 'lamps', 'day', 'dayOff', 'nightDet', 'mimic', 'biteUp',
     'tide', 'tideDet', 'exam', 'examOk', 'turnMarks', 'dualHalf', 'segs'];   // 终幕：星潮潮汐 / 吞没进度、梭长考题 / 合格、经的双色刻印 / 断经被压、归途星图段数   // 第二幕：加持（下一招 +N）/ 钟数；首领轮换：千灯灯数、环暮昼面（value = 'p1'|'p2'）/ 昼鳞失效 / 日落被压
   const out = [];
+  const fi = ref !== 'p1' && ref !== 'p2' && (u.frost || u.frozen || u.iceCrack) ? freezeInfo(s, ref) : null;
   for (const key of keys) {
     const v = u[key];
     if (!v) continue;
     const kind = key === 'str' ? (v > 0 ? 'buff' : 'debuff') : BUFF_KEYS[key] ? 'buff' : 'debuff';
     const sk = key === 'frost' && ref !== 'p1' && ref !== 'p2' ? 'frostWound' : STATUS_SHOW[key] ? STATUS_SHOW[key](v) : key;
-    out.push({ key: sk, value: v, label: keyword(sk).name, kind });
+    const item = { key: sk, value: v, label: keyword(sk).name, kind };
+    if (fi && (sk === 'frostWound' || sk === 'frozen' || sk === 'iceCrack')) {
+      if (sk === 'frostWound') item.show = fi.show;
+      item.lines = fi.lines;
+    }
+    if ((ref === 'p1' || ref === 'p2') && sk === 'armor' && relicNum(s, u, 'armorRemnant')) item.lines = [{ name: '余铠', text: `余铠 ${u.bc && u.bc.armorRemnant || 0}：下一次你自己获得霜铠时加上。` }];
+    if ((ref === 'p1' || ref === 'p2') && sk === 'edge' && relicNum(s, u, 'edgeKeep')) item.lines = [{ name: '凝锋', text: `重斩后留下 ${relicNum(s, u, 'edgeKeep')} 层凝锋。` }];
+    out.push(item);
   }
   return out;
 }
 
-/** 本回合预计受到的伤害：按 IntentView 现算（格挡前、含自身易伤；'?' 两边都算；横扫只算存活者）。 */
+/** 本回合预计受到的攻击合计：按 IntentView 现算（已扣冻伤，未扣格挡和霜铠；含自身易伤；'?' 两边都算；横扫只算存活者）。 */
 function incoming(s, pid, includeUnknown = true) {
   const p = s.players[pid];
   if (!p || p.down) return 0;
@@ -644,14 +682,18 @@ function canRevive(s, pid) {
   return r ? { ok: false, reason: r, cost } : { ok: true, cost };
 }
 
-/** 牌堆查看用的卡 id；抽牌堆按 id 排序（不暴露抽牌顺序）。 */
+/** 牌堆查看用的实例摘要 {id, up, uid}。只给 id 时卡面查不到升级版，弃牌堆 / 消耗堆会显示成没强化。抽牌堆按 id 排序（不暴露抽牌顺序）。 */
+function pileEntry(c) {
+  return { id: c.id, up: !!c.up, uid: c.uid || '' };
+}
 function pile(s, pid, which) {
   const p = s.players[pid];
   if (!p) return [];
   const arr = which === 'draw' ? p.draw : which === 'discard' ? p.discard : which === 'exhaust' ? p.exhaust : which === 'power' ? p.powers : [];
-  const ids = arr.map((c) => c.id);
-  if (which === 'draw') ids.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  return ids;
+  const out = [];
+  for (let i = 0; i < arr.length; i++) out.push(pileEntry(arr[i]));
+  if (which === 'draw') out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out;
 }
 
 /** 转轮（装填 / 射出）：{n 当前焰弹, cap 上限, uses 这名玩家的牌里有没有装填 / 射出（没有就不显示转轮）}；界面只在 n 变化时改 opacity，不做常驻动画。 */
@@ -714,6 +756,7 @@ function relicView(id) {
   if (r.firstTurnDrawBoth) t.push(`每场战斗第一回合，你和搭档各多抽 ${r.firstTurnDrawBoth} 张`);
   if (r.sporeWeak) t.push(`每场战斗开始时，生命最高的敌人虚弱 ${r.sporeWeak.start}；搭档第一次引爆你的星痕时，那名敌人再虚弱 ${r.sporeWeak.echo}`);
   if (r.echoPlus) t.push(`每场战斗你打出的前 ${r.echoPlus.cap} 张引爆牌，回响 +${r.echoPlus.n} 层`);
+  if (r.echoBonus) t.push(`引爆搭档星痕时，回响再 +${r.echoBonus} 层`);
   if (r.detOwnerBlock) t.push(`每场战斗的前 ${r.detOwnerBlock.cap} 次引爆，被引爆星痕的主人获得 ${r.detOwnerBlock.block} 格挡（谁爆谁的都算）`);
   if (r.startBlockBoth) t.push(`每场战斗第一回合，两人各获得 ${r.startBlockBoth} 格挡` + (r.downBlock ? `。一人倒下时，另一人立即获得 ${r.downBlock} 格挡；唤醒费用 −${r.reviveDiscount}` : ''));
   if (r.balanceBlock) t.push(`两人生命比例相差 ≥ ${Math.round(r.balanceBlock.gap * 100)}% 时，每回合开始生命比例较低的一方获得 ${r.balanceBlock.block} 格挡`);
@@ -792,6 +835,7 @@ function relicView(id) {
   if (r.decayOne) t.push(`你的星痕在敌人出手前只减 ${r.decayOne} 层，不再减半`);
   if (r.autoMark) t.push(`每回合搭档第一次对没有你的星痕的敌人打出引爆牌时，你先给它刻印 ${r.autoMark}`);
   if (r.loadSpill) t.push(`满溢：你装填超出上限的每发改为对生命最低的敌人 ${r.loadSpill} 伤害`);
+  if (r.shotReload) t.push(`每回合第一次射出后，再装填 ${r.shotReload}`);
   return { id, name: r.name, rarity: r.rarity, starter: r.starter, shared: r.shared, char: r.char, source: r.source, boss: r.source === 'boss', text: t.join('。') + '。' };
 }
 
@@ -1097,7 +1141,7 @@ function keepInfo(s, pid) {
 }
 /** v1.9 检定失败后果的显示：{kind, n, text}（数字按当前阶段生命现算）。 */
 function failInfo(f, e, s) {
-  if (f.rage) return { kind: 'rage', n: f.rage, text: `狂暴：之后的打断值 +${Math.ceil((e.maxHp || 0) / ((s.rules.actHp && s.rules.actHp[s.act || 1]) || 1) * (s.rules.rageStep || 0) * f.rage)}` };   // v1.9 与 breakAtOf 同口径
+  if (f.rage) return { kind: 'rage', n: f.rage, text: `狂暴：之后的打断值 +${Math.ceil((e.maxHp || 0) / actHpOf(s, e.key) * (s.rules.rageStep || 0) * f.rage)}` };   // v1.9 与 breakAtOf 同口径
   if (f.block) { const n = Math.ceil(e.maxHp * f.block); return { kind: 'block', n, text: `护盾：获得 ${n} 格挡` }; }
   if (f.heal) { const n = Math.ceil(e.maxHp * f.heal); return { kind: 'heal', n, text: `回复 ${n} 生命` }; }
   return null;
@@ -1261,7 +1305,7 @@ function powerList(s, pid) {
 
 export const selectors = Object.freeze({
   itemView, itemTargets, powerList,
-  canPlay, cardTargets, check, preview, cardView, intentOf, statusList, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
+  canPlay, cardTargets, check, preview, cardView, intentOf, statusList, freezeInfo, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
   passives, trapView, ammoView, transferView, transferHint, relicView,
   constellationView, starHint, starPreview, comboView, comboRecipes, interruptInfo, keepInfo, upgradeDiff, relicCounters,
 });

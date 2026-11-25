@@ -20,7 +20,7 @@ import { FOE, FAM, FAM_PAL, foeRecipe } from './vfx_enemy.js';
 import { ENEMIES } from '../../core/data/enemies.js';
 import { ITEMS } from '../../core/data/items.js';
 import { detSide } from '../director.js';
-import { LOOK3 } from './vfx_look3.js';   // 特效精修 v3（小样阶段）：vfx.look === 'v3' 时，表里的牌用精修版母题（配方、节拍、音效不变）
+import { overFor } from './vfx_look3.js';   // 特效精修 v3：缺省 look 下共用零件 + 单卡覆盖（配方、节拍、音效不变）；显式 v2 不套这层
 
 const WHITE = [1, 1, 1];
 const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -259,7 +259,7 @@ export function createVfxPlayer(vfx, host) {
       uid: ev.uid, id: ev.id, pid: ev.pid, rec, T, target: ev.target || null,
       budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights }, rnd: makeRng(hashStr(ev.id + '|' + (ev.uid || ''))),
       hitN: 0, aoeDone: false, rareDone: false, unc: false,
-      over: vfx.look === 'v3' ? LOOK3[ev.id] || null : null,
+      over: vfx.look === 'v3' ? overFor(ev.id) : null,
     };
     const base = { T, theme: rec.theme, src: ev.pid, rnd: cur.rnd, budget: cur.budget, over: cur.over };
     if (ev.slot != null && def && def.type === 'trap') {
@@ -339,7 +339,7 @@ export function createVfxPlayer(vfx, host) {
     if (ev.trapCard && ev.kind === 'thorns' && isPid(ev.src) && !isPid(tgt)) {
       const rec = recipeFor(host.cardDef(ev.trapCard), host.charOf(ev.src));
       if (rec?.hit.length) {
-        const T = tierOf(rec), C = ctx({ T, theme: rec.theme, src: ev.src, ref: tgt, rnd: makeRng(hashStr(ev.trapCard + tgt)) });
+        const T = tierOf(rec), C = ctx({ T, theme: rec.theme, src: ev.src, ref: tgt, rnd: makeRng(hashStr(ev.trapCard + tgt)), over: vfx.look === 'v3' ? overFor(ev.trapCard) : null });
         vfx.cue({ type: 'land', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key, theme: rec.theme, recipe: rec, last: true });
         run(C, rec.hit);
         if (stop > 0) vfx.freeze(stop);
@@ -665,7 +665,7 @@ export function createVfxPlayer(vfx, host) {
     const rec = recipeFor(def || { id: ev.id, type: 'trap', rarity: 'common', char: 'colorless' }, host.charOf(ev.by));
     const T = tierOf(rec), pal = vfx.palette;
     const slot = pt(ev.owner + '#t' + ev.slot, 'chest');
-    const C = ctx({ T, theme: rec.theme, src: ev.by, ref: ev.owner, slot, markCol: pal[ev.by] || pal.hit, markKey: ev.by, rnd: makeRng(hashStr('flip' + ev.id + ev.slot)), budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights } });
+    const C = ctx({ T, theme: rec.theme, src: ev.by, ref: ev.owner, slot, markCol: pal[ev.by] || pal.hit, markKey: ev.by, rnd: makeRng(hashStr('flip' + ev.id + ev.slot)), budget: { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: T.lights }, over: vfx.look === 'v3' ? overFor(ev.id) : null });
     C.at = pt(ev.owner, 'chest') || C.at;
     C.foe = ev.src && !isPid(ev.src) ? pt(ev.src, 'hit') || pt(ev.src, 'chest') : null;   // 触发伏星的敌人（进攻向伏星朝它回敬）
     const list = rec.flip.length ? rec.flip : [{ m: 'trapFlip', min: 0, a: {} }];

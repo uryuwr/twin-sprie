@@ -1,6 +1,6 @@
 /* 凛的冰系状态 · DOM 回退（特效美术 2026-11-23；规范 v2 §7）。
  * 世界层在画时（GPU，画质 mid / high）冻伤 / 冻结 / 霜铠由全局舞台的 vfx.setUnit 画（src/render/vfx.js frostSprites / frozenSprites / armorSprites）；
- * 世界层不在画（画质 low / 无 WebGL / 上下文丢失 / ?render=legacy / node 单测）时走这里：每个单位一枚静态 SVG（原点在胸口；颜色只用 --ice-* 令牌，样式在 fx.css），
+ * 世界层不在画（画质 low / 无 WebGL / 上下文丢失 / ?render=legacy / node 单测）时走这里：每个单位一枚静态 SVG（原点在胸口；冻伤 / 冻结用 --ice-*，霜铠冰片用 --plate-*，样式在 fx.css），
  *   冻伤 = 身上几处霜斑（六角雪晶）、冻结 = 脚下一圈半透明冰棱（最高到腰，不罩脸）、霜铠 = 身前几片冰片。
  * 性能：没有动画、没有 rAF；只在"层数 → 斑数 / 片数"或站位变化时写 DOM（写入计入 stats.writes），静止时零写入。 */
 

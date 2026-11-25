@@ -1549,12 +1549,16 @@ export function createStage(opts) {
         if (ch.ii.fail) cl.push({ name: '未打断', text: '出招后' + ch.ii.fail.text });
       }
     }
-    // 将受合计（口径同血条旁的"将受 N"：全部敌人这一轮的伤害 − 现有格挡 − 伏星必定给的格挡；伏星可能给的另标，hud/logic incomingLeft / trapNote）
+    // 将受合计（口径同血条旁的"将受 N"：全部敌人这一轮的伤害 − 格挡 − 霜铠 − 伏星必定给的格挡；伏星可能给的另标，hud/logic incomingLeft / trapNote）
     // 只列这一招可能打到的人（点名 = 那一人，横扫 = 两人，凝视 = 候选里的人）；规则 bug 岗的 selectors.trapGuard
     const who = t === 'p1' || t === 'p2' ? [t] : t === 'both' ? PIDS : t === '?' ? PIDS.filter((p) => !iv.cands || iv.cands.indexOf(p) >= 0) : [];
+    if ((e.frost || e.frozen || e.iceCrack) && ctx.rules && ctx.rules.freezeInfo) {
+      const fi = ctx.rules.freezeInfo(st, e.id);
+      if (fi && fi.lines) for (const ln of fi.lines) lines.push(ln);
+    }
     if (iv.iceDamage?.length) {
       const targets = who.filter(p => st.players[p] && !st.players[p].down);
-      lines.push({ name: t === '?' ? '若被选中' : '这招合计', text: targets.map((p, i) => st.players[p].name + ' ' + iv.iceDamage[i]).join(' / ') + '（已计入冻伤与霜铠，扣格挡前）' });
+      lines.push({ name: t === '?' ? '若被选中' : '这招合计', text: targets.map((p, i) => st.players[p].name + ' ' + iv.iceDamage[i]).join(' / ') + '（已计入冻伤，扣格挡与霜铠前）' });
     }
     const inc = [];
     for (const p of who) {
@@ -1564,7 +1568,7 @@ export function createStage(opts) {
       const note = trapNote(ctx.rules, st, p);
       inc.push((pl.name || '') + ' ' + left + (note ? '（' + note + '）' : ''));
     }
-    if (inc.length) lines.push({ name: '将受合计', text: inc.join('；') });
+    if (inc.length) lines.push({ name: '将受合计', text: inc.join('；') + (who.some((p) => st.players[p] && st.players[p].armor) ? '（已扣格挡与霜铠）' : '') });
     if (ch) {
       const kwf = ctx.rules && ctx.rules.keyword;
       const kl = keys.filter((k) => k !== 'charged').map((k) => { const w2 = typeof kwf === 'function' ? kwf(k) : null; return { name: (w2 && w2.name) || '说明', text: (w2 && w2.text) || '' }; });

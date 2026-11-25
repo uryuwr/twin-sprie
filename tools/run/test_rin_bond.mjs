@@ -169,7 +169,8 @@ test('审核 1123：星匣附赠位给未选的和解信物 ×3 同档权重（�
     // 附赠位（共鸣、1 件）同档候选里，未选的那件按 3 倍权重抽：用一个记录权重的随机源看候选
     let seen = null;
     const R = { rnd: () => 0.5, pick: (s, a) => a[0], wpick: (s, pairs) => { if (pairs.some(([k]) => k === left)) seen = pairs; return (pairs.find(([, v]) => v > 0) || pairs[0])[0]; }, shuffle: (s, a) => a };
-    const want = flow.relicItem(left).rarity === 'common' ? [1, 0, 0] : [0, 1, 0];
+    const rar = flow.relicItem(left).rarity;
+    const want = rar === 'rare' ? [0, 0, 1] : rar === 'uncommon' ? [0, 1, 0] : [1, 0, 0];
     const own = ['p1', 'p2'].flatMap((p) => r.P[p].relics.map((x) => x.id || x.key));
     rollRelics(r, R, 1, want, 1, own, flow.bondTokenBoost(r));
     assert.ok(seen, '池里有未选信物时走加权抽');
@@ -186,14 +187,14 @@ test('审核 1123：星匣附赠位给未选的和解信物 ×3 同档权重（�
 });
 
 /* CORE_REV 26（审核 1123「制作人保留的三项」）：局内的关系状态 / 松环数经 core_adapter.battleConfig 带进首领战后的实际结算。
- * ③ 误会、解冻期的霜封照常冰火相消（原来直接把冻伤写到上限：灼烧 3 + 冻伤 6 并存），和解后共存；
- * ② 霜封里的冷热冲击算凛的；① 松过环的凛打一环解封：每张每场只生效一次（原来两张互抽、1 生命 0 能量无限叠上限）。两种座次。 */
-test('CORE_REV 26：关系状态带进首领战——误会 / 解冻期霜封相消、和解后共存；松环后一环解封每张只生效一次', async () => {
+ * ③ 三种关系的霜封都把冻伤补到上限，灼烧留在身上，不再相消、不再有冷热冲击；
+ * ① 松过环的凛打一环解封：每张每场只生效一次（原来两张互抽、1 生命 0 能量无限叠上限）。两种座次。 */
+test('CORE_REV 28：关系状态带进首领战——霜封补满冻伤且灼烧留存；松环后一环解封每张只生效一次', async () => {
   const core = await import('../../src/core/index.js');
   storage.clear();
   for (const chars of [{ p1: 'gunner', p2: 'rin' }, { p1: 'rin', p2: 'gunner' }]) {
     const rin = chars.p1 === 'rin' ? 'p1' : 'p2', fire = rin === 'p1' ? 'p2' : 'p1';
-    for (const [bond, burn, shock] of [['rift', 0, 3], ['thaw', 0, 3], ['mended', 3, 0]]) {
+    for (const bond of ['rift', 'thaw', 'mended']) {
       const run = make(chars);
       assert.equal(run.flags.rinBond, 'rift');
       run.flags.rinBond = bond;                       // 状态怎么变由上面的事件用例覆盖；这里只看状态 → 战斗规则
@@ -212,11 +213,9 @@ test('CORE_REV 26：关系状态带进首领战——误会 / 解冻期霜封相
       const events = [];
       for (const pid of ['p1', 'p2']) { const r = core.apply(s, { type: 'combo', pid, on: true }); assert.ok(r.ok, r.reason); events.push(...r.events); }
       assert.ok(events.some(e => e.kind === 'rimeSeal'), '凛偏色 = 霜封');
-      const frost = bond === 'rift' ? cap - 3 : bond === 'thaw' ? cap - 6 : cap;
-      assert.deepEqual([owner.burn || 0, owner.frost || 0, owner.frozen], [burn, frost, 1], `凛在 ${rin}、${bond}`);
+      assert.deepEqual([owner.burn || 0, owner.frost || 0, owner.frozen], [3, cap, 1], `凛在 ${rin}、${bond}：灼烧留存，冻伤补到上限`);
       const sh = events.filter(e => e.type === 'damage' && e.cause === 'thermalShock');
-      assert.equal(sh.reduce((a, e) => a + e.amount, 0), shock);
-      assert.ok(sh.every(e => e.src === rin), '霜封里的冷热冲击算凛的');
+      assert.equal(sh.length, 0, '霜封不再打出冷热冲击');
       const again = fresh();
       for (const pid of ['p1', 'p2']) core.apply(again.s, { type: 'combo', pid, on: true });
       assert.equal(core.checksum(again.s), core.checksum(s), '同配置同指令重放校验和一致');

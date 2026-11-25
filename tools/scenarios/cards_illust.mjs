@@ -25,9 +25,10 @@ export default async function (page, c) {
   const late = await page.evaluate(() => window.__cardArt && window.__cardArt.late);
   c.log('空闲烘焙', JSON.stringify(late));
   check('空闲烘焙已完成', !!late && late.done, late);
-  // 后台烘焙：有 Worker 时全部在 Worker 里画和编码（主线程 0 分片）；退回空闲分片时每片 ≤ 8 ms（单张本身超过 8 ms 的只能整张画）
+  // 后台烘焙：有 Worker 时全部在 Worker 里画和编码（主线程 0 分片）。
+  // C v3 走空闲分片，一片只画一张：片长不超过 8 ms，或不超过这一张本身再加 3 ms 记账。
   check(`后台烘焙不占主线程长任务（${late && late.mode}：Worker ${late && late.worker} 张、单张最长 ${late && late.workerMaxMs} ms；空闲分片 ${late && late.slices} 片、最长 ${late && late.maxSlice} ms）`,
-    !!late && (late.mode === 'worker' ? late.slices === 0 : late.maxSlice <= Math.max(8, late.maxJob + 0.5)), late);
+    !!late && (late.mode === 'worker' ? late.slices === 0 : late.slices === late.idle && late.maxSlice <= Math.max(8, late.maxJob + 3)), late);
   const all = await page.evaluate(async () => {
     const core = await import('/src/core/index.js'), A = await import('/src/battle/cards/art/index.js');
     const bad = [];
@@ -45,7 +46,7 @@ export default async function (page, c) {
     return { tot: Math.round(tot), top: out.slice(0, 8) };
   });
   c.log('插画绘制耗时', JSON.stringify(perf));
-  check('程序卡图都烘好了', !!art && art.glyph >= 40, art && art.glyph);
+  check('程序卡图都烘好了', !!art && art.c3 >= 40, art && art.c3);
   for (const [tag, ids, ch] of GROUPS) {
     const r = await page.evaluate(async ([ids, ch, VW, ZOOM]) => {
       const W = await import('/src/run/ui/widgets.js');
@@ -53,7 +54,7 @@ export default async function (page, c) {
       box.id = 'ci-sheet';
       const Z = ZOOM, s = Z ? 2 : Math.min(1.25, (VW - 40 - 5 * 10) / 6 / 168), cols = Z ? 4 : 6;
       box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--space-1);display:grid;grid-template-columns:repeat(' + cols + ',' + Math.round(168 * s) + 'px);gap:' + (Z ? '8px 8px' : '22px 10px') + ';padding:' + (Z ? '8px' : '40px 20px 0') + ';box-sizing:border-box;justify-content:center;align-content:start';
-      box.innerHTML = ids.map((id) => Z ? '<div style="height:' + Math.round(150 * s) + 'px;overflow:hidden">' + W.cardHTML(id, false, { s, ch }) + '</div>' : W.cardHTML(id, false, { s, ch })).join('');
+      box.innerHTML = ids.map((id) => Z ? '<div style="height:' + Math.round(150 * s) + 'px;overflow:hidden">' + W.cardHTML(id, false, { s, ch, skin: 'prog' }) + '</div>' : W.cardHTML(id, false, { s, ch, skin: 'prog' })).join('');
       document.body.appendChild(box);
       await new Promise((res) => setTimeout(res, 300));
       const cards = [...box.querySelectorAll('.ts-card')];
@@ -64,6 +65,7 @@ export default async function (page, c) {
     }, [ids, ch, VW, ZOOM]);
     check(`${tag}：卡窗图层都有背景图`, r.noImg.length === 0, r.noImg);
     check(`${tag}：没有纹章兜底`, !r.kinds.some((k) => k.endsWith(':emblem')), r.kinds.filter((k) => k.endsWith(':emblem')));
+    check(`${tag}：强制程序卡面是 C v3`, r.kinds.every((k) => k.endsWith(':c3')), r.kinds.filter((k) => !k.endsWith(':c3')));
     await page.mouse.move(2, 2);
     await page.waitForTimeout(400);
     await c.shot(ZOOM ? tag + '_zoom' : tag);

@@ -439,10 +439,12 @@ M.starburst = (C) => {
   }
   shock(C, C.at.x, C.at.y, 30, 130, { life: 0.32 });
 };
+/** 缺省 v3 把精修零件挂在 C.over 上。母题内部直调 M.xxx 读不到这层，从这里转一次。look 为 v2 时 over 为空，像素与原来一致。 */
+function overOf(C, name) { const t = C && C.over; return t && t[name]; }
 /** 光环盾击：目标身前一面六角盾冲撞 + 剑光弧。 */
 M.bash = (C) => {
   shp(C, 'hex', C.at.x - C.face * 30, C.at.y, 32 * C.s, { s1: 60 * C.s, sy: 1.3, sp: 6, life: 0.3, row: R.block, outline: 1.6, es: 0.45, tag: 'shape' });
-  M.slash(C, { size: 0.85 });
+  (overOf(C, 'slash') || M.slash)(C, { size: 0.85 });
 };
 /** 星光汇聚（蓄势）：星屑从四周收向出手者胸口，收拢时一个小冲击星。 */
 M.gather = (C) => {
@@ -643,8 +645,10 @@ M.counterShot = (C, a) => {
   if (!C.foe) return;
   const lead = flightOf(C.mz.x, C.mz.y, C.foe.x, C.foe.y);
   const C2 = Object.assign({}, C, { at: C.foe, lead });
-  M.muzzle(C2); (a && a.flame ? M.flameTracer : M.tracer)(C2);
-  C.vfx.emit({ delay: lead, dur: 0.0001, tick() { M.flameHit(C2, { size: 0.8 }); return false; } });
+  const flame = !!(a && a.flame);
+  (overOf(C2, 'muzzle') || M.muzzle)(C2);
+  (overOf(C2, flame ? 'flameTracer' : 'tracer') || (flame ? M.flameTracer : M.tracer))(C2);
+  C.vfx.emit({ delay: lead, dur: 0.0001, tick() { (overOf(C2, 'flameHit') || M.flameHit)(C2, { size: 0.8 }); return false; } });
 };
 /** 火墙（伏星焰幕翻开）：伏星位升起一排火舌，再有一股火扑向攻击者。 */
 M.fireWall = (C) => {
@@ -1778,9 +1782,10 @@ M.statusPop = (C, a) => {
     for (let i = 0; i < 3; i++) {
       const an = -Math.PI / 2 + (i - 1) * 1.1, d = 64 * C.s, x0 = tx + Math.cos(an) * d, y0 = ty + Math.sin(an) * d * 0.7;
       sp(C, { cell: 'icicle', x: x0, y: y0, vx: (tx - x0) / 0.2, vy: (ty - y0) / 0.2, k: 3, life: 0.26, delay: i * 0.03, s: 13 * C.s, s1: 9 * C.s, rot: -Math.PI / 2 + fd * (i - 1) * 0.4,
-        row: R.ice, flags: F.CEL3, outline: 1.3, core: 0.6, fi: 0.1, fo: 0.8, tag: 'shape', seed: C.rnd() });
+        row: R.plate, flags: F.CEL3, outline: 1.3, core: 0.6, fi: 0.1, fo: 0.8, tag: 'shape', seed: C.rnd() });
     }
-    shp(C, 'frost', tx, ty, 6 * C.s, { s1: 20 * C.s, sp: 5, life: 0.2, delay: 0.2, row: R.iceLt, core: 1.2, outline: 1.4, tag: 'shape' });
+    shp(C, 'frost', tx, ty, 6 * C.s, { s1: 20 * C.s, sp: 5, life: 0.2, delay: 0.2, row: R.plate, core: 1.2, outline: 1.4, tag: 'shape' });
+    motes(C, tx, ty, 2, { cell: 'frost', r: 28, s: 5, sp0: 40, sp1: 110, up: 0, gy: 280, life: 0.4, row: R.plate, core: 0.4, outline: 1 });
   }
 };
 

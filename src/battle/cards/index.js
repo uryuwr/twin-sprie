@@ -292,8 +292,11 @@ export function createCards() {
     const vm = curVm();
     const st = vm ? vm.state : null;
     const pid = opts.pid || (vm && vm.local) || PIDS[0];
-    const key = opts.inst && opts.inst.uid ? opts.inst.uid : id;
-    return buildCard(doc, viewOf(st, pid, key, id), Object.assign({ char: charOfState(st, pid) }, opts), D).root;
+    const inst = opts.inst || (id && typeof id === 'object' ? id : null);
+    const cid = inst && inst.id ? inst.id : id;
+    // uid 能在牌堆里找到实例；弃牌堆以前只传 id，cardView 退回未强化定义。没有 uid 时把 {id, up} 直接交给 cardView。
+    const key = inst && inst.uid ? inst.uid : (inst && inst.up ? { id: cid, up: true } : cid);
+    return buildCard(doc, viewOf(st, pid, key, cid), Object.assign({ char: charOfState(st, pid) }, opts), D).root;
   }
 
   /* ================= 手牌元素 ================= */

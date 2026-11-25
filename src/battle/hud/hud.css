@@ -194,6 +194,14 @@
 .ts-hud-round-n { font: var(--hv-title) var(--fs-l) / 1.1 var(--hv-serif); letter-spacing: var(--ls-title, 0.04em); }
 .ts-hud-round-s { margin-top: 2px; font-size: var(--fs-s-ui); letter-spacing: var(--ls-eyebrow, 0.12em); color: var(--text-on-indigo-dim); }
 .ts-hud-round[data-phase="enemy"] .ts-hud-round-s { color: var(--danger); }
+.ts-hud-tier {
+  position: absolute; left: 100%; top: 6px; margin-left: 8px; padding: 2px 8px; white-space: nowrap;
+  font: var(--fw-em, 500) var(--fs-s-ui)/1.2 var(--font-ui); letter-spacing: var(--ls-eyebrow, 0.12em);
+  color: var(--text-on-indigo); background: var(--indigo); border-radius: var(--radius-s);
+  box-shadow: 0 0 0 1.5px var(--text-on-indigo-dim);
+}
+.ts-hud-round[data-tier="elite"] .ts-hud-tier { color: var(--gold-bright); box-shadow: 0 0 0 2px var(--gold-bright); }
+.ts-hud-round[data-tier="boss"] .ts-hud-tier { color: var(--danger); box-shadow: 0 0 0 2px var(--danger); }
 /* 开发钮（动效规范 §2.2 D）：只在调试模式（#app.ts-hud-devmode：开发启动的 ?enc= 入口）与"调试"抽屉钮并排出现；正式流程与默认开发启动都不显示 */
 .ts-hud-sys { position: absolute; display: none; gap: 8px; }
 .ts-hud-devmode .ts-hud-sys { display: flex; }

@@ -49,7 +49,7 @@ export const ENEMIES_3 = {
     },
   }),
   glintFish: E({
-    key: 'glintFish', name: '荧鳞鱼群', hp: [102, 102], passives: ['fishSwarm'],
+    key: 'glintFish', name: '荧鳞鱼群', hp: [70, 70], passives: ['fishSwarm'],   // CORE_REV 28：两群不要顶到沉歌巨鲸的血量带
     loop: ['peck', 'school', 'peck2', 'swirl'],
     moves: {
       peck:   { label: '群啄', dmg: 2, target: 'one', hitsFn: (e) => fishLeft(e) },
@@ -130,7 +130,7 @@ export const ENEMIES_3 = {
       } },
       dive: { label: '下潜', block: 22, extra: ['breakIce'], custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
       fall: { label: '✦ 鲸落', dmg: 26, target: 'one', charged: true, halveIfShieldBroken: true, custom(e) { e.shieldUp = false; } },
-      tail: { label: '摆尾', dmg: 16, target: 'one' },
+      tail: { label: '摆尾', dmg: 20, target: 'one' },
     },
   }),
   anchor7: E({

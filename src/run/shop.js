@@ -54,9 +54,10 @@ function shelfCard(run, R, p, want, ids) {
   if (!tiers.includes('T2') && r === 'rare') r = 'uncommon';
   const nu = ids.some((id) => core.isNewWordCard(id, seen)), okKw = (id) => !(nu && core.isNewWordCard(id, seen));
   let pool = [];
-  for (let j = RORD.indexOf(r); j >= 0 && !pool.length; j--) pool = poolOf(run, ch, { tiers, rarity: RORD[j] }).filter((id) => core.CARDS[id].type === want && !ids.includes(id) && okKw(id));
-  if (!pool.length) pool = poolOf(run, ch, { tiers }).filter((id) => !ids.includes(id) && okKw(id));
-  if (!pool.length) pool = poolOf(run, ch, { tiers }).filter((id) => !ids.includes(id));
+  const deck = run.P[p].deck;
+  for (let j = RORD.indexOf(r); j >= 0 && !pool.length; j--) pool = poolOf(run, ch, { tiers, rarity: RORD[j], deck, char: ch }).filter((id) => core.CARDS[id].type === want && !ids.includes(id) && okKw(id));
+  if (!pool.length) pool = poolOf(run, ch, { tiers, deck, char: ch }).filter((id) => !ids.includes(id) && okKw(id));
+  if (!pool.length) pool = poolOf(run, ch, { tiers, deck, char: ch }).filter((id) => !ids.includes(id));
   return pool.length ? R.pick('shop', pool) : null;
 }
 const SHELF_WANT = (R) => ['attack', 'attack', 'skill', 'skill', R.rnd('shop') < 0.5 ? 'power' : 'trap'];

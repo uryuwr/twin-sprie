@@ -1,7 +1,7 @@
 /* 进度保护（玩法系统 · 防 SL v1 同批，2026-11-21；文案与开关【暂定·待制作人确认】，设计 doc/twin-spire/design/存档与防SL_v1.md §6）：
  *   ① 全屏游玩：主菜单入口 + 设置开关（默认关，localStorage 'ts.fullscreen'）；Fullscreen API 只在用户手势里调；
  *      全屏后尽量 navigator.keyboard.lock()（只有 Chrome / Edge 有，没有就静默跳过：Esc 单按交给游戏，长按才退出全屏）；
- *      偏好是"开"时，每次打开游戏第一次点击就进入全屏；退出全屏后右上角出一个"回到全屏"小按钮，约 4 秒淡出（一次性 CSS 动画）。
+ *      偏好只记开关，下次打开不会自动全屏；要再点主菜单「全屏游玩」、设置开关，或退出后的「回到全屏」才进入。退出全屏后右上角出一个"回到全屏"小按钮，约 4 秒淡出（一次性 CSS 动画）。
  *   ② 防误触刷新 / 关闭：局内（有进行中的一局、不在结算页）拦 F5 / Ctrl+R / Ctrl+W（能 preventDefault 的拦下，提示一句），
  *      同时挂 beforeunload 让浏览器弹自带的"确定离开？"。主菜单、结算页不拦。自动化环境（navigator.webdriver）缺省不挂
  *      beforeunload（否则测试里的 reload / goto 会被浏览器确认框卡住），?guard=1 强制打开、?guard=0 强制关。
@@ -90,13 +90,8 @@ export function attachSessionGuard(o) {
   win.addEventListener('keydown', onKey, true);
   win.addEventListener('beforeunload', onBeforeUnload);
 
-  /* —— ① 全屏：偏好开 → 第一次点击进入；退出后"回到全屏"提示 —— */
+  /* —— ① 全屏：不随偏好自动进入；退出后"回到全屏"提示（要点它才 enterFs） —— */
   let wasFs = isFs(doc), hint = null;
-  function onFirstPointer() {
-    doc.removeEventListener('pointerdown', onFirstPointer, true);
-    if (fsPref() && !isFs(doc)) { stats.autoFs++; enterFs(doc); }
-  }
-  doc.addEventListener('pointerdown', onFirstPointer, true);
   function showHint() {
     if (!hint) {
       hint = doc.createElement('button');

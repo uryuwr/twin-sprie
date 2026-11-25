@@ -121,9 +121,10 @@ function itemHTML(A, o) {
 }
 function itemTakeHTML(A, o) {
   const run = A.run, P = run.P[o.pid], slots = slotsOf(P.items, ITEM_SLOTS), v = itemView(o.id);
-  const pick = slots.map((id, i) => `<button type="button" data-act="itemTakeAt" data-arg="${i}" data-ts="itemReplace" data-slot="${i}" title="丢掉这一瓶，换成「${esc(v.name)}」">${id ? itemCardHTML(id, { cls: 'is-sm' }) : ''}<span>换掉第 ${i + 1} 瓶</span></button>`).join('');
-  return `<div class="rn-ov"><div class="rn-ovp rn-panel pv-itp ts-${o.pid}" data-ts="itemTakePanel" data-pid="${o.pid}"><div class="pv-itp-h"><span class="pv-itc-ic">${itemIcon(o.id, { size: 48 })}</span><span><b>瓶位满了</b><i>${esc(charName(P.ch))}拿到「${esc(v.name)}」：${esc(v.text)}</i></span></div>`
-    + `<p class="pv-itp-n">替换哪一瓶？被换掉的那瓶就没了；也可以放弃新的这瓶。</p><div class="pv-itp-pick">${pick}</div>`
+  const pick = slots.map((id, i) => `<button type="button" data-act="itemTakeAt" data-arg="${i}" data-ts="itemReplace" data-slot="${i}" title="丢掉这一瓶，换成「${esc(v.name)}」"><span class="pv-itp-lab">现在的第 ${i + 1} 瓶</span>${id ? itemCardHTML(id) : ''}<span>换掉第 ${i + 1} 瓶</span></button>`).join('');
+  return `<div class="rn-ov"><div class="rn-ovp rn-panel pv-itp is-swap ts-${o.pid}" data-ts="itemTakePanel" data-pid="${o.pid}"><div class="pv-itp-h"><span><b>瓶位满了</b><i>先看新的和现在带着的效果，再决定换哪一瓶</i></span></div>`
+    + `<div class="pv-itp-swap"><div class="pv-itp-new"><span class="pv-itp-lab">新的 · ${esc(v.name)}</span>${itemCardHTML(o.id)}</div><div class="pv-itp-pick">${pick}</div></div>`
+    + `<p class="pv-itp-n">被换掉的那瓶就没了；也可以放弃新的这瓶。</p>`
     + `<div class="rn-row">${btn('放弃新的这瓶', 'itemTakeNo', null, {})}</div></div></div>`;
 }
 /** 拿到一瓶星露（奖励 / 商店 / 事件都走这里）：有空位直接放；满了弹"替换哪一瓶 / 放弃"。规则指令 itemTake（replace：空位 null、替换的下标、放弃 −1）。 */
@@ -168,8 +169,8 @@ function gfxHTML(A) {
   const qDesc = on ? `${auto ? `按这台电脑自动选了「${Q_LABEL[cur]}」` : '你手动选的档'}；切换立即生效，保存在本机；觉得卡就降一档` : '当前是旧画面，没有画质档';
   const qRow = setRow('画质', qDesc, `<span class="rn-row">${seg}${on && !auto ? btn('恢复自动', 'setVal', 'quality:auto', { sm: true, title: '按这台电脑的显卡重新自动选档' }) : ''}</span>`);
   const psRow = setRow('省电模式', '画质管画多精细，省电管不动时画不画：开了以后待机时角色与背景都停住（零动画帧），环境底噪和音乐也关掉', segOf('powerSave', ['关', '开'], A.settings.powerSave));
-  // 全屏游玩（玩法系统 · 进度保护批 2026-11-21，【暂定】）：默认关；开 = 现在进入全屏，之后每次打开游戏第一次点击时自动进入
-  const fsRow = setRow('全屏游玩', fsSupported(A.doc) ? '开 = 进入全屏，以后打开游戏第一次点击时自动全屏；Esc 照常关弹层（Chrome / Edge 长按 Esc 退出全屏）' : '这个浏览器不支持全屏', segOf('fs', ['关', '开'], fsPref() ? '开' : '关'));
+  // 全屏游玩（玩法系统 · 进度保护批 2026-11-21，【暂定】）：默认关；开 = 这次进入全屏，下次打开不会自动全屏
+  const fsRow = setRow('全屏游玩', fsSupported(A.doc) ? '开 = 这次进入全屏；下次打开不会自动全屏，要再点主菜单「全屏游玩」或退出后的「回到全屏」。Esc 照常关弹层（Chrome / Edge 长按 Esc 退出全屏）' : '这个浏览器不支持全屏', segOf('fs', ['关', '开'], fsPref() ? '开' : '关'));
   const notes = on ? `<div class="rn-set-qnote ui-well" data-ts="qualityNote">${['high', 'mid', 'low'].map((q) => `<p class="${cur === q ? 'is-on' : ''}"><b>${Q_LABEL[q]}</b><span>${Q_NOTE[q]}</span></p>`).join('')}</div>` : '';
   return `<div class="rn-set-rows">${qRow}${psRow}${fsRow}</div>${notes}`;
 }

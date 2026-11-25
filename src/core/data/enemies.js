@@ -41,7 +41,7 @@ function hengHalfDown(e, H, over) {
 const E = (o) => ({ part: false, elite: false, boss: false, growth: false, passives: [], loop: [], moves: {}, ...o });
 
 /** 千灯：熄灯阈值（单次攻击伤害 ≥ 它熄 1 盏）与各阶段灯数上限（阶段一 8、阶段二 4）。关键词说明从这里现取。 */
-export const LAMP_AT = 10;   // 12 → 10（第二幕首领岗 2026-11-21 复标：合体技改 3 连星解锁 + v1.5.1 卡池后，固定千灯差 44–48、不配合 33–35，见 qiandeng 注释）
+export const LAMP_AT = 6;   // CORE_REV 28：一击打击（6）就能熄灯。满灯的灯火拳对准一人的满格挡，万灯齐明对准第二幕蓄力上限。
 export const LAMP_CAP = Object.freeze({ 1: 8, 2: 4 });
 /** 千灯的招式伤害 = 招式表里的 dmg + k × 灯数（k = 0.5 时向上取整：多段招式每段加一半）。读招式表的 dmg，调参只改 dmg。 */
 const lampDmg = (id, k) => (e) => ENEMIES.qiandeng.moves[id].dmg + Math.ceil(k * (e.lamps || 0));
@@ -377,8 +377,8 @@ export const ENEMIES = {
     moves: {
       awaken: { label: '秤合·门启', kind: 'special' },   // 生成即喘息回合（不攻击）
       topple: { label: '天平倾覆', dmg: 16, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
-      judge:  { label: '审判', dmg: 20, target: 'one' },
-      chain:  { label: '秤链', dmg: 9, hits: 2, target: 'one' },
+      judge:  { label: '审判', dmg: 20, target: 'one' },   // 检定招：走蓄力上限 26（封顶力量 2 后 22）
+      chain:  { label: '秤链', dmg: 8, hits: 2, target: 'one' },   // 非检定：(8 + 力量 2) × 2 = 20，贴首领上限
       settle: { label: '衡定', dmg: 12, target: 'one', block: 12, str: 1 },
     },
     // 天秤盘（第二幕_v1 §3.5 的变体【暂定·待制作人确认】：设计包按费用 0/1/2 · 1/2/3 分盘，但现卡池 3 费只有 1 张、0 费 3 张，右盘几乎点不满，
@@ -434,11 +434,11 @@ export const ENEMIES = {
       dayBite:   { label: '昼噬', dmg: 18, target: 'day', extra: ['dayFace'] },
       nightCoil: { label: '夜缠', dmg: 11, target: 'night', clogT: 1, extra: ['nightFace'] },
       scales:    { label: '盘鳞', dmg: 8, target: 'all', block: 14 },
-      sunset:    { label: '日落之咬', dmg: 28, target: 'day', charged: true, halveIfFlag: 'nightDet', extra: ['dayFace', 'sunsetHalf'] },   // ✦ 提前一回合预告
+      sunset:    { label: '日落之咬', dmg: 26, target: 'day', charged: true, halveIfFlag: 'nightDet', extra: ['dayFace', 'sunsetHalf'] },   // ✦ 提前一回合预告。CORE_REV 28：收到第二幕蓄力上限 26。
       awaken:    { label: '首尾相衔', kind: 'special' },   // 转阶段（喘息回合：不攻击）
       // 阶段二「衔尾环」
       erode:    { label: '环蚀', dmg: 17, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
-      twinBite: { label: '双首咬', dmg: 10, hits: 2, target: 'one' },
+      twinBite: { label: '双首咬', dmg: 8, hits: 2, target: 'one' },   // 非检定：(8 + 力量 2) × 2 = 20。衔尾是检定，23 ≤ 蓄力 26
       shed:     { label: '蜕鳞', dmg: 13, target: 'one', block: 12, str: 1 },
       ouro:     { label: '衔尾', dmg: 21, target: 'one', clogT: 1 },
     },
@@ -495,14 +495,14 @@ export const ENEMIES = {
     loop: ['fist', 'rain', 'kindle', 'bright'],
     moves: {
       // 阶段一「万灯」
-      fist:   { label: '灯火拳', dmg: 13, target: 'one', dmgFn: lampDmg('fist', 1), extra: ['lamps'] },
+      fist:   { label: '灯火拳', dmg: 10, target: 'one', dmgFn: lampDmg('fist', 1), extra: ['lamps'] },
       rain:   { label: '灯雨', dmg: 5, target: 'all', dmgFn: lampDmg('rain', 1), extra: ['lamps'] },
       kindle: { label: '添灯', kind: 'buff', block: 12, extra: ['kindle'], custom(e, H) { const cap = LAMP_CAP[e.phase === 2 ? 2 : 1]; if (e.lamps < cap) H.setStatus(e, 'lamps', Math.min(cap, e.lamps + 2), e.id); } },
-      bright: { label: '万灯齐明', dmg: 14, target: 'one', charged: true, dmgFn: lampDmg('bright', 2), extra: ['lamps'] },   // ✦ 提前一回合预告，意图显示当前数值
+      bright: { label: '万灯齐明', dmg: 10, target: 'one', charged: true, dmgFn: lampDmg('bright', 2), extra: ['lamps'] },   // ✦ 提前一回合预告，意图显示当前数值。满灯 10 + 2×8 = 26。
       awaken: { label: '灯落', kind: 'special' },
       // 阶段二「灯芯」
       tide:     { label: '焰潮', dmg: 14, target: 'all', halveIfSuppressed: true, dmgFn: lampDmg('tide', 1), extra: ['constHalf', 'lamps'] },
-      coreStab: { label: '灯芯刺', dmg: 9, hits: 2, target: 'one', dmgFn: lampDmg('coreStab', 0.5), extra: ['lamps'] },   // 多段：每段加灯数的一半（向上取整）≈ 总共加一次灯数
+      coreStab: { label: '灯芯刺', dmg: 6, hits: 2, target: 'one', dmgFn: lampDmg('coreStab', 0.5), extra: ['lamps'] },   // 多段：每段加灯数的一半。满 4 盏 + 力量 2 = 10 × 2 = 20。炽芯是检定，26 = 蓄力上限
       pyre:     { label: '焚身', dmg: 12, target: 'one', block: 12, str: 1, dmgFn: lampDmg('pyre', 1), extra: ['lamps'] },
       blaze:    { label: '炽芯', dmg: 20, target: 'one', weakT: 1, dmgFn: lampDmg('blaze', 1), extra: ['lamps'] },
     },
@@ -545,8 +545,8 @@ export const ENEMIES = {
     loop: ['glacier', 'frostRing', 'reforge', 'abyssCold'],
     moves: {
       // 阶段一「冰封之躯」
-      glacier:   { label: '冰川压', dmg: 18, target: 'one', custom(e) { if (e.tgt) e.calls[e.tgt]++; } },
-      frostRing: { label: '霜环', dmg: 9, target: 'all', extra: ['frostbiteTo'], custom(e, H) {
+      glacier:   { label: '冰川压', dmg: 22, target: 'one', custom(e) { if (e.tgt) e.calls[e.tgt]++; } },
+      frostRing: { label: '霜环', dmg: 12, target: 'all', extra: ['frostbiteTo'], custom(e, H) {
         const al = H.players().filter((p) => !p.down);
         if (!al.length) return;
         const t = al.length === 1 ? al[0] : e.calls[al[0].id] !== e.calls[al[1].id] ? (e.calls[al[0].id] > e.calls[al[1].id] ? al[0] : al[1]) : (al[0].hp / al[0].maxHp <= al[1].hp / al[1].maxHp ? al[0] : al[1]);
@@ -739,7 +739,7 @@ export const ENEMIES = {
 
   // 【仅模拟】--dummy 测全队全力输出
   // ======================= 第二幕 · 暮阶星：普通 7 + 精英 3 + 部件 1（第二幕_v1 §3；数值框架 §8；玩法系统 2026-11-21） =======================
-  // 生命写基础值 = 最终 ÷ hpMult 1.4（部件不乘）；上限按 RULES.actCaps[2]（普通 17 / 精英 23，蓄力 27）；进表前 `node tools/sim/run.mjs --check`。
+  // 生命写基础值 = 最终 ÷ hpMult 1.4（部件不乘）；上限按 RULES.actCaps[2]（普通 14 / 精英 18，蓄力 22；首领 20，蓄力 26）。检定招走蓄力上限。
   emberMoth: E({
     key: 'emberMoth', name: '灯烬蛾', hp: [44, 47], passives: ['swarm'],
     loop: ['pounce', 'dust', 'veil'],
@@ -754,7 +754,7 @@ export const ENEMIES = {
     key: 'lanternSprite', name: '灯笼精', hp: [42, 46], strCap: 4, growth: true, passives: ['burstLamp'],
     loop: ['flame', 'drift', 'blaze'],
     moves: {
-      flame: { label: '灯焰', dmg: 7, target: 'one' },   // 初稿 9：困难池三敌组合每人掉血超带（work/act2_tune/band.mjs）
+      flame: { label: '灯焰', dmg: 6, target: 'one' },   // 晒背封顶力量 4、或点灯 +4：与枪阵 4 同回合 = 14
       drift: { label: '漂移', block: 7 },
       blaze: { label: '炽燃', str: 2 },
     },
@@ -772,7 +772,7 @@ export const ENEMIES = {
         let best = null; for (const x of al) if (!best || score(x) > score(best)) best = x;
         if (best) H.setStatus(best, 'nextPlus', Math.max(best.nextPlus || 0, 4), e.id);
       } },
-      stab:   { label: '灯刺', dmg: 8, target: 'one' },
+      stab:   { label: '灯刺', dmg: 6, target: 'one' },   // 与被点灯的枪阵（4 + 4）打同一人 = 14
       screen: { label: '灯幕', kind: 'defend', block: 6, custom(e, H) { for (const x of H.S.enemies) if (x.alive && x !== e) H.addBlock(x, 6, e.id, 'enemy'); } },
     },
   }),
@@ -780,21 +780,20 @@ export const ENEMIES = {
     key: 'sandRay', name: '沙脊鳐', hp: [65, 70],
     loop: ['skim', 'sandveil', 'burrow'],
     moves: {
-      skim:     { label: '掠击', dmg: 10, target: 'one', fixed: true },   // 直取：挺身 / 援护拉不走（Q2 B 的反制）
-      sandveil: { label: '沙幕', dmg: 5, weakT: 1, target: 'one' },   // 设计包初稿是 5 → 全体；HA3 横扫 2/5 > 1/3（§3.4③），改点名 + 虚弱（--check 16 ≤ 17）
+      skim:     { label: '掠击', dmg: 9, target: 'one', fixed: true },   // 直取：挺身 / 援护拉不走。与沙幕 5 打同一人 = 14
+      sandveil: { label: '沙幕', dmg: 5, weakT: 1, target: 'one' },   // 点名 + 虚弱（两只鳐同回合横扫会超比例，所以不是全体）
       burrow:   { label: '潜沙', block: 12 },
     },
   }),
   stepLizard: E({
     key: 'stepLizard', name: '砂阶蜥', hp: [67, 72], strCap: 4, growth: true, passives: ['basking'],
     init(e) { e.sunHit = 0; },
-    // 设计包初稿 撕咬 11 / 尾扫 5 全体 / 蜷伏 / 猛扑 13：晒背封顶 +4 后 EA2 最坏 26、HA2 28（上限 17）。
-    // 改为 撕咬 9 / 蜷伏 / 猛扑 9（晒背叠满 13），去掉尾扫：两只同时出现时 13 ≤ 17，HA2 与枪阵同回合 4 + 13 = 17（work/act2_tune/check.mjs）
+    // 晒背封顶 +4。撕咬 / 猛扑 6：两只各打一人时 10；与枪阵 4 打同一人时 6 + 4 + 4 = 14。
     loop: ['bite', 'coil', 'maul'],
     moves: {
-      bite: { label: '撕咬', dmg: 9, target: 'one' },
+      bite: { label: '撕咬', dmg: 6, target: 'one' },
       coil: { label: '蜷伏', block: 9 },
-      maul: { label: '猛扑', dmg: 9, target: 'one' },
+      maul: { label: '猛扑', dmg: 6, target: 'one' },
     },
     // 晒背：上一个玩家回合没受到未被格挡的攻击伤害 → 敌方回合末 +2 力量（封顶 4）
     onHit(e, d, u) { if (u > 0) e.sunHit = 1; },
@@ -805,7 +804,7 @@ export const ENEMIES = {
     loop: ['wind', 'volley', 'bolt'],
     moves: {
       wind:   { label: '上弦', block: 8 },
-      volley: { label: '连弩', dmg: 3, hits: 3, target: 'reveal' },   // 凝视：？（本幕唯一，只在困难池）
+      volley: { label: '连弩', dmg: 2, hits: 3, target: 'reveal' },   // 凝视：？。3 段共 6，再加一只灯烬蛾扑击 8 = 14
       bolt:   { label: '重矢', dmg: 14, target: 'one' },
     },
   }),
@@ -813,10 +812,10 @@ export const ENEMIES = {
     key: 'wardenPuppet', name: '巡卫偶', hp: [82, 87], guardAura: true, passives: ['guardAura'],
     loop: ['bash', 'formation', 'bash2', 'spears'],
     moves: {
-      bash:      { label: '盾击', dmg: 12, target: 'one' },
+      bash:      { label: '盾击', dmg: 10, target: 'one' },   // 点灯 +4 后 = 14
       formation: { label: '列阵', block: 10, extra: ['allyBlock'], custom(e, H) { for (const x of H.S.enemies) if (x.alive && x !== e) H.addBlock(x, 4, e.id, 'enemy'); } },
-      bash2:     { label: '盾击', dmg: 12, target: 'one' },
-      spears:    { label: '枪阵', dmg: 4, target: 'all' },   // 初稿 6：点灯 +4 落到枪阵时两人各 10，EA3 / HA5 最坏 19 → 4（17）
+      bash2:     { label: '盾击', dmg: 10, target: 'one' },
+      spears:    { label: '枪阵', dmg: 4, target: 'all' },   // 点灯后每人 8；再叠灯刺 6 = 14
     },
   }),
 
@@ -829,7 +828,7 @@ export const ENEMIES = {
       summon: { label: '召灯', kind: 'special', block: 10, extra: ['summon'], custom(e, H) { if (heraldLamps(H.S, e).length < 2) H.spawn('heraldLantern', { owner: e.id }); } },
       chain:  { label: '灯链', dmg: 12, target: 'one', weakT: 1 },
       // ✦ 拂晓：场上没有灯笼精时减半（灯尽则半）
-      dawn:   { label: '✦ 拂晓', dmg: 24, target: 'one', charged: true, dmgFn(e, S) { return heraldLamps(S, e).length ? 24 : 12; } },
+      dawn:   { label: '✦ 拂晓', dmg: 22, target: 'one', charged: true, dmgFn(e, S) { return heraldLamps(S, e).length ? 22 : 11; } },   // 有灯 = 精英蓄力上限；灯尽则半
       rain:   { label: '灯雨', dmg: 8, target: 'all' },
     },
     // 灯誓：敌方回合末每盏灯笼精给执灯使 4 格挡；执灯使倒下时灯笼一起熄灭
@@ -866,7 +865,7 @@ export const ENEMIES = {
     init(e) { e.haulPlus = 0; },
     loop: ['haul', 'cable', 'tighten', 'crash'],
     moves: {
-      haul:    { label: '拽击', dmg: 15, target: 'one', dmgFn(e) { return 15 + (e.haulPlus || 0); }, custom(e) { e.haulPlus = 0; } },   // 初稿 18 / 9 / 22：同缆让两人一起掉，模拟每人掉血 p50 48（带 12–25）
+      haul:    { label: '拽击', dmg: 14, target: 'one', dmgFn(e) { return 14 + (e.haulPlus || 0); }, custom(e) { e.haulPlus = 0; } },   // 绞紧后 +4 = 18，贴精英非蓄力上限。崩缆 19 走蓄力上限 22
       cable:   { label: '横缆', dmg: 7, target: 'all' },
       tighten: { label: '绞紧', block: 14, extra: ['haulPlus'], custom(e) { e.haulPlus = 4; } },   // 下一次拽击 +4（封顶一次）
       crash:   { label: '✦ 崩缆', dmg: 19, target: 'one', charged: true },

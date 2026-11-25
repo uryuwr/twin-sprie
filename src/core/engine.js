@@ -9,7 +9,7 @@
  * 随机只用 state.rng；只用整数与 + − × ÷、floor / round / min / max（契约 §5.3①）。 */
 import { PIDS, CMD, REJECT, EV } from '../battle/contracts.js';
 import { rngNext, shuffled } from './rng.js';
-import { mergeRules } from './rules.js';
+import { mergeRules, hpCoefOf } from './rules.js';
 import { CARDS, CARDS_UP, PLAYER_NAMES, isDetCard } from './data/cards.js';
 import { ENEMIES, ENCOUNTERS } from './data/enemies.js';
 import { CHECKS } from './data/checks.js';   // v1.9 压力检定
@@ -75,7 +75,7 @@ export const isCheckMove = (e, id) => { const c = e ? checkOf(e.key) : null; ret
 /** v1.8 打断阈值：招式写了 breakAt 用它，否则 当前阶段最大生命 × chargeBreak[档]（部件按普通档）；不是蓄力招 = 0。 */
 export function breakAtOf(S, e, m) {
   if (!e || (!isCharged(m) && !isCheckMove(e, e.intentId))) return 0;
-  const base = ENEMIES[e.key].part ? e.maxHp : e.maxHp / actHpOf(S);   // v1.9：按乘本幕生命倍率之前的生命算（倍率只管整体标定，不让检定跟着变难）
+  const base = ENEMIES[e.key].part ? e.maxHp : e.maxHp / actHpOf(S, e.key);   // v1.9：按乘本幕生命倍率之前的生命算（倍率只管整体标定，不让检定跟着变难）
   if (m.breakAt) return m.breakAt + Math.ceil(base * (e.rage || 0) * (S.rules.rageStep || 0));   // v1.9 狂暴对写死打断值的招也生效
   const cb = S.rules.chargeBreak, tier = ENEMIES[e.key].part ? 'normal' : S.tier;
   return cb && cb[tier] ? Math.ceil(base * (cb[tier] + (e.rage || 0) * (S.rules.rageStep || 0))) : 0;   // v1.9 狂暴：每层打断值 + rageStep
@@ -364,7 +364,7 @@ function finalTargets(S, e, m, plan) {
   return targetsOf(S, e, m, false);
 }
 
-/** 某玩家在当前意图下将受到的（格挡前）伤害——规则版（读招式表，公平点名用；含改向）；视图用 selectors.incoming（读 IntentView）。 */
+/** 某玩家在当前意图下将受到的伤害——规则版（读招式表，公平点名用；含改向；已扣冻伤，未扣格挡和霜铠，与 selectors.incoming 同口径）。 */
 export function incomingRule(S, p) {
   let s = 0;
   const plan = redirectPlan(S);
@@ -375,16 +375,18 @@ export function incomingRule(S, p) {
     const perHit = Math.floor((trapHalf(m, p, h0) + (h0 > 0 ? tgtPlus(S, e, m, p) : 0)) * (p.vuln > 0 ? 1.5 : 1));
     s += afterIceDefense(S, e, p, perHit, hitsOf(S, e, m));
   }
+  // CORE_REV 29：霜铠和格挡一样，在将受与结算里各扣一次，不参与公平点名（否则回合末尚未减半的霜铠会诱导多敌集火凛，也与 selectors.incoming 口径冲突）。
   return s;
 }
 
-export function afterIceDefense(S, e, p, hit, hits) {
+/** 冻伤先从这一招的各段上扣（额度跨段消耗）。霜铠不在这里扣。p 留着是为了调用方不用改签名。 */
+export function afterIceDefense(S, e, _p, hit, hits) {
   let frost = e.frost ? spendIce(S, e, 'frost') : 0;
   let damage = 0;
   for (let i = 0; i < hits; i++) {
     const reduction = Math.min(frost, hit);
     frost -= reduction;
-    damage += Math.max(0, hit - reduction - (p.armor || 0));
+    damage += Math.max(0, hit - reduction);
   }
   return damage;
 }
@@ -566,7 +568,8 @@ export function intentView(S, e, plan) {
   v.target = viewTarget(S, e, m, plan);
   if (v.dmg && m.halveIfTrapped && (v.target === 'p1' || v.target === 'p2')) v.dmg = trapHalf(m, S.players[v.target], v.dmg);
   if (v.dmg && (v.target === 'p1' || v.target === 'p2')) v.dmg += tgtPlus(S, e, m, S.players[v.target]);   // 第三幕：缠绕 / 围猎（意图上的数已算好）
-  if (v.dmg && (e.frost || alivePlayers(S).some((p) => p.armor))) {
+  // 意图上的攻击数字只扣冻伤。霜铠在将受里和格挡一起扣，不改这招的攻击。
+  if (v.dmg && e.frost) {
     const targets = alivePlayers(S).filter((p) => v.target === p.id || v.target === 'both' || v.target === '?');
     if (targets.length) v.iceDamage = targets.map((p) => afterIceDefense(S, e, p, Math.floor(v.dmg * (p.vuln > 0 ? 1.5 : 1)), v.hits || 1));
   }
@@ -772,6 +775,10 @@ function iceCap(S, p, kind) {
 }
 function iceStock(X, p, kind, n, from = p) {
   if (!p || p.down || !n) return;
+  if (kind === 'armor' && from === p && p.bc && p.bc.armorRemnant) {
+    n += p.bc.armorRemnant;
+    p.bc.armorRemnant = 0;
+  }
   if (kind === 'armor' && from !== p) {
     n = Math.min(n, 3 - (p.tc.armorReceived || 0));
     p.tc.armorReceived = (p.tc.armorReceived || 0) + n;
@@ -801,31 +808,14 @@ function meltIce(X, e) {
   reduceBurn(X, e, n);
   hurtEnemy(X, e, n * 4, 'melt');
 }
-function cancelIceFire(X, e, key, n, by) {
-  const ratio = { rift: 1, thaw: 2 }[X.S.rules.rinBond];
-  if (!ratio) return n;
-  const canceled = Math.min(e[key] || 0, Math.floor(n / ratio));
-  if (!canceled) return n;
-  X.S.stats.riftCancel = (X.S.stats.riftCancel || 0) + canceled;
-  if (key === 'burn') reduceBurn(X, e, canceled);
-  else setStatus(X, e, key, e[key] - canceled, by?.id);
-  const move = moveOf(e);
-  const threshold = move && X.S.phase === 'player' && !e.dazed && !e.frozen ? breakAtOf(X.S, e, move) : 0;
-  if (threshold) {
-    e.chargeDmg += canceled * 3;
-    if (e.chargeDmg >= threshold) {
-      setStatus(X, e, 'dazed', 1, by?.id);
-      X.S.stats.breaks++;
-      emit(X, EV.INTENT_BROKEN, { eid: e.id, from: e.intentId, to: 'daze', by: 'shock' });
-    }
-  }
-  // CORE_REV 26：冲击伤害计给施加的一方（设计页「谁的功劳」：凛浇火算凛、菲尔灭霜算菲尔；两种座次同一口径）
-  hurtEnemy(X, e, canceled, 'thermalShock', '相消 ' + canceled + ' 层' + (key === 'burn' ? '灼烧' : '冻伤') + '，冷热冲击' + (threshold ? '（打断 +' + canceled * 3 + '）' : ''), by?.id);
-  return n - canceled * ratio;
+function cancelIceFire(_X, _e, _key, n) {
+  // CORE_REV 28：未和解不再相消，冷热冲击和相消带来的打断一并取消。和解后两种状态本来就共存；共享层数只来自稀有遗物或和解信物。
+  return n;
 }
 function addFrost(X, e, n, by) {
   if (!e?.alive || n <= 0 || !by) return;
   const S = X.S;
+  if (by.bc && by.bc.frostRemnant) { n += by.bc.frostRemnant; by.bc.frostRemnant = 0; }
   n = cancelIceFire(X, e, 'burn', n, by);
   if (!e.alive || !n) return;
   const cap = iceCap(S, by, 'frost'), raw = (e.frost || 0) + n;
@@ -847,8 +837,11 @@ function addFrost(X, e, n, by) {
 function useEdge(X, p, half) {
   const n = p.edge || 0;
   if (!n) return 0;
-  if (relicNum(X.S, p, 'freeHeavy') && !p.tc.freeHeavy) p.tc.freeHeavy = 1;
-  else setStatus(X, p, 'edge', half || relicNum(X.S, p, 'halfEdge') ? Math.floor(n / 2) : 0, p.id);
+  if (relicNum(X.S, p, 'freeHeavy') && !p.tc.freeHeavy) { p.tc.freeHeavy = 1; return n; }
+  const keepHalf = (half || relicNum(X.S, p, 'halfEdge')) ? Math.floor(n / 2) : 0;
+  const keepN = relicNum(X.S, p, 'edgeKeep');
+  const left = keepN ? Math.max(keepHalf, Math.min(n, keepN)) : keepHalf;
+  if (left !== n) setStatus(X, p, 'edge', left, p.id);
   return n;
 }
 function iceCost(X, p, n) {
@@ -941,7 +934,7 @@ function detonate(X, p, e, extra, opt) {
   } else {
     const fork = relicObj(S, p, 'echoPlus');   // 回响音叉：每场前 cap 张引爆牌回响 +n（按牌计数在 afterDetonate）
     const ep = fork && (p.bc.fork || 0) < fork.cap ? fork.n : 0;
-    let echo = R.echo + ep + (o.echoUp || 0);   // v1.7 裂星突刺：这张牌的回响 +N
+    let echo = R.echo + ep + (o.echoUp || 0) + relicNum(S, p, 'echoBonus');   // v1.7 裂星突刺：这张牌的回响 +N；大成加护 echoBonus 再 +N，不占回响音叉的次数
     if (o.echoAll && lq > 0) echo = Math.max(echo, lq);   // 回天星陨 / 星火回响（v1.5）：这次引爆的回响 = 被引爆的层数（上限照常）
     // 双子星轨（共鸣，v1.4）：每个己方回合第一次有人引爆搭档星痕，回响 = 被引爆的层数（上限照常）
     if (lq > 0 && sharedRelic(S, 'mirrorEcho') && rcOf(S).orbitTurn !== S.turn) { rcOf(S).orbitTurn = S.turn; echo = Math.max(echo, lq); }
@@ -1180,7 +1173,8 @@ function zeroed(X, e) {
   if (p2 && e.phase === 1) {
     const overflow = Math.min(0 - e.hp, p2.hp - 1);
     S.stats.overflow = overflow;
-    const p2hp = Math.round(p2.hp * S.rules.hpMult * actHpOf(S));
+    const coef = def.part ? 1 : (e.hpCoef || actHpOf(S, e.key));
+    const p2hp = Math.round(p2.hp * (def.part ? 1 : S.rules.hpMult * coef));
     e.phase = 2; e.maxHp = p2hp; e.hp = p2hp - Math.min(overflow, p2hp - 1); e.block = 0; e.shieldUp = false;
     e.step = 0; e.transition = true; e.intentId = 'awaken'; e.tgt = null;
     if (e.dazed) setStatus(X, e, 'dazed', 0, null);   // v1.8：转阶段清掉失衡（打断与转阶段同一击时，阶段二的喘息回合照常）
@@ -1226,15 +1220,17 @@ function newEnemy(S, key, hp, offset) {
   return e;
 }
 
-/** v1.8 本幕敌人生命倍率（RULES.actHp；没配 = 1）。 */
-export const actHpOf = (S) => (S.rules.actHp && S.rules.actHp[S.act || 1]) || 1;
-/** 生成敌人：掷一次生命（固定生命的部件也掷，与模拟同序）；主体乘 hpMult × actHp，部件不乘。 */
+/** 这一只的生命系数（具名身体优先于战斗档）。旧存档只有 actHp 时走 hpCoefOf 的回落。 */
+export const actHpOf = (S, key) => hpCoefOf(S.rules, S.act || 1, S.tier, key);
+/** 生成敌人：掷一次生命（固定生命的部件也掷，与模拟同序）；主体乘 hpMult × 系数，部件不乘。 */
 function spawn(X, key, extra, offset) {
   const S = X.S, def = ENEMIES[key];
   if (!def) throw new Error('未知敌人 ' + key);
-  const mult = def.part ? 1 : S.rules.hpMult * actHpOf(S);
+  const coef = def.part ? 1 : actHpOf(S, key);
+  const mult = def.part ? 1 : S.rules.hpMult * coef;
   const hp = Math.round((def.hp[0] + Math.floor(rngNext(S.rng) * (def.hp[1] - def.hp[0] + 1))) * mult);
   const e = newEnemy(S, key, hp, offset || 0);
+  e.hpCoef = coef;
   if (extra && extra.owner) e.owner = extra.owner;
   if (extra && extra.host) e.host = extra.host;                                           // 长在某名玩家身前的部件（孢冠的孢囊）
   if (extra && extra.carry) e.hp = Math.max(1, e.hp - extra.carry);                       // 衡：两半溢出的伤害结转给合衡（红线 7）
@@ -1574,7 +1570,11 @@ function startTurn(X) {
       p.tc = freshTc(); p.nextDraw = 0; p.pend = null;
       continue;
     }
-    if (p.armor && !p.tc.keepArmor && !powerSum(S, p, 'noIceDecay') && !relicNum(S, p, 'keepArmor')) setStatus(X, p, 'armor', Math.floor(p.armor / 2), p.id);
+    if (p.armor && !p.tc.keepArmor && !powerSum(S, p, 'noIceDecay') && !relicNum(S, p, 'keepArmor')) {
+      const next = Math.floor(p.armor / 2), lost = p.armor - next, cap = relicNum(S, p, 'armorRemnant');
+      if (cap && lost > 0 && p.bc) p.bc.armorRemnant = Math.min(cap, lost);
+      setStatus(X, p, 'armor', next, p.id);
+    }
     iceCost(X, p, powerSum(S, p, 'iceBacklash'));
     echoedBy[p.id] = !!(p.tc && p.tc.echoed);   // 星尘沙漏：上个己方回合搭档引爆过你的星痕
     const kpb = Math.max(Math.min(100, relicNum(S, p, 'keepBlockPct')), p.tc && p.tc.dawnKeep ? 50 : 0);   // v1.9 星垣誓约（伏星开局兑现）：这回合结束只减半   // v1.9 守势破限：中成留一半、大成全留（星座加护；不设上限）
@@ -1694,35 +1694,46 @@ function firstTurnRelics(X) {
   }
 }
 
+/** 这一轮霜铠还能扣多少。层数不消耗；中途新获得的层数（反照 +1）还能再扣。 */
+function absorbArmor(X, e, p, d) {
+  if (d <= 0 || !(p.armor > 0)) return d;
+  const S = X.S;
+  if (!X.armorUsed) X.armorUsed = {};
+  const used = X.armorUsed[p.id] || 0;
+  const use = Math.min(Math.max(0, p.armor - used), d);
+  if (use <= 0) return d;
+  X.armorUsed[p.id] = used + use;
+  if (!X.iceArmorHits) X.iceArmorHits = new Set();
+  const key = e.id + '/' + p.id;
+  if (!X.iceArmorHits.has(key)) {
+    X.iceArmorHits.add(key);
+    const reflect = powerSum(S, p, 'reflectFrost');
+    if (reflect) { addFrost(X, e, reflect, p); if (!p.tc.reflectedIce) iceStock(X, p, 'armor', 1); p.tc.reflectedIce = 1; }
+    if (!p.tc.armorBlock) {
+      p.tc.armorBlock = 1;
+      if (powerSum(S, p, 'armorDraw')) drawN(X, p, 1);
+      if (relicNum(S, p, 'armorBlock')) addBlock(X, p, 1, p.id, 'passive');
+      if (relicNum(S, p, 'armorFrost')) addFrost(X, e, 2, p);
+    }
+  }
+  return d - use;
+}
+
 /** 敌人对一名玩家的一段伤害。 */
 function hitPlayer(X, e, p, d, hit, hits, m, turnIn) {
   const S = X.S;
-  if (e.frost || p.armor) {
-    // 每个被攻击席位、每次招式有独立的冻伤减伤额度。
+  if (e.frost) {
+    // 每个被攻击席位、每次招式有独立的冻伤减伤额度。冻伤扣在攻击上，霜铠不扣。
     X.iceHits ||= {};
     const key = e.id + '/' + p.id;
-    if (hit === 1 || X.iceHits[key] == null) X.iceHits[key] = e.frost ? spendIce(S, e, 'frost') : 0;
+    if (hit === 1 || X.iceHits[key] == null) X.iceHits[key] = spendIce(S, e, 'frost');
     const absorbed = Math.min(X.iceHits[key], d);
     X.iceHits[key] -= absorbed;
     d -= absorbed;
-    if (d > 0 && p.armor) {
-      d = Math.max(0, d - p.armor);
-      if (!X.iceArmorHits) X.iceArmorHits = new Set();
-      if (!X.iceArmorHits.has(key)) {
-        X.iceArmorHits.add(key);
-        const reflect = powerSum(S, p, 'reflectFrost');
-        if (reflect) { addFrost(X, e, reflect, p); if (!p.tc.reflectedIce) iceStock(X, p, 'armor', 1); p.tc.reflectedIce = 1; }
-        if (!p.tc.armorBlock) {
-          p.tc.armorBlock = 1;
-          if (powerSum(S, p, 'armorDraw')) drawN(X, p, 1);
-          if (relicNum(S, p, 'armorBlock')) addBlock(X, p, 1, p.id, 'passive');
-          if (relicNum(S, p, 'armorFrost')) addFrost(X, e, 2, p);
-        }
-      }
-    }
   }
   turnIn[p.id] += d;
   if (m.target !== 'all') S.stats.tgtDmg[p.id] += d;
+  d = absorbArmor(X, e, p, d);
   if (S.simTrace) S.simTrace.push(`R${S.turn} ${e.name}.${e.intentId}->${p.id}:${d}`);
   // 同温层（第三幕，共鸣·规则改写）：每个敌方回合一次，被攻击且格挡不足 → 搭档剩余格挡的一半（向下取整）挪过来补缺口
   if (d > p.block && !X.isoUsed && sharedRelic(S, 'blockShare')) {
@@ -2017,15 +2028,27 @@ function runEnemyTurn(X) {
   // 回合末被动 → 敌人易伤 / 虚弱 −1 → 玩家易伤 −1 → 伏星 age + 1
   for (const e of aliveEnemies(S)) { const d = ENEMIES[e.key]; if (d.endTurn) d.endTurn(e, X.H); }
   X.turnInAct = null;
+  let frostLost = 0;
+  const keepRemnant = playersOf(S).some((p) => !p.down && relicNum(S, p, 'frostRemnant'));
   for (const e of aliveEnemies(S)) {
     if (e.iceCrack) setStatus(X, e, 'iceCrack', e.iceCrack - 1, null);
     if (e.freezeEase) setStatus(X, e, 'freezeEase', 0, null);
-    if (e.frost && !(hasMarks(e) && sharedRelic(S, 'rimeStars')) && !playersOf(S).some((p) => powerSum(S, p, 'noIceDecay') || relicNum(S, p, 'keepFrost'))) setStatus(X, e, 'frost', Math.floor(e.frost / 2), null);
+    const skipHalve = (hasMarks(e) && sharedRelic(S, 'rimeStars')) || playersOf(S).some((p) => powerSum(S, p, 'noIceDecay') || relicNum(S, p, 'keepFrost'));
+    if (e.frost && !skipHalve) {
+      const next = Math.floor(e.frost / 2);
+      if (keepRemnant && e.frost - next > frostLost) frostLost = e.frost - next;
+      setStatus(X, e, 'frost', next, null);
+    }
     if (e.vuln > 0) setStatus(X, e, 'vuln', e.vuln - 1, null);
     if (e.weak > 0) setStatus(X, e, 'weak', e.weak - 1, null);
   }
+  if (frostLost > 0) for (const p of playersOf(S)) {
+    if (p.down || !p.bc) continue;
+    const cap = relicNum(S, p, 'frostRemnant');
+    if (cap) p.bc.frostRemnant = Math.min(cap, frostLost);
+  }
   for (const p of playersOf(S)) if (p.vuln > 0) setStatus(X, p, 'vuln', p.vuln - 1, null);
-  for (const p of playersOf(S)) if (p.intercept) setStatus(X, p, 'intercept', 0, null);   // v1.8 迎击回合末清零
+  // CORE_REV 27：迎击不在回合末清零。对冲仍每次扣 1 层；枪林在敌方回合开始按焰弹补到上限，留下的层数可以接下一次出手。
   for (const p of playersOf(S)) for (let i = 0; i < p.traps.length; i++) {
     const t = p.traps[i];
     if (!t) continue;
@@ -2383,6 +2406,7 @@ function resolveAttack(X, p, c, target, paid, link) {
     // 射出（单体）：转轮里的焰弹是这张牌追加的段
     if (single && shells > 0) {
       setStatus(X, p, 'ammo', 0, p.id);
+      shotBack(X, p);
       bigFire(X, p, mate, shells, e);
       refillAfterFire(X, p);
       const bonus = powerSum(S, p, 'shellBonus');
@@ -2399,6 +2423,7 @@ function resolveAttack(X, p, c, target, paid, link) {
   // 射出（全体，玫瑰绽放）
   if (!single && shells > 0) {
     setStatus(X, p, 'ammo', 0, p.id);
+    shotBack(X, p);
     bigFire(X, p, mate, shells, null);
     refillAfterFire(X, p);
     for (let s = 0; s < shells; s++) for (const o of aliveEnemies(S)) {
@@ -2445,6 +2470,14 @@ function resolveAttack(X, p, c, target, paid, link) {
     const rf = c.detRefund;
     if (rf && detMax >= rf.min && !p.down) { if (rf.energy) giveEnergy(X, p, p, rf.energy, null); if (rf.draw) drawN(X, p, rf.draw); }
   }
+}
+
+/** 星座大成·转轮：每回合第一次射出打空后，再装填 N。这一发的段数已经定了，装进去的留给下一张。 */
+function shotBack(X, p) {
+  const n = relicNum(X.S, p, 'shotReload');
+  if (!n || p.tc.shotBack) return;
+  p.tc.shotBack = 1;
+  loadAmmo(X, p, n);
 }
 
 /** 连环弹巢（v1.5）：每回合你第一次射出（转轮打空）之后装填 N。装进去的焰弹留给下一张射出牌（这张的段数已经定了）。 */

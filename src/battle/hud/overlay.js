@@ -141,11 +141,19 @@ export function createOverlay(env) {
     renderViewer(vw.ids);
   }
 
+  function pileSig(ids) {
+    let s = '';
+    for (let i = 0; i < ids.length; i++) {
+      const x = ids[i];
+      s += (i ? ',' : '') + (x && typeof x === 'object' ? x.id + (x.up ? '+' : '') + '/' + (x.uid || '') : x);
+    }
+    return s;
+  }
   function renderViewer(ids) {
     const info = pageInfo(ids.length, PER, vw.page);
     vw.page = info.page;
     vw.ids = ids;
-    vw.sig = vw.which + ':' + ids.join(',') + ':' + info.page;
+    vw.sig = vw.which + ':' + pileSig(ids) + ':' + info.page;
     const vm = ctx.vm();
     const P = vm && vm.state && vm.state.players ? vm.state.players[vw.pid] : null;
     vTitle.textContent = pileTitle(P && P.name, vw.which, ids.length);   // 写明是谁的牌堆（热座里两人的牌堆长得一样）
@@ -153,8 +161,10 @@ export function createOverlay(env) {
     vGrid.replaceChildren();
     if (!ids.length) h(doc, 'div', 'ts-hud-vempty', vGrid, '这里还没有牌');
     for (let i = info.start; i < info.end; i++) {
+      const entry = ids[i];
+      const id = entry && typeof entry === 'object' ? entry.id : entry;
       const cell = h(doc, 'div', 'ts-hud-vcell', vGrid);
-      cell.appendChild(env.card(ids[i], { size: 'hand', pid: vw.pid }));
+      cell.appendChild(env.card(id, { size: 'hand', pid: vw.pid, inst: entry && typeof entry === 'object' ? entry : null }));
     }
     vPg.style.visibility = info.pages > 1 ? '' : 'hidden';
     vN.textContent = '第 ' + (info.page + 1) + ' / ' + info.pages + ' 页';
@@ -307,7 +317,7 @@ export function createOverlay(env) {
       if (vm.local !== vw.pid) closeViewer(false);
       else {
         const ids = env.pileIds(s, vw.pid, vw.which);
-        const sig = vw.which + ':' + ids.join(',') + ':' + vw.page;
+        const sig = vw.which + ':' + pileSig(ids) + ':' + vw.page;
         if (sig !== vw.sig) renderViewer(ids);
       }
     }

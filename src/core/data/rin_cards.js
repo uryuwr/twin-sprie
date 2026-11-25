@@ -11,7 +11,7 @@ export function rinCards(def) {
   const C = 'common', U = 'uncommon', R = 'rare';
   add('coldEdge', '寒锋', A, 1, C, null, null, { dmg: 5, mark: 2 }, { dmg: 7, frost: 2 });
   add('iceCleave', '断冰', A, 1, C, null, null, { dmg: 6, det: 3 }, { dmg: 8, detFrost: 2 });
-  add('cleaveMountain', '劈山', A, 2, C, null, null, { dmg: 12 }, { dmg: 15, retain: true });
+  add('cleaveMountain', '劈山', A, 2, C, null, null, { dmg: 12, heavy: 2 }, { dmg: 15, retain: true });   // CORE_REV 29：起始重斩，每层 +2。没有凝锋时仍是 12。断岳每层 4，攒到 2 层之后更赚。
   add('frostGuard', '凝霜护体', S, 1, C, null, null, { block: 5, armor: 1, signature: true }, { block: 7, armor: 2, keepArmor: true });
   add('iai', '横剑反击', T, 1, C, null, null, { trap: { when: 'attacked', dmg: 6, armor: 2, dawn: { armor: 2, block: 3 } } },
     { trap: { when: 'attacked', dmg: 8, armor: 2, both: true, dawn: { armor: 2, block: 3 } } });
@@ -28,8 +28,8 @@ export function rinCards(def) {
   add('frostHeart', '寒心', P, 1, U, 'T1b', 'R1', { power: { onFreeze: 1 } }, { cost: 0 });
   add('winterComing', '凛冬将至', P, 1, R, 'T2', 'R1', { power: { frostLimit: 4, frostSpill: 2 } }, { cost: 0 });
   add('thousandFrost', '千霜葬', A, 2, R, 'T2', 'R1', { dmg: 9, aoe: true, shatter: 3, frozenShatter: true }, { frost: 3 });
-  add('glacierFall', '冰原坠雪', A, 2, R, 'T3', 'R1', { dmg: 10, aoe: true, frost: 4 }, { dmg: 7, hits: 2 });   // CORE_REV 25：基础群伤 8 → 10（V/B 0.81 → 0.94），升级改多段 1→2
-  add('whiteSilence', '雪国无声', P, 2, R, 'T3', 'R1', { power: { frostLimit: 3, freezeLine: 2 } }, { cost: 1 });   // CORE_REV 25：独立用途 = 你造成的冻结线 −2（原满溢 2 与凛冬将至重叠，两张 + 加护满溢每层 6 伤）
+  add('glacierFall', '冰原坠雪', A, 2, R, 'T3', 'R1', { dmg: 10, aoe: true, frost: 4, ceiling: true }, { dmg: 7, hits: 2 });   // CORE_REV 25：基础群伤 8 → 10（V/B 0.81 → 0.94），升级改多段 1→2
+  add('whiteSilence', '雪国无声', P, 2, R, 'T3', 'R1', { power: { frostLimit: 3, freezeLine: 2 }, ceiling: true }, { cost: 1 });   // CORE_REV 25：独立用途 = 你造成的冻结线 −2（原满溢 2 与凛冬将至重叠，两张 + 加护满溢每层 6 伤）
 
   add('swordRest', '纳剑', S, 1, U, 'T0', 'R2', { block: 8, draw: 1 }, { block: 10, retain: true });   // CORE_REV 25：锻星质变 = 保留（原只 +3 格挡）
   add('fullArc', '斩月', A, 2, C, 'T0', 'R2', { dmg: 15 }, { dmg: 19, retain: true });
@@ -47,7 +47,7 @@ export function rinCards(def) {
   add('moonReservoir', '映月', S, 1, R, 'T3', 'R2', { block: 5, edge: 2, draw: 1 }, { edge: 3, block: 6 });   // CORE_REV 25：V/B 1.55 → 1.08
 
   add('frostPlate', '凝甲', S, 1, C, 'T0', 'R3', { block: 4, armor: 4 }, { armorAlly: 2 });
-  add('guardPartner', '霜护同袍', S, 1, C, 'T0', 'R3', { block: 3, armor: 3, armorAlly: 3 }, { armor: 4, armorAlly: 4, retain: true });
+  add('guardPartner', '霜护同袍', S, 1, C, 'T0', 'R3', { block: 3, armor: 3, armorAlly: 3 }, { block: 5, armor: 4, retain: true });   // CORE_REV 29：搭档每回合从你获得霜铠上限为 3，升级不再写超限的 armorAlly: 4，改为格挡 +2 与自身霜铠 +1、保留
   add('iceParry', '折霜', A, 1, C, 'T0', 'R3', { dmg: 7, armor: 2 }, { dmg: 8, armorAlly: 2 });   // CORE_REV 25：锻星质变 = 惠及搭档（搭档霜铠 2）
   add('rimeShell', '冰壳反照', P, 1, U, 'T1a', 'R3', { power: { reflectFrost: 3 }, signature: true }, { cost: 0 });
   add('iceVest', '冰衣', S, 1, U, 'T1a', 'R3', { armor: 4, keepArmor: true, block: 4 }, { armor: 5, draw: 1 });   // CORE_REV 25：基础加 4 格挡（V/B 0.61 → 0.99）
@@ -65,8 +65,8 @@ export function rinCards(def) {
   add('unsealOne', '一环解封', S, 0, C, 'T1b', null, { unseal: 3, allCaps: 1, draw: 1, exhaust: true }, { allCaps: 2 });
   add('coldOpening', '趁寒', A, 1, U, 'T2', null, { dmg: 9, linkFrost: 2, draw: 1 }, { dmg: 12, linkFrost: 3 });
   add('silentNight', '长夜', S, 1, U, 'T2', null, { blockBoth: 5, draw: 1 }, { blockBoth: 6, retain: true });   // CORE_REV 25：V/B 1.34 → 1.04，升级改保留
-  add('threeRings', '三环尽解', P, 1, R, 'T3', null, { power: { allLimits: 3, noIceDecay: 1, iceBacklash: 2 } },
+  add('threeRings', '三环尽解', P, 1, R, 'T3', null, { power: { allLimits: 3, noIceDecay: 1, iceBacklash: 2 }, ceiling: true },
     { power: { allLimits: 3, noIceDecay: 1, iceBacklash: 1 } });
-  add('starfallIce', '星落霜庭', A, 2, R, 'T3', null, { dmg: 9, aoe: true, mark: 2 }, { dmg: 11, frost: 2 });   // CORE_REV 25：锻星质变 = 冰系交互（全体冻伤 2，敌人同时带星痕与冻伤）
+  add('starfallIce', '星落霜庭', A, 2, R, 'T3', null, { dmg: 9, aoe: true, mark: 2, ceiling: true }, { dmg: 11, frost: 2 });   // CORE_REV 25：锻星质变 = 冰系交互（全体冻伤 2，敌人同时带星痕与冻伤）
   return cards;
 }

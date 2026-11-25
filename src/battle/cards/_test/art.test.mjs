@@ -34,7 +34,7 @@ for (const [id, a] of Object.entries(FIGURES)) {
   ok(r && [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 100, `${id} 图层矩形有限`, r);
   const art = artOf({ id, type: c.type, duo: c.duo }, c.char, 'fig');
   ok(art.kind === 'fig', `${id} 强制星绘卡面时用人物卡图`);
-  ok(artOf({ id, type: c.type, duo: c.duo }, c.char).kind === 'glyph', `${id} 默认用程序卡面（人物卡图降为局外收藏）`);
+  ok(artOf({ id, type: c.type, duo: c.duo }, c.char).kind === 'c3', `${id} 默认用 C v3 程序卡面（人物卡图降为局外收藏）`);
   ok(popArtHTML({ id }, art).includes(`data-k="${id}"`) && winArtHTML({ id, type: c.type }, art, 2, '').includes('ts-card-figl'), `${id} 卡窗层 + 出框层都有人物`);
 }
 ok(isSoftKey('剑光') && isSoftKey('枪口火') && !isSoftKey('剑尖') && !isSoftKey('枪口') && !isSoftKey('持剑的手') && !isSoftKey('脸'), '软关键部位只含招式效果，不含人和武器');
@@ -69,15 +69,18 @@ for (const id of Object.keys(GLYPH)) {
   ok(!!core.CARDS[id], `图形键 ${id} 对得上卡表`);
   for (const g of glyphsOf(id)) ok(typeof PAINT[g] === 'function', `图形 ${g} 有画法`);
 }
-ok(artOf({ id: 'strike' }, 'lutia').glyph === 'gen:strike@lutia' && artOf({ id: 'strike' }, 'gunner').glyph === 'gen:strike@gunner' && artOf({ id: 'strike' }, null).glyph === 'gen:strike@lutia', '三人共有的打击按出牌人出对应角色的程序卡面');
+{
+  const lutia = artOf({ id: 'strike' }, 'lutia'), gunner = artOf({ id: 'strike' }, 'gunner'), nova = artOf({ id: 'strike' }, 'nova'), none = artOf({ id: 'strike' }, null), up = artOf({ id: 'strike', upgraded: true }, 'lutia');
+  ok(lutia.kind === 'c3' && lutia.key === 'c3:strike@lutia:0' && gunner.key === 'c3:strike@gunner:0' && nova.key === 'c3:strike@nova:0' && none.key === 'c3:strike@lutia:0' && up.key === 'c3:strike@lutia:1', '三人共有的打击按出牌人出 C v3，升级单独成键');
+}
 // 星绘卡面偏好（art/skins.js）：拥有 + 默认使用 → 人物图；逐张关掉 / force 'prog' → 程序卡面；没设偏好时一律程序
 {
   ok(!skinOn('fullMoon'), '没设偏好时不用星绘卡面');
   setSkinPrefs({ own: ['fullMoon', 'notACard'], use: { heartBlast: true }, auto: true });
-  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia').kind === 'fig' && artOf({ id: 'heartBlast', type: 'attack' }, 'gunner').kind === 'glyph', '拥有才能用：已拥有的默认用星绘，没拥有的不受逐张选择影响');
-  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia', 'prog').kind === 'glyph', "force 'prog' 强制程序卡面");
+  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia').kind === 'fig' && artOf({ id: 'heartBlast', type: 'attack' }, 'gunner').kind === 'c3', '拥有才能用：已拥有的默认用星绘，没拥有的不受逐张选择影响');
+  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia', 'prog').key === 'c3:fullMoon@:0', "force 'prog' 强制 C v3 程序卡面");
   const r0 = skinRev(); setSkinPrefs({ own: ['fullMoon'], use: { fullMoon: false }, auto: true });
-  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia').kind === 'glyph' && skinRev() > r0, '逐张关掉后回到程序卡面，版本号前进（缓存失效）');
+  ok(artOf({ id: 'fullMoon', type: 'attack' }, 'lutia').kind === 'c3' && skinRev() > r0, '逐张关掉后回到 C v3 程序卡面，版本号前进（缓存失效）');
   setSkinPrefs({ own: [], use: {}, auto: true });
   ok(SKIN_IDS.length === Object.keys(BAKED).filter((id) => FIGURES[id]).length && SKIN_IDS.every((id) => core.CARDS[id]), '星绘卡面 = 全部烘焙人物图，都对得上卡表', SKIN_IDS.length);
 }
@@ -111,7 +114,7 @@ ok(artOf({ id: 'strike' }, 'lutia').glyph === 'gen:strike@lutia' && artOf({ id: 
   ok(scenes.size >= 6, '生成器覆盖多种场景', [...scenes]);
   ok(Object.values(ELEMENTS).every((e) => WEAPON_OK(e)), '角色元素表的部件都在词表里');
 }
-ok(artOf({ id: 'crossDet', duo: true }).kind === 'duo', '双人卡用双人底图');
+ok(artOf({ id: 'crossDet', duo: true }).key === 'c3:crossDet@:0', '双人卡用 C v3 徽记');
 for (const [id, card] of Object.entries(core.CARDS).filter(([, c]) => c.char === 'rin' || c.char === 'any')) {
   for (const upgraded of [false, true]) {
     const view = { id, upgraded };
@@ -120,7 +123,7 @@ for (const [id, card] of Object.entries(core.CARDS).filter(([, c]) => c.char ===
     ok(art.kind === 'c3' && art.url.endsWith('/rin_c3/' + file) && existsSync(new URL(art.url)), '凛 C v3 卡窗文件 ' + file);
     ok(winArtHTML(view, art, 0, '').includes('data-style="c3"'), '凛 C v3 图层 ' + file);
     if (card.char === 'rin') ok(artOf(view, 'gunner').url === art.url, '赠予后保留职业卡图 ' + file);
-    else ok(artOf(view, 'gunner').kind === 'glyph', '搭档持有共享牌时使用本角色卡图 ' + file);
+    else ok(artOf(view, 'gunner').key === 'c3:' + id + '@gunner:' + (upgraded ? '1' : '0'), '搭档持有共享牌时使用本角色 C v3 ' + file);
   }
 }
 // 纹章兜底只留给"卡表里新加、还没配图"的卡：用一个不存在的 id 测兜底路径（全卡池都已有新卡图，见第 5 节）
@@ -135,12 +138,12 @@ ok(winArtHTML({ id: noArt, type: 'skill' }, { kind: 'emblem' }, 0, '<svg></svg>'
   winArtHTML({ id: 'astroGuard', type: 'skill' }, artOf({ id: 'astroGuard', type: 'skill' }), 0, '');
   winArtHTML({ id: 'fullMoon', type: 'attack' }, artOf({ id: 'fullMoon', type: 'attack' }, null, 'fig'), 0, '');
   artFlush();
-  ok(got.length === 1 && got[0] === 'astroGuard:skill.0' && fl.length === 1, '程序卡图建卡时报 demand、人物卡不报；artFlush 调到 flush', { got, fl });
+  ok(got.length === 1 && got[0] === 'c3:astroGuard@:0' && fl.length === 1, 'C v3 建卡时报 demand、人物卡不报；artFlush 调到 flush', { got, fl });
   setArtHooks(null); artFlush();
   ok(fl.length === 1, '钩子清掉后 artFlush 是空操作');
 }
 
-/* 5. 全卡池都有新卡图（技术美术 · 卡面程序插画 v1，2026-11-21）：人物 / 程序（含程序插画）/ 双人底图三者之一；新卡缺配置时在这里报出卡 id */
+/* 5. 全卡池都有新卡图：星绘强制之外，默认都是 C v3（凛 webp 或运行时徽记）；新卡缺配置时在这里报出卡 id */
 const missing = Object.entries(core.CARDS).filter(([id, c]) => artOf({ id, duo: c.duo, type: c.type }, c.char === 'gunner' ? 'gunner' : 'lutia').kind === 'emblem').map(([id]) => id);
 ok(missing.length === 0, `所有卡都有新卡图（人物 / 程序 / 双人底图三者之一）；缺图的卡：${missing.join(', ') || '无'}`, missing);
 for (const id of Object.keys(ILLUST)) ok(!!core.CARDS[id] && !FIGURES[id] && !core.CARDS[id].duo, `程序插画 ${id} 对得上卡表、不和人物图 / 双人底图重复`);
@@ -162,6 +165,27 @@ for (const id of Object.keys(ILLUST)) ok(!!core.CARDS[id] && !FIGURES[id] && !co
     ok(gx > 44 && gx < 128 && gy > 34 && gy < 92, `插画 ${id} 主体重心在卡窗安全区`, [Math.round(gx), Math.round(gy)]);
     ok(bad.length === 0, `插画 ${id} 主体不压费用章 / 星座徽 / 封印钮 / 标题条`, bad);
   }
+}
+/* 6. C v3 画家：每张非凛牌的基础版 / 升级版都能画完（桩画布，不光栅化）。凛走离线 webp，不进画家。 */
+{
+  const { createPainter3, KITS } = await import('../art/c3/index.js');
+  const { CARDS_UP } = await import('../../../core/data/cards.js');
+  const NOOP = new Set(['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'globalCompositeOperation', 'lineJoin', 'lineCap', 'filter']);
+  const ctx = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'canvas' ? { width: 168, height: 140 } : typeof k === 'string' && /^[a-z]/.test(k) && !NOOP.has(k) ? () => {} : t[k]), set: (t, k, v) => ((t[k] = v), true) });
+  const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
+  const tok = (n) => (n === '--indigo' ? '#1d2245' : n === '--indigo-2' ? '#2b3163' : '#f3eee3');
+  const painter = createPainter3({ doc, tok, RARITY: core.RARITY, KITS });
+  const bad = [];
+  for (const [id, c] of Object.entries(core.CARDS)) {
+    if (c.char === 'rin') continue;
+    const asses = c.char === 'any' ? ['lutia', 'gunner', 'nova'] : [''];
+    const ups = c.up ? [false, true] : [false];
+    for (const as of asses) for (const up of ups) {
+      try { painter.paint(up ? CARDS_UP[id] : c, { as: as || undefined, up, W: 32, H: 28 }); }
+      catch (e) { bad.push(id + (as ? '@' + as : '') + (up ? '+' : '') + ' ' + ((e && e.message) || e)); }
+    }
+  }
+  ok(bad.length === 0, 'C v3 画家能画完全部非凛牌', bad.slice(0, 8));
 }
 ok(charOfState({ players: { p1: { name: core.CHARACTERS.gunner.name } } }, 'p1') === 'gunner' && charOfState(null, 'p1') === null, '按角色名认归属角色');
 // 关键部位采样

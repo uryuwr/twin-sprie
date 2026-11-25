@@ -17,7 +17,7 @@
 // 输出：每条 FAIL，最后一行汇总；有 FAIL 时退出码 1。SELFCHECK=1 故意造一条失败。
 import { PIDS } from "../src/battle/contracts.js";
 import { createBattle, apply, applyEvent, serialize, load, checksum, selectors, battleConfig, rollCardReward, relicPoolIds, relicAllowed, REWARD,
-  STARTER_DECK, ENCOUNTERS, ENEMIES, RULES, RELICS, CARDS, KEYWORDS } from "../src/core/index.js";
+  STARTER_DECK, ENCOUNTERS, ENEMIES, RULES, RELICS, CARDS, KEYWORDS, hpCoefOf } from "../src/core/index.js";
 import { incomingRule, intentView } from "../src/core/engine.js";
 import { touch, rngNext, hurtEnemy } from "../src/core/simapi.js";
 import { ACT4, EXAMS, HELP } from "../src/core/data/enemies_act4.js";
@@ -68,13 +68,14 @@ section("遭遇：guard4 = 织机守卫 / 星潮 / 梭长，boss4 = 经纬；配
   for (const id of [...g, ...b]) { const E = ENCOUNTERS[id]; ok(E.tier === "boss" && E.act === 4 && E.hint && E.hint.length > 8 && !/undefined|NaN/.test(E.hint), `${id} act 4 / 有考点一句话`, E.hint); }
   for (const [id, key] of [["G4a", "loomGuard"], ["G4b", "starTide"], ["G4c", "shuttleLord"]]) {
     const d = ENEMIES[key], S = mk(id).state, e = boss(S, key);
-    ok(e.maxHp === Math.round(d.hp[0] * RULES.hpMult * (RULES.actHp ? RULES.actHp[4] : 1)) && d.hp[0] > 0 && d.phase2.hp > 0 && d.strCap === 2 && S.act === 4, `${id} 生命 ${d.hp[0]} / ${d.phase2.hp}（× ${RULES.hpMult}）、力量封顶 2、第 4 幕`, [e.maxHp, d.phase2.hp]);
+    ok(e.maxHp === Math.round(d.hp[0] * RULES.hpMult * hpCoefOf(RULES, 4, "boss", key)) && d.hp[0] > 0 && d.phase2.hp > 0 && d.strCap === 2 && S.act === 4, `${id} 生命 ${d.hp[0]} / ${d.phase2.hp}（× ${RULES.hpMult} × 守关系数）、力量封顶 2、第 4 幕`, [e.maxHp, d.phase2.hp]);
     const c = d.constellation;
     ok(c.phase === 2 && c.combo.pct === 0.22 && c.combo.cost === 1 && c.shapes.some((sh) => !sh.slots.includes("c")), `${id} 阶段二星位盘：合体技 22%、各付 1、至少一个不过引爆位的连星`);
     const S2 = p2State(id), e2 = boss(S2, key);
-    ok(S2.const && S2.const.src === key && e2.maxHp === Math.round(d.phase2.hp * RULES.hpMult * (RULES.actHp ? RULES.actHp[4] : 1)), `${id} 阶段二开盘`, S2.const && S2.const.id);
+    ok(S2.const && S2.const.src === key && e2.maxHp === Math.round(d.phase2.hp * RULES.hpMult * hpCoefOf(RULES, 4, "boss", key)), `${id} 阶段二开盘`, S2.const && S2.const.id);
   }
   ok(ENEMIES.warpLoom.hp[0] === 222 && ENEMIES.vegaWeft.hp[0] === 207 && ENEMIES.loomHeart.hp[0] === 222 && ENEMIES.loomHeart.strCap === 3, "经纬：经 222 / 维迦 207 / 织 222、织的力量封顶 3");
+  ok(ENEMIES.warpLoom.moves.snapWarp.dmg === 30 && ENEMIES.warpLoom.moves.snapWarp.dmgFn({}, { rules: {} }) === 30 && ENEMIES.warpLoom.moves.snapWarp.dmgFn({}, { rules: { asc: { act4Snap: 4 } } }) === 34, "断经基础 30；终幕高进阶 dmgFn +4");
   ok(J(ENCOUNTERS.B4.phase2List) === J([["vegaWeft", 0]]) && J(ENCOUNTERS.B4.phase3List) === J([["loomHeart", 0]]) && J(ENCOUNTERS.G4a.echoes) === J(["B1", "B1b", "B1c"]), "B4 phase2List / phase3List、G4a echoes（静态检查扫三段 / 三变体）");
   // 配置：前三幕不写 echo
   const chars = { p1: "lutia", p2: "gunner" };

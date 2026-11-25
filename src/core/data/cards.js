@@ -75,7 +75,7 @@ function deriveKw(c) {
   if (c.frost || c.frostAll || c.frostHit || c.detFrost || c.linkFrost || c.findFrost || c.frostLimit || c.spreadFrost || c.reflectFrost) add('frostWound');
   if (c.freezeEase || c.freezeLine || c.onFreeze || c.frozenShatter) add('frozen');
   if (c.shatter) add('shatterIce');
-  if (c.edge || c.quietEdge || c.trap?.edge) add('edge');
+  if (c.edge || c.quietEdge || c.trap?.edge || c.heavy || c.trap?.dawn?.heavy) add('edge');
   if (c.heavy || c.findHeavy || c.trap?.dawn?.heavy) add('iceHeavy');
   if (c.armor || c.armorAlly || c.trap?.armor || c.reflectFrost || c.armorBurst) add('armor');
   if (c.unseal || c.allLimits) add('iceUnseal');
@@ -310,7 +310,7 @@ const GUNNER = {   // v1.3：26 = 普通 13 / 罕见 9 / 稀有 4
   sideFire:    G({ id: 'sideFire',    name: '预判射击', type: 'trap',   rarity: 'uncommon', pool: 'T3', cost: 1, target: 'player',
     trap: { when: 'enemyTurn', snipe: 8, both: true, dawn: { detBoost: 2 } }, up: { cost: 0 } }),   // v1.9 预判射击：敌方回合开始必定狙击，所以本体就是兼得（狙击后下回合开局下一次引爆每层 +2）   // v1.9 锻星：费用−1
   // 稀有：永燃星核（灼烧不再减半）、交叉火力（打空转轮给搭档 +5）、星火回响（回响 = 被引爆层数）、烈阳焚风（全体吃火再点火）
-  eternalFlame: G({ id: 'eternalFlame', name: '永燃星核', type: 'power', rarity: 'rare', pool: 'T3', cost: 1, target: 'none', power: true, burnAll: 3, draw: 1, burnNoDecay: true, up: { cost: 0 } }),
+  eternalFlame: G({ id: 'eternalFlame', name: '永燃星核', type: 'power', rarity: 'rare', pool: 'T3', ceiling: true, cost: 1, target: 'none', power: true, burnAll: 3, draw: 1, burnNoDecay: true, up: { cost: 0 } }),
   crossFire:   G({ id: 'crossFire',   name: '交叉火力', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 8, fire: { dmg: 4 }, nextAtkPlus: 5, up: { cost: 1 } }),   // v1.9 锻星：费用−1
   flareEcho:   G({ id: 'flareEcho',   name: '星火回响', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 12, detAoe: 3, echoAll: true, up: { cost: 1 } }),   // v1.9 锻星：费用−1
   // —— v1.8 构筑改版：上限手段补缺（G1 / G2 成长单卡、G2 小回能、G3 抽牌引擎与破限）+ 迎击方向（非格挡防御：以攻代守，吃焰弹）——

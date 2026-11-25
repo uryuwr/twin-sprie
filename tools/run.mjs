@@ -7,10 +7,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import { chromeExe } from "./slot.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [scen = "smoke", query = ""] = process.argv.slice(2);
-const exe = path.join(process.env.LOCALAPPDATA, "ms-playwright", "chromium-1243", "chrome-win64", "chrome.exe");
+const exe = chromeExe;
 const shots = path.join(ROOT, "work", "shots");
 fs.mkdirSync(shots, { recursive: true });
 

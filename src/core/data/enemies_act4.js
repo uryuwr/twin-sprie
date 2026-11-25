@@ -249,7 +249,7 @@ export const ENEMIES_4 = {
       warpSweep:  { label: '经线扫', dmg: 12, target: 'all' },
       shuttleRun: { label: '穿梭', dmg: 9, hits: 2, target: 'one' },
       fixWarp:    { label: '定经', dmg: 12, target: 'one', block: 18 },
-      snapWarp:   { label: '断经', dmg: 30, target: 'one', charged: true, halveIfFlag: 'dualHalf', extra: ['dualMark'] },   // ✦ 双色各刻 ≥ 2 层 → 减半（意图当场变）
+      snapWarp:   { label: '断经', dmg: 30, target: 'one', charged: true, halveIfFlag: 'dualHalf', extra: ['dualMark'], dmgFn(e, S) { return 30 + ((S.rules.asc && S.rules.asc.act4Snap) || 0); } },   // ✦ 双色各刻 ≥ 2 层 → 减半。进阶 9 起的终幕首领战再 +4，仍低于蓄力上限 36。
     },
   }),
   // —— 阶段二 纬·维迦（vegaWeft）：独行者——她的单体攻击对本回合没得到搭档任何帮助的人 +5（意图逐人显示，搭档一帮立刻降回）——

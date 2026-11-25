@@ -343,8 +343,8 @@ void main(){
     }
   }
   vec2 P = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-  // 常驻附着（特效规范 §5）：灼烧边缘火 / 易伤内缘紫光；uStat 全 0 时整段跳过（按演员一致的 uniform 分支）
-  vec4 st = (uStat.x + uStat.y + uStat.z > 0.0) ? statusFx(P, s.a) : vec4(0.0);
+  // 常驻附着（特效规范 §5）：灼烧边缘火 / 易伤内缘紫光 / v3 冻伤寒霜与冻结冰光；uStat & uIceStat 全 0 时整段跳过
+  vec4 st = (uStat.x + uStat.y + uStat.z + uIceStat.x + uIceStat.y > 0.0) ? statusFx(P, s.a) : vec4(0.0);
   if (s.a < 0.002 && ao < 0.002 && st.a < 0.002) discard;
   vec3 c0 = s.rgb / max(s.a, 1e-4);
   float L0 = luma(c0);
@@ -379,6 +379,7 @@ void main(){
   // 虚弱：去饱和偏冷（常驻附着）
   if (uStat.w > 0.5) c = mix(c, vec3(luma(c))*vec3(0.9, 0.94, 1.06), 0.35);
   if (uStat.x > 0.001 || uStat.y > 0.001) c = burnBody(c, P, s.a);   // 灼烧对身体颜色的改动（灼烧 v2 小样 b / c：被火光从下往上照亮；现状 / a 原样返回）
+  if (uIceStat.x > 0.001 || uIceStat.y > 0.001) c = iceBody(c, P, s.a);   // v3 冰系：冻伤自下而上结霜 / 冻结全身通透冰封折光（保护脸部可读）
   // 后排远近雾（头部保护：脸要读得清）
   c = mix(c, uFogCol, uFogK*(1.0 - 0.6*prot));
   // 星魂：冷光、半透明发光
@@ -392,9 +393,10 @@ void main(){
 /* 没有常驻附着（灼烧 / 易伤 / 施放描边）时用的整体着色：statusFx 整段编掉（图形程序 2026-11-22，千灯集显帧账）。
  * statusFx 里有隐式导数采样（texture / fwidth），D3D 编译器没法按 uniform 分支跳过，会把它摊平成每个像素都跑（约 30 次采样）；
  * uStat 全 0 时它本来就返回 0，所以换这个程序输出逐像素不变（虚弱 uStat.w 仍在 main 里读）。 */
-const ST_LINE = 'vec4 st = (uStat.x + uStat.y + uStat.z > 0.0) ? statusFx(P, s.a) : vec4(0.0);';
+const ST_LINE = 'vec4 st = (uStat.x + uStat.y + uStat.z + uIceStat.x + uIceStat.y > 0.0) ? statusFx(P, s.a) : vec4(0.0);';
 const BURN_LINE = 'if (uStat.x > 0.001 || uStat.y > 0.001) c = burnBody(c, P, s.a);';
-export const FS_ACTOR_LITE = (FS_ACTOR.includes(ST_LINE) ? FS_ACTOR.replace(ST_LINE, 'vec4 st = vec4(0.0);') : FS_ACTOR).replace(BURN_LINE, '');
+const ICE_LINE = 'if (uIceStat.x > 0.001 || uIceStat.y > 0.001) c = iceBody(c, P, s.a);';
+export const FS_ACTOR_LITE = (FS_ACTOR.includes(ST_LINE) ? FS_ACTOR.replace(ST_LINE, 'vec4 st = vec4(0.0);') : FS_ACTOR).replace(BURN_LINE, '').replace(ICE_LINE, '');
 
 export const FS_POST = `#version 300 es
 precision highp float;

@@ -41,8 +41,8 @@ export default async function (page, c) {
   }
   const con = watchConsole(page);
   const art = await page.evaluate(() => window.__cardArt || null);
-  check(`${TAG} 卡图准备完成`, !!art && art.bg >= 12 && art.glyph >= 6 && art.fig >= 12, art);
-  if (art) c.log(`卡图准备：总 ${art.ms} ms（同步绘制 ${art.drawMs} ms），背景 ${art.bg} · 程序卡图 ${art.glyph} · 人物 ${art.fig} · WebGL ${art.gl}`);
+  check(`${TAG} 卡图准备完成`, !!art && art.bg >= 12 && art.c3 >= 6 && art.fig >= 12, art);
+  if (art) c.log(`卡图准备：总 ${art.ms} ms（同步绘制 ${art.drawMs} ms），背景 ${art.bg} · C v3 ${art.c3} · 人物 ${art.fig} · WebGL ${art.gl}`);
   check(`${TAG} 卡图样式表已插入`, await page.evaluate(() => { const s = document.getElementById('ts-card-art'); return !!s && s.textContent.length > 100; }));
 
   /* —— 1. 战斗手牌（露缇亚 1P / 火枪少女 2P）—— */
@@ -157,7 +157,7 @@ export default async function (page, c) {
   await c.shot('gallery');
   await page.evaluate(() => document.getElementById('ca-gallery').remove());
   await checkErrors(page, `${TAG} 全量图鉴`);
-  /* —— 6. 默认卡面全量图鉴（技术美术 2026-11-21 起，2026-11-22 改为全卡池）：全部卡的默认卡面（程序卡面 + 双人底图），一张都不许走纹章兜底 —— */
+  /* —— 6. 默认卡面全量图鉴：全部卡的默认卡面都是 C v3（凛 webp + 运行时徽记），一张都不许走纹章兜底 —— */
   const np = await page.evaluate(async () => {
     const W = await import('/src/run/ui/widgets.js'), B = await import('/src/battle/cards/art/figures_baked.js'), core = await import('/src/core/index.js');
     const ids = Object.keys(core.CARDS);   // 全卡池的默认卡面（程序卡面 + 双人底图；强制 skin: 'prog'，不受星绘偏好影响）
@@ -172,12 +172,7 @@ export default async function (page, c) {
   await page.mouse.move(2, VH - 2);
   await page.waitForTimeout(800);
   const gp = await artCheck(page, `程序 / 双人卡全量图鉴 ${np} 张`, '#ca-gallery');
-  const rinCardCount = await page.evaluate(async () => {
-    const { CARDS } = await import('/src/core/index.js');
-    return Object.values(CARDS).filter(c => c.char === 'rin').length;
-  });
-  check(`${TAG} 默认卡面全量图鉴：程序卡面、凛 C3 与双人图覆盖全卡池`,
-    gp.kinds.c3 === rinCardCount && (gp.kinds.glyph || 0) + gp.kinds.c3 + (gp.kinds.duo || 0) === np, gp.kinds);
+  check(`${TAG} 默认卡面全量图鉴：C v3 覆盖全卡池`, (gp.kinds.c3 || 0) === np, gp.kinds);
   await c.shot('gallery_prog');
   await page.evaluate(() => document.getElementById('ca-gallery').remove());
   await checkErrors(page, `${TAG} 程序 / 双人卡全量图鉴`);

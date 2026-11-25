@@ -165,13 +165,19 @@ export function encName(data, id) {
 export function statusSig(list) {
   if (!list || !list.length) return '';
   let s = '';
-  for (let i = 0; i < list.length; i++) s += (i ? '|' : '') + list[i].key + ':' + list[i].value + ':' + (list[i].kind || '');
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    s += (i ? '|' : '') + it.key + ':' + it.value + ':' + (it.kind || '');
+    if (it.show) s += ':' + it.show;
+    if (it.lines && it.lines.length) s += ':' + it.lines.map((l) => (l.name || '') + (l.text || '')).join('/');
+  }
   return s;
 }
 
 /** 状态值的显示：数字照写；锁定（value = 'p1'|'p2'）画成识别色圆点，不写字。 */
 export function statusValue(it) {
   if (!it) return '';
+  if (it.show) return String(it.show);
   if (it.key === 'ward' && typeof it.value === 'number') return '−' + it.value + '%';   // 星障：受到的伤害 −N%（战斗视觉岗 2026-11-22：读成"减伤百分比"，不是层数）
   if (typeof it.value === 'number') return String(it.value);
   return '';
@@ -223,14 +229,14 @@ export function phaseLabel(s) {
   }
 }
 
-/** 牌堆查看的卡 id（selectors.pile 缺席时的兜底：抽牌堆按 id 排序，不暴露抽牌顺序）。 */
+/** 牌堆查看的实例摘要（selectors.pile 缺席时的兜底：抽牌堆按 id 排序，不暴露抽牌顺序；up 留给卡面显示强化）。 */
 export function fallbackPile(s, pid, which) {
   const p = s && s.players && s.players[pid];
   const arr = (p && p[which]) || [];
-  const ids = [];
-  for (let i = 0; i < arr.length; i++) ids.push(arr[i].id);
-  if (which === 'draw') ids.sort();
-  return ids;
+  const out = [];
+  for (let i = 0; i < arr.length; i++) out.push({ id: arr[i].id, up: !!arr[i].up, uid: arr[i].uid || '' });
+  if (which === 'draw') out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out;
 }
 
 /** 唤醒按钮文案：cost 来自 selectors.canRevive；本场已用过时换文案。 */
@@ -248,17 +254,18 @@ export function pileTitle(name, which, n) {
   return (name ? name + '的' : '') + (PILE_NAME[which] || '') + '（' + n + ' 张）';
 }
 
-/** 预计受伤（扣除已生效的格挡 + 伏星必定给的格挡）。已点名的意图决定下界，加上可能点名该角色的意图得到上界。
+/** 预计受伤。incoming 是扣过冻伤、还没扣格挡和霜铠的攻击合计。
+ *  格挡（含伏星必定给的）和霜铠一起从这合计里扣，各只扣一次。已点名的意图决定下界，加上可能点名该角色的意图得到上界。
  *  伏星"可能"给的格挡（只有"？"点到才翻开的）不算进数字，由 trapNote 单独标出（selectors.trapGuard）。 */
 export function incomingLeft(rules, state, pid) {
   if (!rules?.incoming || state.phase !== 'player' || state.players[pid].down) return null;
   const most = rules.incoming(state, pid);
   if (!most) return null;
   const g = rules.trapGuard ? rules.trapGuard(state, pid) : null;
-  const block = state.players[pid].block + (g ? g.sure : 0);
-  const hi = Math.max(0, most - block);
+  const soak = state.players[pid].block + (g ? g.sure : 0) + (state.players[pid].armor || 0);
+  const hi = Math.max(0, most - soak);
   if (hi === 0) return 0;
-  const lo = Math.max(0, rules.incoming(state, pid, false) - block);
+  const lo = Math.max(0, rules.incoming(state, pid, false) - soak);
   return hi === lo ? hi : lo + '–' + hi;
 }
 

@@ -13,20 +13,34 @@ async function replay(page, commands) {
   }, commands);
 }
 
+async function openRecipe(page) {
+  await page.evaluate(() => document.querySelector('[data-ts="comboRecipeDock"]')?.setAttribute('data-open', ''));
+}
+
 async function snapshot(page) {
   return page.evaluate(() => {
     const panel = document.querySelector('[data-ts="constPanel"]');
-    const card = panel.querySelector('[data-ts="comboRecipe"]');
+    const dock = document.querySelector('[data-ts="comboRecipeDock"]');
+    const card = dock && dock.querySelector('[data-ts="comboRecipe"]');
     const stage = document.getElementById('ts-stage').getBoundingClientRect();
-    const r = panel.getBoundingClientRect(), scale = stage.width / 1600;
-    const box = { x: (r.x - stage.x) / scale, y: (r.y - stage.y) / scale, w: r.width / scale, h: r.height / scale };
+    const scale = stage.width / 1600;
+    const toBox = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: (r.x - stage.x) / scale, y: (r.y - stage.y) / scale, w: r.width / scale, h: r.height / scale };
+    };
+    const box = toBox(dock);
+    const cardBox = toBox(card);
     const zones = window.__tsGuard().zones;
-    const clear = zones.every(z => box.x + box.w <= z.x || box.x >= z.x + z.w || box.y + box.h <= z.y || box.y >= z.y + z.h);
-    return { visible: card.getBoundingClientRect().width > 0, box, clear, text: panel.innerText,
-      rows: [...card.querySelectorAll('[data-pid]')].map(row => row.innerText),
-      selected: card.querySelector('[aria-pressed="true"]')?.dataset.kind,
-      tabs: [...card.querySelectorAll('button[data-kind]')].map(btn => btn.dataset.kind),
-      order: card.querySelector('.ts-recipe-order')?.textContent };
+    const misses = (b) => !b || b.w <= 0 || zones.every(z => b.x + b.w <= z.x || b.x >= z.x + z.w || b.y + b.h <= z.y || b.y >= z.y + z.h);
+    const shown = card && card.getBoundingClientRect().width > 0;
+    return { visible: !!shown, peek: !!(dock && !dock.hidden && dock.querySelector('[data-ts="comboRecipePeek"]')?.getBoundingClientRect().width > 0),
+      box, cardBox, clear: misses(box) && misses(shown ? cardBox : null),
+      text: ((panel && panel.innerText) || '') + '\n' + ((dock && dock.innerText) || ''),
+      rows: card ? [...card.querySelectorAll('[data-pid]')].map(row => row.innerText) : [],
+      selected: card && card.querySelector('[aria-pressed="true"]')?.dataset.kind,
+      tabs: card ? [...card.querySelectorAll('button[data-kind]')].map(btn => btn.dataset.kind) : [],
+      order: card && card.querySelector('.ts-recipe-order')?.textContent };
   });
 }
 
@@ -51,9 +65,13 @@ export default async function(page, c) {
   await replay(page, plan.cmds.slice(0, plan.at.open));
   const start = await state(page);
   const recipes = selectors.comboRecipes(start);
+  const collapsed = await snapshot(page);
+  check('开盘后配方收起，入口醒目', collapsed.peek && !collapsed.visible, collapsed);
+  await openRecipe(page);
   const initial = await snapshot(page);
-  check('开盘后配方卡、三招选择与规则一致', initial.visible && initial.tabs.length === recipes.kinds.length && initial.tabs.length >= 2, initial);
-  check('配方卡在舞台内，并完整避开首领、意图与星位盘', initial.clear && initial.box.x >= 0 && initial.box.y >= 0 && initial.box.x + initial.box.w <= 1600 && initial.box.y + initial.box.h <= 650, initial.box);
+  check('悬停后配方卡、三招选择与规则一致', initial.visible && initial.tabs.length === recipes.kinds.length && initial.tabs.length >= 2, initial);
+  const fly = initial.cardBox || initial.box;
+  check('配方卡在舞台内，并完整避开首领、意图与星位盘', initial.clear && fly.x >= 0 && fly.y >= 0 && fly.x + fly.w <= 1600 && fly.y + fly.h <= 650, fly);
   for (const goal of recipes.kinds) {
     await page.locator('.ts-recipe-tab[data-kind="' + goal.kind + '"]').click();
     const got = await snapshot(page);
@@ -77,6 +95,7 @@ export default async function(page, c) {
   if (!button) throw new Error('配方卡合体按钮无法命中');
   await page.mouse.click(button.x, button.y);
   await idle(page);
+  await openRecipe(page);
   const after = await snapshot(page);
   check('合体消耗后停止提示配牌', (await state(page)).const.used && after.text.includes('本场合体技已发动') && !after.rows.length, after.text);
   check('翻页未写入指令、合体后回放准确', (await page.evaluate(() => window.__ts.replayCheck())).ok);

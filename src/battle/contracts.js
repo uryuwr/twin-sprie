@@ -329,7 +329,7 @@ export const EV = Object.freeze({
  * @property {(s, pid) => {sure: number, maybe: number}} trapGuard                 伏星在即将到来的敌方回合会给该角色的格挡：sure = 按当前意图必定翻开的，maybe = 只有"？"点到才翻开的（HUD"将受 N"把 sure 算进格挡、maybe 单独标出）
  * @property {(s, pid) => Array<{kind: string, label: string, amount: number, needTarget: boolean}>} soulOptions
  * @property {(s, pid) => {ok: boolean, reason?: string, cost: number}} canRevive
- * @property {(s, pid, which: 'draw'|'discard'|'exhaust') => string[]} pile         牌堆查看用的卡 id（抽牌堆按 id 排序，不暴露顺序）；CORE_REV 20 起打出过的能力牌也在消耗堆里
+ * @property {(s, pid, which: 'draw'|'discard'|'exhaust'|'power') => Array<{id: string, up: boolean, uid: string}>} pile   牌堆查看用的实例摘要（抽牌堆按 id 排序，不暴露顺序）；up 留给卡面显示强化，不能只传 id；CORE_REV 20 起打出过的能力牌也在消耗堆里
  * @property {(s, pid) => Array<{id, name, n, up, stack, vals, text, src}>} powerList   已生效的能力（脚下能力小标 + 悬停）：同名合成一项，n = 张数（层数），text = 合计后的效果富文本，stack false = 含"不可叠加"开关项（CORE_REV 20）
  * @property {(id: string) => {name: string, text: string}} keyword               缺词时返回通用词并 console.warn，绝不把键名给玩家（UI设计/坑.md #43）
  * @property {(s, ref) => Array<{key: string, name: string, text: string}>} passives   敌人的被动（常驻显示）；玩家 / 未知 ref → []

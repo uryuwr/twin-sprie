@@ -52,7 +52,7 @@ export function createCutinView(opts) {
       star: v('--fx-star-glow', '#a6e4ff'), starDeep: v('--fx-star-deep', '#3f9de6'), fire2: v('--fx-fireB-2', '#ff9b3a'), fire3: v('--fx-fireB-3', '#ff5f8a') };   // v1.8 合体技种类的交汇配色（星锁 / 焚星）
     for (const k in CHAR_TINT) colors.tint[k] = CHAR_TINT[k].map((n, i) => v(n, ['#fff6e4', '#e7c97f', '#d6ccaa'][i]));
     colors.tint.nova = [PALETTE.global.core, colors.gold, PALETTE.global.gold];
-    colors.tint.rin = [v('--ice-light', '#dbecf8'), v('--ice-mid', '#95b3d2'), v('--ice-deep', '#51688c')];   // 令牌在 tokens.css 正式定义（2026-11-23）；后备色与令牌同值
+    colors.tint.rin = [v('--ice-light', '#dbecf8'), v('--ice-mid', '#7eb6e6'), v('--ice-deep', '#4a90c8')];   // 令牌在 tokens.css 正式定义；后备色与令牌同值
     return colors;
   }
   const cfg = () => { try { return (ctx && ctx.config && ctx.config()) || {}; } catch (e) { return {}; } };

@@ -588,7 +588,7 @@ export function applyPick(run, st, c) {
   }
   if (st.mode === 'swap') {
     // 以物易物（第二幕事件「夜市以物易物」）：交出非起始牌，换一张同品级、已升级的本角色牌（随机走 event 流；池子不含交出的那张）
-    const d = cardDef(c.id), pool = poolOf(run, P.ch, { rarity: d.rarity, tiers: (run.act || 1) >= 2 ? core.openTiers(99, true, run.act) : undefined }).filter((id) => id !== c.id);   // 局外未解锁的卡换不到
+    const d = cardDef(c.id), pool = poolOf(run, P.ch, { rarity: d.rarity, deck: P.deck, char: P.ch, tiers: (run.act || 1) >= 2 ? core.openTiers(99, true, run.act) : undefined }).filter((id) => id !== c.id);   // 局外未解锁的卡换不到
     if (!pool.length) return '!没有能换的牌';
     const nid = rngOf(run).pick('event', pool);
     P.deck = P.deck.filter((x) => x.u !== c.u);

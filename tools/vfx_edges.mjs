@@ -67,6 +67,7 @@ const page = String.raw`
     try { fn(); } catch (e) { out.fails.push({ motif: tag, err: String(e && e.message || e) }); return; }
     for (var s = 0; s < 60; s++) { vfx.step(1 / 30, 1 / 30); if (s % 3 === 0) collect(tag); }
   }
+  if (!V3) vfx.look = 'v2';   // 游戏缺省已是 v3；这条回归仍要钉在旧着色程序上
   if (V3) {
     vfx.look = 'v3';
     Object.keys(L.LOOK3).forEach(function (card) {

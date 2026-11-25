@@ -498,7 +498,7 @@ export function createGlobalStage(o) {
     if (measureQ.size && measureQ.has(a)) measureNow(a, x0, y0, x1, y1);
     // —— 整体着色 → 场景 ——
     // 没有常驻附着（且不在自检）→ 用编掉 statusFx 的程序（FS_ACTOR_LITE，输出相同、少跑约 30 次采样）
-    const full = DBG.fullActorFs || (st && st.burn + st.ignite + st.vuln > 0) || (probeQ.size && probeQ.has(a));
+    const full = DBG.fullActorFs || (st && st.burn + st.ignite + st.vuln + (st.frost || 0) + (st.frozen || 0) > 0) || (probeQ.size && probeQ.has(a));
     const L = a._look, A = full ? P.actor : P.actorLite, u = A.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.fbo);
     gl.viewport(0, 0, sceneT.w, sceneT.h);
@@ -530,8 +530,14 @@ export function createGlobalStage(o) {
     gl.uniform1f(u.uAmbK, S.cur.post > 0.5 ? 1 : 0.6);
     gl.uniform1f(u.uFade, actA);
     if (st && u.uStatGeo) gl.uniform4f(u.uStatGeo, VW.oy + (fy + VW.sy) * kp, figH * kp, TMP.x, TMP.y);   // 常驻附着几何：脚底 y、身高、头部中心（设备像素；TMP = 上面 toDev 过的头部中心）——灼烧从下往上染、易伤从上往下、头部都不画
-    if (st) { gl.uniform4f(u.uStat, st.burn, st.ignite, st.vuln, st.weak); gl.uniform1f(u.uStatT, st.t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.activeTexture(gl.TEXTURE0); }
-    else gl.uniform4f(u.uStat, 0, 0, 0, 0);
+    if (st) {
+      gl.uniform4f(u.uStat, st.burn, st.ignite, st.vuln, st.weak);
+      if (u.uIceStat) gl.uniform2f(u.uIceStat, st.frost || 0, st.frozen || 0);
+      gl.uniform1f(u.uStatT, st.t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.activeTexture(gl.TEXTURE0);
+    } else {
+      gl.uniform4f(u.uStat, 0, 0, 0, 0);
+      if (u.uIceStat) gl.uniform2f(u.uIceStat, 0, 0);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (probeQ.size && probeQ.has(a)) probeNow(a, x0, y0, x1, y1, st, kp);
     SC.x = x0; SC.y = scratchT.h - y1; SC.w = x1 - x0; SC.h = y1 - y0;   // 记下这块，下一个演员（或下一帧）开画前清
@@ -553,7 +559,7 @@ export function createGlobalStage(o) {
       const read = () => { const b = new Uint8Array(w * h * 4); gl.readPixels(x0, ry, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       const on = read();
-      gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform4f(u.uStat, 0, 0, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform4f(u.uStat, 0, 0, 0, 0); if (u.uIceStat) gl.uniform2f(u.uIceStat, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       const off = read();
       gl.bindFramebuffer(gl.FRAMEBUFFER, scratchT.fbo);
       const sil = read();
@@ -610,6 +616,7 @@ export function createGlobalStage(o) {
     const vp = vfx.palette;
     gl.uniform1i(u.uNoise, 2); gl.uniform1f(u.uStatPx, kp); gl.uniform1f(u.uStatN, S.quality === 'low' ? 4 : S.quality === 'mid' ? 6 : 8);
     gl.uniform3fv(u.uFire1, vp.fire1); gl.uniform3fv(u.uFire2, vp.fire2); gl.uniform3fv(u.uFire3, vp.fire3); if (u.uFire4) gl.uniform3fv(u.uFire4, vp.fire4 || vp.fire3); gl.uniform3fv(u.uVulnCol, vp.vuln);
+    if (u.uIce1) gl.uniform3fv(u.uIce1, vp.ice1); if (u.uIce2) gl.uniform3fv(u.uIce2, vp.ice2); if (u.uIce3) gl.uniform3fv(u.uIce3, vp.ice3);
   }
 
   /* —— 页面场景程序（home = sky、page = veil、astro = 每幕一个）：首次用到时编译（setScene / 换幕时，不在稳定帧里）；色板按幕上传一次 —— */

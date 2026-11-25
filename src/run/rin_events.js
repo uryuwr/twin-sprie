@@ -43,7 +43,7 @@ export const RIN_EVENTS = {
     ],
     combo: {
       'yes+yes': { desc: '「菲尔……那天，我怕火伤到你。」菲尔摸到冰蓝缎带的针脚。那是她送的粉色缎带，在冰里褪了色。', fx: [{ op: 'rinTalk', bond: 'mended' }] },
-      'no+yes': { desc: '只有一个人开了口。冰开始解冻，之后每施加两层冰火才抵掉对面一层。', fx: [{ op: 'rinTalk', bond: 'thaw' }] },
+      'no+yes': { desc: '只有一个人开了口。冰开始解冻。灼烧和冻伤仍各算各的。', fx: [{ op: 'rinTalk', bond: 'thaw' }] },
       'no+no': { desc: '两个人都望向了火堆。', fx: [{ op: 'rinTalk' }] },
     },
   },

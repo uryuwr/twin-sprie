@@ -47,7 +47,7 @@ export const ACTS = Object.freeze({
     wt: Object.freeze({ F: 32, Q: 18, E: 28, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),   // 同第一幕 v1.3（§2.1：数值按随机路线 普通 4.3 + 精英 1.0 标定）
     pools: Object.freeze({ easy: Object.freeze(['EA1', 'EA2', 'EA3']), hard: Object.freeze(['HA1', 'HA2', 'HA3', 'HA4', 'HA5']), elite: Object.freeze(['LA1', 'LA2', 'LA3']), boss: Object.freeze(['B2', 'B2b', 'B2c']) }),   // 首领轮换（R-B1：开幕时用 run.rs.map 抽 1，上一局见过的 ×0.5；core 里还没有的 id 自动跳过）
     easyCount: 2, firstEnc: null, firstEliteBan: 'LA3',   // §2.1：简单池缩到 2 场；第一个精英不抽拽阶巨偶（同缆最难读）
-    caps: Object.freeze({ normal: 17, elite: 23, boss: 27 }), chargedCaps: Object.freeze({ normal: 17, elite: 27, boss: 35 }),   // §3.0 / 数值框架 §8
+    caps: Object.freeze({ normal: 14, elite: 18, boss: 20 }), chargedCaps: Object.freeze({ normal: 14, elite: 22, boss: 26 }),   // CORE_REV 28：收回第一幕的上限
     relicW: Object.freeze({ elite: Object.freeze([50, 37, 13]), chest: Object.freeze([35, 45, 20]) }),   // §5.2
     upReward: 0.2,   // v1.9 锻星：10% → 20%（人均幕末升级数落在 5–6）
     chest: '铜衣客的旧仓', camp: '守阶祭司营',
@@ -113,7 +113,7 @@ export const BOSS_HINTS = Object.freeze({
   B1c: '孢囊长在你身前，搭档帮你打掉',
   B2: '别只打一边：两半受伤差太多会秤倾',
   B2b: '每回合换值班：朝昼面的人攻击减半，刻印照常',
-  B2c: '大单发熄灯：单下 ≥ 10 才熄一盏，灯越少它越弱',   // 阈值 = enemies.js LAMP_AT（遭遇表 hint 现取，以它为准）
+  B2c: '大单发熄灯：单下 ≥ 6 才熄一盏，灯越少它越弱',   // 阈值 = enemies.js LAMP_AT（遭遇表 hint 现取，以它为准）
 });
 /** 第一局（局外 0 局）第一幕固定的首领（R-B6【暂定·待制作人确认】：第一次见到的守门者固定是伊瑟，教学与故事最完整）。 */
 export const FIRST_RUN_BOSS = Object.freeze({ 1: 'B1' });

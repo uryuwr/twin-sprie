@@ -2,7 +2,7 @@
  * createConstView(opts?) → ViewModule { mount, update, play, destroy, stats }，排在 fx 之后、cutin 之前（cutin 自己认 comboFire 放双人切入）。
  *   世界层：统一渲染时由全局舞台的 'over' 世界层画星位与连线（board_layer.js）；没有全局舞台（?render=legacy / 无 WebGL2 / node 桩）时
  *           用同一份几何画一层 SVG 兜底。星位下方的费用字（1 / 2 / 攻 / 技 / 爆）是 DOM（世界层 #ts-world 里，随震屏）。
- *   界面层：星盘左边的合体配方卡，盘名悬停可查各图形的效果，按钮沿用双人确认。
+ *   界面层：星位盘留在右上角。合体配方不常驻，战场上方一条醒目入口，悬停才在它上方展开，移开收起。按钮沿用双人确认。
  *   预览：本机选中的牌 → 静态虚线环标出会点亮的星位；已指向目标时用精确预览（selectors.starPreview，空闲时才算），
  *         没指向时用不看目标的提示（selectors.starHint）；这张牌会连成的连星，连线变成金色虚线。
  * 发出：ctx.dispatch({type:'combo', pid, on})。热座（一人操控两名角色）点一下替两人都按下；局域网只按本机，另一人的按下状态从规则状态读。
@@ -20,6 +20,10 @@ export const PANEL = Object.freeze({ x: 1296, y: 58, w: 280, h: 128 });
 export const RING_R = 175;   // 星露「星核碎片」选星位时同一算法定位（src/battle/items）
 const ZONE_PAD = 30;      // 保护区：星位外扩（费用字 + 亮星光晕）
 const ZONE_INTENT = 64;   // 保护区：首领头顶往上留给意图牌 + 名字
+/** 配方入口贴在旧配方卡的下沿（角色头顶大约 y 376，入口从 448 起，收起时不挡头）。展开的卡片浮在入口上方。 */
+const RECIPE_CHIP_TOP = 448;
+const RECIPE_FLY_W = 504;
+const RECIPE_FLY_H = 420;
 /** 文案：机制名唯一一处（主策划 2026-11-21 定名：星位盘 / 连星 / 合体技）。 */
 export const TERM = Object.freeze({ board: '星位盘', form: '连星', combo: '合体技' });
 /** 星位盘三步图示（悬停盘名时的浮签第一行；靛嵌片里画识别色，瓷面上不放语义色）：① 出牌点亮 → ② 两色连满一组 = 连星 → ③ 两人都按 = 合体技。
@@ -54,7 +58,7 @@ export function createConstView(opts) {
   const setAttr = (el, a, v) => put(el, '@' + a, v, () => { if (v == null) el.removeAttribute(a); else el.setAttribute(a, v); });
   const setStyle = (el, p, v) => put(el, 's' + p, v, () => { el.style[p] = v; });
   let boardK = '', geoK = '', pvK = '', geo = null, view = null, lastVm = null;
-  let recipe, recipeState = null, recipeData = null, recipeDirty = true, recipeSeat = '', panelX = PANEL.x, offLunge;
+  let recipe, recipeState = null, recipeData = null, recipeDirty = true, recipeSeat = '', recipeX = 510, offLunge;
   let cols = { p1: [0.5, 0.88, 0.94], p2: [0.94, 0.7, 0.35], gold: [0.91, 0.79, 0.5], dim: [0.85, 0.86, 0.9], blk: [0.78, 0.5, 0.82] };
 
   function el(tag, cls, parent) { const e = doc.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
@@ -96,7 +100,7 @@ export function createConstView(opts) {
     pSub = el('div', 'ts-const-sub', panel);
     pBtn.addEventListener('click', onCombo);
     // 悬停盘名：先一张三步图示（出牌点亮 → 连成连星 → 两人都按），再两条关键词（局内查看岗 2026-11-21，制作人 #16）
-    head.addEventListener('pointerenter', () => { const t = ctx.services && ctx.services.tip; if (t) t.show({ x: panelX, y: recipeData ? 150 : PANEL.y, w: recipeData ? 504 : PANEL.w, h: 30 }, null, { lines: helpLines() }); });
+    head.addEventListener('pointerenter', () => { const t = ctx.services && ctx.services.tip; if (t) t.show({ x: PANEL.x, y: PANEL.y, w: PANEL.w, h: 30 }, null, { lines: helpLines() }); });
     head.addEventListener('pointerleave', () => { const t = ctx.services && ctx.services.tip; if (t) t.hide(); });
     try { gs = getGlobalStage ? getGlobalStage() : null; } catch (e) { gs = null; }
     if (gs && gs.addLayer) {
@@ -112,10 +116,15 @@ export function createConstView(opts) {
   }
 
   function fadeForLunge({ box, dx, dy, dur }) {
-    if (!recipeData || !panel.animate || !dur) return;
-    if (box.x + Math.max(0, dx) + box.w <= panelX || box.x + Math.min(0, dx) >= panelX + 504 ||
-        box.y + Math.max(0, dy) + box.h <= 150 || box.y + Math.min(0, dy) >= 150 + panel.offsetHeight) return;
-    panel.animate([{ opacity: 1 }, { opacity: 0.35, offset: 0.2 }, { opacity: 0.35, offset: 0.8 }, { opacity: 1 }], { duration: dur * 2, easing: 'ease-in-out' });
+    const dock = recipe && recipe.dock;
+    if (!recipeData || !dock || dock.hidden || !dock.animate || !dur) return;
+    const open = dock.hasAttribute('data-open');
+    const x = recipeX, y = open ? RECIPE_CHIP_TOP - RECIPE_FLY_H : RECIPE_CHIP_TOP;
+    const w = open ? RECIPE_FLY_W : (dock.offsetWidth || 240);
+    const h = open ? RECIPE_FLY_H + 40 : (dock.offsetHeight || 36);
+    if (box.x + Math.max(0, dx) + box.w <= x || box.x + Math.min(0, dx) >= x + w ||
+        box.y + Math.max(0, dy) + box.h <= y || box.y + Math.min(0, dy) >= y + h) return;
+    dock.animate([{ opacity: 1 }, { opacity: 0.35, offset: 0.2 }, { opacity: 0.35, offset: 0.8 }, { opacity: 1 }], { duration: dur * 2, easing: 'ease-in-out' });
   }
 
   /** 合体按钮：热座替两人按下（另一人已倒下 / 已按下的跳过）；局域网只按本机。再点 = 取消（只取消本机）。 */
@@ -240,11 +249,11 @@ export function createConstView(opts) {
       recipeData = ctx.rules.comboRecipes?.(vm.state) || null;
       recipe.update(recipeData, v, vm);
     }
-    panelX = recipeData ? Math.min(510, (bossLeft ?? 1030) - 516) : PANEL.x;
-    setStyle(panel, 'left', panelX + 'px');
-    setStyle(panel, 'top', (recipeData ? 150 : PANEL.y) + 'px');
-    setStyle(panel, 'width', (recipeData ? 504 : PANEL.w) + 'px');
-    setAttr(panel, 'data-recipe', recipeData ? '' : null);
+    if (recipeData && recipe.dock) {
+      recipeX = Math.min(510, (bossLeft ?? 1030) - 516);
+      setStyle(recipe.dock, 'left', recipeX + 'px');
+      setStyle(recipe.dock, 'top', RECIPE_CHIP_TOP + 'px');
+    }
     if (lk !== boardK) { boardK = lk; geo = g; if (layer) layer.set(g); }
     // DOM 兜底（以及费用字）：亮灭
     g.stars.forEach((s, i) => {
@@ -309,12 +318,11 @@ export function createConstView(opts) {
         put(kPips[q], 'n', n, () => { kPips[q].innerHTML = '<i></i>'.repeat(Math.min(n, 6)) + (n > 6 ? `<em>+${n - 6}</em>` : '') + (n ? '' : '<em>0</em>'); });   // 星点 = 识别色小圆（CSS），超过 6 颗写 +N
       }
       setText(kNow, `现在会放 · ${cv.kindName}`);
-      if (recipeData && (mode === 'ready' || mode === 'partner')) label = `发动 · ${cv.kindName}`;
       const alt = !cv.used && cv.alt && cv.alt.length ? '换招：' + cv.alt.map((a) => `${nm(a.pid)}再点 1 颗 → ${a.name}`).join(' · ') : '';
       setText(kAlt, alt);
-      setStyle(kAlt, 'display', alt && !recipeData ? '' : 'none');
+      setStyle(kAlt, 'display', alt ? '' : 'none');
       setAttr(pKind, 'data-kind', cv.kind);
-      setStyle(pKind, 'display', cv.used || (recipeData && !cv.unlocked) ? 'none' : '');
+      setStyle(pKind, 'display', cv.used ? 'none' : '');
       if (cv.unlocked && !cv.used && cv.holdLeft != null) sub += `\n可保留 ${cv.holdLeft} 回合 · 星障每回合 +${ctx.rules.RULES && ctx.rules.RULES.ward ? ctx.rules.RULES.ward.regrow : 10}%`;
     } else setStyle(pKind, 'display', 'none');
     setAttr(pBtn, 'data-mode', mode);
@@ -377,6 +385,7 @@ export function createConstView(opts) {
     if (layer) layer.destroy();
     layer = null;
     if (world) world.remove();
+    if (recipe && recipe.destroy) recipe.destroy();
     if (panel) panel.remove();
   }
 

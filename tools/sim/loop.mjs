@@ -36,9 +36,14 @@ function trapCover(S, p) {
   for (let i = 0; i < Math.min(atk, blocks.length); i++) n += blocks[i];
   return n;
 }
-const need = (S, u) => (u.down ? 0 : Math.max(0, incoming(S, u) - u.block - trapCover(S, u)));
+const need = (S, u) => (u.down ? 0 : Math.max(0, incoming(S, u) - u.block - (u.armor || 0) - trapCover(S, u)));
 const atkOn = (S, u) => { let n = 0; for (const e of aliveEnemies(S)) { const m = moveOf(e); if (m && (m.dmg || m.dmgFn) && targetsOf(S, e, m, false).includes(u)) n++; } return n; };
-const hpLeftAll = (S) => aliveEnemies(S).reduce((s, e) => { const d = enemyDef(e); return s + e.hp + (d.phase2 && e.phase === 1 ? Math.round(d.phase2.hp * S.rules.hpMult * ((S.rules.actHp && S.rules.actHp[S.act || 1]) || 1)) : 0); }, 0);
+const hpLeftAll = (S) => aliveEnemies(S).reduce((s, e) => {
+  const d = enemyDef(e);
+  if (!(d.phase2 && e.phase === 1)) return s + e.hp;
+  const coef = d.part ? 1 : (e.hpCoef || CORE_ALL.hpCoefOf(S.rules, S.act || 1, S.tier, e.key));
+  return s + e.hp + Math.round(d.phase2.hp * (d.part ? 1 : S.rules.hpMult * coef));
+}, 0);
 
 // 预演只复制战斗的可变部分。规则、遗物清单和自定义牌表在一场内只读。
 function cloneValue(value) {
@@ -91,6 +96,9 @@ function score(S, X, cmd, prof, paid) {
     if (dm > 0) v += dm * markVal;
     const db = (e1.burn || 0) - (e0.burn || 0);
     v += db > 0 ? db * 1.3 : db * 0.6;
+    const df = (e1.frost || 0) - (e0.frost || 0);
+    if (df !== 0) v += df > 0 ? df * 1.1 : df * 0.5;
+    if (e1.frozen && !e0.frozen) v += bw * intentTotal(S, e0) * 0.9 + 4;
     if (e1.vuln > e0.vuln) v += (e0.vuln === 0 ? 0.5 * Math.min(e1.hp, 15) : 0) + 1.5 * (e1.vuln - e0.vuln - (e0.vuln === 0 ? 1 : 0));
   }
   for (const u0 of [p0, q0]) {
@@ -106,6 +114,8 @@ function score(S, X, cmd, prof, paid) {
     if (u1.str > u0.str) v += (u1.str - u0.str) * 1.5 * Math.min(8, Math.max(1, Math.ceil(hpLeftAll(X) / 25)));
     if ((u1.thorns || 0) > (u0.thorns || 0)) v += ((u1.thorns || 0) - (u0.thorns || 0)) * atkOn(X, u1) * 0.9;
     v += ((u1.ammo || 0) - (u0.ammo || 0)) * 2.2;
+    v += ((u1.edge || 0) - (u0.edge || 0)) * 2.6;
+    if ((u1.armor || 0) > (u0.armor || 0)) v += ((u1.armor || 0) - (u0.armor || 0)) * 0.6;
     if ((u1.detBoost || 0) > (u0.detBoost || 0)) v += ((u1.detBoost || 0) - (u0.detBoost || 0)) * 1.5;
     if (u1.powers.length > u0.powers.length) v += 8 * Math.min(1, hpLeftAll(X) / 90);
     // 非"被攻击时"伏星（出手后 / 回合开始时 / 敌方回合开始时）：按小定值；v2 菲尔的进攻向伏星按效果折算（出手后 × 0.9 = 保留期内身前角色会出手的概率）
@@ -631,7 +641,7 @@ export function runActLoop(opts) {
     const subs = opts.noSub || kind !== "normal" ? null : rollSubs(CORE_ENC[enc], ((rng.s >>> 0) ^ Math.imul(battleNo, 0x9e3779b1) ^ Math.imul(act, 0x85ebca6b)) >>> 0, Object.assign({}, SO, { battleNo: nNormal, EN: CORE_EN, seen: subSeen }));
     if (subs) { out.subs = (out.subs || 0) + 1; for (const k of Object.values(subs)) { subSeen.push(k); if (CORE_EN[k].strong) out.strong = (out.strong || 0) + 1; } }
     const passed = { p1: Math.min(hp.p1, maxHp.p1), p2: Math.min(hp.p2, maxHp.p2) };
-    const ar = asc ? ascBattleRules(asc, kind === "anomaly" ? "normal" : kind, act, battleNo, opts.ascOnly) : null;   // 进阶：敌人生命 / 伏星位 / 唤醒 / 合体技 / 横扫·凝视改写
+    const ar = asc ? ascBattleRules(asc, kind === "anomaly" ? "normal" : kind === "guard" ? "boss" : kind, act, battleNo, opts.ascOnly) : null;   // 进阶：敌人生命 / 伏星位 / 唤醒 / 合体技 / 横扫·凝视改写（终幕守关与局内 core_adapter 同按 tier='boss' 口径）
     const f = fightLoop(enc, { rng: rng, prof, chars, decks, hp: passed, maxHp, relics, firstBattle: battleNo === 1, rules: ar ? Object.assign({}, rules, ar) : rules, subs, echo, items });
     if (f.items) { items.p1 = f.items.p1; items.p2 = f.items.p2; }
     out.fights++; out.redirects += f.redirects;

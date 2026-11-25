@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apply, battleConfig, CARDS, CARDS_UP, createBattle, cstBonusOf, CORE_PIECES, selectors, serialize, load } from '../src/core/index.js';
-import { afterIceDefense } from '../src/core/engine.js';
+import { apply, battleConfig, CARDS, CARDS_UP, createBattle, cstBonusOf, CORE_PIECES, KEYWORDS, selectors, serialize, load } from '../src/core/index.js';
+import { afterIceDefense, incomingRule } from '../src/core/engine.js';
+import { incomingLeft } from '../src/battle/hud/logic.js';
 import { comboKindOf } from '../src/core/constellation.js';
 
 function battle(rin = 'p1', options = {}) {
@@ -61,25 +62,98 @@ test('冻伤、冻结顺延原招、冰裂与存读档', () => {
   play(s, 'p1', 'iceLock', e.id);
   assert.equal(e.frozen, 0);
 });
-test('冰火相消三态按新施加层数计算，和解信物共享消耗', () => {
-  for (const [bond, frost, burn, shock] of [['rift',0,0,3],['thaw',1,2,1],['mended',3,3,0]]) {
+test('未和解时灼烧和冻伤共存，和解后靠稀有信物共享消耗', () => {
+  for (const bond of ['rift', 'thaw', 'mended']) {
     const s = battle('p1', { rinBond: bond }), e = s.enemies[0];
     e.burn = 3; e.burnBy = { p1: 0, p2: 3 };
     const events = play(s, 'p1', 'coldWake', e.id);
-    assert.deepEqual([e.frost, e.burn], [frost, burn], bond);
-    assert.equal(events.filter(v => v.cause === 'thermalShock').reduce((n,v) => n + v.amount,0), shock);
+    assert.deepEqual([e.frost, e.burn], [3, 3], bond);
+    assert.equal(events.filter(v => v.cause === 'thermalShock').length, 0, bond);
   }
+  const bare = battle('p2', { rinBond: 'mended' }), eb = bare.enemies[0];
+  eb.frost = 3; eb.burn = 2;
+  play(bare, 'p1', 'burnOut', eb.id);
+  assert.equal(eb.frost, 3, '和解但没有共享信物：灭火不带走冻伤');
+  assert.equal(eb.burn, 0);
   const s = battle('p2', { rinBond: 'mended', relics: { shared: ['sharedEmberFrost'] } }), e = s.enemies[0];
   e.frost = 3; e.burn = 2;
   play(s, 'p1', 'burnOut', e.id);
   assert.equal(e.frost + e.burn, 0);
+});
+test('余寒、余铠、凝锋留下，以及冻伤芯片上的冻结线', () => {
+  {
+    const s = battle('p1', { relics: { p1: ['sealRing', 'cstR1a'] } });
+    const e = s.enemies[0], p = s.players.p1;
+    e.frost = 8; e.iceCrack = 2;
+    end(s);
+    assert.equal(e.frost, 4);
+    assert.equal(p.bc.frostRemnant, 4);
+    assert.equal(s.players.p2.bc.frostRemnant || 0, 0);
+    const ev = play(s, 'p1', 'rimeCut', e.id);
+    assert.equal(e.frost, 8);
+    assert.equal(p.bc.frostRemnant, 0);
+    assert.equal(e.frozen || 0, 0, '冰裂期间补冻伤不冻结');
+    assert.equal(ev.filter((v) => v.cause === 'spill').reduce((n, v) => n + v.amount, 0), 4);
+    const ev2 = play(s, 'p1', 'rimeCut', e.id);
+    assert.equal(e.frost, 8);
+    assert.equal(p.bc.frostRemnant, 0);
+    assert.equal(ev2.filter((v) => v.cause === 'spill').reduce((n, v) => n + v.amount, 0), 4, '同一回合第二张不再加余寒');
+  }
+  {
+    const s = battle('p1', { relics: { p1: ['sealRing', 'cstR1a'] } });
+    const e = s.enemies[0];
+    e.frost = 2;
+    play(s, 'p1', 'iceLock', e.id);
+    assert.equal(e.frozen, 1);
+    assert.equal(e.frost, 3);
+    assert.equal(s.players.p1.bc.frostRemnant || 0, 0, '冻住当场减半不进余寒');
+  }
+  {
+    const s = battle('p1', { relics: { p1: ['sealRing', 'cstR2a'] } });
+    const p = s.players.p1, e = s.enemies[0];
+    play(s, 'p1', 'stillBreath');
+    play(s, 'p1', 'stillBreath');
+    assert.equal(p.edge, 4);
+    play(s, 'p1', 'sunderPeak', e.id);
+    assert.equal(p.edge, 2);
+    const chip = selectors.statusList(s, 'p1').find((x) => x.key === 'edge');
+    assert.ok(chip && chip.lines.some((l) => l.text.includes('留下 2 层')));
+  }
+  {
+    const s = battle('p1', { relics: { p1: ['sealRing', 'cstR3a'] } });
+    const p = s.players.p1;
+    p.armor = 6;
+    end(s);
+    assert.equal(p.armor, 3);
+    assert.equal(p.bc.armorRemnant, 3);
+    play(s, 'p2', 'guardPartner');
+    assert.equal(p.bc.armorRemnant, 3, '搭档给的霜铠不吃余铠');
+    assert.equal(p.armor, 6);
+    play(s, 'p1', 'frostGuard');
+    assert.equal(p.armor, 8);
+    assert.equal(p.bc.armorRemnant, 0);
+  }
+  {
+    const s = battle();
+    const e = s.enemies[0];
+    e.frost = 2;
+    play(s, 'p1', 'frostHeart');
+    const chip = selectors.statusList(s, e.id).find((x) => x.key === 'frostWound');
+    const text = chip.lines.map((l) => l.text).join('\n');
+    assert.equal(chip.show, '2/6');
+    assert.match(text, /冻伤 2 \/ 冻结线 6。再 4 层冻住。冻住后这一招顺延一回合，冻伤减半。/);
+    assert.match(text, /凛的寒心：冻住的那一回合获得 1 能量、抽 1（每回合一次）。/);
+    e.frozen = 1;
+    const frozen = selectors.statusList(s, e.id).find((x) => x.key === 'frozen');
+    assert.match(frozen.lines[0].text, /这一招已经顺延/);
+  }
 });
 test('霜铠、凝锋、解封与逐段减伤', () => {
   const s = battle(), p = s.players.p1, q = s.players.p2, e = s.enemies[0];
   play(s, 'p1','guardPartner'); play(s, 'p1','guardPartner');
   assert.equal(p.armor, 6); assert.equal(q.armor, 3);
   p.armor = 2; e.frost = 3;
-  assert.equal(afterIceDefense(s,e,p,4,3), 4);
+  assert.equal(afterIceDefense(s,e,p,4,3), 9, '冻伤跨段扣完是 9，霜铠不写进攻击合计');
   play(s,'p1','stillBreath');
   assert.equal(p.edge, 2);
   play(s,'p1','sunderPeak',e.id,true);
@@ -88,6 +162,85 @@ test('霜铠、凝锋、解封与逐段减伤', () => {
   play(s,'p1','unsealOne');
   assert.equal(p.hp, 1);
   assert.equal(p.bc.frostCap, 1);
+});
+test('CORE_REV 29：霜铠和格挡一起扣这一轮的将受，劈山消耗凝锋', () => {
+  assert.match(KEYWORDS.armor.text, /不减少敌人的攻击/);
+  assert.match(KEYWORDS.edge.text, /每层按那张牌写的数字/);
+  assert.equal(CARDS.cleaveMountain.heavy, 2);
+  assert.equal(CARDS_UP.cleaveMountain.heavy, 2);
+  assert.equal(CARDS_UP.cleaveMountain.dmg, 15);
+  assert.equal(CARDS_UP.cleaveMountain.retain, true);
+  const shown = battle();
+  const view = selectors.cardView(shown, 'p1', 'cleaveMountain');
+  assert.match(view.text, /重斩：每层 \+<b>2<\/b> 伤/);
+  assert.match(view.text, /造成 <b>12<\/b> 伤害/);
+  for (const en of shown.enemies) en.intent = { dmg: 10, hits: 3, target: 'p1' };
+  shown.players.p1.armor = 4;
+  shown.players.p1.block = 6;
+  assert.equal(selectors.incoming(shown, 'p1'), 60);
+  assert.equal(incomingLeft({ incoming: selectors.incoming }, shown, 'p1'), 50);
+  const s = battle(), p = s.players.p1, e = s.enemies[0];
+  for (const en of s.enemies) { en.intentId = 'zap'; en.tgt = 'p1'; }
+  p.armor = 4; p.block = 6; s.players.p2.block = 0; s.players.p2.armor = 0;
+  const hp = p.hp;
+  end(s);
+  assert.equal(hp - p.hp, 10, '两下 10，格挡 6、霜铠 4，只扣一次');
+  const s2 = battle(), p2 = s2.players.p1, e2 = s2.enemies[0];
+  p2.bc.firstAttack = 1;
+  p2.edge = 3;
+  const hp0 = e2.hp;
+  play(s2, 'p1', 'cleaveMountain', e2.id);
+  assert.equal(hp0 - e2.hp, 18, '12 + 每层 2 × 3 层');
+  assert.equal(p2.edge, 0);
+  // 劈山悬停同时带凝锋与重斩说明；0/6 层与断岳曲线对照
+  assert(CARDS.cleaveMountain.kw.includes('edge') && CARDS.cleaveMountain.kw.includes('iceHeavy'), '劈山关键词同时含凝锋与重斩');
+  for (const [edge, wantBase, wantUp] of [[0, 12, 15], [6, 24, 27]]) {
+    for (const [up, want] of [[false, wantBase], [true, wantUp]]) {
+      const sb = battle(), pb = sb.players.p1, eb = sb.enemies[0];
+      pb.bc.firstAttack = 1; pb.edge = edge; eb.hp = eb.maxHp = 200;
+      const h = eb.hp; play(sb, 'p1', 'cleaveMountain', eb.id, up);
+      assert.equal(h - eb.hp, want, `劈山${up ? '+' : ''} ${edge} 层凝锋`);
+    }
+  }
+  // 单敌多段（8×3、霜铠 4、格挡 0 → 掉 20）与双敌（10+10、霜铠 4、格挡 0 → 掉 16）
+  {
+    const sm = createBattle(battleConfig({ enc: 'H1', seed: 1, chars: { p1: 'rin', p2: 'gunner' } })).state;
+    const pm = sm.players.p1;
+    for (const en of sm.enemies) { en.alive = false; en.hp = 0; }
+    const e0 = sm.enemies[0]; e0.alive = true; e0.hp = 50; e0.intentId = 'slam'; e0.tgt = 'p1';
+    // 用自定义单敌 8×3 验证跨段只扣一次霜铠
+    const sm3 = createBattle({
+      seed: 1, chars: { p1: 'rin', p2: 'gunner' },
+      decks: { p1: ['strike'], p2: ['strike'] },
+      encDef: { tier: 'normal', act: 1, list: [['jelly', 0]] },
+    }).state;
+    sm3.players.p1.armor = 4; sm3.players.p1.block = 0;
+    sm3.enemies[0].intentId = 'zap'; sm3.enemies[0].tgt = 'p1';
+    assert.equal(incomingRule(sm3, sm3.players.p1), selectors.incoming(sm3, 'p1'), '有霜铠时 incomingRule 与 selectors.incoming 同口径');
+    // 10×2 霜铠 4 格挡 0 → 掉 16（两只水母各打 10）
+    const sd = battle();
+    for (const en of sd.enemies) { en.intentId = 'zap'; en.tgt = 'p1'; }
+    sd.players.p1.armor = 4; sd.players.p1.block = 0;
+    const hpd = sd.players.p1.hp; end(sd);
+    assert.equal(hpd - sd.players.p1.hp, 16, '两段各 10、霜铠 4、格挡 0 → 掉 16');
+    // 8×3（连弩/多段场景）：用 ballista 改力量到每段 8（2 + 6 = 8，hits = 3）验证 8×3 霜铠 4 格挡 0 → 掉 20
+    const s83 = createBattle({
+      seed: 1, chars: { p1: 'rin', p2: 'gunner' },
+      decks: { p1: ['strike'], p2: ['strike'] },
+      encDef: { tier: 'normal', act: 2, list: [['ballista', 1]] },
+    }).state;
+    const bal = s83.enemies[0]; bal.str = 6; bal.intentId = 'volley'; bal.tgt = 'p1';
+    s83.players.p1.armor = 4; s83.players.p1.block = 0; s83.players.p2.armor = 4; s83.players.p2.block = 0;
+    const hp1 = s83.players.p1.hp, hp2 = s83.players.p2.hp;
+    end(s83);
+    assert.equal((hp1 - s83.players.p1.hp) + (hp2 - s83.players.p2.hp), 20, '8×3、霜铠 4、格挡 0 → 掉 20');
+  }
+  // 霜护同袍+ 搭档霜铠不超 3 层上限，实发 = 牌面
+  {
+    const sg = battle();
+    play(sg, 'p1', 'guardPartner', null, true);
+    assert.deepEqual([sg.players.p1.block, sg.players.p1.armor, sg.players.p2.armor], [5, 4, 3], '霜护同袍+ 实发与牌面一致且不超搭档上限');
+  }
 });
 test('不同席位与信物的均衡招式，以及凛偏色的霜封', () => {
   for (const pid of ['p1','p2']) for (const bond of ['rift','mended']) for (const relic of ['sharedEmberFrost','rimePromise']) {
@@ -185,8 +338,8 @@ test('审核 1123：雪国无声 = 冻结线 −2、不再给满溢；锻星质�
 /* ======================================================================
  * CORE_REV 26：审核 1123「制作人保留的三项」（制作人确认是 bug，卡牌与数值岗 2026-11-23）
  *   ① 一环解封两张互抽（1 生命、0 能量同回合 100 次、三项上限 +100）→ 消耗；凝冰锁+ 同一类循环 → 0 费后不再抽牌
- *   ② 冷热冲击在星障下伤害 0、来源为空 → 照常吃星障但每次至少 1，来源 = 施加的一方（两种座次 × 浇火 / 灭霜）
- *   ③ 误会期霜封绕过冰火相消 → "冻伤达到上限"走 cancelIceFire（误会 1:1、解冻 2:1；和解后共存）
+ *   ② CORE_REV 28 起未和解不再相消：浇霜 / 点火都不产生冷热冲击，两层并存
+ *   ③ 霜封把冻伤补到上限，灼烧留在身上（三种关系一样）
  * 这几条在改前代码树（git archive HEAD）上全部 FAIL。
  * ====================================================================== */
 import { applyEvent as applyEv26, clone as clone26, checksum as checksum26, RULES as RULES26 } from '../src/core/index.js';
@@ -258,11 +411,10 @@ test('CORE_REV 26 ①：凛的 0 费牌拿 2 / 3 张互抽，都打不到张数�
   assert.deepEqual([CARDS_UP.iceLock.cost, CARDS_UP.iceLock.draw || 0, CARDS.iceLock.draw], [0, 0, 1], '凝冰锁：基础 1 费抽 1，升级 0 费不抽');
 });
 
-test('CORE_REV 26 ②：冷热冲击在 30% 星障下照常减伤但每次至少 1，来源计给施加的一方（两种座次 × 浇火 / 灭霜）', () => {
-  const W = RULES26.ward.pct, cut = (n) => Math.max(1, Math.floor(n * (100 - W) / 100));
+test('CORE_REV 28：未和解时浇霜和点火都不相消，星障下也不再有冷热冲击', () => {
+  const W = RULES26.ward.pct;
   for (const rin of ['p1', 'p2']) {
     const fire = other26(rin);
-    // 凛浇火：1 对（原来 1 × 70% 取整 = 0、src 为空）、3 对（3 → 2）
     for (const burn of [1, 3]) {
       const { s, owner } = wardBoss(rin);
       assert.equal(owner.ward, W);
@@ -274,36 +426,26 @@ test('CORE_REV 26 ②：冷热冲击在 30% 星障下照常减伤但每次至少
       const pv = apply(structuredClone(s), { type: 'playCard', pid: rin, uid: card.uid, target: owner.id }, true);
       const r = apply(s, { type: 'playCard', pid: rin, uid: card.uid, target: owner.id });
       assert.equal(r.ok, true, r.reason);
-      const sh = shocksOf(r.events);
-      assert.equal(sh.length, 1);
-      assert.deepEqual([sh[0].amount, sh[0].src, hp0 - owner.hp, s.stats.dmgBy[rin] - by0, s.stats.dmgBy[fire] - other0], [cut(burn), rin, cut(burn), cut(burn), 0],
-        `凛在 ${rin} 浇掉 ${burn} 层火`);
-      assert.deepEqual([owner.burn, owner.frost || 0], [0, 3 - burn]);
-      // 预览 = 结算：分解里冷热冲击那一项求和 = 伤害
-      const bd = (pv.bd || []).find((x) => x.t === 'dmg' && x.parts.some((p) => /冷热冲击/.test(p.label)));
-      assert(bd && bd.amount === cut(burn) && bd.parts.reduce((a, p) => a + p.v, 0) === bd.amount, '预览分解：冷热冲击求和 = 伤害');
-      // 呈现状态跟着事件走到同一处
+      assert.equal(shocksOf(r.events).length, 0);
+      assert.deepEqual([owner.burn, owner.frost || 0, owner.hp, s.stats.dmgBy[rin], s.stats.dmgBy[fire]], [burn, 3, hp0, by0, other0], `凛在 ${rin} 浇上 ${burn} 层火`);
+      assert(!(pv.bd || []).some((x) => x.parts && x.parts.some((p) => /冷热冲击/.test(p.label || ''))), '预览里不再有冷热冲击');
       let shown = shown0; for (const ev of r.events) shown = applyEv26(shown, ev);
       const eo = shown.enemies.find((x) => x.id === owner.id);
       assert.deepEqual([eo.hp, eo.burn || 0, eo.frost || 0], [owner.hp, owner.burn || 0, owner.frost || 0]);
     }
-    // 菲尔灭霜：点射牵制（3 伤害、灼烧 1）打在冻伤 1 的首领上 → 冲击 1，算菲尔的
     {
       const { s, owner } = wardBoss(rin);
       owner.frost = 1; owner.block = 0;
-      const by0 = s.stats.dmgBy[fire], rin0 = s.stats.dmgBy[rin];
-      const ev = play(s, fire, 'snapShot', owner.id), sh = shocksOf(ev);
-      assert.equal(sh.length, 1);
-      assert.deepEqual([sh[0].amount, sh[0].src, owner.frost || 0, owner.burn || 0], [1, fire, 0, 0], `菲尔在 ${fire} 灭掉 1 层霜`);
-      const mine = ev.filter((v) => v.type === 'damage' && v.src === fire).reduce((a, v) => a + v.amount, 0);
-      assert.deepEqual([s.stats.dmgBy[fire] - by0, s.stats.dmgBy[rin] - rin0], [mine, 0], '冲击伤害进菲尔的伤害统计，不进凛的');
+      const ev = play(s, fire, 'snapShot', owner.id);
+      assert.equal(shocksOf(ev).length, 0);
+      assert.deepEqual([owner.frost || 0, owner.burn || 0], [1, 1], `菲尔在 ${fire} 点火不吃掉冻伤`);
     }
-    // 没有星障的对照：1 对 = 1、3 对 = 3，来源同样归施加的一方
     for (const burn of [1, 3]) {
       const s = battle(rin), e = s.enemies[0];
       e.burn = burn; e.burnBy = { p1: 0, p2: 0, [fire]: burn };
       const sh = shocksOf(play(s, rin, 'coldWake', e.id));
-      assert.deepEqual([sh.length, sh[0].amount, sh[0].src], [1, burn, rin]);
+      assert.equal(sh.length, 0);
+      assert.deepEqual([e.burn, e.frost], [burn, 3]);
     }
   }
   // 星障下的保底只给冷热冲击：别的直接伤害（满溢）照旧向下取整、没有来源
@@ -315,8 +457,8 @@ test('CORE_REV 26 ②：冷热冲击在 30% 星障下照常减伤但每次至少
   assert.deepEqual([spill.length, spill[0].amount, spill[0].src, hp0 - owner.hp], [1, want, null, want]);
 });
 
-test('CORE_REV 26 ③：误会 / 解冻期的霜封走冰火相消（灼烧 3 不再和冻伤 6 并存），和解后照常共存；两种座次、重放一致', () => {
-  for (const rin of ['p1', 'p2']) for (const [bond, burn, frost, shock] of [['rift', 0, 3, 3], ['thaw', 0, 0, 3], ['mended', 3, 6, 0]]) {
+test('CORE_REV 28：霜封把冻伤补到上限，灼烧留着，三种关系都没有冷热冲击；两种座次、重放一致', () => {
+  for (const rin of ['p1', 'p2']) for (const bond of ['rift', 'thaw', 'mended']) {
     const fire = other26(rin);
     const fresh = () => {
       const { s, owner } = wardBoss(rin, bond, bond === 'mended' ? { shared: ['rimePromise'] } : null);
@@ -336,14 +478,10 @@ test('CORE_REV 26 ③：误会 / 解冻期的霜封走冰火相消（灼烧 3 �
     }
     for (const ev of events) shown = applyEv26(shown, ev);
     assert(events.some((v) => v.kind === 'rimeSeal'), '发动的是霜封');
-    assert.deepEqual([owner.burn || 0, owner.frost || 0, owner.frozen, owner.ward], [burn, frost, 1, 0], `凛在 ${rin}、${bond}：霜封后的灼烧 / 冻伤`);
-    const sh = shocksOf(events);
-    assert.equal(sh.reduce((a, v) => a + v.amount, 0), shock, `${bond} 冷热冲击合计`);
-    if (shock) {
-      assert(sh.every((v) => v.src === rin), '霜封里的冲击算凛的');
-      assert.equal(s.stats.dmgBy[rin] - by0, shock);
-      assert.equal(s.stats.riftCancel, 3);
-    }
+    assert.deepEqual([owner.burn || 0, owner.frost || 0, owner.frozen, owner.ward], [3, 6, 1, 0], `凛在 ${rin}、${bond}：霜封后的灼烧 / 冻伤`);
+    assert.equal(shocksOf(events).length, 0, `${bond} 没有冷热冲击`);
+    assert.equal(s.stats.dmgBy[rin], by0);
+    assert.equal(s.stats.riftCancel || 0, 0);
     const eo = shown.enemies.find((x) => x.id === owner.id);
     assert.deepEqual([eo.hp, eo.burn || 0, eo.frost || 0, eo.frozen, eo.ward], [owner.hp, owner.burn || 0, owner.frost || 0, owner.frozen, owner.ward], '呈现状态 = 真状态');
     // 存读档 / 重放：同样的指令在新开的同一场上得到同一个校验和
@@ -405,5 +543,5 @@ test('CORE_REV 26：凛 + 菲尔（误会 / 解冻）随机对局——两端逐
     assert((A.players[rin].bc.frostCap || 0) <= 3, `unsealOne caps: ${JSON.stringify(A.players[rin].bc)}`);   // 1 + 2
   }
   if (process.env.SHOW) console.log({ cmds, shocks, unseals });
-  assert(cmds > 400 && shocks > 10 && unseals >= 8, `样本太少：指令 ${cmds}、冷热冲击 ${shocks}、一环解封 ${unseals}`);
+  assert(cmds > 400 && shocks === 0 && unseals >= 8, `样本：指令 ${cmds}、冷热冲击 ${shocks}、一环解封 ${unseals}`);
 });

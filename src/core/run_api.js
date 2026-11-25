@@ -27,6 +27,7 @@ export const REWARD = Object.freeze({
     4: Object.freeze({ normal: [30, 45, 25], elite: [30, 45, 25], boss: [0, 0, 100], guard: [0, 50, 50] }) }),
   pityStep: 1, pityCap: 10,            // 稀有软保底：一次奖励没出稀有 → 下次每格稀有 +1%，封顶 +10%，出稀有清零
   bias: 0.25, biasFrom: 4,             // 隐性偏置：第 4 场战斗结算起，每格独立 25% 换成缺的核心件（Q4 A）
+  biasAct3: 0.15,                     // 第三幕降到 15%，一直偏到大成；第四幕关掉
   wordBudget: 1,                       // 每屏最多 1 张带新关键词的牌（审查 #32）
   formedAt: 4,                         // 某流派已拿到 ≥ 4 张不同核心件 = 已成型，不再偏置
   fullAt: 6,                           // v1.7：≥ 6 张不同核心件 = 星座圆满（星座加护第二档）
@@ -178,6 +179,7 @@ export function cardPool(source, opts = {}) {
   const out = [];
   for (const [id, c] of Object.entries(CARDS)) {
     if (c.starter || !c.pool || c.char !== source || !tiers.includes(c.pool)) continue;
+    if (c.ceiling && !(opts.act >= 3)) continue;   // 上限层只在第三幕起进池；没传幕次时也不出
     if (opts.rarity && c.rarity !== opts.rarity) continue;
     if (opts.for && c.notFor && c.notFor.includes(opts.for)) continue;   // notFor：这名角色拿不到（援护不给菲尔）；不传 for 时逐位不变
     out.push(id);
@@ -193,15 +195,59 @@ export function isNewWordCard(id, seen) {
 }
 const newWordsOf = (id, seen) => CARDS[id].kw.filter((k) => !seen.includes(k) && !BASE_WORDS.includes(k));
 
-/** 隐性偏置候选：本角色已起步（持有 ≥ 1 张核心件）、但还没成型的流派里，没拿到的核心件。 */
-export function missingCore(deck, charKey) {
+/** 硬封顶：这些核心件不再进这名玩家的奖励、商店和事件。第三幕起不封。按流派算，不按整副牌。 */
+export function blockedOffers(deck, charKey, act) {
+  const a = act || 1;
+  if (a >= 3) return new Set();
   const cp = CORE_PIECES[charKey] || {};
   const have = new Set((deck || []).map(idOf));
-  const out = [];
-  for (const list of Object.values(cp)) {
+  const out = new Set();
+  for (const [code, list] of Object.entries(cp)) {
     const got = list.filter((id) => have.has(id)).length;
-    if (got < 1 || got >= REWARD.formedAt) continue;
-    for (const id of list) if (!have.has(id) && !out.includes(id)) out.push(id);
+    const keys = (KEYSTONES[code] || []).filter((id) => have.has(id)).length;
+    if (a <= 1) {
+      if (got < 2) continue;
+      for (const id of list) if (!have.has(id) && !(KEYSTONES[code] || []).includes(id)) out.add(id);
+    } else if (buildTierOf(deck, charKey, code) >= 2) {
+      for (const id of list) if (!have.has(id)) out.add(id);
+    } else {
+      if (keys >= 1) for (const id of (KEYSTONES[code] || [])) if (!have.has(id)) out.add(id);
+      for (const id of (CAP_PIECES[code] || [])) {
+        if ((KEYSTONES[code] || []).includes(id) && keys === 0) continue;
+        if (!have.has(id)) out.add(id);
+      }
+    }
+  }
+  return out;
+}
+
+/** 隐性偏置候选。第一幕偏到小成，第二幕偏到中成，第三幕偏到大成（含质变件和破限件），第四幕关掉。act 缺省 = 1。 */
+export function missingCore(deck, charKey, act) {
+  const a = act == null ? 1 : act;
+  if (a >= 4) return [];
+  const stop = a <= 1 ? 1 : a === 2 ? 2 : 3;
+  const cp = CORE_PIECES[charKey] || {};
+  const have = new Set((deck || []).map(idOf));
+  const blocked = a < 3 ? blockedOffers(deck, charKey, a) : new Set();
+  const out = [];
+  const push = (id) => {
+    if (have.has(id) || out.includes(id) || blocked.has(id)) return;
+    const c = CARDS[id];
+    if (c && c.ceiling && a < 3) return;
+    out.push(id);
+  };
+  for (const [code, list] of Object.entries(cp)) {
+    const got = list.filter((id) => have.has(id)).length;
+    if (got < 1 || buildTierOf(deck, charKey, code) >= stop) continue;
+    const keys = (KEYSTONES[code] || []).filter((id) => have.has(id)).length;
+    if (a >= 3) {
+      for (const id of list) push(id);
+      for (const id of (KEYSTONES[code] || [])) push(id);
+      for (const id of (CAP_PIECES[code] || [])) push(id);
+    } else {
+      for (const id of list) push(id);
+      if (a === 2 && keys === 0) for (const id of (KEYSTONES[code] || [])) push(id);
+    }
   }
   return out;
 }
@@ -251,7 +297,8 @@ export function rollCardReward(run, rng, opts = {}) {
   const n = opts.n || 3;
   const kind = run.kind || 'normal';
   const src = opts.sources || REWARD.sources;
-  const biasP = opts.bias == null ? REWARD.bias : opts.bias;
+  const act = run.act || 1;
+  const biasP = opts.bias == null ? (act >= 4 ? 0 : act >= 3 ? REWARD.biasAct3 : REWARD.bias) : opts.bias;
   const biasFrom = opts.biasFrom || REWARD.biasFrom;
   const budget = opts.wordBudget == null ? REWARD.wordBudget : opts.wordBudget;
   const tiers = openTiers(run.battleNo, !!run.eliteCleared, run.act);
@@ -264,7 +311,8 @@ export function rollCardReward(run, rng, opts = {}) {
   const chosen = [], exclude = new Set(opts.exclude || []);
   let newWordUsed = 0, sawRare = false;
   const newWords = [];
-  const missing = run.battleNo >= biasFrom && kind !== 'boss' ? missingCore(run.deck, run.char) : [];
+  const blocked = blockedOffers(run.deck, run.char, act);
+  const missing = biasP > 0 && run.battleNo >= biasFrom && kind !== 'boss' ? missingCore(run.deck, run.char, act) : [];
 
   const okWord = (id) => !isNewWordCard(id, seen) || newWordUsed < budget;   // 同屏第二张带本局新词的牌（哪怕是同一个新词）也不行
   const take = (id, source, biased) => {
@@ -274,7 +322,7 @@ export function rollCardReward(run, rng, opts = {}) {
     if (nw.length) { newWordUsed++; for (const k of nw) if (!newWords.includes(k)) newWords.push(k); }
     if (c.rarity === 'rare') sawRare = true;
   };
-  const free = (id) => !exclude.has(id) && !chosen.some((x) => x.id === id);
+  const free = (id) => !exclude.has(id) && !blocked.has(id) && !chosen.some((x) => x.id === id);
 
   for (let slot = 0; slot < n; slot++) {
     // 来源（本角色池未实现时改由通用 / 双人补位）
@@ -288,13 +336,13 @@ export function rollCardReward(run, rng, opts = {}) {
     if (t0Only && ri === 2 && kind !== 'boss') ri = 1;   // T0 阶段掷出稀有改罕见
     // 隐性偏置：同品级、已开放层、合法卡池（本角色 / 通用 / 双人）、同屏去重、新词预算
     if (missing.length && rngNext(rng) < biasP) {
-      const cands = missing.filter((id) => { const c = CARDS[id]; return c && c.rarity === RARITY_ORDER[ri] && tiers.includes(c.pool) && free(id) && okWord(id); });
+      const cands = missing.filter((id) => { const c = CARDS[id]; return c && !(c.ceiling && act < 3) && c.rarity === RARITY_ORDER[ri] && tiers.includes(c.pool) && free(id) && okWord(id); });
       if (cands.length) { take(cands[pickIdx(rng, cands.length)], 'char', true); continue; }
     }
     // 常规：该来源该品级，不够 3 张就回落到下一品级；新词超预算的换成关键词都见过的
     let picked = null;
     for (let r = ri; r >= 0 && !picked; r--) {
-      const pool = cardPool(poolKey, { tiers, rarity: RARITY_ORDER[r], for: run.char });
+      const pool = cardPool(poolKey, { tiers, rarity: RARITY_ORDER[r], for: run.char, act });
       if (pool.length < (poolKey === run.char ? 3 : 1) && r > 0) continue;   // 本角色池该品级不够 3 张：回落；通用 / 双人小池子只要有牌就不回落（v1.4）
       const ok = pool.filter(free).filter(okWord);
       if (ok.length) picked = ok[pickIdx(rng, ok.length)];
@@ -302,11 +350,11 @@ export function rollCardReward(run, rng, opts = {}) {
     // 兜底链：其它来源（同品级向下回落、守新词预算）→ 任意来源任意品级（放开新词预算）。保证每屏凑满 n 张
     const keys = [charReady ? run.char : null, 'colorless', 'duo'].filter((k) => k && k !== poolKey);
     for (let k = 0; k < keys.length && !picked; k++) for (let r = ri; r >= 0 && !picked; r--) {
-      const ok = cardPool(keys[k], { tiers, rarity: RARITY_ORDER[r], for: run.char }).filter(free).filter(okWord);
+      const ok = cardPool(keys[k], { tiers, rarity: RARITY_ORDER[r], for: run.char, act }).filter(free).filter(okWord);
       if (ok.length) { picked = ok[pickIdx(rng, ok.length)]; source = keys[k] === run.char ? 'char' : keys[k]; }
     }
     if (!picked) {
-      const all = [poolKey, ...keys].flatMap((k) => cardPool(k, { tiers, for: run.char })).filter(free);
+      const all = [poolKey, ...keys].flatMap((k) => cardPool(k, { tiers, for: run.char, act })).filter(free);
       if (all.length) { picked = all[pickIdx(rng, all.length)]; const c = CARDS[picked].char; source = c === run.char ? 'char' : c; }
     }
     if (picked) take(picked, source, false);

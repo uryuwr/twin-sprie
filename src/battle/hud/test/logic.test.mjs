@@ -217,10 +217,10 @@ t('phaseLabel / reviveText', () => {
   assert.equal(reviveText(null), '唤醒');
 });
 
-t('fallbackPile：抽牌堆按 id 排序，不暴露顺序；其余保持原序', () => {
-  const s = { players: { p1: { draw: [{ id: 'strike' }, { id: 'defend' }, { id: 'aim' }], discard: [{ id: 'z' }, { id: 'a' }] } } };
-  assert.deepEqual(fallbackPile(s, 'p1', 'draw'), ['aim', 'defend', 'strike']);
-  assert.deepEqual(fallbackPile(s, 'p1', 'discard'), ['z', 'a']);
+t('fallbackPile：抽牌堆按 id 排序，不暴露顺序；其余保持原序，并保留强化', () => {
+  const s = { players: { p1: { draw: [{ id: 'strike' }, { id: 'defend' }, { id: 'aim' }], discard: [{ id: 'z', uid: 'c1', up: 1 }, { id: 'a', uid: 'c2' }] } } };
+  assert.deepEqual(fallbackPile(s, 'p1', 'draw'), [{ id: 'aim', up: false, uid: '' }, { id: 'defend', up: false, uid: '' }, { id: 'strike', up: false, uid: '' }]);
+  assert.deepEqual(fallbackPile(s, 'p1', 'discard'), [{ id: 'z', up: true, uid: 'c1' }, { id: 'a', up: false, uid: 'c2' }]);
   assert.deepEqual(fallbackPile(s, 'p1', 'exhaust'), []);
   assert.deepEqual(fallbackPile(null, 'p1', 'draw'), []);
 });

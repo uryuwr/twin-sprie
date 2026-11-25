@@ -199,7 +199,8 @@
 .ts-fx-ice svg { display: block; overflow: visible; }
 .ts-fx-ice .ic { fill: color-mix(in srgb, var(--ice-mid) 40%, transparent); stroke: var(--ice-deep); stroke-width: 1.6px; stroke-linejoin: round; }
 .ts-fx-ice .ic-hi { fill: none; stroke: var(--ice-light); stroke-width: 1.4px; stroke-linecap: round; opacity: 0.85; }
-.ts-fx-ice .a .ic { fill: color-mix(in srgb, var(--ice-mid) 78%, transparent); }
+.ts-fx-ice .a .ic { fill: color-mix(in srgb, var(--plate-mid) 82%, transparent); stroke: var(--plate-deep); }
+.ts-fx-ice .a .ic-hi { stroke: var(--plate-light); }
 .ts-fx-ice .fk-o { fill: none; stroke: var(--ice-deep); stroke-width: 3.6px; stroke-linecap: round; }
 .ts-fx-ice .fk-i { fill: none; stroke: var(--ice-light); stroke-width: 1.7px; stroke-linecap: round; }
 .ts-fx-ice .z, .ts-fx-ice .f > g, .ts-fx-ice .a > g { display: none; }

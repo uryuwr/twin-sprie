@@ -484,11 +484,20 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
   view.play({ type: 'reveal', pid: 'p2' }, vm); view.update(vm);
   ok(row('p2').querySelector('.ts-recipe-hand'), '搭档亮牌后可查看其实际手牌缺口');
   const panel = doc.body.querySelector('[data-ts="constPanel"]');
+  ok(panel.style.left === '1296px' && parseFloat(panel.style.width) === 280, '配方收起时星位盘留在右上角');
+  const dock = doc.body.querySelector('[data-ts="comboRecipeDock"]');
+  const peek = dock && dock.querySelector('[data-ts="comboRecipePeek"]');
+  ok(peek && peek.textContent.includes('悬停展开') && !dock.hasAttribute('data-open'), '收起时有醒目的「悬停展开」');
+  dock.dispatch('pointerenter', {});
+  ok(dock.hasAttribute('data-open') && peek.textContent.includes('移开收起'), '悬停后配方展开，并改口提示移开收起');
+  dock.dispatch('pointerleave', {});
+  ok(!dock.hasAttribute('data-open') && peek.textContent.includes('悬停展开'), '移开后配方收起');
+  dock.dispatch('pointerenter', {});
   let alpha = 1, count = 0;
-  panel.animate = frames => { count++; alpha = Math.min(...frames.map(f => f.opacity)); };
+  dock.animate = frames => { count++; alpha = Math.min(...frames.map(f => f.opacity)); };
   lunge({ box: { x: 0, y: 300, w: 100, h: 100 }, dx: 0, dy: 0, dur: 180 });
   lunge({ box: { x: 0, y: 150, w: 100, h: 100 }, dx: 700, dy: 0, dur: 180 });
-  ok(count === 1 && alpha === 0.35, '近战穿过配方卡时淡到 35%，没有经过时保留原色');
+  ok(count === 1 && alpha === 0.35, '展开的配方被近战穿过时淡到 35%，没有经过时保留原色');
   const target = vm.state.enemies[0];
   Object.assign(target, { frost: 3, frozen: 1, iceCrack: 2 });
   Object.assign(vm.state.players.p1, { frost: 1, armor: 4, edge: 5 });
@@ -612,10 +621,10 @@ for (const speed of [0, 25]) {
   await api.idle();
   const sh = api.events().slice(n0).filter((x) => x.type === 'damage' && x.cause === 'thermalShock');
   const e1 = api.state().enemies.find((x) => x.id === e.id);
-  ok(sh.length === 1 && sh[0].src === 'p1' && sh[0].amount === 1 && (e1.burn | 0) === 0 && (e1.frost | 0) === 2 && api.state().stats.dmgBy.p1 === 1,
-    '冷热冲击（界面路径，speed ' + speed + '）：凛浇灭 1 层火 → 冲击 1 点，来源是凛、计入她的伤害统计（原来来源为空）', { sh, dmgBy: api.state().stats.dmgBy });
-  checkIdle(T, '冷热冲击归属 speed ' + speed);
-  ok(api.replayCheck().ok, '冷热冲击归属 speed ' + speed + '：回放校验一致');
+  ok(sh.length === 0 && (e1.burn | 0) === 1 && (e1.frost | 0) === 3 && (api.state().stats.dmgBy.p1 || 0) === 0,
+    '未和解（界面路径，speed ' + speed + '）：寒流不再浇灭灼烧，两层并存，没有冷热冲击', { sh, burn: e1.burn, frost: e1.frost, dmgBy: api.state().stats.dmgBy });
+  checkIdle(T, '冰火共存 speed ' + speed);
+  ok(api.replayCheck().ok, '冰火共存 speed ' + speed + '：回放校验一致');
   T.ctrl.destroy();
 }
 

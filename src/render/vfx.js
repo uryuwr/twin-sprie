@@ -13,7 +13,7 @@
 import { CELL_OF, SHAPES, ATLAS, NOISE, RAMP_W, RAMP_ROWS, buildNoise, buildRamps, makeAtlasJob, cellTable } from './fx2/atlas.js';
 import { SP_FL, ST_FL, DS_FL, STRIP_PAD, F, ANALYTIC, SP_VS, SP_FS, ST_VS, ST_FS, DS_VS, DS_FS } from './fx2/shaders.js';
 import { R, rowsFromPalette } from './fx2/palette.js';
-import { F3, EMIT_MASK, ANALYTIC3, SP3_FS, ST3_FS, BL_VS, BLUR_FS, COMP_FS } from './fx2/shaders3.js';   // 特效精修 v3（小样阶段）：只在 look === 'v3' 时用
+import { F3, EMIT_MASK, ANALYTIC3, SP3_FS, ST3_FS, BL_VS, BLUR_FS, COMP_FS } from './fx2/shaders3.js';   // 特效精修 v3：缺省 look 即用；显式 look === 'v2' 才不编译
 
 export { F, R, SHAPES, CELL_OF, ANALYTIC, F3, ANALYTIC3 };
 
@@ -56,7 +56,7 @@ export function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.lengt
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const packRGB = (c) => (c ? Math.round(clamp01(c[0]) * 255) * 65536 + Math.round(clamp01(c[1]) * 255) * 256 + Math.round(clamp01(c[2]) * 255) : 16777215);
-const cellName = (c) => SHAPES[c] || (c === ANALYTIC.dot ? 'dot' : c === ANALYTIC.ring ? 'ring' : c === ANALYTIC3.glow ? 'glow' : c === ANALYTIC3.flame ? 'flame' : 'capsule');
+const cellName = (c) => SHAPES[c] || (c === ANALYTIC.dot ? 'dot' : c === ANALYTIC.ring ? 'ring' : c === ANALYTIC3.glow ? 'glow' : c === ANALYTIC3.flame ? 'flame' : c === ANALYTIC3.iceCrystal ? 'iceCrystal' : c === ANALYTIC3.iceBlock ? 'iceBlock' : 'capsule');
 
 /**
  * 建一个特效引擎（纯 CPU 部分；GL 见 createVfxGL）。
@@ -79,14 +79,14 @@ export function createVfx(o) {
 
   const T = { t: 0, slowK: 1, slowLeft: 0, freezeLeft: 0, statusT: 0 };
   let timeK = 1, forceTier = null, reduceFlash = false;
-  let look = o.look === 'v3' ? 'v3' : 'v2';   // 观感开关（特效精修小样）：缺省 v2 = 现状；v3 = 精修版母题 + 着色 + 特效自发光泛光
+  let look = o.look === 'v2' ? 'v2' : 'v3';   // 特效精修 v3 为常态（精修母题 + 着色 + 自发光泛光）；只有显式 'v2' 才走旧观感
   const bloom3 = { k1: 0.34, k2: 0.4, dark: 1.0, on: true };   // v3 泛光合成量（窄 / 宽 / 垫暗），小样调参用
 
   const SCR = { flash: null, streak: null, zoom: null, dim: null, bloom: null };
   const screenOut = { fx: 0.5, fy: 0.5, fr: 0.3, fk: 0, fc: [1, 1, 1], sx: 0.5, sy: 0.5, sk: 0, sc: [1, 1, 1], zx: 0.5, zy: 0.5, zk: 1, dim: 0, bloom: 0, active: false };
 
   const units = new Map();
-  const unitFxOut = { burn: 0, ignite: 0, vuln: 0, weak: 0, t: 0 };
+  const unitFxOut = { burn: 0, ignite: 0, vuln: 0, weak: 0, frost: 0, frozen: 0, t: 0 };
   let palette = o.palette ? withDeep(Object.assign(defaultPalette(), o.palette)) : defaultPalette();
   let rampRev = 1, rampData = null;
   const cues = [];
@@ -365,8 +365,10 @@ export function createVfx(o) {
     // 易伤通道顺带编码描边光（不改舞台 / 演员着色器的 uniform）：z ≥ 0.95 = 易伤开 + 描边光 (z − 1) / 0.9；z < 0.5 = 只有描边光 z / 0.45
     const rk = u.rim > 0 ? Math.sin(Math.PI * Math.min(1, (1 - u.rim) * 1.6 + 0.08)) * Math.min(1, u.rim * 3) : 0;
     out.ignite = u.ignite; out.vuln = u.vuln > 0 ? 1 + rk * 0.9 : rk * 0.45; out.weak = u.weak > 0 ? 1 : 0;
+    out.frost = look === 'v3' && u.frost > 0 ? Math.min(1, 0.28 + 0.12 * u.frost) : 0;
+    out.frozen = look === 'v3' && u.frozen > 0 ? 1 : 0;
     out.t = T.statusT + u.seed * 0.37;
-    return out.burn || out.vuln || out.weak || out.ignite ? out : null;
+    return out.burn || out.vuln || out.weak || out.ignite || out.frost || out.frozen ? out : null;
   }
 
   /* ───────── 打包 ───────── */
@@ -563,6 +565,126 @@ export function createVfx(o) {
       pushJ();
     }
   }
+  /** v3 冻伤常驻：不再在胸口贴大号雪花贴纸。配合演员着色器自下而上结霜（iceBody / iceFx），世界层只做三件干净层次——
+   *  layer 0（脚底 + 身后）：脚下一道冷白霜环 + 柔冷底色；层数 ≥ 4 时身体两侧背后萌出两枚小切面冰晶（预告快要冻结）；
+   *  layer 1（身前外侧）：仅在身体外侧边缘点出 1–2 枚极小切面霜刃 + 2–6 粒细碎六角冰屑沿两侧缓缓下沉（与灼烧上飘余烬反向，完全避开脸部与胸口星痕牌）。 */
+  function frostSprites3(u, ref, t, qs, s, cx, cy, hy, fy0, layer) {
+    const fy = Math.min(fy0, cy + 0.92 * Math.max(22 * s, cy - hy));
+    const fh = Math.max(60, fy0 - hy), hs = Math.max(0.7, Math.min(1.8, fh / 200)), bodyH = Math.max(54 * s, fy - hy);
+    const RX = Math.max(36 * s, bodyH * 0.34), st = Math.min(8, u.frost | 0), k = Math.min(1, st / 6);
+    if (layer === 0) {
+      if (!u.frozen) {   // 冻结时地面改由冻结冰裂 + 冰池接管，避免叠加太乱
+        J.cell = ANALYTIC3.glow; J.x = cx; J.y = fy - 2 * s; J.sx = RX * (1.2 + 0.25 * k); J.sy = 12 * s * hs; J.rot = 0;
+        J.row = J.row2 = R.ice; J.flags = 0; J.a = (0.14 + 0.14 * k) * qs; J.outline = 0; J.core = 0; J.heatOff = -0.15; J.add = 0; J.t = t; J.seed = 0.2;
+        pushJ();
+        resetJ();
+        J.cell = ANALYTIC.ring; J.x = cx; J.y = fy - 1 * s; J.sx = RX * (1.18 + 0.24 * k); J.sy = J.sx * 0.26; J.rot = 0;
+        J.row = J.row2 = R.iceLt; J.flags = F.CEL2; J.ringTh = 0.34; J.a = (0.34 + 0.28 * k) * (0.9 + 0.1 * Math.sin(t * 1.8)) * qs; J.outline = 0; J.core = 0; J.heatOff = 0.15; J.add = 0.08; J.t = t; J.seed = 0.41;
+        pushJ();
+        resetJ();
+      }
+      if (st >= 4 && !u.frozen) {   // ≥ 4 层（逼近冻结线）：身体两侧脚边长出两枚小切面冰棱预告即将冰封
+        const bh = bodyH * (0.20 + 0.08 * Math.min(1, (st - 3) / 3));
+        for (let j = 0; j < 2; j++) {
+          const sg = j ? 1 : -1;
+          J.cell = ANALYTIC3.iceCrystal; J.sy = bh; J.sx = bh * 0.56; J.rot = sg * (0.36 + 0.04 * j);
+          J.x = cx + sg * RX * 0.84; J.y = fy - 4 * s - J.sy * 0.62;
+          J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.06; J.heatK = 1.08; J.noiseK = 0.06; J.a = 0.76 * (0.94 + 0.06 * Math.sin(t * 1.7 + j * 2)) * qs; J.outline = 1.2; J.core = 0.4; J.add = 0.04; J.t = t; J.seed = j ? 0.72 : 0.18;
+          pushJ();
+        }
+        resetJ();
+      }
+      return;
+    }
+    // layer === 1：外侧极小切面霜刃（2–3 层 1 枚，4+ 层 2 枚；避开胸口中央与脸部）
+    const nEdge = st >= 4 ? 2 : st >= 2 ? 1 : 0;
+    for (let j = 0; j < nEdge; j++) {
+      const sg = j ? -1 : 1, eh = (13 + 1.4 * Math.min(6, st)) * s * hs;
+      J.cell = ANALYTIC3.iceCrystal; J.sy = eh; J.sx = eh * 0.58; J.rot = sg * 0.58;
+      J.x = cx + sg * RX * 0.92; J.y = cy + bodyH * (j ? 0.12 : 0.02);
+      J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.04; J.heatK = 1.08; J.noiseK = 0.06; J.a = 0.82 * (0.9 + 0.1 * Math.sin(t * 2.1 + j * 2.4)) * qs; J.outline = 1.1; J.core = 0.35; J.add = 0.05; J.t = t; J.seed = j ? 0.63 : 0.24;
+      pushJ();
+    }
+    resetJ();
+    // 细碎六角冰屑沿身体外侧缓缓下沉（尺寸 4.5–7.5 px，彻底告别旧版大号贴纸）
+    const nMote = Math.min(6, 1 + Math.ceil(st * 0.65));
+    const yTop = Math.max(hy + bodyH * 0.32, cy - bodyH * 0.16), ySpan = Math.max(24 * s, fy - 8 * s - yTop);
+    for (let j = 0; j < nMote; j++) {
+      const ph = (t * (0.28 + 0.05 * (j % 3)) + j * 0.37 + u.seed * 0.017) % 1;
+      const sg = (j % 2 ? 1 : -1), lane = 0.62 + 0.36 * ((j * 37 + u.seed) % 11) / 10;
+      const sw = Math.sin(t * 1.4 + j * 2.1) * 4.5 * s;
+      J.cell = CELL_OF.frost; J.x = cx + sg * RX * lane + sw; J.y = yTop + ph * ySpan;
+      J.sx = J.sy = (4.6 + 2.4 * (1 - ph * 0.45) * (j % 3 === 0 ? 1.18 : 0.86)) * s * Math.min(1.4, hs);
+      J.rot = t * 0.45 * sg + j * 1.1;
+      J.row = J.row2 = j % 2 ? R.iceLt : R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = j % 2 ? 0.08 : -0.04; J.heatK = 1.08; J.noiseK = 0.06;
+      J.a = Math.sin(Math.PI * ph) * 0.88 * qs; J.outline = 0.9; J.core = 0.35; J.add = 0.05; J.t = t; J.seed = (j * 0.19) % 1;
+      pushJ();
+    }
+    resetJ();
+  }
+  /** v3 冻结常驻：立体的二次元多面冰封棱罩——
+   *  layer 0（演员之下）：冰地板冷晕 + 地面放射冰裂 + 身后 3 根不对称高耸切面冰晶簇（高达体高 ~78%，撑起霸气的冰封剪影且零遮挡角色）；
+   *  layer 1（演员之上）：1 块多面通透冰封棱罩（iceBlock，平底严格贴地绝不探进血条，半透明 0.36 + 锐利斜向折光高光）+ 前方两侧 2 枚斜插锁地冰晶楔 + 2 粒缓缓飘落的冷晶微尘。 */
+  function frozenSprites3(u, ref, t, qs, s, cx, cy, hy, fy0, layer) {
+    const fy = Math.min(fy0, cy + 0.92 * Math.max(22 * s, cy - hy));
+    const fh = Math.max(60, fy0 - hy), hs = Math.max(0.7, Math.min(1.8, fh / 200)), bodyH = Math.max(54 * s, fy - hy);
+    const RX = Math.max(38 * s, bodyH * 0.36);
+    if (layer === 0) {
+      J.cell = ANALYTIC3.glow; J.x = cx; J.y = fy - 2 * s; J.sx = RX * 1.65; J.sy = 16 * s * hs; J.rot = 0;
+      J.row = J.row2 = R.ice; J.flags = 0; J.a = 0.28 * qs; J.outline = 0; J.core = 0; J.heatOff = -0.15; J.add = 0; J.t = t; J.seed = 0.11;
+      pushJ();
+      resetJ();
+      J.cell = CELL_OF.crack; J.x = cx; J.y = fy - 1 * s; J.sx = RX * 1.48; J.sy = 16 * s * hs; J.rot = 0.24;
+      J.row = J.row2 = R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = 0.08; J.noiseK = 0.06; J.a = 0.74 * qs; J.outline = 1.0; J.core = 0; J.add = 0.05; J.t = t; J.seed = 0.83;
+      pushJ();
+      resetJ();
+      // 身后 3 根不对称切面冰晶簇（左倾 / 中高 / 右倾，平底严格锚在 fy − 5s 之上）
+      const backs = [
+        [-0.44, 0.56, 0.56, -0.22, 0.21],
+        [ 0.07, 0.62, 0.54,  0.05, 0.64],
+        [ 0.48, 0.52, 0.54,  0.24, 0.38],
+      ];
+      for (let j = 0; j < backs.length; j++) {
+        const b = backs[j], sh = bodyH * b[1];
+        J.cell = ANALYTIC3.iceCrystal; J.sy = sh; J.sx = sh * b[2]; J.rot = b[3];
+        J.x = cx + b[0] * RX; J.y = fy - 5 * s - sh * 0.66;
+        J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.06; J.heatK = 1.08; J.noiseK = 0.06;
+        J.a = 0.82 * (0.95 + 0.05 * Math.sin(t * 1.2 + j * 1.9)) * qs; J.outline = 1.5; J.core = 0.45; J.add = 0.04; J.t = t; J.seed = b[4];
+        pushJ();
+      }
+      resetJ();
+      return;
+    }
+    // layer === 1：半透明多面冰封棱罩（包住躯干、底部齐平于 fy、脸部依然通透清晰）
+    const bh = bodyH * 0.48;
+    J.cell = ANALYTIC3.iceBlock; J.sx = Math.max(48 * s, RX * 1.38); J.sy = bh; J.rot = 0;
+    J.x = cx; J.y = fy - 2 * s - bh * 0.66;
+    J.row = J.row2 = R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.08; J.heatK = 1.06; J.noiseK = 0.06;
+    J.a = 0.36 * (0.94 + 0.06 * Math.sin(t * 1.1)) * qs; J.outline = 1.4; J.core = 0.35; J.add = 0.22; J.t = t; J.seed = 0.27;
+    pushJ();
+    resetJ();
+    // 身前两侧 2 枚低位锁地冰晶楔（把冰封罩牢牢钉在冰面上）
+    for (let j = 0; j < 2; j++) {
+      const sg = j ? 1 : -1, wh = bodyH * (j ? 0.27 : 0.30);
+      J.cell = ANALYTIC3.iceCrystal; J.sy = wh; J.sx = wh * 0.58; J.rot = sg * 0.34;
+      J.x = cx + sg * RX * 0.76; J.y = fy - 4 * s - wh * 0.62;
+      J.row = J.row2 = R.ice; J.flags = F3.FLOW | F3.RIM; J.heatOff = -0.02; J.heatK = 1.08; J.noiseK = 0.06;
+      J.a = 0.46 * (0.94 + 0.06 * Math.sin(t * 1.4 + j * 2.2)) * qs; J.outline = 1.3; J.core = 0.4; J.add = 0.08; J.t = t; J.seed = j ? 0.78 : 0.14;
+      pushJ();
+    }
+    resetJ();
+    // 冰封外侧 2 粒缓缓飘落的细冰晶星尘
+    const yTop = Math.max(hy + bodyH * 0.25, cy - bodyH * 0.22), ySpan = Math.max(24 * s, fy - 12 * s - yTop);
+    for (let j = 0; j < 2; j++) {
+      const sg = j ? 1 : -1, ph = (t * 0.22 + j * 0.5 + u.seed * 0.013) % 1;
+      J.cell = CELL_OF.frost; J.x = cx + sg * RX * 1.02 + Math.sin(t * 1.1 + j * 3) * 4 * s; J.y = yTop + ph * ySpan;
+      J.sx = J.sy = (5.0 + 1.8 * (1 - ph)) * s * Math.min(1.4, hs); J.rot = t * 0.35 * sg + j;
+      J.row = J.row2 = R.iceLt; J.flags = F3.FLOW | F3.RIM; J.heatOff = 0.1; J.noiseK = 0.06;
+      J.a = Math.sin(Math.PI * ph) * 0.48 * qs; J.outline = 0.8; J.core = 0.35; J.add = 0.06; J.t = t; J.seed = 0.33 + j * 0.4;
+      pushJ();
+    }
+    resetJ();
+  }
   /** 霜铠（玩家）：身前几片悬着的冰片（立着的冰棱张成小扇），层数 1–2 / 3–4 / 5+ → 1 / 2 / 3 片；在格挡六角框外侧、胸口以下，不挡脸。 */
   function armorSprites(u, t, qs, s, cx, cy, face) {
     const n = Math.min(3, (u.armor + 1) >> 1), bx = cx + face * 70 * s, by = cy + 30 * s;
@@ -570,7 +692,7 @@ export function createVfx(o) {
       const off = j - (n - 1) / 2, bob = 2.5 * s * Math.sin(t * 1.6 + j * 2.1);
       J.cell = CELL_OF.icicle; J.sx = J.sy = (22 - 3 * Math.abs(off)) * s; J.rot = -Math.PI / 2 + face * off * 0.42;
       J.x = bx - face * Math.abs(off) * 7 * s + face * off * 15 * s; J.y = by + Math.abs(off) * 6 * s + bob;
-      J.row = J.row2 = R.ice; J.flags = F.CEL3; J.a = 0.9 * qs; J.outline = 1.4; J.core = 0.7; J.add = 0.08; J.t = t; J.seed = (j * 0.29) % 1;
+      J.row = J.row2 = R.plate; J.flags = F.CEL3; J.a = 0.9 * qs; J.outline = 1.4; J.core = 0.7; J.add = 0.08; J.t = t; J.seed = (j * 0.29) % 1;
       pushJ();
     }
   }
@@ -633,13 +755,26 @@ export function createVfx(o) {
         }
         if (u.frost > 0 || u.frozen > 0) {
           const fy = anchorFn(ref, 'foot', AP3) ? AP3.y : cy + 90 * s;
-          if (u.frozen > 0) frozenSprites(u, ref, t, qs, s, cx, cy, hy, fy, 1);
-          if (u.frost > 0) frostSprites(u, t, qs, s, cx, cy, hy, fy);
+          if (look === 'v3') {
+            if (u.frozen > 0) frozenSprites3(u, ref, t, qs, s, cx, cy, hy, fy, 1);
+            if (u.frost > 0) frostSprites3(u, ref, t, qs, s, cx, cy, hy, fy, 1);
+          } else {
+            if (u.frozen > 0) frozenSprites(u, ref, t, qs, s, cx, cy, hy, fy, 1);
+            if (u.frost > 0) frostSprites(u, t, qs, s, cx, cy, hy, fy);
+          }
         }
         if (u.armor > 0) armorSprites(u, t, qs, s, cx, cy, ref === 'p1' || ref === 'p2' ? 1 : -1);
       } else {
         if (u.vuln > 0) vulnSprites(u, ref, t, qs, s, hy);
-        if (u.frozen > 0) frozenSprites(u, ref, t, qs, s, cx, cy, hy, anchorFn(ref, 'foot', AP3) ? AP3.y : cy + 90 * s, 0);
+        if (u.frozen > 0 || (look === 'v3' && u.frost > 0)) {
+          const fy = anchorFn(ref, 'foot', AP3) ? AP3.y : cy + 90 * s;
+          if (look === 'v3') {
+            if (u.frozen > 0) frozenSprites3(u, ref, t, qs, s, cx, cy, hy, fy, 0);
+            if (u.frost > 0) frostSprites3(u, ref, t, qs, s, cx, cy, hy, fy, 0);
+          } else if (u.frozen > 0) {
+            frozenSprites(u, ref, t, qs, s, cx, cy, hy, fy, 0);
+          }
+        }
       }
     }
   }
@@ -747,8 +882,8 @@ export function createVfx(o) {
     /** 精灵实例数组（stride 个 float / 实例）；pack() 之后有效。 */
     get inst() { return SP; }, get stride() { return SP_FL; },
     get counts() { return { live: act.length, emitters: emitters.length, under: pk.nUnder, over: pk.nLow + pk.nHigh, units: units.size, strips: strips.length, stripVerts: pk.nStripU + pk.nStrip, dists: pk.nDist, impact: pk.nImpact, emit: pk.nEmit | 0 }; },
-    /** 观感开关（特效精修小样，2026-11-23）：'v2' 现状（缺省）| 'v3' 精修。只影响之后放出的母题与绘制用的着色程序。 */
-    get look() { return look; }, set look(v) { look = v === 'v3' ? 'v3' : 'v2'; },
+    /** 观感：缺省 'v3'。'v2' 只留给对比小样和旧路径回归。只影响之后放出的母题与绘制用的着色程序。 */
+    get look() { return look; }, set look(v) { look = v === 'v2' ? 'v2' : 'v3'; },
     /** v3 泛光合成量（调参 / 量测：on = false 关掉泛光遍）。 */
     bloom3,
     get screenFx() { return screenOut; },
@@ -815,7 +950,8 @@ export function defaultPalette() {
     foeWarn: [0.91, 0.227, 0.431], foeVoid: [0.545, 0.361, 0.965], foeFrost: [0.616, 0.608, 1], foeFlame: [0.753, 0.247, 0.643], foeEarth: [0.49, 0.435, 0.659],
     foeSun: [1, 0.29, 0.416], foeSpore: [0.878, 0.361, 0.831], foeWind: [0.435, 0.49, 1], foeAbyss: [0.78, 0.306, 0.902],
     // 凛的冰（与 tokens.css --ice-light / --ice-mid / --ice-deep 同值，vfx.test 核对）
-    ice1: [0.859, 0.925, 0.973], ice2: [0.584, 0.702, 0.824], ice3: [0.318, 0.408, 0.549],
+    ice1: [0.859, 0.925, 0.973], ice2: [0.494, 0.714, 0.902], ice3: [0.290, 0.565, 0.784],
+    plate1: [0.894, 0.914, 0.937], plate2: [0.545, 0.592, 0.651], plate3: [0.290, 0.333, 0.392],
   });
 }
 /** 深一档：离灰度拉开 1.35 倍再压到 0.8 亮度。 */
@@ -835,6 +971,7 @@ export const VFX_TOKEN_KEYS = Object.freeze({
   foeWarn: '--fx-foe-warn', foeVoid: '--fx-foe-void', foeFrost: '--fx-foe-frost', foeFlame: '--fx-foe-flame', foeEarth: '--fx-foe-earth',
   foeSun: '--fx-foe-sun', foeSpore: '--fx-foe-spore', foeWind: '--fx-foe-wind', foeAbyss: '--fx-foe-abyss',
   ice1: '--ice-light', ice2: '--ice-mid', ice3: '--ice-deep',
+  plate1: '--plate-light', plate2: '--plate-mid', plate3: '--plate-deep',
 });
 export function paletteFromTokens(tokens, parse) {
   const p = defaultPalette();
@@ -899,7 +1036,7 @@ export function createVfxGL(gl, vfx) {
     return { vao, buf };
   };
   const spV = mkVao(7, SP_FL, 1, SP_MAX), stV = mkVao(5, ST_FL, 0, ST_VMAX), dsV = mkVao(3, DS_FL, 1, DS_MAX);
-  /* —— v3（特效精修小样）：精灵 / 条带的超集程序 + 泛光三件，第一次用到才编译；look === 'v2' 时一行都不走（SPg / STg 原样） —— */
+  /* —— v3：精灵 / 条带的超集程序 + 泛光三件，第一次用到才编译；look === 'v2' 时一行都不走（SPg / STg 原样） —— */
   let G3 = null, emitMode = 0;
   function use3() {
     if (vfx.look !== 'v3') return null;
@@ -1130,8 +1267,9 @@ export function createVfxGL(gl, vfx) {
  *   旧版的整身紫色噪点裂纹去掉（盖模型）。和灼烧区分：冷紫 vs 橙红、从上往下 vs 从下往上、碎晶在地上 vs 余烬往上飘。 */
 const GLSL_HEAD = `
 uniform vec4 uStat;
+uniform vec2 uIceStat;
 uniform float uStatT, uStatPx, uStatN;
-uniform vec3 uFire1, uFire2, uFire3, uFire4, uVulnCol;
+uniform vec3 uFire1, uFire2, uFire3, uFire4, uVulnCol, uIce1, uIce2, uIce3;
 uniform vec4 uStatGeo;
 // 只认实心剪影（战斗视觉岗 2026-11-21）：半透明的门扇 / 帷幕 / 光晕（α < 0.4）不当身体
 float fSolid(float a){ return smoothstep(0.4, 0.8, a); }

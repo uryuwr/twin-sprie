@@ -9,7 +9,9 @@
  *   不放 SVG；位置 / 尺寸经 o.w 写入器（值不变不写）。时长：忽略 opts.dur，速度统一走 renderer.setSpeed(vm.speed)。
  * 映射：place → actor.place；setPose idle/ready → setState('idle')、down → 'down'、dead → 'dead'；act lunge → playAction('attack', {dx,dy})
  *   （命中帧兑现；远程原地开火，aim = op.aim（stage 给目标胸口）或估算）；return → 等攻击演完、开始回位（playAction('move')）时兑现
- *   ——回位本身不占节拍，下一个动作会打断它从当前位置接着走；cast / windup / revive 同名（cast 带 fx:'shot' 时远程演员原地开火）；
+ *   ——回位本身不占节拍，下一个动作会打断它并停在当前位置。若回位已经点过名、打断它的又不是新的前冲
+ *   （cast / hit / windup / transform / revive），这次动作演完再从当前位置把没走完的回位补上；新的 lunge 取消旧回位。die / soul 不拉回。
+ *   cast / windup / revive 同名（cast 带 fx:'shot' 时远程演员原地开火）；
  *   hit 透传 heavy / blocked；die → death；soul → down；anchors() → { foot, chest, head }；anchorInto(k, out) 零分配。
  * 首领姿态（2026-11-21）：lunge 带 op.move 且 rig 有 attack_<招式> 时播它（苍翼俯冲）；act('transform') 有就播、没有退回 cast；
  *   setMode(name) → actor.react('mode')（苍翼高空），值没变不写。setLevel(v, snap?) → actor.react('level')（千灯灯数 / 衡的秤倾，第二幕 2026-11-21），值没变不写。
@@ -127,6 +129,24 @@ export function createSkeletalActorFactory(renderer, opts = {}) {
       actor.react('level', { v, snap: !!snap });
     }
 
+    /** 回位已点名、人还在前面：等眼前的动作演完再走回去。不占节拍。
+     *  新的前冲（lgen 变了）、已经到家、倒地 / 死亡，都不再拉。眼前若已经在演别的动作，等那次演完再试。 */
+    function resumeHome() {
+      const g = lgen;
+      actor.whenIdle().then(() => {
+        if (g !== lgen || !actor.lunged) return;
+        if (actor.state === 'dead' || actor.state === 'down') return;
+        if (actor.action) { resumeHome(); return; }
+        actor.playAction('move', { rate });
+      });
+    }
+
+    /** 只有「已经要求回位、身体却还没回去」才补约。出手过程中（标志仍为 true）停在前面，等 cardMove。 */
+    function armResume() {
+      if (lunged || !actor.lunged) return;
+      resumeHome();
+    }
+
     function act(name, op) {
       op = op || {};
       switch (name) {
@@ -143,18 +163,43 @@ export function createSkeletalActorFactory(renderer, opts = {}) {
           lunged = false;
           const g = lgen;
           // 只等攻击收势演完；回位（move）不占节拍。期间又出了一次手（lgen 变了）就不再回位，由那次出手自己的 return 负责
-          return actor.whenIdle().then(() => { if (g === lgen && actor.lunged) actor.playAction('move', { rate }); });
+          return actor.whenIdle().then(() => {
+            if (g !== lgen || !actor.lunged) return;
+            if (actor.state === 'dead' || actor.state === 'down') return;
+            if (actor.action) { resumeHome(); return; }
+            actor.playAction('move', { rate });
+          });
         }
-        case 'cast':
-          if (ranged && op.fx === 'shot') return actor.playAction('attack', { aim: aimFor(op), rate }).then(noop);
-          return actor.playAction('cast', { rate }).then(noop);
-        case 'windup': return actor.playAction('windup', { rate }).then(noop);
+        case 'cast': {
+          const p = ranged && op.fx === 'shot'
+            ? actor.playAction('attack', { aim: aimFor(op), rate })
+            : actor.playAction('cast', { rate });
+          armResume();
+          return p.then(noop);
+        }
+        case 'windup': {
+          const p = actor.playAction('windup', { rate });
+          armResume();
+          return p.then(noop);
+        }
         // 变身（首领阶段二换造型后补播一次）：rig 有 transform 就播（孢冠伞盖展开），没有退回 cast
-        case 'transform': return actor.playAction(actor.hasAction && actor.hasAction('transform') ? 'transform' : 'cast', { rate }).then(noop);
-        case 'hit': return actor.playAction('hit', { heavy: !!op.heavy, blocked: !!op.blocked }).then(noop);
+        case 'transform': {
+          const p = actor.playAction(actor.hasAction && actor.hasAction('transform') ? 'transform' : 'cast', { rate });
+          armResume();
+          return p.then(noop);
+        }
+        case 'hit': {
+          const p = actor.playAction('hit', { heavy: !!op.heavy, blocked: !!op.blocked });
+          armResume();
+          return p.then(noop);
+        }
         case 'die': return actor.playAction('death').then(noop);
         case 'soul': return actor.playAction('down').then(noop);
-        case 'revive': return actor.playAction('revive').then(noop);
+        case 'revive': {
+          const p = actor.playAction('revive').then(noop);
+          armResume();
+          return p;
+        }
         default: return Promise.resolve();
       }
     }

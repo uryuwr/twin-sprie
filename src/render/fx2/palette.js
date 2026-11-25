@@ -3,8 +3,8 @@
 export const R = Object.freeze({ star: 0, gold: 1, fire: 2, rose: 3, block: 4, thread: 5, smoke: 6, smokeWarm: 7, p1: 8, p2: 9, vuln: 10, moon: 11, ink: 12, ember: 13, slash: 14, weak: 15,
   // 敌人 / 首领出招的色系（特效 v2 · 敌人母题，2026-11-21）：都和 1P 青、2P 琥珀拉开色相 ≥ 40°（vfx.test 核对），颜色只来自令牌 --fx-foe-*
   foeWarn: 16, foeVoid: 17, foeFrost: 18, foeFlame: 19, foeEarth: 20, foeSun: 21, foeSpore: 22, foeWind: 23, foeAbyss: 24,
-  // 凛的冰（特效美术 2026-11-23）：ice = 冰棱 / 剑弧主体（暗部 → 冰蓝 → 剑身亮），iceLt = 霜晶 / 副弧 / 寒雾拖尾（冰蓝 → 剑身亮 → 近白）；颜色只来自令牌 --ice-light / --ice-mid / --ice-deep
-  ice: 25, iceLt: 26 });
+  // 凛的冰（特效美术 2026-11-23）：ice / iceLt 走 --ice-*（冰蓝）。plate（27）是霜甲，走 --plate-*，不跟冰蓝。
+  ice: 25, iceLt: 26, plate: 27 });
 /** 敌人色系键（vfx 色板键）→ 渐变条行。 */
 export const FOE_ROWS = Object.freeze({ foeWarn: R.foeWarn, foeVoid: R.foeVoid, foeFrost: R.foeFrost, foeFlame: R.foeFlame, foeEarth: R.foeEarth, foeSun: R.foeSun, foeSpore: R.foeSpore, foeWind: R.foeWind, foeAbyss: R.foeAbyss });
 
@@ -38,10 +38,14 @@ export function rowsFromPalette(P) {
   rows[R.ember] = [[0, line(f4, ink, 0.3)], [0.4, f3], [0.75, f2], [1, f1]];
   rows[R.slash] = [[0, line(P.slashD || P.slash, ink, 0.35)], [0.3, P.slashD || P.slash], [0.6, P.slash], [0.85, mix(P.slash, P.hit, 0.6)], [1, P.hit]];
   rows[R.weak] = [[0, line(P.weak, ink, 0.4)], [0.4, mix(P.weak, ink, 0.25)], [0.7, P.weak], [1, mix(P.weak, W, 0.6)]];
-  // 凛的冰：描边是冰晶暗部往靛拉（有色相的深色）；三阶 暗部 / 冰蓝 / 剑身亮，芯只在热处发白
-  const i1 = P.ice1 || [0.859, 0.925, 0.973], i2 = P.ice2 || [0.584, 0.702, 0.824], i3 = P.ice3 || [0.318, 0.408, 0.549];
-  rows[R.ice] = [[0, line(i3, ink, 0.35)], [0.2, mix(i3, ink, 0.22)], [0.42, i3], [0.64, i2], [0.84, i1], [1, mix(i1, W, 0.6)]];
-  rows[R.iceLt] = [[0, line(i3, ink, 0.3)], [0.26, mix(i3, i2, 0.45)], [0.52, i2], [0.78, i1], [1, mix(i1, W, 0.75)]];
+  // 雪花：薄处和受光面近白，厚处 / 暗边才是冰川蓝。不掺墨。0 描边、0.22 暗面、0.30 起进入雪面。霜甲 plate 仍是钢灰。
+  const i2 = P.ice2 || [0.494, 0.714, 0.902], i3 = P.ice3 || [0.290, 0.565, 0.784];
+  const pale = [0.831, 0.922, 0.973]; // #d4ebf8 臂身
+  const face = [0.957, 0.976, 0.992]; // #f4f9fd 受光雪面
+  rows[R.ice] = [[0, i3], [0.22, i2], [0.30, pale], [0.48, face], [0.78, face], [1, W]];
+  rows[R.iceLt] = [[0, mix(i3, i2, 0.45)], [0.22, mix(i2, pale, 0.55)], [0.46, face], [1, W]];
+  const a1 = P.plate1 || [0.894, 0.914, 0.937], a2 = P.plate2 || [0.545, 0.592, 0.651], a3 = P.plate3 || [0.290, 0.333, 0.392];
+  rows[R.plate] = [[0, line(a3, ink, 0.35)], [0.22, mix(a3, ink, 0.15)], [0.46, a3], [0.70, a2], [0.88, mix(a2, a1, 0.45)], [1, a1]];
   // 敌人色系：描边 = 深一档往靛拉；三阶取 .337 / .57 / .80 落在 深 / 主 / 亮；芯近白（只在热处出现）
   for (const k in FOE_ROWS) {
     const c = P[k] || P.slash, d = deep(c);

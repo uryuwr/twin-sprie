@@ -154,6 +154,9 @@ const resetMeta = (m) => localStorage.setItem('ts_run_meta_v1', JSON.stringify(m
   const r13 = AS.ascBattleRules(13, 'normal', 2, 9), rb = AS.ascBattleRules(13, 'boss', 2, 9);
   check(`进阶 13 · 普通战：生命 ×${AS.ASC_VAL.hpNormal}、伏星位 1、唤醒 3、横扫 + 凝视（EB 15）`, Math.abs(r13.hpMult - core.RULES.hpMult * AS.ASC_VAL.hpNormal) < 1e-4 && r13.trapSlots === 1 && r13.reviveCost === 3 && r13.asc.sweep.pct === 60 && r13.asc.reveal.max === 15, r13);
   check(`进阶 13 · 首领战：首领生命 ×${AS.ASC_VAL.hpBoss}、合体技解锁 +1、不改写首领招式`, Math.abs(rb.hpMult - core.RULES.hpMult * AS.ASC_VAL.hpBoss) < 1e-4 && rb.comboAt[2] === core.RULES.comboAt[2] + 1 && !rb.asc, rb);
+  const a4 = AS.ascBattleRules(9, 'boss', 4, 9), a2 = AS.ascBattleRules(9, 'boss', 2, 9);
+  check('进阶 9 终幕首领：生命换成 ×1.35，并给断经 +4', !!a4 && Math.abs(a4.hpMult - Math.round(core.RULES.hpMult * AS.ASC_VAL.hpBossAct4 * 10000) / 10000) < 1e-9 && a4.asc && a4.asc.act4Snap === 4, a4);
+  check('进阶 9 第二幕首领仍是 +5%，不写断经', !!a2 && Math.abs(a2.hpMult - core.RULES.hpMult * AS.ASC_VAL.hpBoss) < 1e-4 && !a2.asc, a2);
   check('凝视改写：前 3 场不开（R1′）', !(AS.ascBattleRules(11, 'normal', 1, 3).asc || {}).reveal && AS.ascBattleRules(11, 'normal', 1, 4).asc.reveal);
   check('精英战：横扫开、凝视不开', AS.ascBattleRules(13, 'elite', 1, 9).asc.sweep && !AS.ascBattleRules(13, 'elite', 1, 9).asc.reveal);
   // 进 flow

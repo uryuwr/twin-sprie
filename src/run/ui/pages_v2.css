@@ -363,7 +363,6 @@
 .pv-itc-a { margin: 0; font: var(--fw-em) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--gold-deep); }
 .pv-itc.is-sm { width: 132px; min-height: 0; padding: var(--sp-2); gap: 2px; }
 .pv-itc.is-sm .pv-itc-ic { width: 48px; height: 48px; }
-.pv-itc.is-sm .pv-itc-t, .pv-itc.is-sm .pv-itc-a, .pv-itc.is-sm .pv-itc-r { display: none; }
 .pv-itc.is-sm .pv-itc-n { font-size: var(--fs-s-ui); }
 /* 星露小浮层（局内点瓶位 / 满了替换）：瓷面小面板，居中 */
 .rn-ovp.pv-itp { left: 480px; right: auto; top: 220px; bottom: auto; width: 640px; padding: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
@@ -378,6 +377,11 @@
 .pv-itp-pick { display: flex; gap: var(--sp-4); justify-content: center; }
 .pv-itp-pick > button { position: relative; padding: var(--sp-3); border: 0; border-radius: var(--radius-m); background: var(--surf-2); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text); }
 .pv-itp-pick > button:hover { box-shadow: var(--focus-ring); }
+.rn-ovp.pv-itp.is-swap { left: 360px; width: 880px; top: 120px; }
+.pv-itp-swap { display: flex; gap: var(--sp-4); align-items: flex-start; justify-content: center; }
+.pv-itp-new { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+.pv-itp-lab { font: var(--fw-em) var(--fs-s-ui)/1.2 var(--font-ui); color: var(--gold-deep); }
+.pv-itp.is-swap .pv-itp-pick > button { background: transparent; }
 /* 商店柜台的星露格：两人各一行、每行两瓶（瓶子 + 价签） */
 .pv-shop-its { display: grid; grid-template-columns: auto auto auto; gap: var(--sp-2) var(--sp-3); align-items: center; align-self: center; }
 .pv-shop-its .rn-dot { margin-right: 2px; }

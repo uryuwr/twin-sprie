@@ -11,7 +11,7 @@
  *   ⑦ 出错隔离：一个演员的动作模块抛错 → 它隐藏、记 __errors、Promise 'cut'，别的演员照常
  *   ⑧ GPU：帧里不建 / 不删 GPU 资源；上下文丢失时照样推进时间、恢复后重传纹理补画；release / dispose 释放
  *   ⑨ 每帧零分配（预热后 heapUsed 增量 / 帧）
- *   ⑩ 适配器（domstub）：DOM 结构与写入、setPose 映射、lunge / return、远程、anchors、fallback、destroy
+ *   ⑩ 适配器（domstub）：DOM 结构与写入、setPose 映射、lunge / return、回位被施放 / 受击打断后仍走回、连击不提前回位、远程、anchors、fallback、destroy
  *   ⑬ 星魂姿势：beast 的 idle.p.down.pose + 动作 out.soul（down 渐入 / revive 渐出 / 先切状态也接得上）
  *   ⑭ 前冲起步不瞬移：先后撤再前冲的动作，第 0 帧脚底 = 站位、后撤段不往前、命中帧到 dx
  *   ⑪ 首领生图演员扩展：mesh.weights 显式权重、beast.action 工厂、react('mode') 姿态渐变 / 省电到位 / 高空 air 与 lift、适配器 setMode 与按招式选动作
@@ -526,6 +526,56 @@ for (const refreshHz of [32, 60, 120]) {
   env.run(1200); await flush();
   p1.anchorInto('foot', out);
   ok(rt === 'done' && near(out.x, 430, 1.5), '⑩ return：回到原位', { rt, ...out });
+  // 还没点回位时，原地施放不能把人拉回去（人就该停在前面等 cardMove）
+  p1.act('lunge', { dx: 400, dy: 6 });
+  env.run(1200); await flush();
+  p1.anchorInto('foot', out);
+  const heldX = out.x;
+  ok(p1.lunged && p1.actor.lunged && heldX > 500, '⑩ 收势后停在前面', { flag: p1.lunged, x: heldX });
+  p1.act('cast');
+  env.run(800); await flush();
+  p1.anchorInto('foot', out);
+  ok(p1.lunged && p1.actor.lunged && out.x > 500, '⑩ 未回位时施放演完仍停在前面', { flag: p1.lunged, x: out.x, act: p1.actor.action });
+  // 回位起步后立刻被施放 / 受击打断（进度仍是 0）：打断的动作演完要再走回去
+  let cutRt = 'pending';
+  p1.act('return', {}).then(() => { cutRt = 'done'; });
+  await flush();
+  ok(cutRt === 'done' && p1.actor.action === 'move' && !p1.lunged, '⑩ 回位节拍在起步时兑现，不等走完', { cutRt, act: p1.actor.action, flag: p1.lunged });
+  p1.act('cast');
+  ok(p1.actor.action === 'cast' && p1.actor.lunged, '⑩ 施放打断回位，人还在前面', { act: p1.actor.action, l: p1.actor.lunged });
+  env.run(800); await flush();
+  ok(p1.actor.action === 'move', '⑩ 施放演完后补走回位', p1.actor.action);
+  env.run(800); await flush();
+  p1.anchorInto('foot', out);
+  ok(!p1.actor.lunged && near(out.x, 430, 1.5), '⑩ 施放打断回位后仍回到原位', { ...out, act: p1.actor.action });
+  p1.act('lunge', { dx: 400, dy: 6 });
+  env.run(1200); await flush();
+  p1.act('return', {});
+  await flush();
+  p1.act('hit', { heavy: true });
+  ok(p1.actor.action === 'hit' && p1.actor.lunged, '⑩ 受击打断回位，人还在前面', { act: p1.actor.action });
+  env.run(800); await flush();
+  ok(p1.actor.action === 'move', '⑩ 受击演完后补走回位', p1.actor.action);
+  env.run(800); await flush();
+  p1.anchorInto('foot', out);
+  ok(!p1.actor.lunged && near(out.x, 430, 1.5), '⑩ 受击打断回位后仍回到原位', { ...out, act: p1.actor.action });
+  // 连击：新的前冲取消上一段没走完的回位，收势后停在前面，等这次自己的 return
+  p1.act('lunge', { dx: 400, dy: 6 });
+  env.run(1200); await flush();
+  const chain = p1.act('return', {});
+  await flush();
+  ok(p1.actor.action === 'move', '⑩ 连击前先起步回位');
+  p1.act('lunge', { dx: 400, dy: 6 });
+  ok(p1.actor.action === 'attack' && p1.lunged, '⑩ 新前冲打断回位并自己占住 lunged');
+  await chain;
+  env.run(1200); await flush();
+  p1.anchorInto('foot', out);
+  ok(p1.actor.action !== 'move' && p1.actor.lunged && out.x > 500, '⑩ 新前冲演完停在前面，不吃上一段回位', { act: p1.actor.action, x: out.x });
+  p1.act('return', {});
+  env.run(800); await flush();
+  env.run(800); await flush();
+  p1.anchorInto('foot', out);
+  ok(!p1.actor.lunged && near(out.x, 430, 1.5), '⑩ 连击的这次 return 走回原位', { ...out, act: p1.actor.action });
   // 远程
   let gr = 'pending';
   p2.act('lunge', { dx: 700, dy: 110 }).then(() => { gr = 'done'; });

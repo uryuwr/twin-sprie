@@ -21,4 +21,6 @@ export async function acquireSlot() {
   process.on("exit", () => { try { fs.rmSync(slotFile, { force: true }); } catch {} });
 }
 
-export const chromeExe = path.join(process.env.LOCALAPPDATA, "ms-playwright", "chromium-1243", "chrome-win64", "chrome.exe");
+const pinnedChrome = path.join(process.env.LOCALAPPDATA || "", "ms-playwright", "chromium-1243", "chrome-win64", "chrome.exe");
+const systemChrome = path.join(process.env.LOCALAPPDATA || "", "Google", "Chrome", "Application", "chrome.exe");
+export const chromeExe = fs.existsSync(pinnedChrome) ? pinnedChrome : systemChrome;

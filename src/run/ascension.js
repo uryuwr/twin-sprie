@@ -15,7 +15,7 @@ import { ACTS } from './acts.js';
 export const MAX_ASC = 13;
 
 /** 各级的数值（标定见设计文档 §3.3；改这里，文案 ASC_LEVELS 的数字要一起改——单测核对）。 */
-export const ASC_VAL = Object.freeze({ hpNormal: 1.05, restPct: 0.25, cotrainPct: 0.08, hpElite: 1.1, wormPct: 0.8, sweepPct: 60, reviveHpPct: 0.15, hpBoss: 1.05 });   // v1.1：单条诊断（--asc-only）后从 1.08 / 22% / 7% / 10% / 1.08 下调，见设计文档 §3.3
+export const ASC_VAL = Object.freeze({ hpNormal: 1.05, restPct: 0.25, cotrainPct: 0.08, hpElite: 1.1, wormPct: 0.8, sweepPct: 60, reviveHpPct: 0.15, hpBoss: 1.05, hpBossAct4: 1.35 });   // v1.1：单条诊断（--asc-only）后从 1.08 / 22% / 7% / 10% / 1.08 下调，见设计文档 §3.3。终幕首领用 hpBossAct4 换掉这 5%，不叠乘。
 const P = (x) => Math.round(x * 100);
 /** 星蚀档的异变节点出现率（亚种分布岗的 ACTS[1].anomaly.pStrong；文案按数据现算） */
 const ANOM_P = (() => { const a = ACTS && ACTS[1] && ACTS[1].anomaly; return a ? P(a.pStrong == null ? a.p : a.pStrong) : 100; })();
@@ -29,7 +29,7 @@ export const ASC_LEVELS = Object.freeze([
   { n: 6, key: 'focus', name: '点名更密', text: '第二幕起每幕的简单遭遇少 1 场：多敌同回合点名的困难遭遇提前到来' },
   { n: 7, key: 'camp', name: '营火更冷', text: `营地休憩回复 30% → ${P(ASC_VAL.restPct)}%，共修回复 10% → ${P(ASC_VAL.cotrainPct)}%` },
   { n: 8, key: 'revive', name: '救援更难', text: `星魂唤醒 ${RULES.reviveCost} → ${RULES.reviveCost + 1} 能量；战后复活只回 ${P(ASC_VAL.reviveHpPct)}% 最大生命` },
-  { n: 9, key: 'hpBoss', name: '首领更硬', text: `首领生命 +${P(ASC_VAL.hpBoss - 1)}%` },
+  { n: 9, key: 'hpBoss', name: '首领更硬', text: `首领生命 +${P(ASC_VAL.hpBoss - 1)}%。终幕首领改为 ×${ASC_VAL.hpBossAct4}，不再另加这 ${P(ASC_VAL.hpBoss - 1)}%` },
   { n: 10, key: 'traps', name: '伏星位减少', text: `每人的伏星位 ${RULES.trapSlots} → 1` },
   { n: 11, key: 'reveal', name: '凝视更多 · 星位更深', text: '普通战第 4 场起每两个敌方回合，一个不超过格挡基准的单体攻击改为"凝视：？"；首领战合体技解锁所需的连星 +1' },
   { n: 12, key: 'strong', name: '星蚀', text: `第 4 场起每场普通战有 1 只星蚀强化亚种（生命 +${P(STRONG.hp - 1)}%，头顶星蚀环）；地图上${ANOM_P >= 100 ? '必定' : ANOM_P + '% '}出现「星蚀之夜」` },
@@ -101,7 +101,8 @@ export function ascBattleRules(asc, tier, act, battleNo, only) {
   const a = Math.max(0, Math.min(MAX_ASC, asc | 0));
   if (!a) return null;
   const m = ascMods(a, only), out = {};
-  const hm = m.hp[tier] || 1;
+  const act4Boss = a >= 9 && (act | 0) >= 4 && tier === 'boss';
+  const hm = act4Boss ? ASC_VAL.hpBossAct4 : (m.hp[tier] || 1);
   if (hm !== 1) out.hpMult = Math.round(RULES.hpMult * hm * 10000) / 10000;
   if (m.trapSlots !== RULES.trapSlots) out.trapSlots = m.trapSlots;
   if (m.reviveCost !== RULES.reviveCost) out.reviveCost = m.reviveCost;
@@ -109,7 +110,8 @@ export function ascBattleRules(asc, tier, act, battleNo, only) {
   const asc2 = {};
   if (m.sweep && (tier === 'normal' || tier === 'elite')) asc2.sweep = { pct: m.sweep.pct };
   if (m.reveal && tier === 'normal' && (battleNo || 1) >= m.reveal.from) asc2.reveal = { every: m.reveal.every, max: EB_BY_ACT[act] || EB_BY_ACT[1] };
-  if (asc2.sweep || asc2.reveal) out.asc = asc2;
+  if (act4Boss) asc2.act4Snap = 4;
+  if (asc2.sweep || asc2.reveal || asc2.act4Snap) out.asc = asc2;
   return Object.keys(out).length ? out : null;
 }
 

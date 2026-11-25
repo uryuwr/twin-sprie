@@ -703,6 +703,7 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     ok(v.hasStatus(), '⑧ 冻伤需要图集就绪补画');
     const read = () => { const pk = v.pack(), out = []; for (let i = 0; i < pk.under + pk.over; i++) { const o = i * v.stride; out.push({ x: v.inst[o], y: v.inst[o + 1], sy: v.inst[o + 3], cell: v.inst[o + 5], row: v.inst[o + 6] % RAMP_ROWS, a: v.inst[o + 11], under: i < pk.under }); } return out; };
     const iceOnly = (list) => list.every((e) => (e.cell === CO.frost || e.cell === CO.icicle || e.cell === CO.crack) && (e.row === RR.ice || e.row === RR.iceLt));
+    const plateOnly = (list) => list.every((e) => e.cell === CO.icicle && e.row === RR.plate);
     const headY = POS.e1.head[1], footY = POS.e1.foot[1];
     const counts = [1, 2, 3, 4, 6, 8, 12].map((n) => { v.setUnit('e1', { frost: n }); v.step(1 / 30); return read(); });
     ok(counts.every(iceOnly), '⑧ 冻伤只用霜晶 / 冰行（不出余烬、不用紫环碎晶）');
@@ -714,7 +715,7 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     ok(fz.every((e) => e.y - e.sy * 0.74 > headY + 60) && fz.filter((e) => !e.under).every((e) => e.a <= 0.5), '⑧ 冻结冰壳最高到腰、身前半透明（不遮挡模型）', fz.map((e) => [Math.round(e.y - e.sy * 0.74), +e.a.toFixed(2)]));
     v.setUnit('e1', null);
     const arm = [1, 2, 3, 4, 5, 9].map((n) => { v.setUnit('p1', { armor: n }); v.step(1 / 30); return read(); });
-    ok(arm.every(iceOnly) && arm.map((l) => l.length).join() === '1,1,2,2,3,3', '⑧ 霜铠层数 → 身前冰片 1 / 1 / 2 / 2 / 3 / 3', arm.map((l) => l.length));
+    ok(arm.every(plateOnly) && arm.map((l) => l.length).join() === '1,1,2,2,3,3', '⑧ 霜铠层数 → 身前冰片 1 / 1 / 2 / 2 / 3 / 3，色行走霜甲', arm.map((l) => l.length));
     ok(arm.every((l) => l.every((e) => e.x > POS.p1.chest[0] + 30 && e.y > POS.p1.head[1] + 60)), '⑧ 霜铠冰片在身前、胸口以下');
     v.setUnit('p1', { armor: 0 }); v.step(1 / 30);
     ok(read().length === 0 && !v.hasStatus(), '⑧ 冰系状态清零后不画、不补画');

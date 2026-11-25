@@ -11,10 +11,10 @@ import { PIDS } from "../src/battle/contracts.js";
 import {
   createBattle, apply, applyEvent, clone, serialize, load, checksum, selectors,
   STARTER_DECK, ENCOUNTERS, PROTO_ENCOUNTERS, CARDS, ENEMIES, RULES, RARITY, KEYWORDS, VERSION,
-  CARDS_UP, CHARACTERS, RELICS, RELIC_ICONS, battleConfig, starterConfig, rollCardReward, missingCore, canTransfer, isNewWordCard, relicPoolIds, cardPool, openTiers,
-  CORE_PIECES, CST_BONUS, cstBonusOf, buildTierOf,
+  CARDS_UP, CHARACTERS, RELICS, RELIC_ICONS, battleConfig, starterConfig, rollCardReward, missingCore, blockedOffers, canTransfer, isNewWordCard, relicPoolIds, cardPool, openTiers,
+  CORE_PIECES, CST_BONUS, cstBonusOf, buildTierOf, hpCoefOf,
 } from "../src/core/index.js";
-import { markCapOf, checkOf, breakAtOf } from "../src/core/engine.js";
+import { markCapOf, checkOf, breakAtOf, actHpOf } from "../src/core/engine.js";
 import { CHECKS } from "../src/core/index.js";
 import { comboKindOf } from "../src/core/constellation.js";
 import { intentView, incomingRule, defOf, redirectPlan, mkCtx } from "../src/core/engine.js";
@@ -677,7 +677,8 @@ section("胜利判定 / 手牌上限 / 校验顺序 / 选择器");
     ok(near.length === 0, '关键词没有和"回响"只差一个字的', near);
   }
   ok(TRAP.dx.length === RULES.trapSlots, "伏星位数：layout TRAP.dx 的长度 = RULES.trapSlots（stage 按前者建立牌位，core 按后者分配）", { dx: TRAP.dx.length, slots: RULES.trapSlots });
-  ok(J(selectors.pile(V, "p1", "draw")) === J(V.players.p1.draw.map((c) => c.id).sort()), "牌堆查看：抽牌堆按 id 排序");
+  ok(J(selectors.pile(V, "p1", "draw").map((c) => c.id)) === J(V.players.p1.draw.map((c) => c.id).sort()), "牌堆查看：抽牌堆按 id 排序");
+  ok(J(selectors.pile({ players: { p1: { discard: [{ id: "strike", uid: "c3", up: 1 }, { id: "defend", uid: "c4" }] } } }, "p1", "discard")) === J([{ id: "strike", up: true, uid: "c3" }, { id: "defend", up: false, uid: "c4" }]), "牌堆查看：弃牌堆保留每张的强化");
   ok(J(PROTO_ENCOUNTERS) === J(["E1", "E2", "E3", "H1", "H2", "H3", "H4"]), "原型开放 E1–H4");
 }
 
@@ -687,9 +688,9 @@ section("胜利判定 / 手牌上限 / 校验顺序 / 选择器");
 section("红线上限：单回合单人受伤 ≤ 上限（与模拟基线一致）");
 {
   const EXPECT = { E1: 10, E2: 10, E3: 12, H1: 14, H2: 14, H3: 14, H4: 13, L1: 22, L2: 18, L3: 18, B1: 26, "B1·阶段二": 19, B1b: 26, "B1b·阶段二": 19, B1c: 26, "B1c·阶段二": 20, B2: 20, "B2·阶段二": 22,   // B2 = 第二幕衡（星座与合体技岗 2026-11-21：阶段二按 phase2List 从合衡开局）
-    B2b: 28, "B2b·阶段二": 24, B2c: 30, "B2c·阶段二": 26,
-    B3: 30, "B3·阶段二": 26, B3b: 30, "B3b·阶段二": 32, B3c: 28, "B3c·阶段二": 26,   // 第三幕首领轮换（第三幕首领岗 2026-11-21；上限 28、蓄力 36：B3 30 = ✦ 渊寒、B3b 30 / 32 = ✦ 吞噬（阶段二 +2 力量）、B3c 28 = ✦ 极夜）   // 第二幕首领轮换：环暮 / 千灯（第二幕首领岗 2026-11-21 校准后；B2b 28 = ✦ 日落之咬、B2c 30 = ✦ 万灯齐明 14 + 2 × 8 盏，蓄力上限 35；衡校准后 20 / 22）
-    EA1: 9, EA2: 13, EA3: 16, HA1: 17, HA2: 17, HA3: 15, HA4: 15, HA5: 15, LA1: 24, LA2: 16, LA3: 19,
+    B2b: 26, "B2b·阶段二": 23, B2c: 26, "B2c·阶段二": 26,
+    B3: 30, "B3·阶段二": 26, B3b: 30, "B3b·阶段二": 32, B3c: 28, "B3c·阶段二": 26,   // 第三幕首领轮换（上限 28、蓄力 36）   // 第二幕：B2b 26 = ✦ 日落之咬，B2c 26 = ✦ 万灯齐明 10 + 2 × 8；阶段二峰值是检定招（衔尾 23、炽芯 26），非检定贴上限 20
+    EA1: 9, EA2: 10, EA3: 14, HA1: 14, HA2: 14, HA3: 14, HA4: 14, HA5: 14, LA1: 22, LA2: 16, LA3: 19,
     EB1: 10, EB2: 15, EB3: 11, HB1: 16, HB2: 14, HB3: 14, HB4: 15, HB5: 15, LB1: 26, LB2: 16, LB3: 15,
     V1: 14, V2: 14, V3: 14, V4: 12, V5: 12,
     // 终幕（终幕首领规则程序岗 2026-11-21；上限首领 28、蓄力 36）：G4a 28 = ✦ 断经（伊瑟 / 苍翼回响），孢冠回响 31 = ✦ 断经 20 + 4 × 2 孢囊 + 孢囊敌方回合开始 3；
@@ -1082,6 +1083,21 @@ section("闭环 v1.2：奖励 / 偏置 / 流通（给流程岗的纯函数）");
   ok(r0.rarePity === 5, "软保底：没出稀有 +1", r0.rarePity);
   ok(missingCore(CHARACTERS.gunner.deck, "gunner").length === 0, "没起步（只有起始牌）：不偏置");
   ok(missingCore([...deck, "ignite"], "gunner").includes("blastShell"), "起步后缺件：引燃弹 → 爆燃弹等 G3 核心件");
+  {
+    const two = [...deck, "ignite", "blastShell"];
+    const blk = blockedOffers(two, "gunner", 1);
+    ok(blk.has("flowBarrage") && !blk.has("chainFuse") && !blk.has("fuseShell"), "第一幕两件核心后：非质变核心离开奖励，质变件仍在", [...blk]);
+    ok(missingCore(two, "gunner", 1).length === 0, "第一幕到小成就停偏置");
+    ok(!blockedOffers(["ignite"], "gunner", 2).has("chainFuse"), "第二幕还没有质变件：第一张质变件不封");
+    const keyed = ["ignite", "chainFuse"];
+    ok(blockedOffers(keyed, "gunner", 2).has("fuseShell") && !blockedOffers(keyed, "gunner", 2).has("blastShell"), "第二幕已有质变件、未中成：再出的质变件封掉，核心件仍在");
+    const mid = ["ignite", "blastShell", "flowBarrage", "heartBlast", "chainFuse"];
+    ok(buildTierOf(mid, "gunner", "G3") >= 2 && blockedOffers(mid, "gunner", 2).has("starSpark") && missingCore(mid, "gunner", 2).length === 0, "第二幕中成：这一路核心全封、偏置停");
+    ok(missingCore(["ignite"], "gunner", 4).length === 0 && blockedOffers(["ignite", "blastShell"], "gunner", 3).size === 0, "第三幕不硬封，第四幕不偏置");
+    ok(!cardPool("rin", { tiers: ["T3"], act: 2 }).includes("threeRings") && !cardPool("rin", { tiers: ["T3"] }).includes("threeRings") && cardPool("rin", { tiers: ["T3"], act: 3 }).includes("threeRings"), "上限层三环尽解只在第三幕进池");
+    ok(!cardPool("gunner", { tiers: ["T3"], act: 2 }).includes("eternalFlame") && cardPool("gunner", { tiers: ["T3"], act: 3 }).includes("eternalFlame"), "上限层永燃星核只在第三幕进池");
+    ok(hpCoefOf(RULES, 1, "boss", "ise") === RULES.actTierHp[1].boss && hpCoefOf(RULES, 2, "boss", "qiandeng") === RULES.enemyHpCoef.qiandeng && hpCoefOf(RULES, 2, "boss", "hengSun") === RULES.enemyHpCoef.hengSun && hpCoefOf(RULES, 4, "boss", "loomGuard") === RULES.enemyHpCoef.loomGuard && hpCoefOf(RULES, 3, "elite", "songWhale") === RULES.actTierHp[3].elite, "生命系数：幕档表，具名身体盖过战斗档");
+  }
   ok(!canTransfer("twinShot", "gift").ok && !canTransfer("stepUp", "buy").ok && !canTransfer("strike", "trade").ok, "标志牌禁赠予 / 代买，起始牌禁交换");
   ok(canTransfer("ignite", "gift").ok && canTransfer("riftPierce", "trade").ok, "其它职业牌可流通");
 }
@@ -1772,7 +1788,7 @@ section("星位盘：点亮规则 / 连星 / 每回合上限 / 熄灭 / 合体�
     const { state: Sx } = createBattle({ seed: 0, enc: "B2", decks: STARTER_DECK, rng: { s: 1 }, hp: { p1: 1e9, p2: 1e9 }, rules: { maxTurns: 24, revealBoth: true } });
     hurtEnemy(Sx, Sx.enemies[kill], 9999);
     let g = 0; while (Sx.phase === "player" && g++ < 100) endBoth(Sx);
-    ok(Sx.stats.capBreaches === 0 && Sx.stats.peak <= RULES.actCaps[2].boss, `红线 2：B2 孤秤（${kill ? "夜衡" : "日衡"}先倒）最坏单回合单人 ${Sx.stats.peak} ≤ ${RULES.actCaps[2].boss}`, Sx.stats.peak);
+    ok(Sx.stats.capBreaches === 0 && Sx.stats.peak <= RULES.actChargedCaps[2].boss, `红线 2：B2 孤秤（${kill ? "夜衡" : "日衡"}先倒）最坏单回合单人 ${Sx.stats.peak} ≤ 蓄力上限 ${RULES.actChargedCaps[2].boss}`, Sx.stats.peak);
   }
   // 随机对局：伊瑟阶段二 / 合衡开局（随机合法指令含合体按钮）；回放 / 增量 / 预览 / 拒绝 / 校验和 / load 中途接着跑
   let n = 0, cmds = 0, fired = 0;
@@ -2039,7 +2055,7 @@ section("v1.5 卡池扩充：拂除 / 给搭档的引爆加成 / 星河不息 / 
     ok(S.players.p1.powers.some((c) => c.uid === pw) && S.players.p1.exhaust.length === ex0 + 1 && S.players.p1.exhaust.some((c) => c.uid === pw) && !S.players.p1.discard.some((c) => c.uid === pw),
       "能力牌：仍登记在 powers 里生效，同时出现在消耗堆", { ex: S.players.p1.exhaust, pw: S.players.p1.powers });
     ok(S.players.p1.exhaust.find((c) => c.uid === pw) !== S.players.p1.powers.find((c) => c.uid === pw), "能力牌：消耗堆里是副本（读档前后对象关系一致）");
-    ok(J(selectors.pile(S, "p1", "exhaust")).includes("thornSigil"), "能力牌：牌堆查看（消耗堆）列得出来", selectors.pile(S, "p1", "exhaust"));
+    ok(selectors.pile(S, "p1", "exhaust").some((c) => c.id === "thornSigil"), "能力牌：牌堆查看（消耗堆）列得出来", selectors.pile(S, "p1", "exhaust"));
     let shw = shp; for (const e of rp.events) shw = applyEvent(shw, e);
     ok(J(shw.players.p1.exhaust) === J(S.players.p1.exhaust) && J(shw.players.p1.powers) === J(S.players.p1.powers), "能力牌：applyEvent 回放后消耗堆 / powers 与真状态一致", { shown: shw.players.p1.exhaust, live: S.players.p1.exhaust });
     ok(checksum(load(serialize(S))) === checksum(S), "能力牌：读档后校验和不变");
@@ -2896,7 +2912,7 @@ section("v1.8 新卡：星律 / 星垣 / 星盾裁决 / 星陨连斩 / 炽心弹
     play(S, "p2", "pinShot", e.id);
     ok(p.hand.length === h0 + 1, "火控标定：引爆后抽 1（放进 1、打出 1、抽 1）", [h0, p.hand.length]);
   }
-  // 迎击：以攻代守 2 层 + 焰弹 → 敌人打你时对冲（伤害 −5、敌人受 5、焰弹 −1）；只护自己；回合末清零
+  // 迎击：以攻代守 2 层 + 焰弹 → 敌人打你时对冲（伤害 −5、敌人受 5、焰弹 −1）；只护自己；CORE_REV 27 回合结束不清零
   {
     const { state: S } = mk("E1", 3); big(S);
     const p = S.players.p2; p.ammo = 3;
@@ -2908,7 +2924,7 @@ section("v1.8 新卡：星律 / 星垣 / 星盾裁决 / 星陨连斩 / 炽心弹
     const ev = endBoth(S);
     const ic = ev.find((x) => x.type === "intercept");
     ok(ic && ic.pid === "p2" && ic.dmg === RULES.interceptDmg && hpE - S.enemies[0].hp >= RULES.interceptDmg && p.ammo === a0 - 1, "迎击：对冲 1 发（敌人受 5、焰弹 −1）", { ic, ammo: p.ammo });
-    ok(p.intercept === 0, "迎击：回合末清零", p.intercept);
+    ok(p.intercept === CARDS.standGround.intercept - 1, "迎击：对冲掉 1 层后留下，回合结束不清零", p.intercept);
     ok(S.players.p2.bc.intercepts === 1, "迎击：本场计数 +1");
     const hp1 = S.enemies[0].hp; play(S, "p2", "counterShot", S.enemies[0].id);
     ok(hp1 - S.enemies[0].hp === CARDS.counterShot.dmg + 1, "交锋射击：本场迎击 1 次 → +1 伤害", hp1 - S.enemies[0].hp);
@@ -3061,7 +3077,7 @@ section("v1.8 打断口径统一：伤害阈值（写了 breakAt 用它，没写
     const b = S.enemies.find((e) => e.key === "ise");
     force(S, b.id, "beam", "p1"); touch(S);
     const info = selectors.interruptInfo(S, b.id);
-    ok(info && info.canInterrupt && info.need === Math.ceil(b.maxHp / ((S.rules.actHp && S.rules.actHp[S.act || 1]) || 1) * RULES.chargeBreak.boss), "首领 ✦ 没写 breakAt：阈值 = 当前阶段最大生命（乘本幕倍率前）× chargeBreak.boss", { need: info && info.need, hp: b.maxHp });
+    ok(info && info.canInterrupt && info.need === Math.ceil(b.maxHp / actHpOf(S, b.key) * RULES.chargeBreak.boss), "首领 ✦ 没写 breakAt：阈值 = 当前阶段最大生命（乘本幕倍率前）× chargeBreak.boss", { need: info && info.need, hp: b.maxHp });
     ok(info.next === null || (typeof info.next.label === "string" && info.next.in === 2), "interruptInfo：下一招预告（读条）", info.next);
   }
 }
@@ -3167,12 +3183,12 @@ section("v1.9 压力检定 / 守势破限 / 伏星开局兑现 / 星刻之刃");
     const mv = CHECKS.skywing.moves[0];
     force(S, w.id, mv, "p1");
     const need0 = selectors.interruptInfo(S, w.id).need;
-    ok(need0 === Math.ceil(w.maxHp / ((S.rules.actHp && S.rules.actHp[S.act || 1]) || 1) * RULES.chargeBreak.boss) && (w.rage || 0) === 0, "苍翼检定：打断值 = 当前阶段生命（乘本幕倍率前）× chargeBreak.boss", need0);
+    ok(need0 === Math.ceil(w.maxHp / actHpOf(S, w.key) * RULES.chargeBreak.boss) && (w.rage || 0) === 0, "苍翼检定：打断值 = 当前阶段生命（乘本幕倍率前）× chargeBreak.boss", need0);
     const ev = endBoth(S);
     ok(ev.some((x) => x.type === "checkFail" && x.eid === w.id && x.fx.rage === 1) && w.rage === 1, "苍翼检定失败：狂暴 +1", ev.filter((x) => x.type === "checkFail"));
     force(S, w.id, mv, "p1");
     const need1 = selectors.interruptInfo(S, w.id).need;
-    ok(need1 === Math.ceil(w.maxHp / ((S.rules.actHp && S.rules.actHp[S.act || 1]) || 1) * (RULES.chargeBreak.boss + RULES.rageStep)) && need1 > need0 && breakAtOf(S, w, ENEMIES.skywing.moves[mv]) === need1, "狂暴 1 层：打断值 + maxHp × rageStep", { need0, need1 });
+    ok(need1 === Math.ceil(w.maxHp / actHpOf(S, w.key) * (RULES.chargeBreak.boss + RULES.rageStep)) && need1 > need0 && breakAtOf(S, w, ENEMIES.skywing.moves[mv]) === need1, "狂暴 1 层：打断值 + maxHp × rageStep", { need0, need1 });
     ok(selectors.interruptInfo(S, w.id).fail.kind === "rage", "interruptInfo.fail：狂暴");
   }
   {
@@ -3390,7 +3406,7 @@ section("v1.9 锻星：兼得 / 留存 / 清场检定 / 升级对照");
     if (key) {
       const mv = CHECKS[key].moves.find((m) => ENEMIES[key].moves[m].breakAt), m = ENEMIES[key].moves[mv];
       const e = { key, maxHp: 100, rage: 2, intentId: mv };
-      ok(breakAtOf({ rules: { ...RULES, actHp: null }, tier: "elite" }, e, m) === m.breakAt + Math.ceil(100 * 2 * RULES.rageStep), "狂暴：写死的打断值也 + maxHp × rageStep / 层", key);
+      ok(breakAtOf({ rules: { ...RULES, actHp: null, actTierHp: null, enemyHpCoef: null }, tier: "elite" }, e, m) === m.breakAt + Math.ceil(100 * 2 * RULES.rageStep), "狂暴：写死的打断值也 + maxHp × rageStep / 层", key);
     } else ok(true, "（没有写死打断值的狂暴检定）");
   }
   // upgradeDiff：质变标签 / 数值变化 / 起始打击防御只有 +3
@@ -3628,11 +3644,10 @@ section("CORE_REV 26：审核 1123「制作人保留的三项」（0 费抽牌�
     const hp0 = b.hp, by0 = S.stats.dmgBy[rin], S0 = clone(S);
     const r = apply(S, { type: "playCard", pid: rin, uid: u, target: b.id });
     const sh = r.events.filter((e) => e.type === "damage" && e.cause === "thermalShock");
-    ok(b.ward === RULES.ward.pct && sh.length === 1 && sh[0].amount === 1 && sh[0].src === rin && hp0 - b.hp === 1 && S.stats.dmgBy[rin] - by0 === 1,
-      `冷热冲击（凛在 ${rin}，星障 30%）：1 对 = 1 点、来源是凛、计入她的伤害统计（原来 0 点、来源为空）`, { sh, ward: b.ward, dmgBy: S.stats.dmgBy });
-    // 重放：同一份开局 + 同一条指令 → 同一个校验和、同一串事件
+    ok(b.ward === RULES.ward.pct && sh.length === 0 && (b.burn || 0) === 1 && (b.frost || 0) === 3 && b.hp === hp0 && S.stats.dmgBy[rin] === by0,
+      `未和解（凛在 ${rin}）：寒流不再浇灭灼烧，两层并存，没有冷热冲击`, { burn: b.burn, frost: b.frost, hp: b.hp });
     const r2 = apply(S0, { type: "playCard", pid: rin, uid: u, target: b.id });
-    ok(checksum(S0) === checksum(S) && J(r2.events) === J(r.events) && J(load(serialize(S))) === J(S), `冷热冲击（凛在 ${rin}）：重放 / 存读档一致`);
+    ok(checksum(S0) === checksum(S) && J(r2.events) === J(r.events) && J(load(serialize(S))) === J(S), `未和解共存（凛在 ${rin}）：重放 / 存读档一致`);
   }
 }
 

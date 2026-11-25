@@ -514,8 +514,7 @@ export function doCombo(X, K, ENEMIES, p, on, EVN) {
     if (KD.vuln) K.setStatus(X, owner, 'vuln', (owner.vuln || 0) + KD.vuln, null);
     if (KD.weak) K.setStatus(X, owner, 'weak', (owner.weak || 0) + KD.weak, null);
     if (kind === 'rimeSeal') {
-      // CORE_REV 26：「冻伤达到上限」也是一次冻伤施加（补到上限差的那几层），误会 / 解冻期照常走冰火相消 + 冷热冲击
-      // （原来直接写上限，目标原有灼烧 3 → 灼烧 3 + 冻伤 6 并存）。和解后 cancelIceFire 原样返回，事件流不变。冲击打死了就不再冻。
+      // CORE_REV 28：未和解不再相消。霜封只把冻伤补到上限，灼烧留在身上。
       const rin = S.players[S.rules.rinPid], cap = K.iceCap(S, rin, 'frost');
       const add = K.cancelIceFire(X, owner, 'burn', Math.max(0, cap - (owner.frost || 0)), rin);
       if (owner.alive) {
