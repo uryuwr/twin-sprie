@@ -190,6 +190,11 @@ export function battleConfig(run, enc, seed) {
   // 进阶（src/run/ascension.js）：敌人生命倍率、伏星位、唤醒费用、合体技解锁数、横扫 / 凝视改写；进阶 0 → null，配置逐位不变
   const ar = run.asc ? ascBattleRules(run.asc, (core.ENCOUNTERS[enc] && core.ENCOUNTERS[enc].tier) || 'normal', run.act || 1, run.battlesDone + 1) : null;
   if (ar) cfg.rules = Object.assign({}, cfg.rules || {}, ar);
+  // 星蚀扇区：普通战与精英战套用星蚀强化（敌人生命 ×1.6，不加攻击）；星蚀之夜（anomaly）不再叠层
+  const battleKind = st ? st.kind : (core.ENCOUNTERS[enc] && core.ENCOUNTERS[enc].tier === 'elite' ? 'elite' : 'fight');
+  if (run.lastZone === 'eclipse' && (battleKind === 'fight' || battleKind === 'elite')) {
+    cfg.rules = Object.assign({}, cfg.rules || {}, { eclipseStrong: true });
+  }
   // 终幕「织机守卫·回响」：回响本局第一幕打过的首领（core 只在开战配置带 echo 时才存，第一到第三幕配置逐位不变）
   if ((run.act || 1) >= 4) { const a1 = (run.acts || []).find((x) => x.act === 1); if (a1 && a1.boss) cfg.echo = a1.boss; }
   cfg.run = true;

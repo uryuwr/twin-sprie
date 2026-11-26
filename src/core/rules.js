@@ -85,6 +85,14 @@ export const RULES = Object.freeze({
   chargeBreak: Object.freeze({ normal: 0.6, elite: 0.15, boss: 0.2 }),   // v1.9：按乘本幕生命倍率之前的生命算（engine.breakAtOf）；首领 20% / 精英 15% ≈ 升级后牌组检定回合伤害的中位（v1.8 是实际生命的 25% / 40%：首领几乎打不断、精英打不断）
   comboLean: Object.freeze({ p1: 'lock', p2: 'burst' }),
   charLean: Object.freeze({ lutia: 'lock', gunner: 'burst', rin: 'rimeSeal' }),
+  // 凛专属 · 霜剑鞘（单槽霜鞘，三大流派通用联动）
+  sheath: Object.freeze({
+    maxCharge: 2,          // 霜剑鞘上限 2 层鞘霜
+    armorHitCharge: 1,     // 敌方回合霜铠抵消攻击 +1（与搭档引爆共限每轮最多 +1）
+    partnerDetCharge: 1,   // 搭档引爆凛的星痕 +1（与霜铠抵消共限每轮最多 +1）
+    unsheathFrost: 1,      // 拔鞘单目标额外冻伤 = 当前鞘霜（最多 2；全体牌每个存活敌人只加 1）
+    endArmor: 1,           // 鞘中存牌时己方回合结束 +1 霜铠
+  }),
   // 【仅模拟】noConst：不开首领星座盘（tools/sim --approx 用旧的"星座近似"做前后对比）
   noConst: false,
 });

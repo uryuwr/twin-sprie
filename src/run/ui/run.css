@@ -565,9 +565,6 @@
 .rn-bend .rn-btn { margin-top: 6px; }
 @keyframes rn-bend-in { from { opacity: 0.3; transform: scaleY(0.02); } to { opacity: 1; transform: none; } }
 @keyframes rn-bend-stamp { from { opacity: 0; transform: scale(1.3); } to { opacity: 1; transform: none; } }
-/* 星丝帘（UI 动效统一 §7）：换屏时一根星丝在中线展开、新页从线上展开；一次性 WAAPI（app.js curtain），这里只是静止样式 */
-.rn-thread { position: absolute; left: 0; top: 449px; width: 1600px; height: 2px; z-index: 30; pointer-events: none; opacity: 0;
-  background: linear-gradient(90deg, transparent, var(--link) 15%, var(--gold-bright) 50%, var(--link) 85%, transparent); box-shadow: 0 0 12px var(--link-glow); }
 .rn-binfo { position: absolute; left: 244px; top: 8px; height: 32px; padding: 0 12px; display: flex; align-items: center; border-radius: 16px; pointer-events: none; z-index: 12; background: var(--indigo); box-shadow: inset 0 0 0 1px var(--gold-dim); color: var(--text-on-indigo); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); white-space: nowrap; }
 .rn-binfo[hidden] { display: none; }
 

@@ -295,7 +295,7 @@ function require211(run) { return (run.met || []).includes('soren'); }
   for (let s = 0; s < 20; s++) {
     const m = genMap(rngOf({ seed: 300 + s, rs: { map: 300 + s } }), mapOpts(3));
     check('第三幕地图：9 层、固定列 1 普通 / 5 宝箱 / 9 营地', m.act === 3 && m.cols === 9 && m.nodes.filter((k) => k.startsWith('5,')).every((k) => m.type[k] === 'T') && m.nodes.filter((k) => k.startsWith('9,')).every((k) => m.type[k] === 'C') && m.nodes.filter((k) => k.startsWith('1,')).every((k) => m.type[k] === 'F'));
-    check('第三幕地图：第 8 列不放营地、精英 / 营地第 4 列起、商店第 3 列起', m.nodes.every((k) => { const c = colOf(m, k), t = m.type[k]; return !(t === 'C' && c === 8) && !(t === 'E' && c < 4) && !(t === 'C' && c < 4 && c !== 9) && !(t === 'S' && c < 3); }));
+    check('第三幕地图：第 8 列不放空间补给站、精英第 3 列起、补给站 / 行商第 2 列起', m.nodes.every((k) => { const c = colOf(m, k), t = m.type[k]; return !(t === 'C' && c === 8) && !(t === 'E' && c < 3) && !(t === 'C' && c < 2 && c !== 9) && !(t === 'S' && c < 2); }));
   }
   const run = to3(3300);
   check('第三幕之后还有终幕', flow.hasNextAct(run) && run.act === 3);

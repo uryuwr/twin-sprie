@@ -232,8 +232,7 @@
 .pv-bag { height: 48px; padding: 0 var(--sp-4); border-radius: var(--radius-pill); }
 .pv-bag .si { color: var(--gold-bright); }
 .pg-top-r .rn-btn.is-pri.pv-leave { height: 48px; }
-.sm-bag { right: 256px; top: 20px; }
-.is-plan .sm-bag { right: 92px; }   /* 星图总览里"星图总览"按钮藏起，行囊往右靠 */
+.sm-bag { right: 92px; top: 20px; }
 .rn-bbag { position: absolute; right: 116px; top: 8px; z-index: 13; height: 44px; padding: 0 var(--sp-4); pointer-events: auto; }
 .rn-bbag[hidden] { display: none; }
 .rn-bbag .si { color: var(--gold-bright); }

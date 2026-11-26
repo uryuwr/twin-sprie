@@ -26,6 +26,7 @@ import { createFx } from './battle/fx/index.js';
 import { createCutinView } from './render/cutin/index.js';   // 切入演出（双人卡 / 稀有卡 / 合体技 / 首领登场）
 import { createConstView } from './battle/constellation/index.js';   // 首领星位盘 + 合体技按钮（星座与合体技岗 2026-11-21）
 import { createItemView } from './battle/items/index.js';   // 星露（v1.8，局内 UI 岗 2026-11-22）：战斗里选目标 / 投给搭档的提示
+import { createSheathView } from './battle/sheath/index.js';   // 凛 · 霜剑鞘视图
 import { cutinUrl } from './render/cutin/assets.js';
 import { createBattleBridge } from './run/battle_bridge.js';
 import { createRunApp } from './run/ui/app.js';
@@ -152,7 +153,7 @@ try {
     core,
     channel: mux,
     root: document.getElementById('app'),
-    views: [createStage(), createHud(), createCards(), createFx(), createConstView(), createItemView(), cutinView, tutorView, audioView],   // 契约 §6 / §8：stage → hud → cards → fx → cutin（切入演出，doc/twin-spire/art/切入演出方案_v1.md）→ tutor（新手提示）→ audio（只出声，不写 DOM）
+    views: [createStage(), createHud(), createCards(), createFx(), createConstView(), createItemView(), createSheathView(), cutinView, tutorView, audioView],   // 契约 §6 / §8：stage → hud → cards → fx → cutin（切入演出，doc/twin-spire/art/切入演出方案_v1.md）→ tutor（新手提示）→ audio（只出声，不写 DOM）
     mode: 'hotseat',
     speed: P.speed,
   });

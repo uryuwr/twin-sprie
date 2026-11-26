@@ -6,6 +6,7 @@
 //   ④ 重打本局：和原局开局逐位一致（进阶、首局固定首领、开放内容都按原局），局外进度不结算、星录不动；战斗中 / 结算后拒绝；
 //   ⑤ 旧档迁移：v1 / v2（只在地图存）→ v3 回到地图；坏档 / 认不出的返回 null。
 // 输出逐条 FAIL，最后一行 PASS|FAIL；有失败退出码 1。SELFCHECK=1 故意造一条失败。
+import * as dial from '../../src/run/dial.js';
 import * as flow from '../../src/run/flow.js';
 import { applyRunCmd } from '../../src/run/commands.js';
 import { battleConfig } from '../../src/run/core_adapter.js';
@@ -54,7 +55,7 @@ function candidates(run, marks) {
   const nodeKey = (k) => run.st.nodes + ':' + run.pos + ':' + k;
   const st = run.step, out = [];
   if (!st) {
-    const kids = run.map.kids[run.pos] || [];
+    const kids = (run.dial && !run.map.line) ? dial.dialReachSet(run) : (run.map.kids[run.pos] || []);
     const pref = ['D', 'S', 'Q', 'C', 'E', 'T', 'F', 'V', 'B'], want = pref[(run.path.length + run.seed) % pref.length];
     const k = kids.find((x) => run.map.type[x] === want) || kids.find((x) => run.map.type[x] === 'D') || kids[(run.seed + run.path.length) % Math.max(1, kids.length)];
     if (k) out.push({ t: 'vote', pid: 'p1', node: k });

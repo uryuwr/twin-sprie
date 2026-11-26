@@ -182,11 +182,12 @@ function walk(seed, policy) {
   const st = run.step;
   ok(st && st.t === "battle" && st.kind === "anomaly" && st.rw === "node" && anomalyPool("anomaly", 1).includes(st.enc) && st.subs === null, "进星蚀之夜 = 异变战（星蚀之夜池）", st);
   const cfg = battleConfig(run, st.enc, 7);
-  ok(!cfg.subs, "异变战不再换亚种");
+  ok(!cfg.subs && !(cfg.rules && cfg.rules.eclipseStrong), "异变战不再换亚种，且不再叠加星蚀生命倍率");
   const g0 = run.P.p1.gold, f0 = run.fightsDone;
   flow.battleWon(run, { won: true, hp: cfg.hp, down: { p1: false, p2: false }, passed: cfg.hp }, fx);
   const gain = run.P.p1.gold - g0;
-  ok(gain >= 30 && gain <= 38 && run.fightsDone === f0 + 1, "星蚀之夜：精英金币、算一场普通战", { gain, fd: run.fightsDone - f0 });
+  const zoneMult = run.lastZone === "radiant" ? 1.3 : run.lastZone === "eclipse" ? 1.15 : 1;
+  ok(gain >= Math.floor(30 * zoneMult) && gain <= Math.ceil(38 * zoneMult) && run.fightsDone === f0 + 1, "星蚀之夜：精英金币（含天象加成）、算一场普通战", { gain, fd: run.fightsDone - f0, zone: run.lastZone });
   ok(run.step && run.step.t === "box" && run.steps[0] && run.steps[0].t === "reward", "先星匣、再卡牌", [run.step && run.step.t, run.steps.map((x) => x.t)]);
   const rw = run.steps[0];
   ok(rw.cols.p1.opts.length === 3 && rw.cols.p1.opts.every((o) => core.CARDS[o.id].rarity === "rare") && rw.cols.p2.opts.every((o) => core.CARDS[o.id].rarity === "rare"), "两人各一次稀有卡三选一", rw.cols.p1.opts.map((o) => o.id));

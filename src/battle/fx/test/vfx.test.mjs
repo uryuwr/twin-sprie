@@ -633,7 +633,7 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
   const tick = (v, sec) => { for (let t = 0; t < sec; t += 1 / 60) v.step(1 / 60); };
   const v8 = createVfx({ quality: 'high', prepare: false });
   const RIN_CARDS = Object.keys(CARDS).filter((k) => CARDS[k].char === 'rin').concat(['strike', 'defend', 'guardStar']);
-  ok(RIN_CARDS.length === 52, '⑧ 凛的牌：49 张职业牌 + 3 张共有牌', RIN_CARDS.length);
+  ok(RIN_CARDS.length === 55, '⑧ 凛的牌：52 张职业牌 + 3 张共有牌', RIN_CARDS.length);
   const seen = {};
   for (const id of RIN_CARDS) for (const tier of tiers) {
     const h = rinHost({ tier }); v8.setAnchor((r, p, o) => h.anchor(r, p, o));
@@ -727,15 +727,25 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     ok(arm.every((l) => l.every((e) => e.x > POS.p1.chest[0] + 30 && e.y > POS.p1.head[1] + 60)), '⑧ 霜铠冰片在身前、胸口以下');
     v.setUnit('p1', { armor: 0 }); v.step(1 / 30);
     ok(read(v).list.length === 0 && !v.hasStatus(), '⑧ 冰系状态清零后不画、不补画');
+    // —— v3 单灼烧 & 冰火共存 ——
+    v.setUnit('e1', { burn: 4 }); v.step(1 / 30);
+    const b3 = read(v);
+    ok(b3.pk.nEmit === 0 && b3.list.some((e) => e.cell === CO.ember) && b3.list.some((e) => e.cell === CO.tear) && !b3.list.some((e) => e.cell === CO.puff0 || e.cell === CO.puff1),
+      '⑧ v3 单灼烧：三档火星 + 火苗星点、无冰不出蒸汽、零泛光');
     // 和灼烧 / 易伤同时在身上：各画各的，互不顶替
     v.setUnit('e1', { burn: 3, vuln: 2, frost: 4, frozen: 1 }); v.step(1 / 30);
-    const mix = read(v).list;
-    ok(mix.filter((e) => e.cell === CO.ember).length === 8 && mix.filter((e) => e.cell === CO.thorn).length === 2 && mix.some((e) => e.cell === ANALYTIC3.iceBlock) && mix.some((e) => e.cell === CO.frost),
-      '⑧ v3 冻伤 / 冻结与灼烧余烬、易伤碎晶共存，互不顶替', mix.length);
+    const mixPack = read(v), mix = mixPack.list;
+    const burnMixCount = mix.filter((e) => e.cell === CO.ember || e.cell === CO.tear || e.cell === CO.puff0 || e.cell === CO.puff1).length;
+    ok(mixPack.pk.nEmit === 0 && burnMixCount === 8 && mix.filter((e) => e.cell === CO.thorn).length === 2 && mix.some((e) => e.cell === ANALYTIC3.iceBlock) && mix.some((e) => e.cell === CO.frost),
+      '⑧ v3 冻伤 / 冻结与 v3 灼烧（火星/火苗/白汽）、易伤碎晶共存，互不顶替', mix.length);
     ok(!v.busy(), '⑧ 冰系常驻附着不让 busy');
     // —— v2 兼容路径（显式 look = 'v2'）：旧对照页口径保持不变 ——
     const v2 = createVfx({ quality: 'mid', look: 'v2', prepare: false });
     v2.setAnchor(host.anchor);
+    v2.setUnit('e1', { burn: 3 }); v2.step(1 / 30);
+    const b2 = read(v2).list;
+    ok(b2.length === 8 && b2.every((e) => e.cell === CO.ember), '⑧ v2 兼容：单灼烧保持 8 枚纯余烬');
+    v2.setUnit('e1', null);
     const counts2 = [1, 2, 3, 4, 6, 8, 12].map((n) => { v2.setUnit('e1', { frost: n }); v2.step(1 / 30); return read(v2).list; });
     ok(counts2.every(iceOnlyV2) && counts2.map((l) => l.length).join() === '1,2,2,6,8,10,10', '⑧ v2 兼容：冻伤层数与霜斑处数保持不变', counts2.map((l) => l.length));
     v2.setUnit('e1', { frozen: 1 }); v2.step(1 / 30);
@@ -753,6 +763,39 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
       ok(R0.rows.has(RR.ice) && R0.rows.has(RR.fire) && R0.cells.has('icicle') && !R0.rows.has(RR.slash), '⑧ ' + cause + '：冰蓝 + 橙红并置（不是通用爪痕）', [...R0.rows]);
       ok(!v8.busy(), '⑧ ' + cause + ' 播完不 busy');
       v8.clear();
+    }
+    // 灼烧瞬时触发 v3：回合末跳伤（burnTick3）与非出牌挂灼烧（ignite3）；显式 v2 回退 MOTIFS
+    {
+      const Rb = rec(v8);
+      pl.hit({ src: null, target: 'e1', kind: 'direct', cause: 'burn', hit: 1, hits: 1, amount: 5, hpLoss: 5, blocked: 0, hp: 35 }, 40);
+      let hasWisp = false;
+      for (let i = 0; i < 90; i++) {
+        v8.step(1 / 60);
+        if (v8.probe().some((e) => /^strip:/.test(e.cell))) hasWisp = true;
+      }
+      Rb.done();
+      ok(Rb.cells.has('flame') && Rb.cells.has('blast') && hasWisp && !v8.busy(), '⑧ v3 回合末灼烧跳伤走 burnTick3（程序火舌 + 爆团 + 烟丝）', [...Rb.cells]);
+      v8.clear();
+
+      const Ri = rec(v8);
+      pl.status({ target: 'e1', key: 'burn', delta: 2, value: 2, src: null });
+      tick(v8, 1.5); Ri.done();
+      ok(Ri.cells.has('flame') && !v8.busy(), '⑧ v3 非出牌来源挂灼烧走 ignite3', [...Ri.cells]);
+      v8.clear();
+
+      v8.look = 'v2';
+      const Rb2 = rec(v8);
+      pl.hit({ src: null, target: 'e1', kind: 'direct', cause: 'burn', hit: 1, hits: 1, amount: 5, hpLoss: 5, blocked: 0, hp: 35 }, 40);
+      tick(v8, 1.5); Rb2.done();
+      ok(!Rb2.cells.has('flame') && Rb2.rows.has(RR.fire) && !v8.busy(), '⑧ v2 回合末灼烧跳伤回退 MOTIFS.flameHit', [...Rb2.cells]);
+      v8.clear();
+
+      const Ri2 = rec(v8);
+      pl.status({ target: 'e1', key: 'burn', delta: 2, value: 2, src: null });
+      tick(v8, 1.5); Ri2.done();
+      ok(!Ri2.cells.has('flame') && (Ri2.cells.has('flame0') || Ri2.cells.has('flame1')) && !v8.busy(), '⑧ v2 非出牌来源挂灼烧回退 MOTIFS.ignite', [...Ri2.cells]);
+      v8.clear();
+      v8.look = 'v3';
     }
     const R1 = rec(v8);
     pl.comboTell({ eid: 'e1', by: ['p1', 'p2'], kind: 'iceFire' });

@@ -1314,12 +1314,29 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   apply(S, { type: "playCard", pid: "p1", uid: g1, target: "e1" });
   apply(S, { type: "playCard", pid: "p1", uid: g2, target: "e1" });
   ok(S.players.p1.hand.length === hn - 2 + RELICS.glintRing.bigMarkDraw.draw, "星芒戒指：每回合第一次刻 ≥ 2 层抽 N（只一次）", S.players.p1.hand.length - hn);
-  // 星辉碎片：第 3 张攻击牌 → 所有敌人刻 1
-  S = R(["starShard"]);
-  S.players.p1.energy = 5;
-  const sh = giveHand(S, "p1", ["strike", "strike", "strike"]);
-  for (const x of sh) apply(S, { type: "playCard", pid: "p1", uid: x, target: S.enemies.find((e) => e.alive).id });
-  ok(S.enemies.filter((e) => e.alive).every((e) => !e.marks.p1) && RELICS.starShard.once, "星辉碎片（v1.7 一次性补给）：战斗里不再刻印", S.enemies.map((e) => e.marks));
+  // 星辉碎片（罕见）：首次引爆回 1 能 + 这一击 +6 伤；与起始件黄铜星盘一件一记
+  S = R(["starShard", "brassAstrolabe"]);
+  S.enemies[0].marks.p2 = 2;
+  const [shBk] = giveHand(S, "p1", ["breakStar"]);
+  const shHp0 = S.enemies[0].hp;
+  const shEn0 = S.players.p1.energy;
+  apply(S, { type: "playCard", pid: "p1", uid: shBk, target: S.enemies[0].id });
+  ok(S.enemies[0].hp === shHp0 - (5 + 2 * 4 + 6) && S.players.p1.energy === shEn0 - 1 + 2, "星辉碎片：首次引爆+6伤并各自回1能（一件一记 +2 能）", { d: shHp0 - S.enemies[0].hp, en: S.players.p1.energy - shEn0 });
+  // 折光星镜：单带 +3 伤 +2 刻，配曳光转轮(+2/+2)时封顶总计 +3 伤 +2 刻
+  S = R(null, ["prismLens", "tracerWheel"]);
+  const [plSt] = giveHand(S, "p2", ["strike"]);
+  const plHp0 = S.enemies[0].hp;
+  apply(S, { type: "playCard", pid: "p2", uid: plSt, target: S.enemies[0].id });
+  ok(S.enemies[0].hp === plHp0 - (6 + 3) && (S.enemies[0].marks.p2 || 0) === 2, "折光星镜+曳光转轮：首击伤害+3、刻印+2封顶", { d: plHp0 - S.enemies[0].hp, m: S.enemies[0].marks.p2 });
+  // 同频星扣：第 4 回合两人各 +1 能量；双星信标：首次引爆各抽 1 且引爆者+4 格挡
+  S = R(null, null, ["twinPulse", "beacon"]);
+  S.enemies[0].marks.p2 = 1;
+  const [bcBk] = giveHand(S, "p1", ["breakStar"]);
+  const bcH1 = S.players.p1.hand.length, bcH2 = S.players.p2.hand.length;
+  apply(S, { type: "playCard", pid: "p1", uid: bcBk, target: S.enemies[0].id });
+  ok(S.players.p1.block === 4 && S.players.p1.hand.length === bcH1 - 1 + 1 && S.players.p2.hand.length === bcH2 + 1, "双星信标：首次引爆各抽 1 且引爆者+4 格挡");
+  for (let i = 0; i < 3; i++) { force(S, "e1", "drift"); force(S, "e2", "drift"); endBoth(S); }
+  ok(S.turn === 4 && S.players.p1.energy === RULES.energy + 1 && S.players.p2.energy === RULES.energy + 1, "同频星扣：第 4 回合两人各 +1 能量");
   // 护星徽记（共鸣）：每回合第一次把伏星盖给搭档 → 被盖者 +6
   S = R(null, null, ["guardCrest"]);
   const gc = giveHand(S, "p1", ["guardStar", "guardStar"]);
@@ -1403,10 +1420,10 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   // 开局物资与事件遗物
   S = R(["shieldCore", "energyJar"]);
   ok(S.players.p1.block === 8 && S.players.p1.energy === RULES.energy + 1, "应急护盾核 / 星辉储能瓶：第 1 回合 8 格挡、+1 能量");
-  // v1.7 一次性补给（双星信标 / 星舟救生索 / 双塔信灯 / 牧风人的信笛 / 澜的贝灯 / 星图拓本 / 织星者的梭）：拿到时结算后碎裂，战斗里没有任何字段生效（局内结算见 tools/run/test_flow 与 test_meta）
-  for (const id of ["beacon", "rescueLine", "twinBeacon", "windFlute", "lanLamp", "starAtlas", "weaverShuttle", "starShard"]) {
-    const r = RELICS[id], keys = Object.keys(r).filter((k) => !["id", "name", "rarity", "starter", "shared", "char", "onlyWith", "source", "fromAct", "once"].includes(k) && r[k] != null);
-    ok(r.once && keys.length === 0 && /一次性/.test(selectors.relicView(id).text), "一次性补给：" + r.name + " 只有 once、没有战斗字段", keys);
+  // 一次性遗物只校验仍带 once 的条目
+  for (const r of Object.values(RELICS).filter((x) => x.once)) {
+    const keys = Object.keys(r).filter((k) => !["id", "name", "rarity", "starter", "shared", "char", "onlyWith", "source", "fromAct", "once"].includes(k) && r[k] != null);
+    ok(r.once && keys.length === 0 && /一次性/.test(selectors.relicView(r.id).text), "一次性补给：" + r.name + " 只有 once、没有战斗字段", keys);
   }
   S = R(null, null, ["fawnBell"]);
   force(S, "e1", "zap", "p1"); force(S, "e2", "drift");
@@ -1502,11 +1519,11 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   endBoth(S);
   ok(S.turn === 3 && S.players.p1.energy === RULES.energy + 1 && S.players.p2.energy === RULES.energy + 1 && S.players.p1.hand.length === RULES.handDraw + 1 && S.players.p2.recvE === 0,
     "潮汐月石：第 3 回合两人各 +1 能量、各抽 1（不计输送）", [S.players.p1.energy, S.players.p1.hand.length]);
-  // 星图拓本 v1.7 改成一次性补给（买下即随机升级），开战不再动牌堆：带着它开局 = 不带
+  // 星图拓本：联动牌置顶 + 首回合多抽 1
   {
     const base = battleConfig({ enc: "E1", seed: 3, chars: { p1: "lutia", p2: "gunner" }, firstBattle: true, relics: { p1: ["starHairpin", "starAtlas"], p2: ["tracerWheel"] } });
     const base0 = battleConfig({ enc: "E1", seed: 3, chars: { p1: "lutia", p2: "gunner" }, firstBattle: true, relics: { p1: ["starHairpin"], p2: ["tracerWheel"] } });
-    ok(J(createBattle(base).state.players.p1.hand) === J(createBattle(base0).state.players.p1.hand), "星图拓本（一次性）：开战手牌与不带时相同");
+    ok(createBattle(base).state.players.p1.hand.length === createBattle(base0).state.players.p1.hand.length + 1, "星图拓本：首回合多抽 1 张");
   }
   // 商店专属池 / 事件遗物不进随机池；会员证只是局内字段
   const shop = relicPoolIds(["lutia", "gunner"], { shop: true });
@@ -3418,8 +3435,8 @@ section("v1.9 锻星：兼得 / 留存 / 清场检定 / 升级对照");
     ok(d4 && d4.tags.some((t) => t.k === "aoe"), "upgradeDiff：信号弹+ 变全体", d4);
     ok(selectors.upgradeDiff("curse1") === null, "没有升级版 → null");
     const noBig = Object.keys(CARDS).filter((id) => CARDS[id].up && !["strike", "defend"].includes(id) && !selectors.upgradeDiff(id).big);   // CORE_REV 25：凛也纳入（原来排除了凛，纳剑 / 折霜 / 寒光 / 星落霜庭的升级版没有质变）
-    ok(noBig.length === 0, "v1.9 牌组除了打击 / 防御，所有升级版都有质变（含凛的 49 张）", noBig);
-    ok(Object.keys(CARDS).filter((id) => CARDS[id].char === "rin" && CARDS[id].up).length === 49, "凛 49 张有升级版，全部过质变检查");
+    ok(noBig.length === 0, "v1.9 牌组除了打击 / 防御，所有升级版都有质变（含凛的 52 张）", noBig);
+    ok(Object.keys(CARDS).filter((id) => CARDS[id].char === "rin" && CARDS[id].up).length === 52, "凛 52 张有升级版，全部过质变检查");
   }
 }
 

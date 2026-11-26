@@ -679,7 +679,7 @@ def({ id: 'bt.debuff', cat: 'enemy', label: '减益', dur: 0.9, rev: 'hall', lou
   K.tone(lp, { t, f: N(-18), f1: N(-25), gt: 0.6, amp: 0.2, a: 0.02, tau: 0.25, type: 'triangle' });
 });
 
-/* —— 伏星、星魂 —— */
+/* —— 伏星、星魂、凛 · 霜剑鞘 —— */
 def({ id: 'bt.trapSet', cat: 'trap', label: '盖伏星', dur: 0.8, rev: 'hall', loud: -23, jit: 0.1 }, (K, T, t) => {
   const o = K.bus(-0.25, 0.25);
   K.whoosh(o, { t, len: 0.12, amp: 0.3, f0: 3000, f1: 900, q: 1, peak: 0.4 });
@@ -687,6 +687,33 @@ def({ id: 'bt.trapSet', cat: 'trap', label: '盖伏星', dur: 0.8, rev: 'hall', 
   const lp = bq(K.ctx); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.connect(o);   // 盖住：闷
   T.ping(lp, t + 0.12, -5, 0.35, 1); T.ping(lp, t + 0.12, 2, 0.22, 1);
   K.tone(o, { t: t + 0.12, f: N(-17), amp: 0.15, a: 0.05, rel: 0.5, hold: 0.05 });
+});
+def({ id: 'bt.sheathIn', cat: 'def', label: '凛 · 冰剑归鞘', dur: 0.75, rev: 'hall', loud: -18, jit: 0.12 }, (K, T, t) => {
+  const o = K.bus(-0.25, 0.26);
+  // 0.00–0.16 s：冰刃滑入剑鞘的金属摩擦下行扫频
+  K.whoosh(o, { t, len: 0.16, amp: 0.42, f0: 5400, f1: 1400, q: 3.2, peak: 0.35, color: 'white' });
+  const bp = bq(K.ctx); bp.type = 'bandpass'; bp.Q.value = 5;
+  bp.frequency.setValueAtTime(4200, t); bp.frequency.exponentialRampToValueAtTime(1100, t + 0.16);
+  bp.connect(o);
+  K.tone(bp, { t, f: N(26), f1: N(14), gt: 0.16, type: 'sawtooth', amp: 0.36, a: 0.004, tau: 0.06 });
+  // 0.15 s：护手归位扣合 + 鞘身沉稳合拢
+  T.clink(o, t + 0.15, 0.42, 7);
+  K.thump(o, { t: t + 0.15, f0: 190, f1: 68, len: 0.22, amp: 0.55 });
+  // 0.16–0.45 s：寒霜凝封微响
+  K.noise(o, { t: t + 0.16, dur: 0.28, amp: 0.18, a: 0.01, tau: 0.08, filters: [{ type: 'highpass', f: 4800 }] });
+  T.glass(o, t + 0.17, 19, 0.18, 0.45);
+  T.glass(o, t + 0.22, 12, 0.14, 0.5);
+});
+def({ id: 'bt.unsheathOut', cat: 'atk', label: '凛 · 冰剑拔鞘', dur: 0.7, rev: 'hall', loud: -17, jit: 0.12 }, (K, T, t) => {
+  const o = K.bus(-0.25, 0.28);
+  // 0.00 s：冰封解扣脆响 + 剑身清吟
+  K.noise(o, { t, dur: 0.035, amp: 0.45, a: 0.0003, tau: 0.005, filters: [{ type: 'highpass', f: 2400 }] });
+  T.blade(o, t + 0.01, 0.38, 33);
+  // 0.01–0.19 s：利剑疾速出鞘上扬刃风
+  K.whoosh(o, { t: t + 0.01, len: 0.18, amp: 0.48, f0: 1200, f1: 6400, q: 2.8, peak: 0.65, color: 'white' });
+  // 0.06–0.38 s：霜晶迸裂
+  T.glass(o, t + 0.06, 24, 0.2, 0.45);
+  T.glass(o, t + 0.11, 31, 0.15, 0.38);
 });
 def({ id: 'bt.trapTrigger', cat: 'trap', label: '伏星触发', dur: 0.9, rev: 'hall', loud: -17, variants: 2, jit: 0.1 }, (K, T, t, v) => {
   const o = K.bus(-0.2, 0.3);

@@ -51,6 +51,10 @@ export function rinCards(def) {
   add('iceParry', '折霜', A, 1, C, 'T0', 'R3', { dmg: 7, armor: 2 }, { dmg: 8, armorAlly: 2 });   // CORE_REV 25：锻星质变 = 惠及搭档（搭档霜铠 2）
   add('rimeShell', '冰壳反照', P, 1, U, 'T1a', 'R3', { power: { reflectFrost: 3 }, signature: true }, { cost: 0 });
   add('iceVest', '冰衣', S, 1, U, 'T1a', 'R3', { armor: 4, keepArmor: true, block: 4 }, { armor: 5, draw: 1 });   // CORE_REV 25：基础加 4 格挡（V/B 0.61 → 0.99）
+  add('frostSpike', '霜刺', A, 1, C, 'T1a', 'R3', { dmg: 6, armorPlus: { per: 2, cap: 6 } }, { dmg: 7, frostIfArmor: 2 });
+  add('shedShard', '卸片', A, 2, C, 'T1a', 'R3', { dmg: 10, armorSpend: { max: 2, per: 4 } }, { dmg: 12, halfArmorSpend: true, frost: 2 });
+  add('frostCounter', '霜反', T, 1, U, 'T1a', 'R3', { trap: { when: 'attacked', dmg: 5, armorStep: { step: 2, per: 3, cap: 6 }, dawn: { block: 4 } } },
+    { trap: { when: 'attacked', dmg: 7, armorStep: { step: 2, per: 3, cap: 6 }, both: true, dawn: { block: 4 } } });
   add('iceRampart', '冰垣', P, 1, U, 'T1b', 'R3', { armor: 3, power: { armorLimit: 3, armorDraw: 1 } }, { cost: 0 });
   add('armorBloom', '碎铠·冰華', A, 2, R, 'T2', 'R3', { dmg: 6, aoe: true, armorBurst: 4 }, { retain: true });
   add('mirrorWall', '霜镜之壁', P, 2, R, 'T3', 'R3', { armor: 5, power: { armorLimit: 3, reflectFrost: 3 } }, { cost: 1 });   // CORE_REV 25：霜铠 3 → 5、反冻 2 → 3（V/B 0.71 → 0.99）

@@ -234,6 +234,19 @@
   background: var(--glass); border: var(--line-w) solid var(--gold-dim); border-radius: var(--radius-s);
 }
 .ts-card-slot[data-xfer="over"]::before { color: var(--danger-ink); border-color: var(--danger-ink); }
+/* 首领连星徽章（方案 A 天穹织星弧）：手牌可点亮 / 连成星位提示 */
+.ts-card-spip {
+  position: absolute; right: 4px; top: -11px; pointer-events: none; z-index: 4;
+  padding: 1px 7px; border-radius: var(--radius-pill); white-space: nowrap;
+  background: var(--indigo); color: var(--pc);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold-bright) 60%, transparent), var(--elev-1);
+  font: var(--fw-em, 500) var(--fs-xs)/1.35 var(--font-ui);
+}
+.ts-card-spip:empty, .ts-card-slot[data-off] .ts-card-spip { display: none; }
+.ts-card-slot[data-star="form"] .ts-card-spip {
+  color: var(--gold-bright);
+  box-shadow: 0 0 0 1.5px var(--gold-bright), var(--elev-1);
+}
 .ts-card-slot[data-off] > .ts-card { opacity: var(--card-off); }
 .ts-card-slot[data-off="energy"] .ts-card-cv { color: var(--danger); }
 .ts-card-slot[data-pending] > .ts-card { opacity: var(--pending-opacity); }

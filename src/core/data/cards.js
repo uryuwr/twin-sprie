@@ -72,15 +72,17 @@ export const isDetCard = (c) => !!(c.det || c.detBurn || c.detAoe || c.detAoeBur
 function deriveKw(c) {
   const k = [];
   const add = (x) => { if (!k.includes(x)) k.push(x); };
-  if (c.frost || c.frostAll || c.frostHit || c.detFrost || c.linkFrost || c.findFrost || c.frostLimit || c.spreadFrost || c.reflectFrost) add('frostWound');
+  if (c.frost || c.frostAll || c.frostHit || c.detFrost || c.linkFrost || c.findFrost || c.frostLimit || c.spreadFrost || c.reflectFrost || c.frostIfArmor) add('frostWound');
   if (c.freezeEase || c.freezeLine || c.onFreeze || c.frozenShatter) add('frozen');
   if (c.shatter) add('shatterIce');
   if (c.edge || c.quietEdge || c.trap?.edge || c.heavy || c.trap?.dawn?.heavy) add('edge');
   if (c.heavy || c.findHeavy || c.trap?.dawn?.heavy) add('iceHeavy');
-  if (c.armor || c.armorAlly || c.trap?.armor || c.reflectFrost || c.armorBurst) add('armor');
+  if (c.armor || c.armorAlly || c.trap?.armor || c.reflectFrost || c.armorBurst || c.armorPlus || c.armorSpend || c.trap?.armorStep) add('armor');
   if (c.unseal || c.allLimits) add('iceUnseal');
   if (c.trap) add('trap');
-  if (c.block || c.blockAny || c.blockAlly || c.blockBoth || c.dmgPlusBlock || (c.onRedirect && c.onRedirect.block) || (c.trap && (c.trap.block || c.trap.blockBoth))) add('block');
+  if (c.trap?.both) add('both');
+  if (c.trap?.dawn) add('dawn');
+  if (c.block || c.blockAny || c.blockAlly || c.blockBoth || c.dmgPlusBlock || (c.onRedirect && c.onRedirect.block) || (c.trap && (c.trap.block || c.trap.blockBoth || c.trap.dawn?.block || c.trap.dawn?.blockBoth))) add('block');
   if (c.mark || c.markHit || c.markAll || c.multiply || c.linkMark || c.markIfOwn || c.markIfBurn || c.firstMarkPlus || c.oath || c.onRedirect || c.ember || c.thornsMark || c.markKeep
     || c.plusIfPartnerMark || c.plusHitIfMarked || c.hitBurnMarked || (c.trap && (c.trap.mark || c.trap.markTarget || c.trap.markBoth))) add('mark');
   if (c.upgraded && isDetCard(c)) add('forgeDet');

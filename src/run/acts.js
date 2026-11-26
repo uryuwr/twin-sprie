@@ -27,7 +27,7 @@ export const ACTS = Object.freeze({
     n: 1, roman: 'Ⅰ', name: '翠澜星', boss: '守门者·伊瑟',
     regions: Object.freeze(['坠落草原', '坠落草原', '坠落草原', '荧光菌林', '荧光菌林', '星舟残骸', '星舟残骸', '浮岩峡谷', '浮岩峡谷', '牧风人营地', '织星者外环', '虫洞门']),
     cols: 10, fixed: Object.freeze({ 1: 'F', 6: 'T', 10: 'C' }),
-    wt: Object.freeze({ F: 32, Q: 18, E: 28, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),
+    wt: Object.freeze({ F: 30, Q: 18, E: 26, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),
     upReward: 0.25,   // v1.9 锻星：第一幕战斗奖励卡也有 25% 是已升级版（原 0；人均幕末升级数落在 2–3）
     pools: Object.freeze({ easy: Object.freeze(['E1', 'E2', 'E3']), hard: Object.freeze(['H1', 'H2', 'H3', 'H4']), elite: Object.freeze(['L1', 'L2', 'L3']), boss: Object.freeze(['B1', 'B1b', 'B1c']) }),   // 首领轮换（伊瑟 / 苍翼 / 孢冠；局外 0 局时固定伊瑟，R-B6【暂定】）
     easyCount: 3, firstEnc: 'E1', firstEliteBan: 'L1',
@@ -44,7 +44,7 @@ export const ACTS = Object.freeze({
     // 第二幕_v1 §2.2：0 城外砂原 / 1–3 外城阶地 + 干河床 / 4–5 灯市街区 / 6 铜衣客的旧仓 / 7–9 上城阶台 + 改建遗迹 / 10 守阶祭司营 / 11 静日门
     regions: Object.freeze(['城外砂原', '外城阶地', '干河床', '外城阶地', '灯市街区', '灯市街区', '铜衣客的旧仓', '上城阶台', '改建遗迹', '上城阶台', '守阶祭司营', '静日门']),
     cols: 10, fixed: Object.freeze({ 1: 'F', 6: 'T', 10: 'C' }),
-    wt: Object.freeze({ F: 32, Q: 18, E: 28, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),   // 同第一幕 v1.3（§2.1：数值按随机路线 普通 4.3 + 精英 1.0 标定）
+    wt: Object.freeze({ F: 30, Q: 18, E: 26, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),   // 同第一幕：星环拨转按统一可达规则与上限校验通行
     pools: Object.freeze({ easy: Object.freeze(['EA1', 'EA2', 'EA3']), hard: Object.freeze(['HA1', 'HA2', 'HA3', 'HA4', 'HA5']), elite: Object.freeze(['LA1', 'LA2', 'LA3']), boss: Object.freeze(['B2', 'B2b', 'B2c']) }),   // 首领轮换（R-B1：开幕时用 run.rs.map 抽 1，上一局见过的 ×0.5；core 里还没有的 id 自动跳过）
     easyCount: 2, firstEnc: null, firstEliteBan: 'LA3',   // §2.1：简单池缩到 2 场；第一个精英不抽拽阶巨偶（同缆最难读）
     caps: Object.freeze({ normal: 14, elite: 18, boss: 20 }), chargedCaps: Object.freeze({ normal: 14, elite: 22, boss: 26 }),   // CORE_REV 28：收回第一幕的上限
@@ -54,7 +54,7 @@ export const ACTS = Object.freeze({
     landing: Object.freeze({
       title: '第 0 层 · 灯匠驿站',
       sub: '虫洞把你们丢在环阶城外的驿站旁。驿站的老灯匠翻出几件旧物，两人各拿 1 件',
-      supplies: Object.freeze(['a2Purse', 'a2Armor', 'a2Ledger', 'a2Tune', 'shieldCore', 'energyJar']),
+      supplies: Object.freeze(['a2Tune', 'a2Ledger', 'a2Purse', 'prismLens', 'anchorClip', 'energyJar']),
     }),
     worm: Object.freeze({ lines: Object.freeze(['守门者沉睡，静日门第一次亮起', '环阶城的灯一层层被门光点亮', '星盘解析归途星图第二段：下一段指向一颗冰封的星']), to: '冰封的星' }),   // 三位首领共用（R-B7）
     frag: 2,
@@ -64,7 +64,7 @@ export const ACTS = Object.freeze({
     // 第三幕_v1 §2.2：0 冰面着陆 / 1–2 近岸浮冰 / 3–4 冰棱山脊 + 暗海裂隙 / 5 霜港殖民塔 / 6–8 冰封殖民地 + 深海冰窟 / 9 霜裔的灯窟 / 10 冰下虫洞门
     regions: Object.freeze(['冰面着陆', '近岸浮冰', '近岸浮冰', '冰棱山脊', '暗海裂隙', '霜港殖民塔', '冰封殖民地', '深海冰窟', '冰封殖民地', '霜裔的灯窟', '冰下虫洞门']),
     cols: 9, fixed: Object.freeze({ 1: 'F', 5: 'T', 9: 'C' }),   // §2.1：9 层地表；第 8 列不放营地（map.allowedT 的 cols − 1 规则）
-    wt: Object.freeze({ F: 32, Q: 18, E: 28, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),   // 同第一幕 v1.3
+    wt: Object.freeze({ F: 30, Q: 18, E: 26, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),   // 同第一幕 v1.3
     pools: Object.freeze({ easy: Object.freeze(['EB1', 'EB2', 'EB3']), hard: Object.freeze(['HB1', 'HB2', 'HB3', 'HB4', 'HB5']), elite: Object.freeze(['LB1', 'LB2', 'LB3']), boss: Object.freeze(['B3', 'B3b', 'B3c']) }),   // 首领：缄 / 千须 / 霜冠（第三幕首领岗）
     easyCount: 2, firstEnc: null, firstEliteBan: 'LB2',   // §2.1：第一个精英不抽锚-7（镜像协议要读懂两回合）
     caps: Object.freeze({ normal: 17, elite: 24, boss: 28 }), chargedCaps: Object.freeze({ normal: 17, elite: 28, boss: 36 }),   // §3.0 / 数值框架 §8.3
@@ -75,7 +75,7 @@ export const ACTS = Object.freeze({
     landing: Object.freeze({
       title: '第 0 层 · 冰面上的信标',
       sub: '星径把你们摔在冰盖上。远处一座艾瑟拉求救信标还在一下一下地响，信标舱里留着几件前人的东西，两人各拿 1 件',
-      supplies: Object.freeze(['a3Cache', 'a3Coat', 'a3Chisel', 'a3Tune', 'shieldCore', 'energyJar']),
+      supplies: Object.freeze(['a3Tune', 'a3Chisel', 'a3Cache', 'a3Coat', 'tideWatch', 'voidCloak']),
     }),
     worm: Object.freeze({ lines: Object.freeze(['合体技的光穿过冰壳，冰下的门亮起', '白矮星的冷光第一次照进暗海，海里的光点一起亮起来', '星盘拼出三段星图，连成一条线指向星系中心']), to: '星系中心' }),   // §1.6（三位首领共用）
     frag: 3,
@@ -98,7 +98,7 @@ export const ACTS = Object.freeze({
     landing: Object.freeze({
       title: '第 0 层 · 星径终点',
       sub: '星径把你们送进一片寂静的星界。终点的平台上摆着几件前人留下的东西，两人各拿 1 件',
-      supplies: Object.freeze(['pathBeacon', 'a4Purse', 'a4Coat', 'a4Tune', 'shieldCore', 'energyJar']),
+      supplies: Object.freeze(['pathBeacon', 'a4Tune', 'a4Purse', 'a4Coat', 'beacon', 'twinPulse']),
     }),
     worm: Object.freeze({ lines: Object.freeze(['两人的合体技织出一条稳稳的星径', '四颗星球的门一扇接一扇亮起', '织机的这一头，总要有人看着']), to: '艾瑟拉' }),
     frag: 4,

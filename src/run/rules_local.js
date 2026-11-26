@@ -47,10 +47,13 @@ function withStream(run, stream, fn) {
 export function rollCards(run, R, p, kind, ownOnly, chOver) {
   const P = run.P[p];
   if (kind === 'fight' || kind === 'elite' || kind === 'boss' || kind === 'guard') {   // guard：终幕守关首领（core REWARD.byAct[4].guard）
+    const lock = lockSet(run, 'lockCards');
+    const guaranteeRare = (kind === 'fight' || kind === 'elite') && run.lastZone === 'eclipse';
+    const opts = lock || guaranteeRare ? { ...(lock ? { exclude: run.unl.lockCards } : {}), ...(guaranteeRare ? { guaranteeRare: true } : {}) } : undefined;
     const r = withStream(run, 'reward', (rng) => core.rollCardReward({
       char: P.ch, deck: P.deck.map((x) => (x.up ? { id: x.id, up: 1 } : x.id)), battleNo: run.battlesDone, eliteCleared: run.elitesDone > 0,
       kind: kind === 'fight' ? 'normal' : kind, rarePity: P.pity, seen: seenOf(run, p).slice(), act: run.act || 1,
-    }, rng, lockSet(run, 'lockCards') ? { exclude: run.unl.lockCards } : undefined));   // 局外未解锁的卡不出（只在有锁时传，全解锁逐位不变）
+    }, rng, opts));   // 局外未解锁的卡不出 / 星蚀扇区三选一保底 1 张稀有
     P.pity = r.rarePity;
     const ids = r.cards.map((c) => c.id);
     markSeen(run, p, ids);

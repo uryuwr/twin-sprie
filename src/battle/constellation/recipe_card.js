@@ -15,6 +15,7 @@ export function createRecipeCard(panel) {
   peek.setAttribute('data-ts', 'comboRecipePeek');
   peek.setAttribute('aria-expanded', 'false');
   node('b', 'ts-recipe-peek-k', peek, '合体技配方');
+  const ward = node('span', 'ts-recipe-ward', peek);
   const peekHint = node('span', 'ts-recipe-peek-h', peek, '悬停展开');
   const card = node('section', 'ts-recipe', dock);
   card.setAttribute('data-ts', 'comboRecipe');
@@ -23,7 +24,6 @@ export function createRecipeCard(panel) {
   tabs.setAttribute('role', 'group');
   tabs.setAttribute('aria-label', '查看招式配方');
   const body = node('div', 'ts-recipe-body', card);
-  const ward = node('span', 'ts-recipe-ward', panel.querySelector('.ts-const-head'));
   let selected, model, board, players, local, lan, signature;
   let buttons = [];
   function syncPeek() {

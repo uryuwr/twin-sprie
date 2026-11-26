@@ -325,6 +325,7 @@ export function rollCardReward(run, rng, opts = {}) {
   const free = (id) => !exclude.has(id) && !blocked.has(id) && !chosen.some((x) => x.id === id);
 
   for (let slot = 0; slot < n; slot++) {
+    const forceRare = !!(opts.guaranteeRare && slot === n - 1 && !sawRare);
     // 来源（本角色池未实现时改由通用 / 双人补位）
     let source = ['char', 'colorless', 'duo'][rollWeighted(rng, [src.char, src.colorless, src.duo])];
     if (source === 'char' && !charReady) source = 'duo';
@@ -332,29 +333,43 @@ export function rollCardReward(run, rng, opts = {}) {
     // 品级（软保底从普通里挪）
     const base = ((run.act && REWARD.byAct[run.act]) || REWARD.rarity)[kind] || REWARD.rarity.normal;
     const w = kind === 'boss' ? base.slice() : [Math.max(0, base[0] - pity), base[1], base[2] + pity];
-    let ri = rollWeighted(rng, w);
-    if (t0Only && ri === 2 && kind !== 'boss') ri = 1;   // T0 阶段掷出稀有改罕见
+    let ri = forceRare ? 2 : rollWeighted(rng, w);
+    if (t0Only && ri === 2 && kind !== 'boss' && !forceRare) ri = 1;   // T0 阶段掷出稀有改罕见（星蚀保底稀有除外）
+    const pickTiers = forceRare && !tiers.includes('T2') ? tiers.concat(['T2']) : tiers;
     // 隐性偏置：同品级、已开放层、合法卡池（本角色 / 通用 / 双人）、同屏去重、新词预算
     if (missing.length && rngNext(rng) < biasP) {
-      const cands = missing.filter((id) => { const c = CARDS[id]; return c && !(c.ceiling && act < 3) && c.rarity === RARITY_ORDER[ri] && tiers.includes(c.pool) && free(id) && okWord(id); });
+      const cands = missing.filter((id) => { const c = CARDS[id]; return c && !(c.ceiling && act < 3) && c.rarity === RARITY_ORDER[ri] && pickTiers.includes(c.pool) && free(id) && okWord(id); });
       if (cands.length) { take(cands[pickIdx(rng, cands.length)], 'char', true); continue; }
     }
     // 常规：该来源该品级，不够 3 张就回落到下一品级；新词超预算的换成关键词都见过的
     let picked = null;
     for (let r = ri; r >= 0 && !picked; r--) {
-      const pool = cardPool(poolKey, { tiers, rarity: RARITY_ORDER[r], for: run.char, act });
-      if (pool.length < (poolKey === run.char ? 3 : 1) && r > 0) continue;   // 本角色池该品级不够 3 张：回落；通用 / 双人小池子只要有牌就不回落（v1.4）
+      if (forceRare && r < 2) break;
+      const pool = cardPool(poolKey, { tiers: pickTiers, rarity: RARITY_ORDER[r], for: run.char, act });
+      if (!forceRare && pool.length < (poolKey === run.char ? 3 : 1) && r > 0) continue;   // 本角色池该品级不够 3 张：回落；通用 / 双人小池子只要有牌就不回落（v1.4）
       const ok = pool.filter(free).filter(okWord);
       if (ok.length) picked = ok[pickIdx(rng, ok.length)];
     }
     // 兜底链：其它来源（同品级向下回落、守新词预算）→ 任意来源任意品级（放开新词预算）。保证每屏凑满 n 张
     const keys = [charReady ? run.char : null, 'colorless', 'duo'].filter((k) => k && k !== poolKey);
+    if (forceRare && !picked) {
+      for (const k of keys) {
+        const ok = cardPool(k, { tiers: pickTiers, rarity: 'rare', for: run.char, act }).filter(free).filter(okWord);
+        if (ok.length) { picked = ok[pickIdx(rng, ok.length)]; source = k === run.char ? 'char' : k; break; }
+      }
+      if (!picked) {
+        for (const k of [poolKey, ...keys]) {
+          const ok = cardPool(k, { tiers: pickTiers, rarity: 'rare', for: run.char, act }).filter(free);
+          if (ok.length) { picked = ok[pickIdx(rng, ok.length)]; source = k === run.char ? 'char' : k; break; }
+        }
+      }
+    }
     for (let k = 0; k < keys.length && !picked; k++) for (let r = ri; r >= 0 && !picked; r--) {
-      const ok = cardPool(keys[k], { tiers, rarity: RARITY_ORDER[r], for: run.char, act }).filter(free).filter(okWord);
+      const ok = cardPool(keys[k], { tiers: pickTiers, rarity: RARITY_ORDER[r], for: run.char, act }).filter(free).filter(okWord);
       if (ok.length) { picked = ok[pickIdx(rng, ok.length)]; source = keys[k] === run.char ? 'char' : keys[k]; }
     }
     if (!picked) {
-      const all = [poolKey, ...keys].flatMap((k) => cardPool(k, { tiers, for: run.char, act })).filter(free);
+      const all = [poolKey, ...keys].flatMap((k) => cardPool(k, { tiers: pickTiers, for: run.char, act })).filter(free);
       if (all.length) { picked = all[pickIdx(rng, all.length)]; const c = CARDS[picked].char; source = c === run.char ? 'char' : c; }
     }
     if (picked) take(picked, source, false);

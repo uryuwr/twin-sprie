@@ -36,7 +36,7 @@ ${opt('watch', '守夜（双人）', `我这次不行动（下一场战斗第 1 
 ${opt('cotrain', '共修（双人）', `两人都选才成立：替${esc(nm(A, o))}升 1 张联动牌（不升自己的），两人各回 ${Math.round(flow.cotrainPctOf(run) * 100)}% 生命`)}</div>${two}</div>`;
     };
     const ok = flow.campReady(st);
-    return `${veil()}${topBar(run, '营地')}<div class="rn-hdr is-light"><h2>${st.fire ? '牧风人营地 · 虫洞门前（最后一层）' : '营地'}</h2><p>各选一项；对方的选择是公开的，方便凑共修${st.fire ? ' · 首领战前最后一次休整' : ''}</p></div>
+    return `${veil()}${topBar(run, '空间补给站')}<div class="rn-hdr is-light"><h2>${st.fire ? '空间补给站 · 虫洞门前（最后一层）' : '空间补给站'}</h2><p>各选一项；对方的选择是公开的，方便凑共修${st.fire ? ' · 首领战前最后一次休整' : ''}</p></div>
 ${col('p1', 56)}${col('p2', 824)}<div class="rn-foot" style="top:742px">${st.fire && !st.talked && !run.story ? btn('篝火夜谈（不占行动，可跳过）', 'talk') : ''}${btn('结算 →', 'campGo', null, { kind: 'pri', off: ok ? '' : '两人都要选好（被守夜的一方要选好两件事）' })}</div>${teamBadges(run)}`;
   },
   act: {

@@ -51,6 +51,8 @@ export const CMD = Object.freeze({
                              //   两人都按下（星魂视为已按下）的那条指令当场发动。事件见 src/core/constellation.js CONST_EV（comboReady / comboFire）
   USE_ITEM: 'useItem',      // { type, pid, slot: 瓶位下标, target: Ref|null }   用星露（v1.8，src/core/data/items.js）：不耗能量、不算出牌，只在己方回合；
                              //   target 按星露类型：ally = 'p1'|'p2'（选搭档 = 投给搭档 +50%）、enemy = 敌人 id、board / both = null。事件 itemUse{pid, slot, id, target, ally} → 效果事件
+  SHEATH: 'sheath',          // { type, pid, uid }                           凛专属 · 入鞘：把 1 张手牌攻击牌收入霜剑鞘（0 费、每回合 1 次、不算出牌）
+  UNSHEATH: 'unsheath',      // { type, pid, target: Ref|null }              凛专属 · 拔鞘：打出霜剑鞘中的牌（每层鞘霜 −1 费，命中额外附带冻伤）
 });
 
 /**
@@ -92,6 +94,9 @@ export const REJECT = Object.freeze({
   EMPTY: 'empty',            // 这个瓶位是空的（v1.8 星露）；用星露校验：badCmd → phase → down → ready → pickDiscard → empty → badTarget
   BAD_TARGET: 'badTarget',    // 这瓶星露不能用在这个目标上（类型不对 / 已倒下 / 没有星位盘）
   COMBO_LOCKED: 'comboLocked', // 合体技还没解锁（不是首领星座战 / 星座数不够）；合体指令校验：badCmd → phase → comboLocked → used → down → ready → pickDiscard → badCmd（重复）→ energy
+  NO_SHEATH: 'noSheath',       // 只有凛能使用霜剑鞘
+  SHEATH_FULL: 'sheathFull',   // 霜剑鞘里已有牌
+  SHEATH_EMPTY: 'sheathEmpty', // 霜剑鞘是空的
 });
 
 /** 拒绝原因的玩家可读文案：唯一一份，cards / hud 都从这里取，不另写。 */
@@ -100,6 +105,7 @@ export const REJECT_TEXT = Object.freeze({
   notInHand: '这张牌不在手里', energy: '能量不足', target: '目标无效', wrongKind: '伏星牌要盖到角色身前',
   trapFull: '伏星位已满', used: '已经用过了', noSoul: '搭档不在星魂状态', notSoul: '只有星魂能用星魂之助',
   pickDiscard: '先点一张手牌弃掉', unplayable: '这张牌不能打出', comboLocked: '合体技还没解锁', empty: '这个瓶位是空的', badTarget: '这瓶星露不能用在这里', trapLocked: '第 1 回合不能盖伏星（缄之心）',
+  noSheath: '只有凛能使用霜剑鞘', sheathFull: '霜剑鞘里已有牌', sheathEmpty: '霜剑鞘是空的',
 });
 
 /* ======================================================================

@@ -1,0 +1,275 @@
+/* 凛 · 霜剑鞘（src/battle/sheath/index.js）：类名 ts-sh- 前缀；只用令牌（无字面色值）；待机零动画（无 infinite / rAF / backdrop-filter）。 */
+.ts-sh-layer {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px;
+  z-index: calc(var(--z-hud) + 1); pointer-events: none;
+  font-family: var(--font-ui); user-select: none; -webkit-user-select: none;
+}
+
+.ts-sh-slot {
+  position: absolute; margin: 0; padding: 0; border: 0; pointer-events: auto; cursor: pointer;
+  background: transparent; color: var(--text-on-indigo);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  transition: transform calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter), opacity calc(var(--mo-t2) * var(--ts-hud-k, 1));
+}
+.ts-sh-slot:hover { transform: translateY(-3px); }
+.ts-sh-slot:active { transform: scale(0.97); }
+.ts-sh-slot:focus-visible { outline: none; filter: drop-shadow(0 0 6px var(--ice-light)); }
+.ts-sh-slot[data-off] { cursor: pointer; opacity: 0.72; }
+.ts-sh-slot[data-off]:hover { transform: translateY(-1px); }
+.ts-sh-slot[data-dragging-out="1"] { opacity: 0.85; transform: scale(0.96); }
+
+.ts-sh-blade-wrap {
+  position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden;
+}
+.ts-sh-blade {
+  position: absolute; left: 50%; top: 0; width: 54px; height: 76px;
+  transform: translateX(-50%) translateY(4px); opacity: 0; pointer-events: none;
+  filter: drop-shadow(0 0 8px var(--ice-light));
+  transition: opacity calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter), transform calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter);
+}
+.ts-sh-slot[data-has="1"] .ts-sh-blade {
+  opacity: 1; transform: translateX(-50%) translateY(0);
+}
+
+.ts-sh-art {
+  position: absolute; left: 10px; top: 32px; width: 92px; height: 126px; object-fit: contain; pointer-events: none; z-index: 2;
+  filter: drop-shadow(0 4px 10px var(--space-0));
+  transition: filter calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter), transform calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter);
+}
+.ts-sh-slot[data-has="1"] .ts-sh-art {
+  filter: drop-shadow(0 0 8px var(--ice-mid)) drop-shadow(0 4px 10px var(--space-0));
+}
+.ts-sh-slot[data-has="1"][data-can="1"] { cursor: grab; }
+.ts-sh-slot[data-has="1"][data-can="1"] .ts-sh-art {
+  filter: drop-shadow(0 0 11px var(--ice-light)) drop-shadow(0 4px 10px var(--space-0));
+}
+.ts-sh-slot[data-cooldown="1"] { cursor: not-allowed; }
+.ts-sh-slot[data-cooldown="1"] .ts-sh-art {
+  filter: grayscale(0.62) brightness(0.68) drop-shadow(0 3px 8px var(--space-0));
+}
+.ts-sh-slot[data-ready-sheath] .ts-sh-art,
+.ts-sh-slot[data-drop="1"] .ts-sh-art {
+  filter: drop-shadow(0 0 10px var(--gold-bright)) drop-shadow(0 4px 10px var(--space-0));
+}
+.ts-sh-slot[data-drop-over="1"] { transform: scale(1.07); }
+.ts-sh-slot[data-drop-over="1"] .ts-sh-art {
+  filter: drop-shadow(0 0 16px var(--ice-light)) drop-shadow(0 4px 12px var(--space-0));
+}
+
+/* —— 冷却不可入鞘封锁纹章 —— */
+.ts-sh-seal {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3;
+  opacity: 0; transform: scale(0.9);
+  transition: opacity calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter), transform calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter);
+}
+.ts-sh-slot[data-cooldown="1"] .ts-sh-seal { opacity: 1; transform: scale(1); }
+.ts-sh-seal-bar {
+  fill: none; stroke: var(--ice-mid); stroke-width: 3; stroke-linecap: round; opacity: 0.72;
+}
+.ts-sh-seal-ring {
+  fill: var(--indigo); fill-opacity: 0.88; stroke: var(--ice-light); stroke-width: 1.8;
+}
+.ts-sh-seal-core {
+  fill: var(--ice-light); stroke: var(--ice-deep); stroke-width: 1;
+}
+
+/* —— 一次性入鞘 / 拔鞘 VFX —— */
+.ts-sh-fx {
+  position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: visible;
+}
+.ts-sh-fx-blade {
+  position: absolute; left: 50%; top: 0; width: 54px; height: 76px;
+  transform: translate(-50%, 0); opacity: 0; pointer-events: none;
+  filter: drop-shadow(0 0 10px var(--ice-light));
+}
+.ts-sh-fx-svg { position: absolute; left: -24px; top: -40px; width: 160px; height: 210px; overflow: visible; pointer-events: none; }
+.ts-sh-fx-ring {
+  fill: none; stroke: var(--ice-light); stroke-width: 2.8; opacity: 0;
+  transform-box: fill-box; transform-origin: center;
+}
+.ts-sh-fx-slash {
+  fill: none; stroke: var(--porcelain-hi); stroke-width: 3.4; stroke-linecap: round;
+  stroke-dasharray: 120; stroke-dashoffset: 120; opacity: 0;
+}
+.ts-sh-fx-shards { opacity: 0; transform-origin: 56px 38px; }
+.ts-sh-fx-shard { fill: var(--ice-light); stroke: var(--porcelain-hi); stroke-width: 0.7; }
+
+.ts-sh-drop-hint {
+  position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+  padding: 2px 9px; border-radius: var(--radius-pill); white-space: nowrap; pointer-events: none; z-index: 7;
+  background: var(--indigo); color: var(--gold-bright);
+  box-shadow: 0 0 0 1.5px var(--gold-bright), var(--elev-2);
+  font: var(--fw-em) 12px/1.3 var(--font-ui);
+}
+.ts-sh-slot[data-drop-over="1"] .ts-sh-drop-hint {
+  background: var(--ice-deep); color: var(--porcelain-hi);
+  box-shadow: 0 0 0 1.5px var(--ice-light), var(--elev-2);
+}
+
+.ts-sh-pill {
+  position: relative; z-index: 4; width: 100%; margin-bottom: 4px; padding: 4px 6px; border-radius: var(--radius-s);
+  background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--ice-deep), var(--elev-2);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none;
+}
+.ts-sh-slot[data-cooldown="1"] .ts-sh-pill {
+  box-shadow: inset 0 1px 0 var(--indigo-2), 0 0 0 1px var(--edge-on-dark), var(--elev-1);
+}
+.ts-sh-slot[data-cooldown="1"] .ts-sh-name { color: var(--text-on-indigo-dim); }
+.ts-sh-cd-txt { color: var(--ice-mid); font: var(--fw-body) 11.5px/1.1 var(--font-ui); }
+.ts-sh-slot[data-has="1"] .ts-sh-pill { box-shadow: inset 0 1px 0 var(--ice-mid), 0 0 0 1px var(--ice-light), var(--elev-2); }
+.ts-sh-slot[data-ready-sheath] .ts-sh-pill { box-shadow: 0 0 0 1.5px var(--gold-bright), var(--elev-2); }
+.ts-sh-name {
+  width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--fw-em) 13px/1.15 var(--font-ui); color: var(--text-on-indigo);
+}
+.ts-sh-slot[data-ready-sheath] .ts-sh-name { color: var(--gold-bright); }
+
+.ts-sh-meta {
+  display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 16px; width: 100%;
+  font: var(--fw-num) 12px/1.1 var(--font-num); font-variant-numeric: var(--num-features);
+  color: var(--text-on-indigo-dim); white-space: nowrap;
+}
+.ts-sh-cost { padding: 1px 5px; border-radius: var(--radius-s); background: var(--indigo-2); color: var(--energy); }
+.ts-sh-cost.is-cut { background: var(--ice-deep); color: var(--porcelain-hi); }
+.ts-sh-frost { color: var(--ice-light); }
+
+.ts-sh-pips {
+  position: relative; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 3px 8px; border-radius: var(--radius-pill); pointer-events: none;
+  background: var(--indigo); box-shadow: 0 0 0 1px var(--ice-deep), var(--elev-1);
+}
+.ts-sh-pip {
+  width: 8px; height: 8px; transform: rotate(45deg); border-radius: 2px;
+  border: 1px solid var(--ice-mid); background: transparent;
+}
+.ts-sh-pip.is-on { background: var(--ice-light); border-color: var(--ice-light); }
+.ts-sh-pips-n {
+  font: var(--fw-num) 12px/1 var(--font-num); font-variant-numeric: var(--num-features);
+  color: var(--ice-light);
+}
+
+/* —— 拖出拔鞘瞄准箭头与目标预估标签 —— */
+.ts-sh-aim-svg { position: absolute; inset: 0; width: 1600px; height: 900px; pointer-events: none; z-index: 4; overflow: visible; }
+.ts-sh-aim-line { fill: none; stroke: var(--ice-mid); stroke-width: 3; stroke-dasharray: 7 5; stroke-linecap: round; opacity: 0.88; }
+.ts-sh-aim-head { fill: var(--ice-mid); opacity: 0.92; }
+.ts-sh-aim-svg.is-armed .ts-sh-aim-line { stroke: var(--ice-light); stroke-dasharray: none; stroke-width: 3.5; opacity: 1; }
+.ts-sh-aim-svg.is-armed .ts-sh-aim-head { fill: var(--ice-light); opacity: 1; }
+
+.ts-sh-aim-tag {
+  position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5;
+  transform-origin: center bottom; margin-left: -90px; width: 180px;
+  padding: 5px 10px; border-radius: var(--radius-m); text-align: center;
+  background: var(--indigo); color: var(--porcelain-hi);
+  box-shadow: 0 0 0 2px var(--ice-light), var(--elev-2);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.ts-sh-aim-tag b { font: var(--fw-em) var(--fs-s-ui)/1.2 var(--font-ui); }
+.ts-sh-aim-tag span { font: var(--fw-num) var(--fs-xs)/1.1 var(--font-num); color: var(--ice-light); }
+
+/* —— 点击剑鞘打开的温养状态浮卡 —— */
+.ts-sh-pop {
+  position: absolute; z-index: calc(var(--z-over) + 3); width: 320px; padding: 12px 14px; border-radius: var(--radius-m);
+  background: var(--porcelain); color: var(--text); pointer-events: auto;
+  box-shadow: 0 0 0 1.5px var(--ice-deep), var(--elev-3);
+}
+.ts-sh-pop-h {
+  display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--edge);
+}
+.ts-sh-pop-h strong { font: var(--fw-title) 16px/1.2 var(--font-ui); color: var(--text); }
+.ts-sh-pop-x {
+  width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--surf-2); color: var(--text-dim);
+  font: var(--fw-em) 16px/1 var(--font-ui); cursor: pointer;
+}
+.ts-sh-pop-x:hover { background: var(--surf-press); color: var(--text); }
+.ts-sh-pop-pips {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-s);
+  background: var(--indigo); color: var(--text-on-indigo); margin-bottom: 8px;
+}
+.ts-sh-pop-pips .lbl { font: var(--fw-em) 13px/1 var(--font-ui); color: var(--text-on-indigo-dim); }
+.ts-sh-pop-pips .dots { display: inline-flex; align-items: center; gap: 6px; flex: 1; }
+.ts-sh-pop-pips .val { font: var(--fw-num) 13px/1 var(--font-num); color: var(--ice-light); }
+.ts-sh-pop-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ts-sh-pop-stats .tag {
+  padding: 3px 8px; border-radius: var(--radius-s); background: var(--surf-2); color: var(--text);
+  font: var(--fw-em) 13px/1.2 var(--font-ui);
+}
+.ts-sh-pop-stats .tag.is-cut { background: var(--ice-deep); color: var(--porcelain-hi); }
+.ts-sh-pop-stats .tag.is-frost { background: var(--indigo); color: var(--ice-light); }
+.ts-sh-pop-fx { font: var(--fw-body) 14px/1.4 var(--font-ui); color: var(--text); margin-bottom: 8px; }
+.ts-sh-pop-empty { font: var(--fw-body) 14px/1.4 var(--font-ui); color: var(--text); margin-bottom: 8px; }
+.ts-sh-pop-rule {
+  padding: 6px 8px; border-radius: var(--radius-s); background: var(--surf-2);
+  font: var(--fw-body) 12.5px/1.35 var(--font-ui); color: var(--text-dim); margin-bottom: 10px;
+}
+.ts-sh-pop-acts { display: flex; gap: 8px; align-items: center; }
+.ts-sh-pop-btn {
+  flex: 1; height: 34px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); cursor: pointer;
+  background: var(--indigo); color: var(--porcelain-hi); font: var(--fw-em) 13px/1 var(--font-ui);
+}
+.ts-sh-pop-btn.is-primary { box-shadow: 0 0 0 1.5px var(--ice-mid); color: var(--ice-light); }
+.ts-sh-pop-btn:hover { background: var(--indigo-2); }
+.ts-sh-pop-note { font: var(--fw-body) 12.5px/1.2 var(--font-ui); color: var(--text-dim); }
+
+/* —— 选牌入鞘 / 拔鞘选敌 弹层 —— */
+.ts-sh-pick {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px;
+  z-index: calc(var(--z-over) + 5); pointer-events: none; font-family: var(--font-ui);
+}
+.ts-sh-catch { position: absolute; inset: 0; pointer-events: auto; background: var(--scrim); opacity: 0.35; }
+.ts-sh-chips { position: absolute; inset: 0; pointer-events: none; }
+
+.ts-sh-chip {
+  position: absolute; transform: translate(-50%, -100%); min-height: 44px; padding: 6px var(--sp-4);
+  border: 0; border-radius: var(--radius-m); pointer-events: auto; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap;
+  background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: 0 0 0 2px var(--ice-mid), var(--elev-2);
+  font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui);
+  transition: transform calc(var(--mo-t2) * var(--ts-hud-k, 1)) var(--ease-enter);
+}
+.ts-sh-chip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, var(--hit-min)); transform: translateY(-50%); }
+.ts-sh-chip:hover { transform: translate(-50%, calc(-100% - 2px)); }
+.ts-sh-chip-sub { font: var(--fw-em) var(--fs-xs)/var(--lh-tight) var(--font-ui); font-style: normal; color: var(--ice-light); }
+.ts-sh-chip-kill { color: var(--danger); }
+
+.ts-sh-tray {
+  position: absolute; left: 50%; top: 430px; transform: translate(-50%, -50%);
+  max-width: 1120px; padding: var(--sp-4) var(--sp-5); border-radius: var(--radius-l);
+  background: var(--porcelain); color: var(--text);
+  box-shadow: 0 0 0 1px var(--edge), var(--elev-3); pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-3);
+}
+.ts-sh-tray-h { font: var(--fw-em) var(--fs-m)/var(--lh-tight) var(--font-ui); color: var(--text); }
+.ts-sh-tray-list { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); }
+.ts-sh-cardbtn {
+  position: relative; min-width: 124px; min-height: 60px; padding: 8px var(--sp-4);
+  border: 0; border-radius: var(--radius-m); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: 0 0 0 1px var(--ice-deep), var(--elev-1);
+  font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui);
+}
+.ts-sh-cardbtn:hover { box-shadow: var(--focus-ring-dark), var(--elev-2); }
+.ts-sh-cardbtn small { font: var(--fw-num) var(--fs-xs)/1 var(--font-num); color: var(--energy); }
+
+.ts-sh-bar {
+  position: absolute; left: 50%; top: 588px; transform: translateX(-50%); height: 48px;
+  display: flex; align-items: center; gap: var(--sp-4); padding: 0 6px 0 var(--sp-5);
+  border-radius: var(--radius-pill); background: var(--indigo);
+  box-shadow: 0 0 0 1px var(--edge), var(--elev-2); pointer-events: auto; white-space: nowrap;
+}
+.ts-sh-bar-t { font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui); color: var(--text-on-indigo); }
+.ts-sh-x {
+  position: relative; height: 36px; padding: 0 var(--sp-4); border: 0; border-radius: var(--radius-pill); cursor: pointer;
+  background: var(--surf-on-dark); color: var(--text-on-indigo); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui);
+}
+.ts-sh-x::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+
+.ts-sh-say {
+  position: absolute; z-index: calc(var(--z-over) + 6); max-width: 340px; padding: 6px var(--sp-3);
+  border-radius: var(--radius-s); pointer-events: none;
+  background: var(--indigo); color: var(--text-on-indigo); box-shadow: var(--elev-2);
+  font: var(--fw-em) var(--fs-s-ui)/var(--lh-tight) var(--font-ui);
+}

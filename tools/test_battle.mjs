@@ -379,10 +379,14 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
   ok(plan.at.open > 0 && plan.at.unlock > 0, tag + '：规划到合体技解锁', plan.at);
   const board = () => app.querySelector('[data-ts="constBoard"]'), panel = () => app.querySelector('[data-ts="constPanel"]'), btn = () => app.querySelector('[data-ts="comboBtn"]');
   ok(board() && board().style.display === 'none' && panel().style.display === 'none', tag + '：开盘前星位盘与面板都藏着');
-  let n = 0, sawPreview = false;
+  let n = 0, sawPreview = false, sawHoverPreview = false, sawStarBadge = false;
   for (const cmd of plan.cmds) {
-    // 选中这张牌（预览）→ 出牌
+    // 悬停 / 选中这张牌（预览）→ 出牌
     if (cmd.uid && ctrl.vm().state.const && cmd.pid === ctrl.vm().local && speed === 0) {
+      if (app.querySelectorAll('.ts-card-slot[data-star]').length && [...app.querySelectorAll('.ts-card-spip')].some((el) => /✦ (?:点亮|连星)「/.test(el.textContent))) sawStarBadge = true;
+      ctrl.emit('card:hover', { pid: cmd.pid, uid: cmd.uid });
+      if (app.querySelectorAll('.ts-const-lb[data-pv]').length) sawHoverPreview = true;
+      ctrl.emit('card:hover', { pid: null, uid: null });
       ctrl.emit(UI.SELECT, { pid: cmd.pid, uid: cmd.uid });
       ctrl.emit(UI.AIM, { pid: cmd.pid, uid: cmd.uid, target: cmd.target ?? cmd.owner ?? null });
       if (app.querySelectorAll('.ts-const-lb[data-pv]').length) sawPreview = true;
@@ -398,7 +402,7 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
       ok(btn().getAttribute('data-mode') === 'locked', tag + '：解锁前合体按钮锁着', btn().getAttribute('data-mode'));
     }
   }
-  if (speed === 0) ok(sawPreview, tag + '：选中牌时费用字有星位预览（data-pv）');
+  if (speed === 0) ok(sawPreview && sawHoverPreview && sawStarBadge, tag + '：手牌带星位徽章，悬停与选中牌时费用字有星位预览（data-pv）');
   const S = ctrl.vm().state;
   ok(S.const && S.const.unlocked && !S.const.used, tag + '：回放后合体技已解锁、未发动');
   const lit = S.const.lit.filter(Boolean).length, litDom = app.querySelectorAll('.ts-const-lb[data-lit]').length;
@@ -484,7 +488,7 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
   view.play({ type: 'reveal', pid: 'p2' }, vm); view.update(vm);
   ok(row('p2').querySelector('.ts-recipe-hand'), '搭档亮牌后可查看其实际手牌缺口');
   const panel = doc.body.querySelector('[data-ts="constPanel"]');
-  ok(panel.style.left === '1296px' && parseFloat(panel.style.width) === 280, '配方收起时星位盘留在右上角');
+  ok(panel.style.left === '644px' && parseFloat(panel.style.width) === 312, '天穹星冕位于顶部中路');
   const dock = doc.body.querySelector('[data-ts="comboRecipeDock"]');
   const peek = dock && dock.querySelector('[data-ts="comboRecipePeek"]');
   ok(peek && peek.textContent.includes('悬停展开') && !dock.hasAttribute('data-open'), '收起时有醒目的「悬停展开」');
@@ -496,7 +500,7 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
   let alpha = 1, count = 0;
   dock.animate = frames => { count++; alpha = Math.min(...frames.map(f => f.opacity)); };
   lunge({ box: { x: 0, y: 300, w: 100, h: 100 }, dx: 0, dy: 0, dur: 180 });
-  lunge({ box: { x: 0, y: 150, w: 100, h: 100 }, dx: 700, dy: 0, dur: 180 });
+  lunge({ box: { x: 1050, y: 150, w: 100, h: 100 }, dx: 200, dy: 0, dur: 180 });
   ok(count === 1 && alpha === 0.35, '展开的配方被近战穿过时淡到 35%，没有经过时保留原色');
   const target = vm.state.enemies[0];
   Object.assign(target, { frost: 3, frozen: 1, iceCrack: 2 });
@@ -507,7 +511,7 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
     ok(states.some(s => s.key === key && s.label === label && s.value === value) && icon !== 'h:unknown' && iconParts(icon)?.length, label + '在状态行有正确词条、层数和图集路径');
   }
   const cards = Object.values(core.CARDS).filter(c => c.char === 'rin');
-  ok(cards.length === 49 && cards.every(c => { const r = recipeFor(c, 'rin'); return r.has && r.theme === 'ice'; }), '凛的 49 张职业牌各有已注册的冰色特效配方');
+  ok(cards.length === 52 && cards.every(c => { const r = recipeFor(c, 'rin'); return r.has && r.theme === 'ice'; }), '凛的 52 张职业牌各有已注册的冰色特效配方');
   view.destroy();
 }
 

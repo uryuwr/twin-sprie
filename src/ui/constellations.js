@@ -19,7 +19,7 @@ export const CST_ROLES = Object.freeze({
   // v1.8（构筑改版，卡牌与数值岗）：高光终结技星盾裁决、星陨连斩与迎击质变件枪林进终星；星垣、炽心弹、速装、连爆引信进辅星
   R1: { core: ['frostFlurry', 'rimeTide', 'iceLock'], fin: ['thousandFrost', 'glacierFall', 'whiteSilence'], sup: ['rimeCut', 'coldWake', 'shatter', 'glacierBlade', 'frostVine', 'rimeSight', 'frostHeart', 'winterComing'] },
   R2: { core: ['stillBreath', 'sunderPeak', 'chargeSlash'], fin: ['winterSever', 'snowHorizon'], sup: ['swordRest', 'fullArc', 'crescent', 'whetEdge', 'drawBlade', 'stillWater', 'moonReservoir'] },
-  R3: { core: ['frostPlate', 'guardPartner', 'rimeShell'], fin: ['armorBloom', 'mirrorWall'], sup: ['iceParry', 'iceVest', 'iceRampart', 'whiteFortress'] },
+  R3: { core: ['frostPlate', 'guardPartner', 'rimeShell'], fin: ['armorBloom', 'mirrorWall'], sup: ['iceParry', 'iceVest', 'frostSpike', 'shedShard', 'frostCounter', 'iceRampart', 'whiteFortress'] },
   L1: { core: ['meteorSlash', 'starDance', 'starChase'], fin: ['fullMoon', 'starKeep', 'starSea'], sup: ['multiply', 'galaxyArray', 'starRing', 'starGrant', 'starBrand'] },
   L2: { core: ['stepUp', 'watchOath', 'morningOath'], fin: ['shieldBash', 'oathCrown', 'shieldVerdict'], sup: ['haloCounter', 'thornAura', 'oathHalo', 'starThorn', 'thornSigil', 'starBastion', 'shieldBurst', 'toothForTooth', 'starOath'] },
   L3: { core: ['riftPierce', 'fallingStar', 'dawnStrike'], fin: ['auroraPierce', 'meteorRain', 'heavenFall', 'meteorFall'], sup: ['swordMomentum', 'gatherStar', 'dawnCombo'] },

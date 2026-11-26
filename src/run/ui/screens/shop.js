@@ -80,10 +80,11 @@ ${priceTag(removePrice(run, o, o), { off: !!rmSelf })}${btn(`替搭档删 ${remo
       const P = run.P[p], off = w.sold ? '已售出' : P.gold < w.price ? lack(A, p, w.price) : '';
       return `<span class="pv-shop-it${w.sold ? ' is-sold' : ''}">${itemSlotHTML(w.id, { pid: p, slot: i, size: 48, act: 'buyItem', off, ts: 'shopItem' })}${w.sold ? '<span class="rn-price is-off"><small>已售出</small></span>' : priceTag(w.price, { off: !!off })}</span>`;
     }).join('')}`).join('')}</div>` : '';
-    const counter = `<div class="rn-counter rn-panel" data-ts="shopCounter"><div class="rn-counter-h"><span class="rn-ptitle">共享柜台</span>${purse(o, 'is-light', 'shopGoldPay')}<span class="rn-dim">${head}</span></div>
+    const discTag = st.discount && st.discount < 1 ? `<span class="rn-chip is-ind">✦ 星辉 ${Math.round(st.discount * 100)} 折</span>` : '';
+    const counter = `<div class="rn-counter rn-panel" data-ts="shopCounter"><div class="rn-counter-h"><span class="rn-ptitle">共享柜台</span>${discTag}${purse(o, 'is-light', 'shopGoldPay')}<span class="rn-dim">${head}</span></div>
 <div class="rn-wares">${st.cc.map((w, i) => ccWare(i, w)).join('')}<span class="ui-vrule"></span>${st.cr.map((w, i) => crWare(i, w)).join('')}${itemWares}${rm}</div></div>`;
     // "离开商队"并进右上一组（topBar o.right）：原来单独放在 y 80，压住 2P 货架栏头的"刷新"（制作人 #4 错位遮盖）
-    return `${veil()}${topBar(run, '商店', { right: btn('离开商队', 'leaveShop', null, { kind: 'pri', icon: 'arrowR', cls: 'pv-leave' }) })}
+    return `${veil()}${topBar(run, '星际行商', { right: btn('离开行商', 'leaveShop', null, { kind: 'pri', icon: 'arrowR', cls: 'pv-leave' }) })}
 ${shelf('p1', 56)}${shelf('p2', 824)}${counter}${teamBadges(run, { payer: o })}`;
   },
   act: {
@@ -110,8 +111,8 @@ export const split = {
     let body;
     if (!st.shopPid) {
       // 先定谁去商店（UI 美术 2026-11-21）：两张可点的瓷卡，每张 = 两枚胸像各带去处图标（商店 / 营地），不再是两个名签 + "＋"
-      const who = (p, k) => `<span class="pv-sw ts-${p}">${bustHTML(run.P[p].ch, nm(A, p), 64, 'pv-sw-av')}<b>${esc(nm(A, p))}</b><i>${isvg(k === 'shop' ? 'n-shop' : 'n-camp', { size: 24 })}${k === 'shop' ? '逛商店' : '留营地'}</i></span>`;
-      body = `<div class="rn-split-pick pv-split-pick">${PIDS.map((p) => `<div class="rn-split-opt pv-split-opt ui-p1" role="button" data-act="splitAssign" data-arg="${p}"><div class="rn-split-who pv-split-who">${who(p, 'shop')}${who(other(p), 'camp')}</div><p>${esc(nm(A, p))}去牧风人商队：自己的货架、删卡；${esc(nm(A, other(p)))}留在营地：休憩、锻星或守夜</p></div>`).join('')}</div>`;
+      const who = (p, k) => `<span class="pv-sw ts-${p}">${bustHTML(run.P[p].ch, nm(A, p), 64, 'pv-sw-av')}<b>${esc(nm(A, p))}</b><i>${isvg(k === 'shop' ? 'n-shop' : 'n-camp', { size: 24 })}${k === 'shop' ? '逛星际行商' : '留空间补给站'}</i></span>`;
+      body = `<div class="rn-split-pick pv-split-pick">${PIDS.map((p) => `<div class="rn-split-opt pv-split-opt ui-p1" role="button" data-act="splitAssign" data-arg="${p}"><div class="rn-split-who pv-split-who">${who(p, 'shop')}${who(other(p), 'camp')}</div><p>${esc(nm(A, p))}去星际行商：自己的货架、删卡；${esc(nm(A, other(p)))}留在空间补给站：休憩、锻星或守夜</p></div>`).join('')}</div>`;
     } else {
       const buyer = st.shopPid, camper = other(buyer), B = run.P[buyer], price = removePrice(run, buyer);
       const wares = st.shop.shelf[buyer].map((w, i) => {
@@ -125,9 +126,9 @@ export const split = {
       const SPLIT_IC = { rest: 'hp', smith: 'engrave', watch: 'block' };
       const campOpt = (k, title, desc) => `<div class="rn-copt pv-copt${st.camp === k ? ' is-on' : ''}" data-act="splitCamp" data-arg="${k}"${st.done[camper] && st.camp !== k ? ' data-off="已经完成营地行动"' : ''}><span class="pg-cico">${isvg(SPLIT_IC[k], { size: 28 })}</span><span class="pv-copt-t"><b>${title}</b><span>${desc}</span></span>${st.camp === k ? `<i>${ic('check', 16)}已选</i>` : ''}</div>`;
       const head = (p, where, done, doneTxt, extra) => `<div class="rn-shelf-h pv-split-h">${bustHTML(run.P[p].ch, nm(A, p), 40, 'pv-sw-av')}<span class="ui-p3 is-pc ts-${p}">${esc(nm(A, p))}</span><b>${where}</b>${extra || ''}${done ? `<span class="pv-done">${ic('check', 16)}${doneTxt}</span>` : ''}</div>`;
-      body = `<div class="rn-split-shop rn-panel ts-${buyer}">${head(buyer, '牧风人商队', st.done[buyer], '已离店', `<span class="pv-purse is-light" data-ts="shopGold" data-pid="${buyer}" title="${esc(nm(A, buyer))}现在的金币">${ic('coin', 20)}<b>${B.gold}</b></span>`)}<div class="rn-wares">${wares}</div>
-<div class="rn-row">${st.rm ? btn(st.rm === true ? '删一张牌 · 汇合后挑' : `删一张牌 · 已付 ${st.rm}`, 'splitRemove', null, { sm: true, off: st.rm === true ? '汇合后挑要删的那张' : '已付钱：汇合后挑要删的那张' }) : btn(`删一张牌（${price}）`, 'splitRemove', null, { sm: true, off: st.done[buyer] ? '已经离店了' : B.gold < price ? lack(A, buyer, price) : '' })}${btn('离店', 'splitLeave', null, { sm: true, off: st.done[buyer] ? '已经离店了' : '' })}</div></div>
-<div class="rn-split-camp rn-panel ts-${camper}">${head(camper, '营地', st.done[camper], '已完成')}<div class="rn-copts">
+      body = `<div class="rn-split-shop rn-panel ts-${buyer}">${head(buyer, '星际行商', st.done[buyer], '已离开', `<span class="pv-purse is-light" data-ts="shopGold" data-pid="${buyer}" title="${esc(nm(A, buyer))}现在的金币">${ic('coin', 20)}<b>${B.gold}</b></span>`)}<div class="rn-wares">${wares}</div>
+<div class="rn-row">${st.rm ? btn(st.rm === true ? '删一张牌 · 汇合后挑' : `删一张牌 · 已付 ${st.rm}`, 'splitRemove', null, { sm: true, off: st.rm === true ? '汇合后挑要删的那张' : '已付钱：汇合后挑要删的那张' }) : btn(`删一张牌（${price}）`, 'splitRemove', null, { sm: true, off: st.done[buyer] ? '已经离店了' : B.gold < price ? lack(A, buyer, price) : '' })}${btn('离开', 'splitLeave', null, { sm: true, off: st.done[buyer] ? '已经离开了' : '' })}</div></div>
+<div class="rn-split-camp rn-panel ts-${camper}">${head(camper, '空间补给站', st.done[camper], '已完成')}<div class="rn-copts">
 ${campOpt('rest', '休憩', `回复 ${Math.round(flow.restPctOf(run) * 100)}% 最大生命：+${heal}（${C.hp} → ${C.hp + heal}）`)}${campOpt('smith', '锻星', '升级自己的 1 张牌（汇合时挑）')}${campOpt('watch', '守夜（双人）', `我不行动；${esc(nm(A, buyer))}回来后休憩并锻星`)}</div></div>`;
     }
     const join = st.shopPid && st.done.p1 && st.done.p2;

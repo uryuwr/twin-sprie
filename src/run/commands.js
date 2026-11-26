@@ -22,6 +22,7 @@ import { eventById, resolveEvent, resolveVotes, resolveClaims, needWhy } from '.
 import { ECON } from './data/run_data.js';
 import * as core from '../core/index.js';   // v1.8 星露数据（ITEMS / ITEM_SLOTS）
 import { actOf } from './acts.js';
+import { applyDial, applySonar, dialFacingNodes, dialReachSet, dialCapReason } from './dial.js';
 import { STORY_CMDS, storySplit } from '../story/cmds.js';
 import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / storyForce / storyVote / storyWheel / storyEnd（剧情演出岗 2026-11-21）
 
@@ -34,7 +35,7 @@ import { initStory } from '../story/gate.js';   // 剧情演出：storyDone / st
  *  7：星露（v1.8，卡牌与数值岗 2026-11-22）：itemTake / itemDrop / itemUseOut；奖励 kind 'item'；商店星露货架 buy where 'it' + pid（可带 replace）。
  *  8：删卡"先付钱、后挑牌"（玩法系统 2026-11-22）：分头行动 splitRemove 点下就扣钱、记删卡次数，汇合后必须挑一张（不再扣钱）；
  *     局域网替搭档付删卡在"收下"时扣钱；车道里还有一张没挑完的商店删卡时，同一副牌组不能再删。 */
-export const RUN_REV = 11;   // 审核 1123（卡牌与数值岗 2026-11-23）：灯库失火按设计第 3–7 列、菲尔 + 凛各选各的（212）/ 其他搭档一人出面（213）、进去的人 −6 生命得普通遗物（组合 keepEach 不再顶替个人效果）；星匣附赠位给未选的和解信物 ×3 同档权重。
+export const RUN_REV = 12;   // 12：星环拨转 v2（dial / dialSonar）；11：审核 1123。
 // 10：v1.9 锻星：精英战跳过选牌可升级一张已有的牌（skipUp），已升级奖励卡的概率见各幕 upReward。
 
 const { other, PIDS } = flow;
@@ -348,7 +349,12 @@ const H = {
       if (c.who === 'both') { if (net(run)) return no('局域网：两人各开自己那把锁'); st.locks.p1 = st.locks.p2 = true; }
       else if (isPid(c.who)) st.locks[c.who] = true;
       else return no('没有这把锁');
-      if (st.locks.p1 && st.locks.p2 && !st.gold) { const g = rngOf(run).ri('misc', ECON.gold.chest[0], ECON.gold.chest[1]); st.gold = g; PIDS.forEach((q) => { run.P[q].gold += g; }); }
+      if (st.locks.p1 && st.locks.p2 && !st.gold) {
+        let g = rngOf(run).ri('misc', ECON.gold.chest[0], ECON.gold.chest[1]);
+        if (st.zone === 'radiant') g += Math.round(g * 0.3);
+        st.gold = g;
+        PIDS.forEach((q) => { run.P[q].gold += g; });
+      }
       return ok();
     },
   },
@@ -552,7 +558,7 @@ const H = {
     run(run, c, st) {
       if (st.shopPid) return no('已经分好工了');
       if (!isPid(c.who)) return no('没有这个人');
-      st.shopPid = c.who; st.shop = flow.mkShop(run, rngOf(run)); st.gave = false; st.after = [];
+      st.shopPid = c.who; st.shop = flow.mkShop(run, rngOf(run), run.lastZone === 'radiant' ? 0.85 : 1); st.gave = false; st.after = [];
       (run.splitBy || (run.splitBy = {}))[run.pos] = c.who;   // 地图立牌：分头之后谁站商店一边（只给界面用，地图位置 v1）
       return ok();
     },
@@ -761,7 +767,14 @@ const H = {
   vote: {
     step: 'map', owner: (run, c) => c.pid,
     run(run, c, st, fx) {
-      if (!(run.map.kids[run.pos] || []).includes(c.node)) return no('从这里走不到');
+      if (run.dial && !run.map.line) {
+        const facing = dialFacingNodes(run.map, run.dial, run.pos);
+        if (!facing.includes(c.node)) return no('不在前方跃迁弧内，请先拨转星环');
+        const reach = dialReachSet(run);
+        if (!reach.includes(c.node)) return no(dialCapReason(run, c.node) || '当前无法进入该星位');
+      } else if (!(run.map.kids[run.pos] || []).includes(c.node)) {
+        return no('从这里走不到');
+      }
       if (!net(run)) { goNode(run, c.node, fx); return ok(); }
       const v = mapVotes(run);
       v[c.pid] = c.node; v.split = false;
@@ -800,6 +813,24 @@ const H = {
       if (!c.plan.every((k) => typeof k === 'string' && known.has(k))) return no('计划里有不存在的节点');
       run.plans = run.plans || { p1: [], p2: [] };
       run.plans[c.who] = c.plan.slice();
+      return ok();
+    },
+  },
+  dial: {
+    step: 'map', owner: () => 'any',
+    run(run, c, st, fx) {
+      const r = applyDial(run, c.deltas);
+      if (!r.ok) return r;
+      fx.toast(`✦ 星环拨转生效（−${r.cost} 校准）`);
+      return ok();
+    },
+  },
+  dialSonar: {
+    step: 'map', owner: () => 'any',
+    run(run, c, st, fx) {
+      const r = applySonar(run);
+      if (!r.ok) return r;
+      fx.toast('◎ 声呐脉冲扫过暗域，节点已全部显露！');
       return ok();
     },
   },

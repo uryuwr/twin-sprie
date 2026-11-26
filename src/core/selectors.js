@@ -3,7 +3,7 @@
  *   canPlay cardTargets cardView intentOf statusList incoming trapGuard soulOptions canRevive pile keyword passives trapView
  * 结算类（读规则内部数据，只在空闲时调，此时呈现状态 = 真状态）：check preview */
 import { PIDS, REJECT } from '../battle/contracts.js';
-import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, reviveCostOf, trapSelfOk, relicNum, powerSum, actHpOf, ammoCapOf, breakAtOf, isCharged, checkOf, isCheckMove } from './engine.js';
+import { apply, validate, checkCardBase, checkRevive, defOf, cardOf, targetKind, cardType, cardFx, costOf, sheathCostOf, checkSheath, checkUnsheathBase, reviveCostOf, trapSelfOk, relicNum, relicsOf, powerSum, actHpOf, ammoCapOf, breakAtOf, isCharged, checkOf, isCheckMove } from './engine.js';
 import { clone } from './serial.js';
 import { KEYWORDS } from './data/keywords.js';
 import { ENEMIES } from './data/enemies.js';
@@ -20,6 +20,7 @@ const unitOf = (s, ref) => (ref === 'p1' || ref === 'p2' ? s.players[ref] : enem
 const findInst = (p, uid) => {
   for (const k of ['hand', 'draw', 'discard', 'exhaust', 'powers']) { const c = p[k].find((x) => x.uid === uid); if (c) return c; }
   for (const t of p.traps) if (t && t.uid === uid) return t;
+  if (p.sheath && p.sheath.uid === uid) return p.sheath;
   return null;
 };
 /** uid 或卡 id → 卡定义（uid 在两人的所有牌堆与伏星位里找）。 */
@@ -212,6 +213,14 @@ function trapText(card, cmp) {
     const next = TERM('下回合开局：') + dawnText(T.dawn, cmp);
     return T.both ? TERM('兼得') + '。' + guard + '。' + next : guard + '。未触发则' + next;
   }
+  if (T.armorStep) {
+    const A = T.armorStep;
+    const guard = cmp
+      ? `被攻击时反斩${N(T.dmg)}伤，每${N(A.step)}层霜铠+${N(A.per)}至多+${N(A.cap)}不消耗`
+      : `被攻击时：反斩来敌 ${N(T.dmg)} 伤害，身前每有 ${N(A.step)} 层霜铠 +${N(A.per)}，至多 +${N(A.cap)}（不消耗）`;
+    const next = TERM('下回合开局：') + dawnText(T.dawn, cmp);
+    return T.both ? TERM('兼得') + '。' + guard + '。' + next : guard + '。' + (cmp ? '未触发' : '未触发则') + next;
+  }
   const when = cmp && T.when === 'enemyTurn' ? '敌方开局' : TRAP_WHEN[T.when] || '条件满足时';
   const fx = [];
   if (T.armor) fx.push((cmp ? '霜铠 ' : '身前霜铠 ') + N(T.armor));
@@ -332,6 +341,10 @@ function cardText(c, p, R, cmp) {
     const lead = c.aoe ? K('对所有敌人各造成', '全体各') : '造成';
     parts.push(`${lead} ${B(c.dmg, d)} 伤害` + (hits !== 1 ? ` × ${hits} 段` : '') + (c.dmgPlusBlock ? K('，再加你和搭档中较高的格挡值', '，再加你和搭档中较高的格挡') : ''));
   }
+  if (c.armorPlus) parts.push(K(`每有 ${N(1)} 层霜铠 +${N(c.armorPlus.per)}，至多 +${N(c.armorPlus.cap)}（不消耗霜铠）`, `每${N(1)}层霜铠+${N(c.armorPlus.per)}（至多+${N(c.armorPlus.cap)}，不消耗）`));
+  if (c.frostIfArmor) parts.push(K(`若有霜铠，目标冻伤 ${N(c.frostIfArmor)}`, `有霜铠时目标冻伤${N(c.frostIfArmor)}`));
+  if (c.armorSpend) parts.push(K(`消耗至多 ${N(c.armorSpend.max)} 层霜铠，每层 +${N(c.armorSpend.per)}` + (c.halfArmorSpend ? '，但只失去一半层数（向上取整）' : ''),
+    `消耗至多${N(c.armorSpend.max)}层霜铠每层+${N(c.armorSpend.per)}` + (c.halfArmorSpend ? '，只失一半（向上取整）' : '')));
   if (c.consumeBurn) parts.push(c.aoe ? K(`先消耗各目标的灼烧，每层 +${N(c.consumeBurn)} 伤害`, `先消耗各目标灼烧，每层+${N(c.consumeBurn)}伤害`)
     : K(`消耗目标的灼烧，每层 +${N(c.consumeBurn)} 伤害`, `消耗目标灼烧，每层+${N(c.consumeBurn)}伤害`));
   if (c.plusHitIfMarked) parts.push(K(`目标有任意星痕时，总共多 ${N(c.plusHitIfMarked)} 段`, `目标有任意星痕：总共多${N(c.plusHitIfMarked)}段`));
@@ -446,10 +459,11 @@ function cardText(c, p, R, cmp) {
 /** 卡面（cards 模块唯一的文案来源）。pid 给出时数字按该玩家当前力量 / 虚弱现算；uid 指向的实例带 up 时按升级版。
  *  也可以直接给 {id, up} 实例（奖励页、牌组页用）。 */
 function cardView(s, pid, uidOrId) {
-  let c = null, id = uidOrId;
+  let c = null, id = uidOrId, inSheath = false;
   if (uidOrId && typeof uidOrId === 'object') { c = cardOf(s || {}, uidOrId); id = uidOrId.id; }
   else {
     const inst = s && s.players ? findAnyInst(s, pid, uidOrId) : null;
+    inSheath = !!(inst && pid && s.players[pid] && s.players[pid].sheath && s.players[pid].sheath.uid === inst.uid);
     c = inst ? cardOf(s, inst) : defByUidOrId(s, pid, uidOrId);
     if (inst) id = inst.id;
   }
@@ -458,7 +472,7 @@ function cardView(s, pid, uidOrId) {
   const type = cardType(c);
   return {
     id: c.id || id, name: c.name + (c.upgraded ? '+' : ''), type, rarity: c.rarity || 'common', starter: !!c.starter, duo: !!c.duo,
-    cost: c.x ? 'X' : p && s.relics ? costOf(s, p, c) : c.cost,
+    cost: c.x ? 'X' : inSheath ? sheathCostOf(s, p) : p && s.relics ? costOf(s, p, c) : c.cost,
     text: textOf(c, p, s && s.rules), kw: c.kw ? c.kw.slice() : [], art: c.art || c.id || id, fx: cardFx(c),
     linked: !!c.linked, signature: !!c.signature, upgraded: !!c.upgraded, char: c.char || null,
   };
@@ -582,7 +596,14 @@ function trapGuard(s, pid) {
   };
   // 冻结时刻：盖牌人本场还剩几次"留在原位"；第一次翻开就扣掉（不管后面还有没有攻击来再翻它）
   const budget = {}, canStay = (t) => { const by = s.players[t.by]; return !!by && !by.down && !trapDefOf(s, t)?.both && budget[t.by] > 0 && !(by.bc && by.bc.stay && by.bc.stay[t.uid] != null); };   // 盖牌人有冻结时刻、这张还没留过
-  for (const k of PIDS) { const p = s.players[k]; budget[k] = p ? Math.max(0, relicNum(s, p, 'trapStay') - ((p.bc && p.bc.trapStay) || 0)) : 0; }
+  for (const k of PIDS) {
+    const p = s.players[k];
+    if (!p) { budget[k] = 0; continue; }
+    const bRel = p.bc && p.bc.rel;
+    budget[k] = bRel
+      ? relicsOf(s, p).reduce((sum, rl) => sum + (rl.trapStay ? Math.max(0, rl.trapStay - (bRel[rl.id] || 0)) : 0), 0)
+      : Math.max(0, relicNum(s, p, 'trapStay') - ((p.bc && p.bc.trapStay) || 0));
+  }
   const order = (o) => (a, b) => (o.traps[b].age - o.traps[a].age) || (a - b);
   const owners = [];
   for (const ok of PIDS) {
@@ -703,8 +724,50 @@ function ammoView(s, pid) {
   if (!p) return out;
   const usesAmmo = (c) => !!(c && (c.load || c.fire || c.linkLoad || c.turnLoad || c.shellBonus || c.ammoCapUp || c.ammoCapPlus || c.loadSpill || (c.onEcho && c.onEcho.load) || (c.trap && c.trap.load)));
   for (const k of ['hand', 'draw', 'discard', 'exhaust', 'powers']) for (const c of p[k]) if (usesAmmo(cardOf(s, c))) { out.uses = true; return out; }
+  if (p.sheath && usesAmmo(cardOf(s, p.sheath))) { out.uses = true; return out; }
   for (const q of Object.values(s.players)) for (const t of q.traps) if (t && t.by === pid && usesAmmo(cardOf(s, t))) { out.uses = true; return out; }
   return out;
+}
+
+/** 凛 · 霜剑鞘（只读查询）：入鞘 / 拔鞘校验、目标列表与槽位视图。 */
+function canSheath(s, pid, uid) {
+  const r = checkSheath(s, pid, uid);
+  return r ? { ok: false, reason: r } : { ok: true };
+}
+function canUnsheath(s, pid) {
+  const r = checkUnsheathBase(s, pid);
+  return r ? { ok: false, reason: r } : { ok: true };
+}
+function sheathTargets(s, pid) {
+  const p = s && s.players ? s.players[pid] : null;
+  const c = p && p.sheath ? cardOf(s, p.sheath) : null;
+  if (!c) return { kind: 'none', refs: [] };
+  const kind = targetKind(c);
+  if (kind === 'enemy' || kind === 'allEnemies') return { kind, refs: s.enemies.filter((e) => e.alive).map((e) => e.id) };
+  return { kind, refs: [] };
+}
+function sheathView(s, pid) {
+  if (!s || !s.players || !s.rules || s.rules.rinPid !== pid) return null;
+  const p = s.players[pid];
+  if (!p) return null;
+  const sh = p.sheath, R = s.rules.sheath || RULES.sheath;
+  if (!sh) {
+    return {
+      pid, has: false, used: !!p.sheathUsed, cooldown: !!p.sheathUsed, down: !!p.down,
+      charge: 0, maxCharge: R.maxCharge, extraFrost: 0,
+      card: null, baseCost: 0, cost: 0, canUnsheath: false,
+    };
+  }
+  const c = cardOf(s, sh), charge = sh.charge || 0;
+  const baseCost = c ? (c.x ? p.energy : costOf(s, p, c)) : 0;
+  const cost = sheathCostOf(s, p);
+  const rawFrost = Math.min(R.maxCharge, charge) * R.unsheathFrost;
+  const extraFrost = charge > 0 ? (c && c.aoe ? Math.min(1, rawFrost) : rawFrost) : 0;
+  return {
+    pid, has: true, used: !!p.sheathUsed, cooldown: false, down: !!p.down,
+    charge, maxCharge: R.maxCharge, extraFrost,
+    card: cardView(s, pid, sh.uid), baseCost, cost, canUnsheath: !checkUnsheathBase(s, pid),
+  };
 }
 
 /** 输送提示（P3）：这名玩家本回合还能从搭档那里收多少能量 / 额外抽牌。给搭档能量的牌在出牌前读搭档的这一项，
@@ -745,8 +808,14 @@ function relicView(id) {
   const t = [];
   if (r.iceText) t.push(r.iceText.replace(/。$/, ''));
   if (r.startMarkAll) t.push(`每场战斗开始时，对所有敌人刻印 ${r.startMarkAll}`);
-  if (r.firstAttack) t.push(`每场你打出的第一张攻击牌：第一段伤害 +${r.firstAttack.dmg}，结算后对目标刻印 ${r.firstAttack.mark}`);
-  if (r.firstDetEnergy) t.push(`每场你第一次引爆时，获得 ${r.firstDetEnergy} 能量`);
+  if (r.firstAttack) t.push(`每场你打出的第一张攻击牌：第一段伤害 +${r.firstAttack.dmg}，结算后对目标刻印 ${r.firstAttack.mark}`
+    + (r.firstAttack.capDmg != null || r.firstAttack.capMark != null ? `（同类首击遗物合计至多 +${r.firstAttack.capDmg ?? r.firstAttack.dmg} 伤害、+${r.firstAttack.capMark ?? r.firstAttack.mark} 刻印）` : ''));
+  if (r.firstDetEnergy || r.firstDetDmg) {
+    const pts = [];
+    if (r.firstDetEnergy) pts.push(`获得 ${r.firstDetEnergy} 能量`);
+    if (r.firstDetDmg) pts.push(`这一击 +${r.firstDetDmg} 伤害`);
+    t.push(`每场你第一次引爆时，${pts.join('，并且')}`);
+  }
   if (r.startLoad) t.push(`每场战斗开始时装填 ${r.startLoad}`);
   if (r.firstEchoLoad) t.push(`搭档第一次引爆你的星痕时，再装填 ${r.firstEchoLoad}`);
   if (r.burnPlusIfPartnerMark) t.push(`你施加灼烧时，若目标有负面，灼烧 +${r.burnPlusIfPartnerMark.n}（每回合至多 ${r.burnPlusIfPartnerMark.cap} 次）`);
@@ -784,7 +853,12 @@ function relicView(id) {
   if (r.firstTurnBlock) t.push(`每场战斗第一回合获得 ${r.firstTurnBlock} 格挡`);
   if (r.firstTurnEnergy) t.push(`每场战斗第一回合 +${r.firstTurnEnergy} 能量`);
   if (r.noTrapT1) t.push('首回合你不能盖伏星');
-  if (r.firstDetDrawBoth) t.push(`每场战斗第一次有人引爆时，两人各抽 ${r.firstDetDrawBoth} 张`);
+  if (r.firstDetDrawBoth || r.firstDetSelfBlock) {
+    const pts = [];
+    if (r.firstDetDrawBoth) pts.push(`两人各抽 ${r.firstDetDrawBoth} 张`);
+    if (r.firstDetSelfBlock) pts.push(`引爆者自己获得 ${r.firstDetSelfBlock} 格挡`);
+    t.push(`每场战斗第一次有人引爆时，${pts.join('，')}`);
+  }
   if (r.firstSingleBlock) t.push(`每场战斗第一次有人被点名攻击时，另一人获得 ${r.firstSingleBlock} 格挡`);
   if (r.bigDetPlus) t.push(`每回合你第一次单次引爆 ≥ ${r.bigDetPlus.min} 层搭档星痕时，这次引爆每层再 +${r.bigDetPlus.per} 伤害`);
   if (r.bigFireAlly) t.push(`你一次射出 ≥ ${r.bigFireAlly.min} 发时，搭档获得 发数 × ${r.bigFireAlly.block} 格挡；单体射出时目标再刻印 ${r.bigFireAlly.mark}`);
@@ -792,6 +866,7 @@ function relicView(id) {
   if (r.mirrorEcho) t.push('规则改写：每个己方回合第一次有人引爆搭档的星痕时，回响的层数等于被引爆的层数');
   if (r.flipAllyDraw) t.push(`你盖的伏星翻开时，搭档下次抽牌多抽 ${r.flipAllyDraw.draw} 张（每回合 1 次，每场至多 ${r.flipAllyDraw.cap} 次）`);
   if (r.turnBoth) t.push(`每场战斗第 ${r.turnBoth.turn} 个己方回合开始时，两人各获得 ${r.turnBoth.energy} 能量、各抽 ${r.turnBoth.draw} 张`);
+  if (r.turnEnergyBoth) t.push(`每场战斗第 ${r.turnEnergyBoth.turn} 个己方回合开始时，两人各获得 ${r.turnEnergyBoth.energy} 能量`);
   if (r.atlasTop) t.push(`每场战斗开始时，把你抽牌堆里费用最高的一张联动牌放到顶上；第一回合多抽 ${r.atlasTop.draw} 张`);
   if (r.shopDiscount) t.push(`商店里的卡牌、遗物和删卡价格 −${Math.round(r.shopDiscount * 100)}%`);
   // —— 第三幕 ——
@@ -1067,23 +1142,27 @@ function comboRecipes(s) {
 function relicCounters(s, pid) {
   const p = s && s.players && s.players[pid];
   if (!p) return {};
-  const bc = p.bc || {}, rc = s.rc || {}, R = s.relics || {}, out = {};
+  const bc = p.bc || {}, rc = s.rc || {}, bRel = bc.rel || {}, rRel = rc.rel || {}, R = s.relics || {}, out = {};
   for (const id of [...(R[pid] || []), ...(R.shared || [])]) {
     const r = RELICS[id];
     if (!r) continue;
     const put = (used, cap) => { if (cap > 0) out[id] = { used: Math.min(used || 0, cap), cap }; };
-    if (r.freeTraps) put(bc.freeTraps, r.freeTraps);
-    else if (r.echoPlus) put(bc.fork, r.echoPlus.cap);
-    else if (r.flipAllyDraw) put(bc.flute, r.flipAllyDraw.cap);
-    else if (r.trapStay) put(bc.trapStay, r.trapStay);
-    else if (r.detOwnerBlock) put(rc.moon, r.detOwnerBlock.cap);
-    else if (r.firstDetEnergy) put(bc.firstDet ? 1 : 0, 1);
-    else if (r.firstEchoLoad) put(bc.firstEcho ? 1 : 0, 1);
-    else if (r.firstAttack) put(bc.firstAttack ? 1 : 0, 1);
-    else if (r.statusWarm) put(bc.warm ? 1 : 0, 1);
-    else if (r.firstDetDrawBoth) put(rc.beacon ? 1 : 0, 1);
-    else if (r.firstSingleBlock) put(rc.fawn ? 1 : 0, 1);
-    else if (r.downAid) put(rc.thread ? 1 : 0, 1);
+    if (r.freeTraps) put(id in bRel ? bRel[id] : bc.freeTraps, r.freeTraps);
+    else if (r.echoPlus) put(id in bRel ? bRel[id] : bc.fork, r.echoPlus.cap);
+    else if (r.flipAllyDraw) put(id in bRel ? bRel[id] : bc.flute, r.flipAllyDraw.cap);
+    else if (r.trapStay) put(id in bRel ? bRel[id] : bc.trapStay, r.trapStay);
+    else if (r.detOwnerBlock) put(id in rRel ? rRel[id] : rc.moon, r.detOwnerBlock.cap);
+    else if (r.firstDetEnergy || r.firstDetDmg) put(id in bRel ? bRel[id] : (bc.firstDet ? 1 : 0), 1);
+    else if (r.firstEchoLoad) put(id in bRel ? bRel[id] : (bc.firstEcho ? 1 : 0), 1);
+    else if (r.firstFreeze) put(id in bRel ? bRel[id] : (bc.firstFreeze ? 1 : 0), 1);
+    else if (r.firstAttack) put(id in bRel ? bRel[id] : (bc.firstAttack ? 1 : 0), 1);
+    else if (r.statusWarm) put(id in bRel ? bRel[id] : (bc.warm ? 1 : 0), 1);
+    else if (r.sporeWeak) put(id in bRel ? bRel[id] : (bc.sporeEcho ? 1 : 0), 1);
+    else if (r.firstDetDrawBoth || r.firstDetSelfBlock) put(id in rRel ? rRel[id] : (rc.beacon ? 1 : 0), 1);
+    else if (r.firstSingleBlock) put(id in rRel ? rRel[id] : (rc.fawn ? 1 : 0), 1);
+    else if (r.coverDraw) put(id in rRel ? rRel[id] : (rc.beaconCover ? 1 : 0), 1);
+    else if (r.turnBoth || r.turnEnergyBoth) put(rRel[id] || 0, 1);
+    else if (r.downAid) put(id in rRel ? rRel[id] : (rc.thread ? 1 : 0), 1);
   }
   return out;
 }
@@ -1118,6 +1197,8 @@ function upgradeDiff(id) {
   if (a.char === 'rin') {
     if (b.keepArmor && !a.keepArmor) add('keepArmor', '保留霜铠');
     if (b.halfEdge && !a.halfEdge) add('halfEdge', '保留半数凝锋');
+    if (b.frostIfArmor && !a.frostIfArmor) add('frostIfArmor', '有霜铠冻伤 +' + b.frostIfArmor);
+    if (b.halfArmorSpend && !a.halfArmorSpend) add('halfArmorSpend', '霜铠只失一半');
     const fields = { frost: '冻伤', detFrost: '引爆冻伤', frostCap: '冻伤上限', edgeCap: '凝锋上限', armorAlly: '搭档霜铠', allCaps: '冰系上限', linkFrost: '连携冻伤', findFrost: '检索冻伤牌', edge: '凝锋' };
     for (const [key, label] of Object.entries(fields)) {
       const diff = (b[key] || 0) - (a[key] || 0);
@@ -1305,6 +1386,7 @@ function powerList(s, pid) {
 
 export const selectors = Object.freeze({
   itemView, itemTargets, powerList,
+  canSheath, canUnsheath, sheathTargets, sheathView,
   canPlay, cardTargets, check, preview, cardView, intentOf, statusList, freezeInfo, incoming, trapGuard, soulOptions, canRevive, pile, keyword,
   passives, trapView, ammoView, transferView, transferHint, relicView,
   constellationView, starHint, starPreview, comboView, comboRecipes, interruptInfo, keepInfo, upgradeDiff, relicCounters,

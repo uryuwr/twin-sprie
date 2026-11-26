@@ -114,7 +114,7 @@ export const RELICS = Object.freeze({
   hourglass:    R({ id: 'hourglass',    name: '星尘沙漏',   rarity: 'uncommon', evenTurnDraw: 1, evenTurnEcho: { energy: 0, draw: 1 } }),   // v1.6：只有配合才吃得到的 +1 能量 + 抽 1 → 单打也有的抽 1 + 配合时再抽 1（联动遗物也要有单打兜底）
   crystalBracer: R({ id: 'crystalBracer', name: '晶簇护腕', rarity: 'uncommon', firstBlockPlus: 3 }),
   glintRing:    R({ id: 'glintRing',    name: '星芒戒指',   rarity: 'uncommon', bigMarkDraw: { min: 2, draw: 2 } }),   // v1.7：抽 1 → 2
-  starShard:    R({ id: 'starShard',    name: '星辉碎片',   rarity: 'uncommon', once: { maxHp: 6 } }),   // v1.7 一次性补给：拿到时最大生命 +6（原"第 3 张攻击牌全体刻印"补到 2 层仍几乎没用，盘点 −0.3 血 / 场）   // v1.4.1：第几张写进数据（卡面数字可推）
+  starShard:    R({ id: 'starShard',    name: '星辉碎片',   rarity: 'uncommon', firstDetEnergy: 1, firstDetDmg: 6 }),   // 首次引爆时自己 +1 能量，且这一击 +6 伤害
   guardCrest:   R({ id: 'guardCrest',   name: '护星徽记',   rarity: 'uncommon', shared: true, coverBlock: 6 }),
   resonChord:   R({ id: 'resonChord',   name: '双星和弦',   rarity: 'uncommon', shared: true, bigDetBoth: { min: 3, draw: 0, block: 4 } }),   // v1.6：两人各抽 1 去掉（格挡保留）   // v1.4：大爆的那一刻两人都有份
   // —— 稀有 ——
@@ -132,7 +132,13 @@ export const RELICS = Object.freeze({
   // —— 开局物资（坠毁的星舟，局内流程 §3.3 事件 0）与事件遗物 ——
   shieldCore:   R({ id: 'shieldCore',   name: '应急护盾核', rarity: 'common', source: 'supply', firstTurnBlock: 8 }),
   energyJar:    R({ id: 'energyJar',    name: '星辉储能瓶', rarity: 'common', source: 'supply', firstTurnEnergy: 1 }),
-  beacon:       R({ id: 'beacon',       name: '双星信标',   rarity: 'common', source: 'supply', shared: true, once: { upRand: 1 } }),   // v1.7 一次性：两人各随机升级 1 张（原「第一次引爆两人各抽 1」盘点几乎没用）
+  beacon:       R({ id: 'beacon',       name: '双星信标',   rarity: 'common', source: 'supply', shared: true, firstDetDrawBoth: 1, firstDetSelfBlock: 4 }),   // 首次引爆双人各抽 1 + 引爆者自己 +4 格挡（避开双月吊坠 detOwnerBlock）
+  // —— 着陆物资（source 'supply'，一件一记、不盖掉事件 / 商店 / 大成字段）——
+  prismLens:    R({ id: 'prismLens',    name: '折光星镜',   rarity: 'common', source: 'supply', firstAttack: { dmg: 3, mark: 2, capDmg: 3, capMark: 2 } }),
+  anchorClip:   R({ id: 'anchorClip',   name: '星锚书签',   rarity: 'common', source: 'supply', freeTraps: 1 }),
+  tideWatch:    R({ id: 'tideWatch',    name: '双拍怀表',   rarity: 'common', source: 'supply', evenTurnDraw: 1 }),
+  voidCloak:    R({ id: 'voidCloak',    name: '空隙披风',   rarity: 'common', source: 'supply', firstTurnBlock: 6 }),
+  twinPulse:    R({ id: 'twinPulse',    name: '同频星扣',   rarity: 'common', source: 'supply', shared: true, turnEnergyBoth: { turn: 4, energy: 1 } }),
   // 局外解锁的开局物资（归途星图「星舟货舱」档，src/run/meta.js；局外成长岗 2026-11-21）：只用已有效果字段，不加引擎代码；不进任何随机池（source 'supply'）
   trapKit:      R({ id: 'trapKit',      name: '伏星工具匣', rarity: 'common', source: 'supply', freeTraps: 1, firstTurnBlock: 4 }),   // 设计价值 ≈ 5.6（第 1 张伏星免费 × 盖率 0.8）+ 4.8 ≈ 10 V / 场（同应急护盾核 9.6）
   rescueLine:   R({ id: 'rescueLine',   name: '星舟救生索', rarity: 'common', source: 'supply', shared: true, once: { maxHp: 5 } }),   // v1.7 一次性：两人最大生命各 +5   // 共鸣：3 × 1.2 + 抽 1 × 3.5 × 盖给搭档率 0.7 ≈ 6 V，×1.6 ≈ 10 V / 场
@@ -140,13 +146,13 @@ export const RELICS = Object.freeze({
   // —— 第二幕事件固定给（第二幕_v1 §4 / §5.1；玩法系统 2026-11-21，强度按框架 §3.2：个人普通 8–12 V / 场，共鸣 ×1.6）——
   sorenKey:     R({ id: 'sorenKey',     name: '索伦的发条钥匙', rarity: 'common', source: 'event', shared: true, startBlockBoth: 4 }),   // 事件「索伦的机关偶」：第 1 回合两人各 4 格挡 ≈ 9.6 V / 场（两人合计）
   balanceBadge: R({ id: 'balanceBadge', name: '衡律徽章',   rarity: 'common', source: 'event', shared: true, balanceBlock: { gap: 0.2, block: 4 } }),   // 事件「天秤法庭」：护弱
-  twinBeacon:   R({ id: 'twinBeacon',   name: '双塔信灯',   rarity: 'common', source: 'event', shared: true, once: { heal: 12 } }),   // v1.7 一次性：两人各回 12 生命后碎裂   // 事件「双塔滑索」：伏星盖给搭档的回报
+  twinBeacon:   R({ id: 'twinBeacon',   name: '双塔信灯',   rarity: 'common', source: 'event', shared: true, coverDraw: 2, coverBlock: 4 }),   // 重做：伏星保护搭档抓牌 + 格挡，替换一次性回血
   masterRule:   R({ id: 'masterRule',   name: '师傅的星规', rarity: 'common', source: 'event', firstDetEnergy: 1 }),   // 事件「失踪的灯匠师傅」：每场第一次引爆 +1 能量 ≈ 7 V / 场
   // v1.4 事件遗物（玩法系统岗的事件固定给：windFlute「迷路的牧风人孩子」、tideStone「双月潮汐」）
-  windFlute:    R({ id: 'windFlute',    name: '牧风人的信笛', rarity: 'common', source: 'event', once: { upRand: 2 } }),   // v1.7 一次性：随机升级 2 张
+  windFlute:    R({ id: 'windFlute',    name: '牧风人的信笛', rarity: 'common', source: 'event', flipAllyDraw: { draw: 1, cap: 3 } }),   // 重做：伏星翻开给搭档过牌
   tideStone:    R({ id: 'tideStone',    name: '潮汐月石',   rarity: 'common', source: 'event', shared: true, turnBoth: { turn: 3, energy: 1, draw: 1 } }),
   // v1.4 商店专属（共享柜台第 3 格，relicPoolIds(chars, {shop: true})）
-  starAtlas:    R({ id: 'starAtlas',    name: '星图拓本',   rarity: 'common', source: 'shop', once: { upRand: 2 } }),   // v1.7 一次性：买下即随机升级 2 张
+  starAtlas:    R({ id: 'starAtlas',    name: '星图拓本',   rarity: 'common', source: 'shop', atlasTop: { draw: 1 } }),   // 重做：联动牌置顶 + 首回合多抽 1
   memberCard:   R({ id: 'memberCard',   name: '织星者会员证', rarity: 'uncommon', source: 'shop', shopDiscount: 0.2 }),
   // —— 第三幕（第三幕_v1 §5.1；玩法系统 2026-11-21）。fromAct：第几幕起才进池（星匣 / 商店 / 首领池按当前幕过滤，relicAllowed opts.act）——
   frostStove:   R({ id: 'frostStove',   name: '霜港的暖炉', rarity: 'common', fromAct: 3, statusWarm: { draw: 2, block: 6 } }),   // 状态牌的软解：每场第一次被塞 → 抽 1、3 格挡
@@ -223,6 +229,7 @@ export const RELIC_ICONS = Object.freeze({
   weaverPrism: 'det', fallingTassel: 'det', resonCore: 'resonance', wormCompass: 'trap', twinOrbit: 'echo',
   iseHeart: 'energy', stellarEmber: 'mark', twinSlots: 'trap', halfMoon: 'det', starWatch: 'retain',
   shieldCore: 'block', energyJar: 'energy', beacon: 'draw', fawnBell: 'block',
+  prismLens: 'mark', anchorClip: 'trap', tideWatch: 'draw', voidCloak: 'block', twinPulse: 'energy',
   trapKit: 'trap', rescueLine: 'soul',   // 局外解锁的开局物资
   windFlute: 'trap', tideStone: 'energy', starAtlas: 'deck', memberCard: 'coin',
   sorenKey: 'block', balanceBadge: 'block', twinBeacon: 'draw', masterRule: 'energy',   // 第二幕事件（玩法系统 2026-11-21）

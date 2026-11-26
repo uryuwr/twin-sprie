@@ -283,3 +283,435 @@
 
 /* 主页人物 v2：悬停热区（透明、无 data-act，点了没有副作用） */
 .hv-hot { position: absolute; width: 124px; height: 222px; z-index: 3; }
+
+/* ===================== 星环拨转 v2 · 同心天球星盘（推进视图，1–3 幕） ===================== */
+.sm-map.is-dial .sm-svg { display: none; }
+.sm-map:not(.is-dial) .dial-stage { display: none; }
+
+.dial-stage { position: absolute; inset: 0; pointer-events: auto; }
+.dial-svg { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; touch-action: none; }
+
+/* 贴星海的轻量幕次铭文与交互提示（非边框卡片，零字面色值） */
+.dial-sky-tl { position: absolute; left: 24px; top: 82px; max-width: 340px; pointer-events: none; z-index: 8; }
+.dial-eyebrow { font: var(--fw-em) var(--fs-xs)/1.1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--gold-bright); text-shadow: 0 1px 6px var(--text-halo-dark); }
+.dial-title { margin-top: 4px; font: var(--fw-title) var(--fs-l)/1.2 var(--font-title); letter-spacing: var(--ls-title); color: var(--porcelain-hi); text-shadow: 0 2px 10px var(--text-halo-dark); }
+.dial-rule { margin: 6px 0 0; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark); }
+
+.dial-sky-tr { position: absolute; right: 24px; top: 82px; max-width: 340px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; z-index: 8; }
+.dial-charge-pill {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 14px; border-radius: var(--radius-pill);
+  background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--gold-dim), var(--elev-2);
+  font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); font-variant-numeric: var(--num-features);
+}
+.dial-charge-pill .lbl { font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); color: var(--text-on-indigo-dim); }
+.dial-charge-pill .val-gold { color: var(--gold-bright); }
+.dial-pips { display: inline-flex; align-items: center; gap: 5px; }
+.dial-pip {
+  width: 11px; height: 11px; border-radius: 50%;
+  background: var(--gold-bright);
+  box-shadow: 0 0 0 1.5px var(--gold-dim);
+  transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-impact), opacity calc(var(--mo-t2) * var(--mo-k));
+}
+.dial-pip.is-off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-on-indigo-dim); opacity: 0.55; transform: scale(0.84); }
+.dial-pip.is-pend { background: transparent; box-shadow: inset 0 0 0 2px var(--gold-bright); transform: scale(0.92); }
+.dial-hint { text-align: right; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark); }
+.dial-hint b { color: var(--gold-bright); font-weight: var(--fw-em); }
+
+.dial-sky-bl { position: absolute; left: 24px; bottom: 124px; max-width: 340px; pointer-events: none; z-index: 8; }
+.dial-steps { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dial-step { display: inline-flex; align-items: center; gap: 4px; font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); color: var(--text-on-indigo-dim); opacity: 0.72; }
+.dial-step i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-on-indigo-dim); box-shadow: 0 0 0 1px var(--porcelain); display: inline-block; opacity: 0.45; }
+.dial-step.is-done { color: var(--porcelain); opacity: 1; }
+.dial-step.is-done i { background: var(--porcelain-hi); box-shadow: 0 0 0 1px var(--gold); opacity: 1; }
+.dial-step.is-now { color: var(--gold-bright); font-weight: var(--fw-title); opacity: 1; }
+.dial-step.is-now i { background: var(--gold-bright); opacity: 1; transform: scale(1.2); }
+.dial-step-sep { width: 12px; height: 1px; background: var(--porcelain); opacity: 0.25; }
+.dial-log { margin-top: 8px; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark); }
+
+/* 星盘 SVG 元素 */
+.dial-base-disc { fill: var(--space-0); fill-opacity: 0.56; stroke: url(#dial-g-brass); stroke-width: 2.4; }
+.dial-base-ring { fill: none; stroke: var(--porcelain); stroke-opacity: 0.24; stroke-width: 1; }
+.dial-base-div { fill: none; stroke: var(--porcelain); stroke-opacity: 0.08; stroke-width: 1; }
+.dial-tick-maj { stroke: var(--gold-bright); stroke-width: 1.4; }
+.dial-tick-min { stroke: var(--porcelain); stroke-opacity: 0.32; stroke-width: 0.85; }
+.dial-ring-track { fill: none; stroke: var(--porcelain); stroke-opacity: 0.24; stroke-width: 1.3; stroke-dasharray: 3 6; pointer-events: none; }
+.dial-ring-tick-maj { stroke: var(--gold-bright); stroke-opacity: 0.52; stroke-width: 1.3; }
+.dial-ring-tick-min { stroke: var(--gold-bright); stroke-opacity: 0.22; stroke-width: 0.8; }
+.dial-ring-tag rect { fill: var(--space-0); stroke: var(--gold-dim); stroke-width: 1; }
+.dial-ring-tag text { font: var(--fw-em) 12px var(--font-ui); fill: var(--gold-bright); }
+.dial-rad-rim { fill: none; stroke: var(--gold-bright); stroke-width: 3; stroke-linecap: round; }
+.dial-ecl-rim { fill: none; stroke: var(--eclipse); stroke-width: 3; stroke-linecap: round; }
+.dial-sector-lbl-rad { font: var(--fw-title) 15px var(--font-title); fill: var(--gold-bright); letter-spacing: 0.14em; }
+.dial-sector-lbl-ecl { font: var(--fw-title) 15px var(--font-title); fill: var(--eclipse); letter-spacing: 0.14em; }
+.dial-sector-hit { cursor: pointer; }
+.dial-sector-hit:hover + .dial-sector-rim { opacity: 1; }
+.dial-sector-rim { transition: opacity calc(var(--mo-t2) * var(--mo-k)); opacity: 0.88; pointer-events: none; }
+
+.dial-drag-hit { fill: none; stroke: transparent; stroke-width: 48; cursor: grab; }
+.dial-drag-hit.is-locked { cursor: default; pointer-events: none; }
+.dial-track-hi { fill: none; stroke: var(--gold-bright); stroke-width: 2.4; opacity: 0; pointer-events: none; transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.dial-track-hi.is-lit { opacity: 0.68; }
+.dial-track-hi.is-pending { opacity: 0.86; stroke-dasharray: 7 5; }
+
+/* 盘面节点 */
+.dial-sn { cursor: pointer; }
+.dial-sn.is-ring-draggable { cursor: grab; }
+.sm-map.is-dial-dragging .dial-sn.is-ring-draggable,
+.sm-map.is-dial-dragging .dial-drag-hit { cursor: grabbing; }
+.dial-sn .hit { fill: transparent; stroke: none; }
+.dial-sn .node-body { transition: transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); transform-box: fill-box; transform-origin: center; }
+.dial-sn:hover .node-body, .dial-sn.is-sel .node-body { transform: scale(1.12); }
+.dial-sn .sel-ring { fill: none; stroke: var(--gold-bright); stroke-width: 1.9; opacity: 0; transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.dial-sn:hover .sel-ring, .dial-sn.is-sel .sel-ring { opacity: 1; }
+.dial-sn .reach-spk { fill: none; stroke: var(--gold-bright); stroke-width: 1.6; stroke-linejoin: round; opacity: 0; transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
+.dial-sn.is-reach .reach-spk { opacity: 0.96; }
+.dial-sn.is-preview-reach .reach-spk { stroke: var(--gold-bright); stroke-dasharray: 4 3; opacity: 0.78; }
+.dial-sn .zone-rim { fill: none; stroke-width: 2.3; opacity: 0; transition: opacity calc(var(--mo-t2) * var(--mo-k)); }
+.dial-sn.in-radiant .zone-rim { stroke: var(--gold-bright); opacity: 0.92; }
+.dial-sn.in-eclipse .zone-rim { stroke: var(--eclipse); opacity: 0.92; }
+.dial-sn .goal { fill: none; stroke-width: 2.4; opacity: 0; }
+.dial-sn.is-goal1 .goal1 { stroke: var(--c-p1); opacity: 1; }
+.dial-sn.is-goal2 .goal2 { stroke: var(--c-p2); opacity: 1; }
+.dial-sn .node-disc { fill: url(#dial-g-node); stroke: var(--porcelain); stroke-opacity: 0.36; stroke-width: 1.25; }
+.dial-sn .stamp { fill: var(--porcelain-hi); stroke: var(--gold-deep); stroke-width: 1.5; opacity: 0; transition: opacity calc(var(--mo-t2) * var(--mo-k)); }
+.dial-sn.is-visited .stamp { opacity: 0.95; }
+.dial-sn.is-visited .node-disc { opacity: 0; }
+.dial-sn.is-visited .ico .si { color: var(--indigo) !important; }
+.dial-sn.is-fog .ico .si { opacity: 0; }
+.dial-sn .fog-dot { fill: var(--text-on-indigo-dim); }
+.dial-sn .node-lbl { font: var(--fw-em) 13px var(--font-ui); fill: var(--text-on-indigo); paint-order: stroke; stroke: var(--space-0); stroke-width: 3.5px; stroke-linejoin: round; }
+.dial-sn.is-F .ico .si { color: var(--porcelain-hi); }
+.dial-sn.is-E .ico .si { color: var(--debuff); }
+.dial-sn.is-S .ico .si, .dial-sn.is-T .ico .si, .dial-sn.is-B .ico .si { color: var(--gold-bright); }
+.dial-sn.is-C .ico .si { color: var(--buff); }
+.dial-sn.is-D .ico .si { color: var(--c-p1); }
+.dial-sn.is-V .ico .si { color: var(--eclipse); }
+.dial-sn.is-Q .ico .si { color: var(--block); }
+.dial-sn.is-S0 .ico .si { color: var(--porcelain); }
+
+/* 星盘星丝（含预览虚影与计划丝线） */
+.dse { fill: none; stroke-linecap: round; pointer-events: none; }
+.dse.case { stroke: var(--space-0); stroke-width: 5.5; opacity: 0.34; }
+.dse.fut { stroke: var(--porcelain); stroke-width: 1.2; opacity: 0.24; }
+.dse.dead { stroke: var(--porcelain); stroke-width: 1; opacity: 0.08; }
+.dse.next { stroke: var(--porcelain-hi); stroke-width: 2.2; stroke-dasharray: 2 7; opacity: 0.95; }
+.dse.prev-ghost { stroke: var(--porcelain); stroke-width: 1.3; stroke-dasharray: 2 6; opacity: 0.22; }
+.dse.prev-next { stroke: var(--gold-bright); stroke-width: 2.4; stroke-dasharray: 5 5; opacity: 0.92; }
+.dse.plan1 { stroke: var(--c-p1); stroke-width: 2.2; stroke-dasharray: 6 4; opacity: 0.72; }
+.dse.plan2 { stroke: var(--c-p2); stroke-width: 2.2; stroke-dasharray: 6 4; opacity: 0.72; }
+.dse.walk-case { stroke: var(--space-0); stroke-width: 9.5; opacity: 0.56; }
+.dse.walk1 { stroke: var(--c-p1); stroke-width: 2.5; }
+.dse.walk2 { stroke: var(--c-p2); stroke-width: 2.5; }
+
+/* 盘面内建声呐按钮 & 扩散波 */
+.dial-badge-btn { cursor: pointer; }
+.dial-badge-btn .db-bg { fill: var(--indigo); stroke: var(--block); stroke-width: 1.4; transition: fill calc(var(--mo-t2) * var(--mo-k)); }
+.dial-badge-btn:hover:not(.is-off) .db-bg { fill: var(--indigo-2); }
+.dial-badge-btn.is-off { opacity: 0.48; cursor: not-allowed; }
+.dial-badge-btn text { font: var(--fw-em) 13px var(--font-ui); fill: var(--text-on-indigo); }
+.dial-sonar-line { stroke: var(--block); stroke-width: 1.3; stroke-dasharray: 3 3; opacity: 0.68; pointer-events: none; }
+.dial-sonar-dot { fill: var(--block); pointer-events: none; }
+.dial-sonar-wave { fill: none; stroke: var(--block); stroke-width: 3.5; opacity: 0; pointer-events: none; }
+
+@keyframes dialSonarOnce {
+  0% { transform: scale(0.18); opacity: 0.92; }
+  75% { opacity: 0.45; }
+  100% { transform: scale(1.1); opacity: 0; }
+}
+.sonar-wave-play { transform-box: fill-box; transform-origin: center; animation: dialSonarOnce 650ms var(--ease-enter) 1 forwards; }
+
+@keyframes dialMicroShake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+.is-dial-shake { animation: dialMicroShake 220ms var(--ease-enter) 1; }
+
+@keyframes dialLandPop {
+  0% { transform: scale(0.86); }
+  60% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+.dial-standee-land { transform-box: fill-box; transform-origin: center; animation: dialLandPop 240ms var(--ease-impact) 1; }
+
+.dial-standee-mover { pointer-events: none; transition: transform 280ms var(--ease-enter); }
+.dial-leader-case { fill: none; stroke: var(--space-0); stroke-opacity: 0.78; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.dial-leader-line { fill: none; stroke: var(--gold-bright); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dial-leader-tip { fill: var(--gold-bright); stroke: var(--indigo); stroke-width: 1; }
+
+/* 贴合星盘下缘的「确定拨转」白瓷胶囊 */
+.dial-confirm-dock {
+  position: absolute; bottom: 18px; left: 50%;
+  transform: translate(-50%, 16px); opacity: 0; pointer-events: none; z-index: 26;
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 8px 6px 16px; border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--porcelain-hi) 0%, var(--porcelain) 100%);
+  box-shadow: 0 0 0 1.5px var(--gold), var(--elev-3);
+  transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter), transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter);
+}
+.dial-confirm-dock.is-on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.dial-confirm-dock.is-dial-shake { animation: dialMicroShake 220ms var(--ease-enter) 1; }
+.dial-cd-sum { display: flex; align-items: center; gap: 8px; font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); color: var(--text); white-space: nowrap; }
+.dial-cd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold-bright); box-shadow: 0 0 0 2px var(--gold-dim); }
+.dial-cd-cost { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--indigo); color: var(--gold-bright); font: var(--fw-num) var(--fs-num-s)/1 var(--font-num); font-variant-numeric: var(--num-features); }
+.dial-cd-cost.is-short { color: var(--debuff); }
+.dial-cd-cancel {
+  height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-pill);
+  background: var(--surf-2); color: var(--text-dim); font: var(--fw-em) var(--fs-s-ui)/1 var(--font-ui); cursor: pointer;
+  transition: background-color calc(var(--mo-t2) * var(--mo-k)), color calc(var(--mo-t2) * var(--mo-k)), transform calc(var(--mo-t1) * var(--mo-k));
+}
+.dial-cd-cancel:hover { background: var(--surf-press); color: var(--text); }
+.dial-cd-ok {
+  height: 36px; padding: 0 18px; border: 0; border-radius: var(--radius-pill);
+  background: var(--indigo); color: var(--gold-bright); font: var(--fw-title) var(--fs-s-ui)/1 var(--font-ui); cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--indigo-3), var(--elev-1);
+  transition: background-color calc(var(--mo-t2) * var(--mo-k)), transform calc(var(--mo-t1) * var(--mo-k)), opacity calc(var(--mo-t2) * var(--mo-k));
+}
+.dial-cd-ok:hover:not(.is-off) { background: var(--indigo-2); transform: translateY(-1px); }
+.dial-cd-ok.is-off { opacity: 0.42; cursor: not-allowed; }
+
+/* 扇区弧铭文悬停解释气泡 */
+.dial-sector-tip {
+  position: absolute; width: 270px; padding: 10px 13px; border-radius: var(--radius-m);
+  background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: 0 0 0 1px var(--gold), var(--elev-2);
+  font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui);
+  pointer-events: none; z-index: 24; opacity: 0; transform: translateY(4px);
+  transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter), transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter);
+}
+.dial-sector-tip.is-on { opacity: 1; transform: none; }
+.dial-sector-tip b { display: block; margin-bottom: 4px; font-weight: var(--fw-title); }
+.dial-sector-tip.is-radiant { box-shadow: 0 0 0 1px var(--gold-bright), var(--elev-2); }
+.dial-sector-tip.is-radiant b { color: var(--gold-bright); }
+.dial-sector-tip.is-eclipse { box-shadow: 0 0 0 1px var(--eclipse), var(--elev-2); }
+.dial-sector-tip.is-eclipse b { color: var(--eclipse); }
+
+/* 天球星盘中的径向白瓷浮卡扩展（复用 .sm-tip，无三角箭头改用 SVG 引线） */
+.sm-tip.is-dial-tip { width: 320px; max-width: 320px; }
+.sm-tip.is-dial-tip::before { display: none; }
+.sm-tip.is-dial-tip.is-preview-tone { box-shadow: 0 0 0 1.5px var(--gold-bright), var(--elev-3); }
+.dial-mod {
+  margin-top: 8px; border-radius: var(--radius-s); padding: 7px 10px;
+  background: var(--indigo); color: var(--text-on-indigo);
+  font: var(--fw-body) 14px/var(--lh-dense) var(--font-ui);
+}
+.dial-mod b { display: block; margin-bottom: 2px; font-size: 14px; font-weight: var(--fw-title); }
+.dial-mod.is-radiant b { color: var(--gold-bright); }
+.dial-mod.is-eclipse b { color: var(--eclipse); }
+.dial-mod.is-neutral { background: var(--surf-2); color: var(--text-dim); }
+.dial-mod.is-neutral b { color: var(--text); }
+.sm-tip .tg.is-radiant { color: var(--gold-bright); }
+.sm-tip .tg.is-eclipse { color: var(--eclipse); }
+.sm-tip .tg.is-reach { color: var(--buff); }
+.sm-tip .tg.is-preview { color: var(--gold-bright); box-shadow: inset 0 0 0 1px var(--gold-dim); }
+.sm-tip .t-row .ui-b2 { height: 40px; padding: 0 var(--sp-3); font-size: 15px; }
+
+/* ===================== 右侧可点星点图例（点击高亮星盘对应节点） ===================== */
+.dial-legend {
+  position: absolute; right: 24px; top: 222px; width: 208px; z-index: 12;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 10px 10px 10px;
+  border-radius: var(--radius-m);
+  background: var(--indigo);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--gold-dim), var(--elev-2);
+  transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter);
+}
+.dial-stage.is-tip-right .dial-legend { opacity: 0; pointer-events: none; }
+.dial-leg-h {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 4px 6px; margin-bottom: 2px;
+  border-bottom: 1px solid rgba(243, 238, 227, 0.14);
+  font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); color: var(--gold-bright);
+}
+.dial-leg-h small { font: var(--fw-body) 12px/1 var(--font-ui); color: var(--text-on-indigo-dim); }
+.dial-leg-btn {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; height: 34px; padding: 0 8px;
+  border: 0; border-radius: var(--radius-s);
+  background: transparent; color: var(--text-on-indigo);
+  font: var(--fw-body) var(--fs-xs)/1 var(--font-ui);
+  cursor: pointer; text-align: left;
+  transition: background-color calc(var(--mo-t1) * var(--mo-k)), opacity calc(var(--mo-t2) * var(--mo-k));
+}
+.dial-leg-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.dial-leg-btn.is-empty { opacity: 0.45; }
+.dial-leg-btn.is-on {
+  background: var(--porcelain); color: var(--text);
+  box-shadow: 0 0 0 1px var(--gold-bright);
+}
+.dial-leg-ic { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
+.dial-leg-btn.is-F .si { color: var(--porcelain-hi); }
+.dial-leg-btn.is-E .si { color: var(--debuff); }
+.dial-leg-btn.is-S .si, .dial-leg-btn.is-T .si, .dial-leg-btn.is-B .si { color: var(--gold-bright); }
+.dial-leg-btn.is-C .si { color: var(--buff); }
+.dial-leg-btn.is-D .si { color: var(--c-p1); }
+.dial-leg-btn.is-V .si { color: var(--eclipse); }
+.dial-leg-btn.is-Q .si { color: var(--block); }
+.dial-leg-btn.is-on .dial-leg-ic .si { color: var(--indigo) !important; }
+.dial-leg-nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dial-leg-cnt {
+  min-width: 20px; text-align: right;
+  font: var(--fw-num) 13px/1 var(--font-num); font-variant-numeric: var(--num-features);
+  color: var(--text-on-indigo-dim);
+}
+.dial-leg-btn.is-on .dial-leg-cnt { color: var(--gold-deep); font-weight: var(--fw-title); }
+
+.dial-stage.has-legend-filter .dial-sn:not(.is-legend-hit) { opacity: 0.24; }
+.dial-stage.has-legend-filter .dial-sn.is-legend-hit .node-body { transform: scale(1.18); }
+.dial-stage.has-legend-filter .dial-sn.is-legend-hit .sel-ring { opacity: 1; stroke: var(--gold-bright); stroke-width: 2.6; }
+
+/* ===================== 去连线 · 纯角度跃迁弧与本幕限额 ===================== */
+.dial-hop-arc {
+  fill: var(--gold-bright);
+  fill-opacity: 0.08;
+  stroke: var(--gold-bright);
+  stroke-opacity: 0.34;
+  stroke-width: 1.25;
+  stroke-dasharray: 5 5;
+  pointer-events: none;
+}
+.dial-hover-hop {
+  fill: none;
+  stroke: var(--porcelain-hi);
+  stroke-width: 2;
+  stroke-dasharray: 2 6;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.dial-sn.is-capped { opacity: 0.48; }
+.dial-sn.is-capped .sel-ring { stroke: var(--text-mute); }
+.dial-sn.is-capped .reach-spk { opacity: 0 !important; }
+.dial-act-caps {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 28px; padding: 0 11px; border-radius: var(--radius-pill);
+  background: var(--indigo); color: var(--text-on-indigo-dim);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--gold-dim);
+  font: var(--fw-num) 13px/1 var(--font-num); font-variant-numeric: var(--num-features);
+}
+.dial-act-caps b { color: var(--gold-bright); font-weight: var(--fw-em); }
+.dial-leg-h + .dial-act-caps { width: 100%; justify-content: center; margin-bottom: 4px; }
+.dial-legend { top: 270px; width: 224px; }
+.dial-sky-tr { max-width: 310px; }
+.dial-hint { max-width: 260px; }
+.sm-tip .tg.is-cap { color: var(--debuff); }
+
+/* ===================== 拨环次数获取说明（右上充能下） ===================== */
+.dial-charge-guide {
+  pointer-events: auto;
+  width: 248px; padding: 8px 11px; border-radius: var(--radius-m);
+  background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--gold-dim), var(--elev-2);
+}
+.dcg-h {
+  font: var(--fw-em) 12.5px/1.2 var(--font-ui); color: var(--gold-bright);
+  padding-bottom: 4px; margin-bottom: 4px;
+  border-bottom: 1px solid rgba(243, 238, 227, 0.14);
+}
+.dcg-row {
+  display: flex; justify-content: space-between; align-items: center;
+  font: var(--fw-body) 12px/1.45 var(--font-ui); color: var(--text-on-indigo-dim);
+}
+.dcg-row b { font-weight: var(--fw-em); color: var(--porcelain-hi); }
+.dcg-row.is-act-now span, .dcg-row.is-act-now b { color: var(--gold-bright); }
+.dcg-tip {
+  margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(243, 238, 227, 0.1);
+  font: var(--fw-body) 11.5px/1.3 var(--font-ui); color: var(--text-on-indigo-dim);
+}
+
+/* ===================== 左侧全幕推荐航线与拨环成本面板 ===================== */
+.dial-rec-panel {
+  position: absolute; left: 24px; top: 238px; width: 372px; z-index: 12;
+  padding: 10px 11px; border-radius: var(--radius-m);
+  background: var(--indigo); color: var(--text-on-indigo);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--gold-dim), var(--elev-2);
+  transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter);
+}
+.dial-stage.is-tip-left .dial-rec-panel { opacity: 0; pointer-events: none; }
+.dial-rec-h {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-bottom: 6px; margin-bottom: 7px;
+  border-bottom: 1px solid rgba(243, 238, 227, 0.14);
+  font: var(--fw-em) var(--fs-xs)/1.1 var(--font-ui); color: var(--gold-bright);
+}
+.dial-rec-h small { font: var(--fw-em) 12px/1 var(--font-ui); color: var(--text-on-indigo-dim); }
+.dial-rec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.dial-rec-btn {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 6px 8px; border: 0; border-radius: var(--radius-s); cursor: pointer; text-align: left;
+  background: rgba(255, 255, 255, 0.04); color: var(--text-on-indigo);
+  box-shadow: inset 0 0 0 1px rgba(243, 238, 227, 0.12);
+  transition: background-color calc(var(--mo-t1) * var(--mo-k)), box-shadow calc(var(--mo-t1) * var(--mo-k));
+}
+.dial-rec-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.dial-rec-btn.is-on {
+  background: var(--porcelain); color: var(--text);
+  box-shadow: 0 0 0 1.5px var(--gold-bright), var(--elev-1);
+}
+.dial-rec-btn .drb-top { display: flex; align-items: center; gap: 5px; width: 100%; }
+.dial-rec-btn .drb-ic { display: grid; place-items: center; width: 16px; height: 16px; color: var(--gold-bright); flex: none; }
+.dial-rec-btn.is-on .drb-ic { color: var(--indigo); }
+.dial-rec-btn .drb-top b {
+  flex: 1; display: inline-flex; align-items: center; gap: 4px;
+  font: var(--fw-em) 13px/1.1 var(--font-ui); white-space: nowrap;
+}
+.dial-rec-btn .sug-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold-bright); flex: none; }
+.dial-rec-cost {
+  padding: 2px 6px; border-radius: var(--radius-pill);
+  background: var(--indigo-2); color: var(--gold-bright);
+  font: var(--fw-num) 11.5px/1.1 var(--font-num); font-variant-numeric: var(--num-features); white-space: nowrap;
+}
+.dial-rec-cost.is-free { color: var(--buff); }
+.dial-rec-cost.is-short { color: var(--debuff); }
+.dial-rec-btn.is-on .dial-rec-cost { background: var(--indigo); }
+.dial-rec-btn .drb-sub {
+  display: flex; align-items: center; justify-content: space-between;
+  font: var(--fw-body) 11.5px/1.1 var(--font-ui); color: var(--text-on-indigo-dim);
+}
+.dial-rec-btn.is-on .drb-sub { color: var(--text-dim); }
+.dial-rec-btn .drb-sub .warn { font-style: normal; color: var(--debuff); font-weight: var(--fw-em); }
+
+.dial-rec-detail {
+  margin-top: 8px; padding: 8px 9px; border-radius: var(--radius-s);
+  background: rgba(10, 14, 34, 0.36); color: var(--text-on-indigo-dim);
+  font: var(--fw-body) 12px/1.45 var(--font-ui);
+}
+.dial-rec-detail.is-idle b { color: var(--gold-bright); }
+.drd-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; color: var(--porcelain); }
+.drd-sum b { color: var(--gold-bright); font-weight: var(--fw-em); }
+.drd-sum em { font-style: normal; font-size: 11.5px; color: var(--text-on-indigo-dim); white-space: nowrap; }
+.drd-cost { margin-top: 4px; color: var(--porcelain-hi); }
+.drd-cost b { color: var(--gold-bright); }
+.drd-chg { margin-top: 2px; color: var(--text-on-indigo-dim); }
+.drd-chg b { color: var(--debuff); }
+.drd-acts { display: flex; gap: 6px; margin-top: 7px; }
+.dial-rec-apply, .dial-rec-clear {
+  height: 28px; padding: 0 11px; border: 0; border-radius: var(--radius-pill); cursor: pointer;
+  font: var(--fw-em) 12px/1 var(--font-ui);
+}
+.dial-rec-apply { background: var(--gold-bright); color: var(--indigo); flex: 1; }
+.dial-rec-apply:hover:not(.is-off) { background: var(--porcelain-hi); }
+.dial-rec-apply.is-off { opacity: 0.45; cursor: not-allowed; }
+.dial-rec-clear { background: rgba(255, 255, 255, 0.1); color: var(--text-on-indigo); }
+.dial-rec-clear:hover { background: rgba(255, 255, 255, 0.18); }
+
+/* 盘面推荐路线导航路径与环序徽标 */
+.dial-rec-path-case {
+  fill: none; stroke: var(--space-0); stroke-width: 6; stroke-opacity: 0.55;
+  stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
+.dial-rec-path {
+  fill: none; stroke: var(--gold-bright); stroke-width: 2.5; stroke-dasharray: 6 5;
+  stroke-linecap: round; stroke-linejoin: round; opacity: 0.94; pointer-events: none;
+}
+.dial-rec-step { pointer-events: none; display: none; }
+.dial-sn.is-rec-hit .dial-rec-step { display: block; }
+.dial-rec-step circle { fill: var(--gold-bright); stroke: var(--indigo); stroke-width: 1.4; }
+.dial-rec-step text { font: var(--fw-num) 11px/1 var(--font-num); fill: var(--indigo); font-weight: var(--fw-title); }
+.dial-stage.has-rec-filter .dial-sn:not(.is-rec-hit):not([data-ring="0"]):not([data-ring="5"]) { opacity: 0.42; }
+.dial-sn.is-rec-hit .sel-ring { opacity: 1; stroke: var(--gold-bright); stroke-width: 2.4; }

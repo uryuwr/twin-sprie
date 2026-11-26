@@ -96,7 +96,7 @@ export function createRouter(o) {
           if (d.type === 'trap') { cur = null; break; }                      // 盖伏星由 trapSet 出声
           const cs = cardSfx(Object.assign({ id: ev.id, type: 'skill', rarity: 'common' }, d), charOf(ev.pid, S));
           cur = { uid: ev.uid, pid: ev.pid, id: ev.id, cs, hitN: 0, aoeDone: false, finalDone: false };
-          if (d.type === 'attack') { P('card.release', { pan: ev.pid === 'p2' ? -0.1 : -0.25 }, 'release'); break; }   // 攻击牌：只离手，武器声等出手帧
+          if (d.type === 'attack') { if (ev.from !== 'sheath') P('card.release', { pan: ev.pid === 'p2' ? -0.1 : -0.25 }, 'release'); break; }   // 攻击牌：只离手，武器声等出手帧（拔鞘牌已响 bt.unsheathOut）
           P('card.play', null, 'play');
           for (const [n, at, g] of cs.cast) P(n, { at, gain: 0.8 * g, pan: -0.15 }, 'cast');
           if (cs.aoe.length) { cur.aoeDone = true; for (const [n, at, g] of cs.aoe) P(n, { at, gain: g, pan: 0.2 }, 'aoe'); }
@@ -211,6 +211,9 @@ export function createRouter(o) {
         case EV.BLOCK_RESET: if (!guardSeen && comboOn && ev.targets && ev.targets.indexOf(comboOn) >= 0) { P('cs.shieldBreak', { pan: 0.3 }, 'break'); P('cs.expose', { at: 0.3, pan: 0.3 }, 'break'); } break;
         case EV_EXTRA.CONST_BLOCK: if (ev.cause === 'spore') P('cs.block'); else P('cs.reveal', { gain: 0.7 }); break;
         case EV_EXTRA.CONST_SEEN: P('cs.reveal'); break;
+        case EV_EXTRA.SHEATH: P('bt.sheathIn', { pan: -0.25 }, 'sheath'); break;
+        case EV_EXTRA.SHEATH_CHARGE: P('bt.buff', { pan: -0.25, gain: 0.65, pitch: 1.2 }, 'sheath'); break;
+        case EV_EXTRA.UNSHEATH: P('bt.unsheathOut', { pan: -0.25 }, 'unsheath'); break;
         default: break;
       }
       return out;

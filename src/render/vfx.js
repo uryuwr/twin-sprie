@@ -505,6 +505,60 @@ export function createVfx(o) {
       pushJ();
     }
   }
+  /** 灼烧 v3 常驻：守住 B 方案"剪影外不冒火"，世界层做三档尺寸 + 湍流加速上窜火星 + 火苗星点（tear）；冰火共存时收束到中轴上升通道并在交界冒出 1–2 缕微白汽。 */
+  function burnSprites3(u, ref, t, qs, cx, cy, hy, s) {
+    const st = Math.min(6, u.burn | 0);
+    if (!st) return;
+    const fy0 = anchorFn(ref, 'foot', AP3) ? AP3.y : cy + 90 * s;
+    const fy = Math.min(fy0, cy + 0.92 * Math.max(22 * s, cy - hy));
+    const fh = Math.max(60, fy0 - hy), hs = Math.max(0.6, Math.min(2.2, fh / 200)), bodyH = Math.max(54 * s, fy - hy);
+    const hasIce = (u.frost > 0 || u.frozen > 0);
+    const n = Math.min(12, 3 + Math.round(st * 1.5));
+    const nSteam = hasIce ? (st >= 4 ? 2 : 1) : 0;
+    const nFire = Math.max(1, n - nSteam);
+    const W = fh * (hasIce ? 0.13 : 0.22);
+    for (let j = 0; j < n; j++) {
+      if (j >= nFire) {
+        const k = j - nFire;
+        const ph = (t * 0.36 + k * 0.47 + u.seed * 0.011) % 1;
+        const sx0 = ((k % 2 ? 1 : -1) * 0.06 + (((u.seed % 7) - 3) * 0.01)) * fh;
+        const sw = Math.sin(t * 1.5 + k * 2.6 + ph * 3.1) * 6 * s;
+        J.cell = CELL_OF.puff0 + (k % 2);
+        J.x = cx + sx0 + sw;
+        J.y = cy + bodyH * 0.08 - ph * bodyH * 0.68;
+        J.sx = J.sy = (7.2 + 7.5 * ph) * s * Math.min(1.4, hs);
+        J.rot = t * 0.5 + k * 1.4;
+        J.row = J.row2 = R.smoke; J.flags = F3.FLOW; J.heatOff = 0.22; J.noiseK = 0.22;
+        J.a = Math.sin(Math.PI * ph) * 0.42 * qs; J.outline = 0; J.core = 0; J.add = 0.04; J.t = t; J.seed = (k * 0.37) % 1;
+        pushJ();
+        resetJ();
+        continue;
+      }
+      const ph = (t * (0.42 + 0.08 * (j % 5)) + j * 0.27 + u.seed * 0.013) % 1;
+      const rise = ph * ph * 0.36 + ph * 0.64;
+      const sw = (Math.sin(t * 2.1 + j * 2.3 + ph * 4.2) + 0.45 * Math.cos(t * 3.4 - j * 1.7)) * (6 + 5 * ph) * s;
+      const x0 = ((((j * 53 + u.seed) % 11) / 10) * 2 - 1) * W;
+      J.x = cx + x0 + sw;
+      J.y = fy - bodyH * (u.frozen ? 0.16 : 0.08) - rise * bodyH * (0.54 + 0.06 * st);
+      if (st >= 2 && j % 4 === 0) {
+        const sz = (7.4 + 3.2 * (1 - ph)) * s * Math.min(1.5, hs);
+        J.cell = CELL_OF.tear; J.sx = sz; J.sy = sz * 0.56;
+        J.rot = -Math.PI / 2 + Math.cos(t * 2.1 + j * 2.3 + ph * 4.2) * 0.28;
+        J.row = J.row2 = R.fire; J.flags = F3.FLOW | F3.RIM; J.heatOff = 0.18; J.outline = 0.85; J.core = 0.9; J.add = 0.20;
+      } else {
+        const cls = j % 3 === 0 ? 1.34 : j % 2 === 0 ? 0.96 : 0.66;
+        J.cell = CELL_OF.ember;
+        J.sx = J.sy = (4.4 + 2.6 * (1 - ph)) * cls * s * Math.min(1.5, hs);
+        J.rot = t * 2.8 + j;
+        J.row = J.row2 = j % 3 === 0 ? R.fire : R.ember;
+        J.flags = F3.FLOW | F3.RIM; J.heatOff = j % 3 === 0 ? 0.12 : 0.02;
+        J.outline = 0.75; J.core = j % 3 === 0 ? 0.5 : 0; J.add = 0.16;
+      }
+      J.a = Math.sin(Math.PI * ph) * qs; J.noiseK = 0.15; J.t = t; J.seed = (j * 0.21) % 1;
+      pushJ();
+      resetJ();
+    }
+  }
   /** 易伤的世界层部分（易伤 v2，战斗视觉岗 2026-11-22）：脚下一道水平的冷紫细环，环前半圈立着 n 枚紫色碎晶 = 层数（u.vuln，5 封顶）。
    *  身上只有上半身外缘一线冷紫光（演员着色器），不再画整身裂纹噪点。和灼烧分开：灼烧暖色、从下往上；易伤冷紫、从上往下、碎晶在地上。 */
   function vulnSprites(u, ref, t, qs, s, hy) {
@@ -733,7 +787,7 @@ export function createVfx(o) {
             pushJ();
           }
         }
-        if (u.burn > 0) burnSprites(u, ref, t, qs, cx, cy, hy, s);
+        if (u.burn > 0) { if (look === 'v3') burnSprites3(u, ref, t, qs, cx, cy, hy, s); else burnSprites(u, ref, t, qs, cx, cy, hy, s); }
         if (u.ward > 0) {
           // 星障外壳（v1.8）：腰间一圈压扁的星门紫六角片绕着转，片数 = 星障 %（满 8 片），后半圈淡；只在身体中段，不盖头顶的意图牌 / 星位盘
           const n = Math.max(1, Math.round(8 * u.ward / 100)), RX = 98 * s, RY = 30 * s;
@@ -1287,40 +1341,109 @@ float innerRim(float a0, float px){
   float s0 = fSolid(a0);
   return step(0.3, clamp(s0 - aIn, 0.0, 1.0)) * s0;
 }
-float burnTop(){ return 0.3 + 0.5*max(uStat.x, 0.35*uStat.y) + 0.15*uStat.y; }   // 热往上爬多高（相对身高；层数越高越高，引燃那一下窜高）
+bool isBurnV3(){ return uStat.x >= 1.5; }
+float burnVal(){ return uStat.x >= 1.5 ? max(uStat.x - 2.0, 0.0) : uStat.x; }
+float burnTop(){ float bx = burnVal(); return 0.3 + 0.5*max(bx, 0.35*uStat.y) + 0.15*uStat.y; }   // 热往上爬多高（相对身高；层数越高越高，引燃那一下窜高）
+float splitVal(vec2 P){
+  float rx = uStatGeo.y > 0.0 ? (P.x - uStatGeo.z) / max(uStatGeo.y * 0.34, 1.0) : 0.0;
+  float wn = texture(uNoise, P / (uStatPx * 36.0)).g - 0.5;
+  return rx * 0.82 + (bHy(P) - 0.36) * 0.50 + wn * 0.34;
+}
+float moltenCore(vec2 P, float a0, float bv){
+  float rC = (16.0 - 3.0 * bv) * uStatPx;
+  float r2 = rC * 0.55;
+  float d1 = min(min(fSolid(tap(vec2(rC, 0.0)).a), fSolid(tap(vec2(-rC, 0.0)).a)), min(fSolid(tap(vec2(0.0, rC)).a), fSolid(tap(vec2(0.0, -rC)).a)));
+  float d2 = min(min(fSolid(tap(vec2(r2, r2)).a), fSolid(tap(vec2(-r2, r2)).a)), min(fSolid(tap(vec2(r2, -r2)).a), fSolid(tap(vec2(-r2, -r2)).a)));
+  float dIn = min(d1, d2) * fSolid(a0);
+  float hy = bHy(P), ho = bHeadOff(P);
+  float cx = uStatGeo.y > 0.0 ? abs(P.x - uStatGeo.z) / max(uStatGeo.y * 0.34, 1.0) : 0.0;
+  float centerMask = 1.0 - smoothstep(0.32 + 0.16 * bv, 0.88 + 0.16 * bv, cx);
+  float wn = texture(uNoise, vec2(P.x / (uStatPx * 28.0), P.y / (uStatPx * 32.0) + uStatT * 0.38)).r;
+  float vMask = smoothstep(0.10, 0.24, hy) * (1.0 - smoothstep(0.34 + 0.22 * bv, 0.66 + 0.10 * bv, hy - (wn - 0.5) * 0.14));
+  return dIn * centerMask * vMask * ho;
+}
 vec4 burnFx(vec2 P, float a0){
   vec4 o = vec4(0.0);
-  float s0 = fSolid(a0);
-  float k = max(uStat.x, 0.35*uStat.y);
+  float s0 = fSolid(a0), bv = burnVal();
+  float k = max(bv, 0.35*uStat.y);
   float hy = bHy(P), ho = bHeadOff(P), top = burnTop();
-  float heat = (1.0 - smoothstep(top*0.45, top, hy)) * ho;
-  float fl = texture(uNoise, vec2(P.x/(uStatPx*70.0), uStatT*0.55)).r;              // 慢闪
-  float rim = innerRim(a0, 3.0*uStatPx) * heat * (0.55 + 0.45*fl);                 // 下半身剪影内侧一线暖光（边缘被火从下面照亮）
-  o.rgb += uFire2*rim*(0.7 + 0.3*k); o.a += rim*0.6;
-  // 余烬亮斑：高频噪声的峰，慢慢往上漂；层数越高越多
-  float w = texture(uNoise, vec2(P.x/(uStatPx*30.0), P.y/(uStatPx*30.0) + uStatT*0.22)).g;
-  float th = 0.86 - 0.08*k;
+  if (!isBurnV3()) {
+    float heat = (1.0 - smoothstep(top*0.45, top, hy)) * ho;
+    float fl = texture(uNoise, vec2(P.x/(uStatPx*70.0), uStatT*0.55)).r;              // 慢闪
+    float rim = innerRim(a0, 3.0*uStatPx) * heat * (0.55 + 0.45*fl);                 // 下半身剪影内侧一线暖光（边缘被火从下面照亮）
+    o.rgb += uFire2*rim*(0.7 + 0.3*k); o.a += rim*0.6;
+    // 余烬亮斑：高频噪声的峰，慢慢往上漂；层数越高越多
+    float w = texture(uNoise, vec2(P.x/(uStatPx*30.0), P.y/(uStatPx*30.0) + uStatT*0.22)).g;
+    float th = 0.86 - 0.08*k;
+    float sp = smoothstep(th, th + 0.02, w) * s0 * heat;
+    float spc = smoothstep(th + 0.035, th + 0.05, w);
+    o.rgb += mix(uFire2, uFire1, spc)*sp; o.a += sp*0.85;
+    return o;
+  }
+  if (uIceStat.y > 0.5) {
+    float mc = moltenCore(P, a0, k);
+    if (mc > 0.01) {
+      float pulse = 0.82 + 0.18 * sin(uStatT * 3.4);
+      float w = texture(uNoise, vec2(P.x / (uStatPx * 22.0), P.y / (uStatPx * 22.0) + uStatT * 0.28)).g;
+      float crack = smoothstep(0.70 - 0.08 * k, 0.78 - 0.06 * k, w) * mc;
+      float sp = smoothstep(0.84 - 0.06 * k, 0.87 - 0.06 * k, w) * mc;
+      vec3 emberCol = mix(uFire3, mix(uFire2, uFire1, 0.65), sp);
+      o.rgb += emberCol * (crack * 0.55 + sp * 0.85) * pulse;
+      o.a += (crack * 0.45 + sp * 0.72) * pulse;
+    }
+    return o;
+  }
+  float fZone = (uIceStat.x > 0.001) ? (1.0 - smoothstep(-0.06, 0.07, splitVal(P))) : 1.0;
+  float fn = texture(uNoise, vec2(P.x / (uStatPx * 46.0), P.y / (uStatPx * 52.0) + uStatT * 0.42)).r;
+  float tongueH = top * (0.76 + 0.38 * fn);
+  float heat = (1.0 - smoothstep(tongueH * 0.42, tongueH, hy)) * ho * fZone;
+  float fl = texture(uNoise, vec2(P.x / (uStatPx * 56.0), uStatT * 0.72)).r;
+  float rim = innerRim(a0, 3.2 * uStatPx) * heat * (0.62 + 0.38 * fl);
+  vec3 rimCol = mix(uFire3, mix(uFire2, uFire1, 0.45), smoothstep(0.4, 0.9, fl));
+  o.rgb += rimCol * rim * (0.85 + 0.3 * k); o.a += rim * 0.72;
+  float w = texture(uNoise, vec2(P.x / (uStatPx * 24.0), P.y / (uStatPx * 24.0) + uStatT * 0.26)).g;
+  float th = 0.85 - 0.08 * k + 0.08 * hy;
   float sp = smoothstep(th, th + 0.02, w) * s0 * heat;
-  float spc = smoothstep(th + 0.035, th + 0.05, w);
-  o.rgb += mix(uFire2, uFire1, spc)*sp; o.a += sp*0.85;
+  float spc = smoothstep(th + 0.03, th + 0.05, w);
+  o.rgb += mix(mix(uFire3, uFire2, 0.65), uFire1, spc) * sp; o.a += sp * 0.90;
   return o;
 }
 vec3 burnBody(vec3 c, vec2 P, float a0){
-  float k = max(uStat.x, 0.35*uStat.y);
+  float bv = burnVal(), k = max(bv, 0.35*uStat.y);
   float hy = bHy(P), ho = bHeadOff(P), top = burnTop();
-  float heat = (1.0 - smoothstep(top*0.2, top, hy)) * ho;
-  float fl = 0.8 + 0.2*texture(uNoise, vec2(P.x/(uStatPx*70.0), uStatT*0.55)).r;
-  vec3 lit = c*vec3(1.02, 0.56, 0.36) + uFire2*0.12;                               // 一层橙红色调：压绿压蓝（不往黄走免得读成"镀金"，不加粉免得读成肉色，坑_特效 VX44）
-  return mix(c, lit, clamp(heat*fl*(0.45 + 0.4*k), 0.0, 0.78));
+  if (!isBurnV3()) {
+    float heat = (1.0 - smoothstep(top*0.2, top, hy)) * ho;
+    float fl = 0.8 + 0.2*texture(uNoise, vec2(P.x/(uStatPx*70.0), uStatT*0.55)).r;
+    vec3 lit = c*vec3(1.02, 0.56, 0.36) + uFire2*0.12;                               // 一层橙红色调：压绿压蓝（不往黄走免得读成"镀金"，不加粉免得读成肉色，坑_特效 VX44）
+    return mix(c, lit, clamp(heat*fl*(0.45 + 0.4*k), 0.0, 0.78));
+  }
+  if (uIceStat.y > 0.5) return c;   // 灼烧 + 冻结由 iceBody 统一做"外冰内熔芯"，避免先染橘再被冰蓝压灰
+  float fZone = (uIceStat.x > 0.001) ? (1.0 - smoothstep(-0.06, 0.07, splitVal(P))) : 1.0;
+  float fn1 = texture(uNoise, vec2(P.x / (uStatPx * 48.0), P.y / (uStatPx * 56.0) + uStatT * 0.36)).r;
+  float fn2 = texture(uNoise, vec2(P.x / (uStatPx * 22.0), P.y / (uStatPx * 24.0) + uStatT * 0.52)).g;
+  float tongueH = top * (0.76 + 0.36 * fn1);
+  float softHeat = (1.0 - smoothstep(tongueH * 0.18, tongueH, hy)) * ho * fZone;
+  float hardBand = smoothstep(tongueH * 0.58 - 0.03, tongueH * 0.58 + 0.03, tongueH - hy) * ho * fZone;
+  float charLine = smoothstep(0.72 - 0.08 * k, 0.82, fn2) * softHeat;
+  float fl = 0.84 + 0.16 * fn1;
+  vec3 outerTint = c * vec3(1.04, 0.52, 0.34) + mix(uFire3, uFire2, 0.45) * 0.14;
+  vec3 hotCore = c * vec3(1.12, 0.62, 0.36) + mix(uFire2, uFire1, 0.24) * 0.22;
+  c = mix(c, outerTint, clamp(softHeat * fl * (0.48 + 0.38 * k), 0.0, 0.78));
+  c = mix(c, hotCore, clamp(hardBand * (0.28 + 0.28 * k), 0.0, 0.60));
+  c = mix(c, mix(uFire2, uFire1, 0.55), clamp(charLine * 0.52, 0.0, 0.55));
+  return c;
 }
 vec3 iceBody(vec3 c, vec2 P, float a0){
   float s0 = fSolid(a0);
   if (s0 < 0.01) return c;
   float hy = bHy(P), ho = bHeadOff(P);
   float fr = uIceStat.x, fz = uIceStat.y;
+  float bv = burnVal();
+  bool hasBurn = isBurnV3() && (bv > 0.001 || uStat.y > 0.001);
   if (fr > 0.001 && fz < 0.5) {
+    float iZone = hasBurn ? smoothstep(-0.07, 0.06, splitVal(P)) : 1.0;
     float top = 0.30 + 0.58 * fr;
-    float climb = (1.0 - smoothstep(top * 0.22, top, hy)) * ho;
+    float climb = (1.0 - smoothstep(top * 0.22, top, hy)) * ho * iZone;
     float wc = texture(uNoise, P / (uStatPx * 34.0)).g;
     float rime = smoothstep(0.42 - 0.14 * fr, 0.76, wc) * climb;
     vec3 chill = c * vec3(0.76, 0.90, 1.08) + uIce2 * 0.11;
@@ -1332,10 +1455,21 @@ vec3 iceBody(vec3 c, vec2 P, float a0){
     float bodyK = mix(0.42, 0.78, ho);
     float wc = texture(uNoise, P / (uStatPx * 46.0)).g;
     vec3 glazed = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.74, 0.90, 1.08), c * vec3(0.72, 0.90, 1.12), 0.58) + uIce2 * 0.15;
-    c = mix(c, glazed, bodyK * 0.74);
     float diag = (P.x * 0.68 + P.y * 0.52) / (uStatPx * 58.0);
     float facet = smoothstep(0.35, 0.65, fract(diag * 0.75 + wc * 0.14));
-    c = mix(c, mix(c * 0.88, uIce1, 0.24), (1.0 - facet) * 0.28 * bodyK);
+    vec3 frozenCol = mix(c, glazed, bodyK * 0.74);
+    frozenCol = mix(frozenCol, mix(frozenCol * 0.88, uIce1, 0.24), (1.0 - facet) * 0.28 * bodyK);
+    if (hasBurn) {
+      float k = max(bv, 0.40 * uStat.y);
+      float mc = moltenCore(P, a0, k);
+      float pulse = 0.82 + 0.18 * sin(uStatT * 3.4);
+      float wn2 = texture(uNoise, vec2(P.x / (uStatPx * 20.0), P.y / (uStatPx * 20.0) + uStatT * 0.32)).g;
+      vec3 coreHeat = mix(uFire3 * 0.92, mix(uFire2, uFire1, 0.42), clamp(mc * (0.55 + 0.45 * wn2) * pulse, 0.0, 1.0));
+      vec3 molten = c * vec3(1.12, 0.40, 0.20) + coreHeat * (0.42 + 0.32 * k);
+      c = mix(frozenCol, molten, clamp(mc * (0.78 + 0.22 * k), 0.0, 0.92));
+    } else {
+      c = frozenCol;
+    }
   }
   return c;
 }
@@ -1345,9 +1479,13 @@ vec4 iceFx(vec2 P, float a0){
   if (s0 < 0.01) return o;
   float hy = bHy(P), ho = bHeadOff(P);
   float fr = uIceStat.x, fz = uIceStat.y;
+  float bv = burnVal();
+  bool hasBurn = isBurnV3() && (bv > 0.001 || uStat.y > 0.001);
   if (fr > 0.001 && fz < 0.5) {
+    float spv = splitVal(P);
+    float iZone = hasBurn ? smoothstep(-0.07, 0.06, spv) : 1.0;
     float top = 0.30 + 0.58 * fr;
-    float zone = (1.0 - smoothstep(top * 0.38, top, hy)) * ho;
+    float zone = (1.0 - smoothstep(top * 0.38, top, hy)) * ho * iZone;
     float wc = texture(uNoise, P / (uStatPx * 30.0)).g;
     float tw = 0.76 + 0.24 * sin(uStatT * 2.1 + P.x / (uStatPx * 36.0));
     float rim = innerRim(a0, 2.2 * uStatPx) * zone * smoothstep(0.28, 0.68, wc);
@@ -1357,6 +1495,10 @@ vec4 iceFx(vec2 P, float a0){
     float th = 0.89 - 0.05 * fr;
     float sp = smoothstep(th, th + 0.02, w) * s0 * zone * tw;
     o.rgb += mix(uIce1, vec3(1.0), 0.65) * sp; o.a += sp * 0.75;
+    if (hasBurn) {
+      float seam = smoothstep(0.06, 0.0, abs(spv)) * (1.0 - smoothstep(top * 0.45, top + 0.15, hy)) * s0 * ho;
+      o.rgb += vec3(0.95, 0.97, 1.0) * seam * 0.38; o.a += seam * 0.36;
+    }
   }
   if (fz > 0.5) {
     float hoK = mix(0.45, 1.0, ho);

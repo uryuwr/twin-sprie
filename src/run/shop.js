@@ -24,6 +24,9 @@ export function priceMult(run) {
   const act = run.act || (run.map && run.map.act) || 1;
   return run.flags && run.flags.trust === act ? (run.flags.trustMult || ECON.trustMult) : 1;
 }
+/** 本次商店的星辉盛区折扣（无折扣时 = 1）。 */
+export const shopDiscount = (run) => (run && run.step && (run.step.discount || (run.step.shop && run.step.shop.discount))) || 1;
+const applyStepDiscount = (price, discount) => (discount && discount < 1 ? Math.max(1, Math.round(price * discount)) : price);
 /** 付钱的人的个人折扣（core 遗物字段 shopDiscount，局内读；织星者会员证 = 0.2）。 */
 export function payerMult(run, payer) {
   if (!payer || !run.P[payer]) return 1;
@@ -39,10 +42,10 @@ function removeFixedOf(run, p) {
   for (const r of run.P[p].relics) { const id = coreRelicId(r); if (id && core.RELICS[id].removeFixed) n = n ? Math.min(n, core.RELICS[id].removeFixed) : core.RELICS[id].removeFixed; }
   return n;
 }
-/** 删卡价：70 + 25 × 这副牌组在商店删过的次数（冰镐：固定底价），× 信任折扣，× 付钱的人的个人折扣（payer 缺省 = 牌组主人）。 */
-export const removePrice = (run, p, payer) => Math.round((removeFixedOf(run, p) || ECON.removeBase + ECON.removeStep * run.P[p].removes) * priceMult(run) * payerMult(run, payer || p));
+/** 删卡价：70 + 25 × 这副牌组在商店删过的次数（冰镐：固定底价），× 信任折扣，× 付钱的人的个人折扣（payer 缺省 = 牌组主人），× 商店星辉折扣。 */
+export const removePrice = (run, p, payer) => applyStepDiscount(Math.round((removeFixedOf(run, p) || ECON.removeBase + ECON.removeStep * run.P[p].removes) * priceMult(run) * payerMult(run, payer || p)), shopDiscount(run));
 /** 刷新价（每店每个货架 1 次；p = 付钱的人）。 */
-export const refreshPrice = (run, p) => Math.round(ECON.refreshCost * priceMult(run) * payerMult(run, p));
+export const refreshPrice = (run, p) => applyStepDiscount(Math.round(ECON.refreshCost * priceMult(run) * payerMult(run, p)), shopDiscount(run));
 
 const jitter = (R) => 0.9 + 0.2 * R.rnd('shop');
 function cardPrice(run, R, id, k) { return Math.max(1, Math.round(ECON.cardPrice[cardDef(id).rarity] * jitter(R) * (k || 1) * priceMult(run))); }
@@ -72,14 +75,14 @@ export function shopOnlyRelics(run) {
 }
 
 /** 生成一家店（进店时一次，随机只走 run.rs.shop / relic）。 */
-export function genShop(run, R) {
+export function genShop(run, R, discount) {
   const tiers = tiersOf(run), shelf = {};
   for (const p of ['p1', 'p2']) {
     const ids = [];
     for (const t of SHELF_WANT(R)) { const id = shelfCard(run, R, p, t, ids); if (id) ids.push(id); }
     markSeen(run, p, ids);
     const half = Math.floor(R.rnd('shop') * ids.length);
-    shelf[p] = ids.map((id, i) => ({ id, price: cardPrice(run, R, id, i === half ? 0.5 : 1), half: i === half, sold: false, to: null }));
+    shelf[p] = ids.map((id, i) => ({ id, price: applyStepDiscount(cardPrice(run, R, id, i === half ? 0.5 : 1), discount), half: i === half, sold: false, to: null }));
   }
   const cc = [];
   for (let i = 0; i < 2; i++) {
@@ -87,7 +90,7 @@ export function genShop(run, R) {
     const pool = poolOf(run, src, { tiers }).filter((id) => !cc.some((x) => x.id === id));   // 局外未解锁的卡不上柜台
     if (!pool.length) continue;
     const id = R.pick('shop', pool);
-    cc.push({ id, price: cardPrice(run, R, id, ECON.counterCardMult), sold: false, to: null });
+    cc.push({ id, price: applyStepDiscount(cardPrice(run, R, id, ECON.counterCardMult), discount), sold: false, to: null });
   }
   const excl = ownedRelicIds(run, 'p1').concat(ownedRelicIds(run, 'p2'));
   const so = shopOnlyRelics(run).filter((id) => !excl.includes(id));
@@ -96,7 +99,7 @@ export function genShop(run, R) {
   const rr = rollRelics(run, R, 1, ECON.shopRelicW, 1, excl.concat(pr));
   const cr = pr.concat(rr).map((id) => {
     const r = relicDef(id);
-    return { id, price: Math.round(ECON.relicPrice[r.rarity] * (r.res ? ECON.sharedMult : 1) * jitter(R) * priceMult(run)), sold: false, to: null, shopOnly: first.includes(id) };
+    return { id, price: applyStepDiscount(Math.round(ECON.relicPrice[r.rarity] * (r.res ? ECON.sharedMult : 1) * jitter(R) * priceMult(run)), discount), sold: false, to: null, shopOnly: first.includes(id) };
   });
   seeCards(['p1', 'p2'].flatMap((p) => shelf[p].map((w) => w.id)).concat(cc.map((w) => w.id)));   // 星录：货架 / 柜台出现过即录入
   // v1.8 星露：每人货架 ITEM_DROP.shelf 瓶（随机只走 'item' 分流，不影响卡 / 遗物的货）；价格按品级 × 浮动（浮动也走 'item'）× 信任折扣
@@ -104,7 +107,7 @@ export function genShop(run, R) {
   for (const p of ['p1', 'p2']) items[p] = Array.from({ length: core.ITEM_DROP.shelf }, () => {
     const r = R.wpick('item', core.ITEM_DROP.rarityW), ids = core.ITEM_IDS.filter((id) => core.ITEMS[id].rarity === r);
     const id = R.pick('item', ids.length ? ids : core.ITEM_IDS);
-    return { id, price: Math.max(1, Math.round(core.ITEM_DROP.price[core.ITEMS[id].rarity] * (0.9 + 0.2 * R.rnd('item')) * priceMult(run))), sold: false, to: null, item: true };
+    return { id, price: applyStepDiscount(Math.max(1, Math.round(core.ITEM_DROP.price[core.ITEMS[id].rarity] * (0.9 + 0.2 * R.rnd('item')) * priceMult(run))), discount), sold: false, to: null, item: true };
   });
   return { shelf, cc, cr, items, refreshed: { p1: false, p2: false } };
 }
@@ -242,7 +245,7 @@ export function refresh(run, R, st, p, name) {
   st.shelf[p] = old.map((w) => {
     if (w.sold || fi >= fresh.length) return w;
     const id = fresh[fi], isHalf = fi === halfAt; fi++;
-    return { id, price: cardPrice(run, R, id, isHalf ? 0.5 : 1), half: isHalf, sold: false, to: null };
+    return { id, price: applyStepDiscount(cardPrice(run, R, id, isHalf ? 0.5 : 1), st.discount), half: isHalf, sold: false, to: null };
   });
   return { ok: true };
 }

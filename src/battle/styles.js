@@ -11,5 +11,6 @@ import '../ui/constellations.css';   // 流派星座：卡面徽章 / 选卡徽�
 import './fx/fx.css';
 import './constellation/constellation.css';
 import './items/items.css';   // 星露（v1.8）：战斗里选目标 / 投给搭档的提示（.ts-item-*）   // 首领星位盘 + 合体技面板（.ts-const-*）
+import './sheath/sheath.css';   // 凛 · 霜剑鞘（.ts-sh-*）
 import '../render/render.css';   // 统一渲染 v1：全局舞台透出时各页面让出底色（按 #app[data-gstage]）
 import '../render/cutin/cutin.css';   // 切入演出（.ts-ci-*；压在 #ts-ui 之上，只在演出期间显示）

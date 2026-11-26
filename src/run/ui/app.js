@@ -155,17 +155,12 @@ export function createRunApp(o) {
     if (A.net && A.net.gate) { try { A.net.gate(scr, name); } catch (e) { report('net.gate', e); } }   // 局域网：搭档的按钮挂 data-off、presence
     if (A.tutor) { try { A.tutor.afterRender(name); } catch (e) { report('tutor', e); } }   // 新手提示（src/tutorial/run_tutor.js）：首次出现时啾比指一下
   }
-  /* 星丝帘（UI 动效统一 §7）：换屏时一根星丝自中心展开（t3 · enter），新页随之淡入（t4 · enter；不缩放，可点元素位置稳定），线随后淡去。
-   * 只做"进场"：新内容立即写入（不延迟 innerHTML，测试与输入照常），一次性 WAAPI、不写 fill；减少动态时不播。 */
-  let thread = null;
+  /* 换屏淡入（仅淡入，不画横穿屏心的星丝、不缩放，保证转场期间卡片视觉干净且命中区稳定；减少动态时不播）。 */
   function reducedMotion() { try { return !!(win && win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
   function curtain() {
     if (typeof scr.animate !== 'function') return;
     if (reducedMotion()) return;
-    if (!thread) { thread = doc.createElement('div'); thread.className = 'rn-thread'; stage.appendChild(thread); }
-    thread.animate([{ opacity: 1, transform: 'scaleX(0)', easing: EASE4.enter }, { opacity: 1, transform: 'scaleX(1)', offset: MO.t3 / (MO.t3 + MO.t2) }, { opacity: 0, transform: 'scaleX(1)' }],
-      { duration: MO.t3 + MO.t2 });
-    // 新页只淡入、不缩放：转场期间可点元素的位置必须稳定（缩放会让按坐标点击落空——run_flow 实测，音频岗 2026-11-21 报）
+    if (typeof scr.getAnimations === 'function') for (const a of scr.getAnimations()) a.cancel();
     scr.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: MO.t4, easing: EASE4.enter });
   }
   let ovWas = false;

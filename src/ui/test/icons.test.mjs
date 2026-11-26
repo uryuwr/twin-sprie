@@ -6,9 +6,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ICONS, KEYS, relicIcon, relicIconKey, inner, svg } from "../icons.js";
 import { RELICS } from "../../core/data/relics.js";
-import { SUPPLIES as SUPPLIES_1 } from "../../run/data/run_data.js";
+import { SUPPLIES as SUPPLIES_1, LEGACY_SUPPLIES } from "../../run/data/run_data.js";
 import { ACT_SUPPLIES } from "../../run/acts.js";
-const SUPPLIES = SUPPLIES_1.concat(ACT_SUPPLIES);   // 第一幕开局物资 + 第二幕起的着陆物资（多幕框架 2026-11-21）
+const SUPPLIES = SUPPLIES_1.concat(ACT_SUPPLIES, LEGACY_SUPPLIES);   // 第一幕开局物资 + 第二幕起的着陆物资 + 兼容物资
 import { RARITY_ORDER } from "../../core/rarity.js";
 
 const relicIds = Object.keys(RELICS);

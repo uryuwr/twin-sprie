@@ -28,26 +28,39 @@ in vec2 vUV; in vec2 vPos; out vec4 o;
 float aa(float d){ return clamp(0.5 - d / 0.9, 0.0, 1.0); }
 void main(){
   vec3 col = uCol; float a = 0.0;
-  if (uKind < 0.5) {                       // 边：u 0..1 沿线，v -1..1 横向（半宽 6 px）
-    float s = vUV.x * uLen, x = vUV.y * 6.0;
+  vec3 ind = vec3(0.114, 0.133, 0.271);
+  if (uKind < 0.5) {                       // 边：u 0..1 沿线，v -1..1 横向（半宽 7 px），带深靛描边衬底以利亮天可读
+    float s = vUV.x * uLen, x = vUV.y * 7.0;
     float n = max(2.0, floor(uLen / 46.0 + 0.5)); float sp = uLen / n; float ln = mod(s, sp); float dn = min(ln, sp - ln);
-    float core = aa(abs(x) - mix(1.1, 1.7, uLit));
-    float gap = uDash > 0.5 ? step(0.5, fract(s / 9.0)) : smoothstep(4.0, 8.0, dn);
-    a = core * gap * smoothstep(10.0, 16.0, s) * smoothstep(10.0, 16.0, uLen - s);
-    col = mix(uCol, uCol2, vUV.x);
-  } else if (uKind < 1.5) {                // 星：四芒星 + 光晕（uv −1..1，方块半边 22 px）
-    vec2 p = vUV * 22.0 / mix(1.0, 1.55, uPop);
+    float ends = smoothstep(14.0, 20.0, s) * smoothstep(14.0, 20.0, uLen - s);
+    float gap = uDash > 0.5 ? step(0.5, fract(s / 9.0)) : smoothstep(3.5, 7.5, dn);
+    float core = aa(abs(x) - mix(1.25, 2.1, uLit)) * gap * ends;
+    float caseA = aa(abs(x) - mix(2.8, 3.8, uLit)) * (uDash > 0.5 ? gap : smoothstep(2.0, 6.0, dn)) * ends * 0.65;
+    vec3 threadCol = mix(uCol, uCol2, vUV.x);
+    a = max(core, caseA);
+    col = mix(ind, threadCol, clamp(core / max(a, 0.0001), 0.0, 1.0));
+  } else if (uKind < 1.5) {                // 星：深靛底圆章 + 金边 + 四芒星（亮星底转识别色、内星转深靛；uv −1..1，方块半边 26 px）
+    vec2 p = vUV * 26.0 / mix(1.0, 1.38, uPop);
     float r = length(p);
-    float rr = mix(8.5, 12.0, uLit);
-    float st = aa((min(abs(p.x) / rr + abs(p.y) / (rr * 0.24), abs(p.x) / (rr * 0.24) + abs(p.y) / rr) - 1.0) * 7.0);
-    float ring = aa(abs(r - 6.5) - 0.7) * (1.0 - uLit) * 0.8;
-    float glw = exp(-r / mix(3.5, 7.5, uLit)) * mix(0.35, 0.9, uLit) + uPop * exp(-r / 9.0) * 0.8;
-    a = max(max(st, ring), glw);
-    col = mix(uCol, vec3(1.0), st * mix(0.15, 0.55, uLit));
-  } else if (uKind < 2.5) {                // 预览环：虚线环（静态）
-    vec2 p = vUV * 22.0; float r = length(p);
-    float seg = step(0.45, fract(atan(p.y, p.x) / 6.2831853 * 10.0));
-    a = aa(abs(r - 13.5) - 0.9) * seg;
+    vec3 rimCol = uCol2;
+    float disc = aa(r - 14.8);
+    float rim = aa(abs(r - 14.5) - 1.15);
+    float rr = mix(8.5, 11.0, uLit);
+    float st = aa((min(abs(p.x) / rr + abs(p.y) / (rr * 0.26), abs(p.x) / (rr * 0.26) + abs(p.y) / rr) - 1.0) * 7.0);
+    float edgeFade = smoothstep(26.0, 15.0, r);
+    float glw = (exp(-r / mix(7.0, 12.0, uLit)) * mix(0.22, 0.52, uLit) + uPop * exp(-r / 12.0) * 0.72) * edgeFade;
+    vec3 discFill = uLit > 0.5 ? uCol : ind;
+    vec3 starFill = uLit > 0.5 ? ind : rimCol;
+    vec3 glowCol = uLit > 0.5 ? uCol : rimCol;
+    float bodyA = max(disc, rim);
+    a = max(bodyA, glw);
+    vec3 innerCol = mix(discFill, starFill, st);
+    vec3 medCol = mix(innerCol, rimCol, rim);
+    col = mix(glowCol, medCol, smoothstep(0.0, 0.35, bodyA));
+  } else if (uKind < 2.5) {                // 预览环 / 封位环：圆章外侧虚线环（半径 20.5 px）
+    vec2 p = vUV * 26.0; float r = length(p);
+    float seg = step(0.45, fract(atan(p.y, p.x) / 6.2831853 * 12.0));
+    a = aa(abs(r - 20.5) - 1.05) * seg;
   } else {                                 // 合体技：整盘光晕（uv −1..1）
     float r = length(vUV);
     a = exp(-r * 2.2) * (1.0 - smoothstep(0.7, 1.0, r));
@@ -108,8 +121,8 @@ export function createBoardLayer(gs, opts) {
     let q = 0;
     if (!geo) { vcount = 0; dirty = true; return; }
     for (const e of geo.edges) { if (q >= MAXQ - 2) break; const A = geo.stars[e.a], B = geo.stars[e.b]; items.push({ k: 0, q, e, len: edgeAt(q, A, B) }); q++; }
-    geo.stars.forEach((s, i) => { if (q < MAXQ - 2) { quadAt(q, s.x, s.y, 22); items.push({ k: 1, q, i }); q++; } });
-    geo.stars.forEach((s, i) => { if (q < MAXQ - 1) { quadAt(q, s.x, s.y, 22); items.push({ k: 2, q, i }); q++; } });
+    geo.stars.forEach((s, i) => { if (q < MAXQ - 2) { quadAt(q, s.x, s.y, 26); items.push({ k: 1, q, i }); q++; } });
+    geo.stars.forEach((s, i) => { if (q < MAXQ - 1) { quadAt(q, s.x, s.y, 26); items.push({ k: 2, q, i }); q++; } });
     const c = geo.center || { x: 0, y: 0, r: 200 };
     quadAt(q, c.x, c.y, c.r * 1.4); items.push({ k: 3, q }); q++;
     vcount = q * 4; dirty = true;
@@ -157,9 +170,11 @@ export function createBoardLayer(gs, opts) {
           if (geo.stars[it.i].hidden) continue;
           const s = geo.stars[it.i], p0 = pops.get(it.i), pop = p0 != null ? 1 - easeOut(Math.min(1, (t - p0) / 260)) : 0, fl = starFlash(it.i);
           gl.uniform1f(U.uKind, 1); gl.uniform1f(U.uLit, s.lit || fl > 0 ? 1 : 0); gl.uniform1f(U.uPop, Math.max(pop, fl * 0.6));
-          gl.uniform3fv(U.uCol, fl > 0 && !s.lit ? C.gold : colOf(s.lit)); gl.uniform1f(U.uA, s.blocked ? 0.3 : s.lit ? 1 : 0.85 + fl * 0.15);
+          gl.uniform3fv(U.uCol, fl > 0 && !s.lit ? C.gold : colOf(s.lit));
+          gl.uniform3fv(U.uCol2, s.blocked && C.blk ? C.blk : C.gold);
+          gl.uniform1f(U.uA, s.blocked ? 0.55 : s.lit ? 1 : 0.92 + fl * 0.08);
           gl.drawArrays(gl.TRIANGLE_STRIP, it.q * 4, 4);
-          if (s.blocked && C.blk) {   // 被占位（孢子）：一圈虚线环压在星上
+          if (s.blocked && C.blk) {   // 被占位（孢子）：一圈虚线环压在星外
             gl.uniform1f(U.uKind, 2); gl.uniform3fv(U.uCol, C.blk); gl.uniform1f(U.uA, 0.9);
             gl.drawArrays(gl.TRIANGLE_STRIP, it.q * 4, 4);
           }

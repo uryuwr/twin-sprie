@@ -8,8 +8,8 @@ import { ACT1_MAP, MAP_K } from './data/act1_map.js';
 
 export const COLS = 10, LANES = 6;
 export const MAP_DEFAULTS = Object.freeze({ get wt() { return WT; } });
-const WALKS = 6, FIXED = { 1: 'F', 6: 'T', 10: 'C' }, WT = { F: 32, Q: 18, E: 28, C: 14, S: 18 }, NO_REP = ['E', 'S', 'C'];
-function allowedT(t, c, O) { if (t === 'E' && c < 4) return false; if (t === 'C' && (c < 4 || c === O.cols - 1)) return false; if (t === 'S' && c < 3) return false; return true; }
+const WALKS = 6, FIXED = { 1: 'F', 6: 'T', 10: 'C' }, WT = { F: 30, Q: 18, E: 26, C: 14, S: 18 }, NO_REP = ['E', 'S', 'C'];
+function allowedT(t, c, O) { if (t === 'E' && c < 3) return false; if (t === 'C' && (c < 2 || c === O.cols - 1)) return false; if (t === 'S' && c < 2) return false; return true; }
 
 function genStructure(R, O) {
   const COLS = O.cols;

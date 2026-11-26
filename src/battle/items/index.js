@@ -9,7 +9,7 @@
  * 性能：没有常驻循环；不选目标时整层 display:none；只在打开 / 关闭时写 DOM。 */
 import { UI, REJECT_TEXT } from '../contracts.js';
 import { itemView, itemIcon, itemDef } from '../../ui/items.js';
-import { RING_R } from '../constellation/index.js';
+import { BOARD_ANCHOR } from '../constellation/index.js';
 
 const SAY = { empty: '这个瓶位是空的', badTarget: '这个目标不行', phase: '只能在你们的回合用', down: '倒下时不能用', ready: '已经准备结束回合了：先取消准备', badCmd: '星露还没接入（规则岗在做）', busy: '演出播完再用' };
 const sayOf = (r) => SAY[r] || REJECT_TEXT[r] || '现在不能用';
@@ -101,11 +101,8 @@ export function createItemView() {
       if (sv.anchor && sv.anchor('p1', 'head', a) && sv.anchor('p2', 'head', b)) return { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - 70 };
       return { x: 420, y: 300 };
     }
-    if (t.board) {   // 星位盘：签放在盘的下沿（盘心 = 首领胸口 −30，半径 RING_R，与星位盘视图同一算法）
-      const bv = ctx.rules && ctx.rules.constellationView ? ctx.rules.constellationView(S) : null;
-      const f = bv && sv.figOf ? sv.figOf(bv.eid) : null;
-      if (f && f.chest) return { x: f.chest.x, y: f.chest.y - 30 + RING_R + 40 };
-      return { x: 1230, y: 560 };
+    if (t.board) {   // 星位盘：签贴在天穹日晷正中
+      return { x: BOARD_ANCHOR.x, y: BOARD_ANCHOR.y };
     }
     if (sv.anchor && sv.anchor(t.ref, 'head', P)) return { x: P.x, y: P.y - 54 };
     return null;

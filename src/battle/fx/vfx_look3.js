@@ -2671,6 +2671,8 @@ export const LOOK3 = Object.freeze({
   glacierBlade: Object.freeze({ _cast: rinSwingCast }),
   whetEdge: Object.freeze({ _cast: rinSwingCast }),
   iceParry: Object.freeze({ _cast: rinSwingCast }),
+  frostSpike: Object.freeze({ _cast: rinSwingCast }),
+  shedShard: Object.freeze({ _cast: rinSwingCast }),
   frostMark: Object.freeze({ _cast: rinSwingCast }),
   iceSpur: Object.freeze({ _cast: rinSwingCast }),
   coldLight: Object.freeze({ _cast: rinSwingCast }),
@@ -2911,7 +2913,27 @@ function iceShatter3(C, a) {
   if (C.ref) C.vfx.rim(C.ref, 0.8);
 }
 
+/** 灼烧回合末跳伤 v3：脚下与体内火势向上一窜（暗托 + 内燃爆团 + 白芯 + 细环 + 3 根动态火舌 + 上窜火星 + 一缕升腾烟丝）。 */
+function burnTick3(C, a) {
+  if (C.ref) C.vfx.ignite(C.ref);
+  const s = C.s || 1, x = C.at.x, y = C.at.y + 6 * s;
+  under(C, x, y + 4 * s, 54 * s, { a: 0.26, life: 0.24 });
+  glow(C, x, y, 52 * s, { life: 0.20, a: 0.28, emit: true });
+  sp(C, { cell: 'blast', x, y, s: 26 * s, s1: 46 * s, sp: 7, life: 0.20, rot: C.rnd() * 0.5, row: R.fire, flags: MAIN | RAD | E1, heatOff: 0.14, noiseK: 0.4, nScroll: 1.4,
+    outline: 1.5, core: 2.2, e1: 1.05, es: 0.38, fo: 0.95, hold: HOLD, tag: 'core', seed: C.rnd() });
+  core(C, x, y, 13 * s, { life: 0.07 });
+  ring(C, x, y + 4 * s, 16 * s, 72 * s, { life: 0.22, row: R.fire, th: 0.28 });
+  tongue(C, x - 14 * s, y + 8 * s, -PI / 2 - 0.28, 52 * s, { life: 0.38, delay: 0 });
+  tongue(C, x + 2 * s, y + 6 * s, -PI / 2 + 0.04, 66 * s, { life: 0.42, delay: 0.025 });
+  tongue(C, x + 16 * s, y + 10 * s, -PI / 2 + 0.32, 44 * s, { life: 0.34, delay: 0.05 });
+  streaks(C, x, y, 4, -PI / 2, 0.85, { s: 6, sp0: 360, sp1: 780, life: 0.28 });
+  embers(C, x, y, 4, { delay: 0.06, life: 0.78 });
+  wisp(C, x + (C.rnd() - 0.5) * 18 * s, y - 8 * s, { h: 64, w: 4.8, life: 0.76, delay: 0.14 });
+  if (C.ref) C.vfx.rim(C.ref, 0.75);
+}
+
 const PARTS = {
+  burnTick: burnTick3,
   muzzle: (C, a) => muzzle3(C, a),
   tracer: tracerPart,
   flameTracer: flameTracerPart,

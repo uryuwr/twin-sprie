@@ -358,9 +358,9 @@ export function createVfxPlayer(vfx, host) {
         if (stop > 0) vfx.freeze(stop);
         return 0;
       }
-      if (ev.cause === 'burn' && (ev.hpLoss | 0) > 0 && !vfx.muteAttacks) {   // 灼烧结算：目标身上一小团火光（不是金白斩击闪）
-        const Cb = ctx({ T: TIER.common, theme: 'fire', ref: tgt, rnd: makeRng(hashStr('burn' + tgt + (ev.hp | 0))) });
-        MOTIFS.flameHit(Cb, { size: 0.6 });
+      if (ev.cause === 'burn' && (ev.hpLoss | 0) > 0 && !vfx.muteAttacks) {   // 灼烧结算：v3 走专属内燃上窜（burnTick3），v2 走小团火光（flameHit）
+        const Cb = ctx({ T: TIER.common, theme: 'fire', ref: tgt, rnd: makeRng(hashStr('burn' + tgt + (ev.hp | 0))), over: vfx.look === 'v3' ? overFor(null) : null });
+        ((Cb.over && Cb.over.burnTick) || MOTIFS.flameHit)(Cb, { size: 0.6, amount: ev.amount | 0 });
         if (stop > 0) vfx.freeze(stop);   // 导演时钟：特效和演员同一个顿帧
         return 0;
       }
@@ -631,7 +631,7 @@ export function createVfxPlayer(vfx, host) {
     const own = cur && (!ev.src || ev.src === cur.pid) ? cur : null;
     if (ev.key === 'burn') {
       vfx.ignite(ev.target);
-      const C = ctx({ T: own ? own.T : TIER.common, theme: 'fire', src: own ? own.pid : null, ref: ev.target, rnd: own ? own.rnd : makeRng(19), budget: own ? own.budget : null, over: own ? own.over : null });
+      const C = ctx({ T: own ? own.T : TIER.common, theme: 'fire', src: own ? own.pid : null, ref: ev.target, rnd: own ? own.rnd : makeRng(19), budget: own ? own.budget : null, over: vfx.look === 'v3' ? ((own && own.over) || overFor(null)) : null });
       C.at = pt(ev.target, 'chest') || C.at;
       const lead = own && (own.rec.travel.length || own.rec.launch.length) ? (own.lead != null ? own.lead : host.lead != null ? host.lead : 0.06) : 0;
       if (!vfx.muteAttacks) later(lead, () => ((C.over && C.over.ignite) || MOTIFS.ignite)(C, {}));

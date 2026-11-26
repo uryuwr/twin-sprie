@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apply, battleConfig, CARDS, CARDS_UP, createBattle, cstBonusOf, CORE_PIECES, KEYWORDS, selectors, serialize, load } from '../src/core/index.js';
+import { apply, applyEvent, battleConfig, CARDS, CARDS_UP, checksum, createBattle, cstBonusOf, CORE_PIECES, KEYWORDS, selectors, serialize, load } from '../src/core/index.js';
+import { CMD, REJECT } from '../src/battle/contracts.js';
 import { afterIceDefense, incomingRule } from '../src/core/engine.js';
+import { TEXT_MAX, textUnits } from '../src/core/selectors.js';
 import { incomingLeft } from '../src/battle/hud/logic.js';
 import { comboKindOf } from '../src/core/constellation.js';
 
@@ -26,9 +28,9 @@ function end(state) {
 }
 test('起手、封星环、卡池和主星座', () => {
   const cards = Object.values(CARDS).filter(c => c.char === 'rin' && c.pool);
-  assert.equal(cards.length, 44);
-  assert.deepEqual(['T0','T1a','T1b','T2','T3'].map(t => cards.filter(c => c.pool === t).length), [12,12,6,6,8]);
-  assert.deepEqual(['common','uncommon','rare'].map(t => cards.filter(c => c.rarity === t).length), [17,16,11]);
+  assert.equal(cards.length, 47);
+  assert.deepEqual(['T0','T1a','T1b','T2','T3'].map(t => cards.filter(c => c.pool === t).length), [12,15,6,6,8]);
+  assert.deepEqual(['common','uncommon','rare'].map(t => cards.filter(c => c.rarity === t).length), [19,17,11]);
   for (const [code, list] of Object.entries(CORE_PIECES.rin)) {
     assert.deepEqual(cstBonusOf(list, 'rin'), ['a','b','c'].map(s => 'cst' + code + s));
   }
@@ -278,7 +280,7 @@ test('合招配方与两席实际发动一致，逐目标融化', () => {
     }
   }
 });
-test('所有 49 张凛牌的基础和升级版都可从正式指令打出', () => {
+test('所有 52 张凛牌的基础和升级版都可从正式指令打出', () => {
   for (const card of Object.values(CARDS).filter(c => c.char === 'rin')) for (const up of [false,true]) {
     const s = battle(), d = up ? CARDS_UP[card.id] : card;
     const target = d.target === 'enemy' ? s.enemies[0].id : d.target === 'player' ? 'p2' : null;
@@ -544,4 +546,371 @@ test('CORE_REV 26：凛 + 菲尔（误会 / 解冻）随机对局——两端逐
   }
   if (process.env.SHOW) console.log({ cmds, shocks, unseals });
   assert(cmds > 400 && shocks === 0 && unseals >= 8, `样本：指令 ${cmds}、冷热冲击 ${shocks}、一环解封 ${unseals}`);
+});
+
+test('新牌霜刺 / 卸片 / 霜反：数值边界、消耗口径、伏星触发/兜底/兼得、预览与文案', () => {
+  // 1. 卡表基础字段校验
+  assert.deepEqual([CARDS.frostSpike.name, CARDS.frostSpike.char, CARDS.frostSpike.rarity, CARDS.frostSpike.pool, CARDS.frostSpike.route, CARDS.frostSpike.cost, CARDS.frostSpike.type],
+    ['霜刺', 'rin', 'common', 'T1a', 'R3', 1, 'attack']);
+  assert.deepEqual([CARDS.shedShard.name, CARDS.shedShard.char, CARDS.shedShard.rarity, CARDS.shedShard.pool, CARDS.shedShard.route, CARDS.shedShard.cost, CARDS.shedShard.type],
+    ['卸片', 'rin', 'common', 'T1a', 'R3', 2, 'attack']);
+  assert.deepEqual([CARDS.frostCounter.name, CARDS.frostCounter.char, CARDS.frostCounter.rarity, CARDS.frostCounter.pool, CARDS.frostCounter.route, CARDS.frostCounter.cost, CARDS.frostCounter.type],
+    ['霜反', 'rin', 'uncommon', 'T1a', 'R3', 1, 'trap']);
+
+  // 2. 霜刺：0/1/2/3/4/6 层霜铠，不消耗霜铠，加伤至多 +6；升级 7 伤，有霜铠才冻伤 2
+  for (const [armor, wantBase, wantUp, wantFrostUp] of [
+    [0, 6, 7, 0],
+    [1, 8, 9, 2],
+    [2, 10, 11, 2],
+    [3, 12, 13, 2],
+    [4, 12, 13, 2],
+    [6, 12, 13, 2],
+  ]) {
+    for (const [up, wantDmg, wantFrost] of [[false, wantBase, 0], [true, wantUp, wantFrostUp]]) {
+      const s = battle(), p = s.players.p1, e = s.enemies[0];
+      p.bc.firstAttack = 1; p.armor = armor; e.hp = e.maxHp = 200; e.block = 0; e.frost = 0;
+      const card = { id: 'frostSpike', uid: 'fs' + armor + (up ? 'u' : ''), up };
+      p.hand.push(card); p.energy = 10;
+      const pv = selectors.preview(s, { type: 'playCard', pid: 'p1', uid: card.uid, target: e.id });
+      assert.equal(pv[e.id].dmg, wantDmg, `霜刺${up ? '+' : ''} ${armor} 层霜铠预览伤害`);
+      if (armor > 0) assert.match(pv[e.id].calc, /霜铠加成/);
+      const hp0 = e.hp;
+      const r = apply(s, { type: 'playCard', pid: 'p1', uid: card.uid, target: e.id });
+      assert.equal(r.ok, true, r.reason);
+      assert.equal(hp0 - e.hp, wantDmg, `霜刺${up ? '+' : ''} ${armor} 层霜铠实发伤害`);
+      assert.equal(p.armor, armor, `霜刺${up ? '+' : ''} 不消耗霜铠`);
+      assert.equal(e.frost || 0, wantFrost, `霜刺${up ? '+' : ''} ${armor} 层霜铠冻伤`);
+    }
+  }
+
+  // 3. 卸片：0/1/2/3/4/6 层霜铠，至多消耗 2 层每层 +4；未升级全扣(used)，升级半扣 ceil(used/2) + 无条件冻伤 2
+  for (const [armor, wantBaseDmg, wantBaseLeft, wantUpDmg, wantUpLeft] of [
+    [0, 10, 0, 12, 0],
+    [1, 14, 0, 16, 0],
+    [2, 18, 0, 20, 1],
+    [3, 18, 1, 20, 2],
+    [4, 18, 2, 20, 3],
+    [6, 18, 4, 20, 5],
+  ]) {
+    for (const [up, wantDmg, wantLeft, wantFrost] of [[false, wantBaseDmg, wantBaseLeft, 0], [true, wantUpDmg, wantUpLeft, 2]]) {
+      const s = battle(), p = s.players.p1, e = s.enemies[0];
+      p.bc.firstAttack = 1; p.armor = armor; e.hp = e.maxHp = 200; e.block = 0; e.frost = 0;
+      const card = { id: 'shedShard', uid: 'ss' + armor + (up ? 'u' : ''), up };
+      p.hand.push(card); p.energy = 10;
+      const pv = selectors.preview(s, { type: 'playCard', pid: 'p1', uid: card.uid, target: e.id });
+      assert.equal(pv[e.id].dmg, wantDmg, `卸片${up ? '+' : ''} ${armor} 层霜铠预览伤害`);
+      if (armor > 0) assert.match(pv[e.id].calc, /消耗霜铠/);
+      const hp0 = e.hp;
+      const r = apply(s, { type: 'playCard', pid: 'p1', uid: card.uid, target: e.id });
+      assert.equal(r.ok, true, r.reason);
+      assert.equal(hp0 - e.hp, wantDmg, `卸片${up ? '+' : ''} ${armor} 层霜铠实发伤害`);
+      assert.equal(p.armor || 0, wantLeft, `卸片${up ? '+' : ''} ${armor} 层剩余霜铠`);
+      assert.equal(e.frost || 0, wantFrost, `卸片${up ? '+' : ''} ${armor} 层霜铠冻伤`);
+    }
+  }
+
+  // 4. 霜反：被攻击时 5/7 伤 + floor(armor/2)*3 至多 +6（不消耗）；未触发下回合开局 4 格挡；升级兼得
+  for (const [armor, wantBase, wantUp] of [
+    [0, 5, 7],
+    [1, 5, 7],
+    [2, 8, 10],
+    [3, 8, 10],
+    [4, 11, 13],
+    [6, 11, 13],
+  ]) {
+    for (const [up, wantDmg] of [[false, wantBase], [true, wantUp]]) {
+      const s = battle(), p = s.players.p1, e0 = s.enemies[0], e1 = s.enemies[1];
+      e0.hp = e0.maxHp = 200; e0.block = 0; e0.intentId = 'zap'; e0.tgt = 'p1';
+      e1.hp = e1.maxHp = 200; e1.block = 0; e1.intentId = 'drift';
+      p.armor = armor; p.block = 20;
+      play(s, 'p1', 'frostCounter', 'p1', up);
+      const tvBefore = selectors.trapView(s, 'p1#t0');
+      assert.equal(tvBefore.id, 'frostCounter');
+      assert.equal(tvBefore.both, up);
+      assert.match(tvBefore.dawn, /格挡.*4/);
+      const hp0 = e0.hp;
+      const evs = end(s);
+      const trapDmg = evs.filter(v => v.type === 'damage' && v.trapCard === 'frostCounter');
+      assert.equal(trapDmg.length, 1, `霜反${up ? '+' : ''} 触发一次反击伤害`);
+      assert.equal(trapDmg[0].amount, wantDmg, `霜反${up ? '+' : ''} ${armor} 层霜铠反斩伤害`);
+      assert.equal(hp0 - e0.hp, wantDmg, `霜反${up ? '+' : ''} ${armor} 层霜铠实发扣血`);
+      // 不消耗霜铠（回合开始时按正常规则减半为 floor(armor/2)）
+      assert.equal(p.armor || 0, Math.floor(armor / 2), `霜反${up ? '+' : ''} 不额外消耗霜铠`);
+      // 未升级触发后不再获得下回合开局 4 格挡；升级兼得照常获得 4 格挡
+      assert.equal(p.block, up ? 4 : 0, `霜反${up ? '+' : ''} 触发后下回合开局格挡`);
+      assert.deepEqual(load(serialize(s)), s);
+    }
+  }
+  // 霜反未触发：下回合开局获得 4 格挡（未升级 & 升级均获得）
+  for (const up of [false, true]) {
+    const s = battle(), p = s.players.p1;
+    for (const en of s.enemies) en.intentId = 'drift';
+    p.block = 0; p.armor = 4;
+    play(s, 'p1', 'frostCounter', 'p1', up);
+    const evs = end(s);
+    assert.equal(evs.filter(v => v.type === 'damage' && v.trapCard === 'frostCounter').length, 0);
+    assert.equal(p.block, 4, `霜反${up ? '+' : ''} 未触发下回合开局 +4 格挡`);
+  }
+  // 霜反+ 兼得：同一敌方回合遭到两次攻击时，只触发一次反斩、不重复翻开
+  {
+    const s = battle(), p = s.players.p1;
+    for (const en of s.enemies) { en.hp = en.maxHp = 200; en.intentId = 'zap'; en.tgt = 'p1'; }
+    p.armor = 4; p.block = 30;
+    play(s, 'p1', 'frostCounter', 'p1', true);
+    const evs = end(s);
+    assert.equal(evs.filter(v => v.type === 'trapFlip' && v.id === 'frostCounter' && v.cause === 'trigger').length, 1, '兼得不重复触发');
+    assert.equal(evs.filter(v => v.type === 'trapFlip' && v.id === 'frostCounter' && v.cause === 'dawn').length, 1, '兼得下回合开局照常兑现');
+    assert.equal(p.block, 4);
+  }
+  // 霜反盖在搭档身前：读取搭档（身前角色）的霜铠，与横剑反击同口径
+  {
+    const s = battle(), p1 = s.players.p1, p2 = s.players.p2, e0 = s.enemies[0], e1 = s.enemies[1];
+    e0.hp = e0.maxHp = 200; e0.intentId = 'zap'; e0.tgt = 'p2';
+    e1.intentId = 'drift';
+    p1.armor = 0; p2.armor = 4; p2.block = 20;
+    play(s, 'p1', 'frostCounter', 'p2', false);
+    const hp0 = e0.hp;
+    end(s);
+    assert.equal(hp0 - e0.hp, 11, '盖在搭档身前按身前角色 4 层霜铠结算 5 + 6 = 11');
+  }
+
+  // 5. 文案、估宽、关键词与升级对照校验
+  for (const id of ['frostSpike', 'shedShard', 'frostCounter']) {
+    for (const up of [false, true]) {
+      const v = selectors.cardView(null, null, { id, up });
+      assert(v && v.text.length > 0, `${id}${up ? '+' : ''} 有卡面文案`);
+      const u = textUnits(v.text);
+      assert(u <= (TEXT_MAX || 34), `${id}${up ? '+' : ''} 估宽 ${u.toFixed(1)} ≤ 34：${v.text}`);
+    }
+    const diff = selectors.upgradeDiff(id);
+    assert(diff && diff.big, `${id} 升级对照有质变`);
+  }
+  assert(CARDS.frostSpike.kw.includes('armor') && !CARDS.frostSpike.kw.includes('frostWound'));
+  assert(CARDS_UP.frostSpike.kw.includes('armor') && CARDS_UP.frostSpike.kw.includes('frostWound'));
+  assert(CARDS.shedShard.kw.includes('armor') && !CARDS.shedShard.kw.includes('frostWound'));
+  assert(CARDS_UP.shedShard.kw.includes('armor') && CARDS_UP.shedShard.kw.includes('frostWound'));
+  assert(CARDS.frostCounter.kw.includes('armor') && CARDS.frostCounter.kw.includes('trap') && CARDS.frostCounter.kw.includes('dawn') && CARDS.frostCounter.kw.includes('block'));
+  assert(CARDS_UP.frostCounter.kw.includes('armor') && CARDS_UP.frostCounter.kw.includes('trap') && CARDS_UP.frostCounter.kw.includes('both') && CARDS_UP.frostCounter.kw.includes('dawn'));
+});
+
+test('霜剑鞘：归属与入鞘校验、止水/剑穗联动、敛息护铠、三渠道充能、拔鞘减费冻伤、倒下退牌与回放一致', () => {
+  // 1. 归属校验：仅凛有霜剑鞘，非凛无鞘且不污染状态字段
+  {
+    const nonRin = createBattle(battleConfig({ enc: 'E1', seed: 1, chars: { p1: 'lutia', p2: 'gunner' }, firstBattle: true })).state;
+    assert.equal(selectors.sheathView(nonRin, 'p1'), null);
+    assert.equal(selectors.sheathView(nonRin, 'p2'), null);
+    assert.equal('sheath' in nonRin.players.p1, false);
+    const atk = nonRin.players.p1.hand.find(c => CARDS[c.id].type === 'attack');
+    assert.equal(selectors.canSheath(nonRin, 'p1', atk.uid).reason, REJECT.NO_SHEATH);
+    assert.equal(apply(nonRin, { type: CMD.SHEATH, pid: 'p1', uid: atk.uid }).reason, REJECT.NO_SHEATH);
+  }
+
+  // 2. 入鞘校验：非攻击牌拒绝、0 费入鞘、同回合二次入鞘与鞘满拒绝、兼容止水与静水剑穗，且呈现状态 = 真状态
+  {
+    const deck = ['frostGuard', 'cleaveMountain', 'frostSpike', 'stillWater', 'coldEdge', 'frostGuard'];
+    const cfg = battleConfig({ enc: 'E1', seed: 702, chars: { p1: 'rin', p2: 'gunner' }, relics: { p1: ['sealRing', 'stillTassel'] }, decks: { p1: deck }, firstBattle: true });
+    const res = createBattle(cfg);
+    const resB = createBattle(structuredClone(cfg));
+    const s = res.state, sB = resB.state;
+    let shown = res.events.reduce((st, ev) => applyEvent(st, ev), null);
+    const seenSheath = (S) => ({
+      phase: S.phase, turn: S.turn,
+      players: ['p1', 'p2'].map(k => {
+        const p = S.players[k];
+        return [p.hp, p.block, p.energy, p.armor || 0, p.sheath || null, p.sheathUsed ?? null, p.hand.map(c => c.uid), p.draw.length, p.discard.map(c => c.uid), p.exhaust.map(c => c.uid)];
+      }),
+      enemies: S.enemies.map(e => [e.id, e.alive, e.hp, e.block, e.frost || 0, e.frozen || 0]),
+    });
+    const p1 = s.players.p1;
+    const skillCard = p1.hand.find(c => c.id === 'frostGuard');
+    const atk1 = p1.hand.find(c => c.id === 'cleaveMountain');
+    const atk2 = p1.hand.find(c => c.id === 'frostSpike');
+    const sw = p1.hand.find(c => c.id === 'stillWater');
+    assert(skillCard && atk1 && atk2 && sw, '起手抽到测试用牌');
+
+    // 能力「止水」+ 非攻击牌被拒
+    assert.equal(selectors.canSheath(s, 'p1', skillCard.uid).reason, REJECT.WRONG_KIND);
+    const step = (cmd) => {
+      const ra = apply(s, structuredClone(cmd)), rb = apply(sB, structuredClone(cmd));
+      assert.equal(ra.ok, rb.ok);
+      assert.equal(JSON.stringify(ra.events), JSON.stringify(rb.events));
+      assert.equal(checksum(s), checksum(sB));
+      for (const ev of ra.events) shown = applyEvent(shown, ev);
+      assert.deepEqual(seenSheath(shown), seenSheath(s));
+      return ra;
+    };
+    let r = step({ type: CMD.PLAY_CARD, pid: 'p1', uid: sw.uid, target: null });
+    assert.equal(r.ok, true);
+
+    // 0 费入鞘劈山（不耗剩余 2 能量、不增加 attacks）
+    const enBefore = p1.energy;
+    assert.equal(selectors.canSheath(s, 'p1', atk1.uid).ok, true);
+    r = step({ type: CMD.SHEATH, pid: 'p1', uid: atk1.uid });
+    assert.equal(r.ok, true);
+    assert.equal(p1.energy, enBefore, '入鞘不耗能量');
+    assert.equal(p1.attacks, 0, '入鞘不计入 attacks');
+    assert.equal(p1.sheath.id, 'cleaveMountain');
+    assert.equal(p1.sheath.charge, 0);
+    assert.equal(selectors.canSheath(s, 'p1', atk2.uid).reason, REJECT.SHEATH_FULL);
+
+    // 未充能拔鞘后再试二次入鞘 -> USED
+    const e0 = s.enemies[0];
+    const sv0 = selectors.sheathView(s, 'p1');
+    assert.equal(sv0.has, true);
+    assert.equal(sv0.cost, 2);
+    assert.equal(sv0.extraFrost, 0);
+    r = step({ type: CMD.UNSHEATH, pid: 'p1', target: e0.id });
+    assert.equal(r.ok, true);
+    assert.equal(e0.frost || 0, 0, '0 层鞘霜拔鞘不额外附冻伤');
+    assert.equal(selectors.canSheath(s, 'p1', atk2.uid).reason, REJECT.USED);
+    assert.equal(selectors.canUnsheath(s, 'p1').reason, REJECT.SHEATH_EMPTY);
+    assert.deepEqual(load(serialize(s)), s);
+  }
+
+  // 3. 敛息护铠 + 霜铠受击养鞘 + 搭档引爆充能 + 满层 −1 费与冻伤冻结 + 凝锋/卸片联动 + 轻装星囊计数含剑鞘
+  {
+    const s = createBattle(battleConfig({ enc: 'E1', seed: 702, chars: { p1: 'rin', p2: 'gunner' }, firstBattle: true })).state;
+    const p1 = s.players.p1, e0 = s.enemies[0], e1 = s.enemies[1];
+    e0.hp = e0.maxHp = 200; e0.block = 0; e0.intentId = 'zap'; e0.tgt = 'p1';
+    e1.hp = e1.maxHp = 200; e1.block = 0; e1.intentId = 'drift';
+    const atk = { id: 'shedShard', uid: 'c' + s.nextUid++ };
+    p1.hand.push(atk);
+    p1.armor = 2; p1.block = 20;
+
+    // 入鞘卸片（2费）
+    assert.equal(apply(s, { type: CMD.SHEATH, pid: 'p1', uid: atk.uid }).ok, true);
+    // 结束回合 -> 敛息护铠(+1, 2->3) -> e0攻击p1抵消(+1充能) -> 下回合开始霜铠减半(floor(3/2)=1)，无自动跨回合 +1
+    const evs = end(s);
+    assert(evs.some(v => v.type === 'sheathCharge' && v.cause === 'armor' && v.charge === 1), '霜铠抵消触发受击养鞘');
+    assert.equal(evs.some(v => v.type === 'sheathCharge' && v.cause === 'turn'), false, '不再每回合白给跨回合 +1 鞘霜');
+    assert.equal(p1.armor, 1, '回合末+1霜铠至3后开局减半为1');
+    assert.equal(p1.sheath.charge, 1, '首轮后最多 1/2 层鞘霜，不会一回合直接攒满');
+
+    // 第2回合：未满层（1/2）不减费（保持 2 费），额外冻伤 +1
+    const svMid = selectors.sheathView(s, 'p1');
+    assert.equal(svMid.cost, 2, '1/2 层鞘霜时不减费，仍为 2 费');
+    assert.equal(svMid.baseCost, 2);
+    assert.equal(svMid.extraFrost, 1);
+
+    // 再过一回合敌方击打霜铠充至 2/2 满层：−1 费（2->1 费），预览与实发一致；拔鞘附加 2 层冻伤
+    p1.armor = 1;
+    end(s);
+    assert.equal(p1.sheath.charge, 2, '封顶 2 层鞘霜');
+    const sv = selectors.sheathView(s, 'p1');
+    assert.equal(sv.cost, 1);
+    assert.equal(sv.baseCost, 2);
+    assert.equal(sv.extraFrost, 2);
+    assert.equal(sv.card.cost, 1);
+    const pv = selectors.preview(s, { type: 'unsheath', pid: 'p1', target: e0.id });
+    assert.equal(pv[e0.id].dmg, 16, '卸片10 + 1层霜铠4 + 封星环2 = 16');
+    e0.frost = 4; // 已有 4 层冻伤 + 拔鞘附加 2 层凑满 6 层触发冻结
+    const hp0 = e0.hp;
+    // 第3回合满层拔鞘
+    const r = apply(s, { type: CMD.UNSHEATH, pid: 'p1', target: e0.id });
+    assert.equal(r.ok, true);
+    assert.equal(hp0 - e0.hp, 16, '拔鞘实发伤害与预览 16 一致');
+    assert.equal(e0.frozen, 1, '拔鞘寒气触发冻结');
+    assert.equal(p1.armor || 0, 0, '卸片正常消耗霜铠');
+    // 刚出鞘的本回合剑鞘进入冷却，不可立即再次入鞘；下个己方回合开始解锁
+    const cdAtk = { id: 'coldEdge', uid: 'c' + s.nextUid++ };
+    p1.hand.push(cdAtk);
+    assert.equal(p1.sheathUsed, true, '第3回合拔鞘后本回合剑鞘进入冷却');
+    assert.equal(selectors.sheathView(s, 'p1').cooldown, true, 'sheathView.cooldown === true');
+    assert.equal(selectors.canSheath(s, 'p1', cdAtk.uid).reason, REJECT.USED, '拔鞘当回合不可再次入鞘');
+    let shown3 = r.events.reduce((st, ev) => applyEvent(st, ev), JSON.parse(JSON.stringify({ ...s, players: { ...s.players, p1: { ...s.players.p1, sheath: { uid: atk.uid, id: atk.id, charge: 2 }, sheathUsed: false } } })));
+    assert.equal(shown3.players.p1.sheath, null);
+    assert.equal(shown3.players.p1.sheathUsed, true, 'applyEvent 同步拔鞘冷却');
+    end(s);
+    assert.equal(p1.sheathUsed, false, '下个己方回合开始冷却解除');
+    assert.equal(selectors.sheathView(s, 'p1').cooldown, false);
+    const nextAtk = { id: 'coldEdge', uid: 'c' + s.nextUid++ };
+    p1.hand.push(nextAtk);
+    assert.equal(selectors.canSheath(s, 'p1', nextAtk.uid).ok, true, '下个己方回合可再次入鞘');
+    assert.deepEqual(load(serialize(s)), s);
+
+    // 同一轮内同时有搭档引爆与受击抵消，主动充能仍每轮封顶 +1
+    const sCap = createBattle(battleConfig({ enc: 'E1', seed: 702, chars: { p1: 'rin', p2: 'gunner' }, firstBattle: true })).state;
+    const sp1 = sCap.players.p1, sp2 = sCap.players.p2, se0 = sCap.enemies[0], se1 = sCap.enemies[1];
+    se0.hp = se0.maxHp = 200; se0.intentId = 'zap'; se0.tgt = 'p1'; se0.marks.p1 = 2;
+    se1.hp = se1.maxHp = 200; se1.intentId = 'zap'; se1.tgt = 'p1';
+    const satk = { id: 'shedShard', uid: 'c' + sCap.nextUid++ };
+    const sdet = { id: 'twinShot', uid: 'c' + sCap.nextUid++ };
+    sp1.hand.push(satk); sp2.hand.push(sdet); sp2.energy = 5;
+    assert.equal(apply(sCap, { type: CMD.SHEATH, pid: 'p1', uid: satk.uid }).ok, true);
+    assert.equal(apply(sCap, { type: CMD.PLAY_CARD, pid: 'p2', uid: sdet.uid, target: se0.id }).ok, true);
+    assert.equal(sp1.sheath.charge, 1, '搭档引爆先 +1');
+    sp1.armor = 2; sp1.block = 20;
+    end(sCap);
+    assert.equal(sp1.sheath.charge, 1, '同一轮受击不再叠加充能，且无跨回合白给 +1，仍为 1/2');
+    assert.equal(selectors.sheathView(sCap, 'p1').cost, 2, '2费牌未满层时保持 2 费');
+
+    // 轻装星囊计数含鞘内牌：draw+hand+discard = 14 且鞘内 1 张 = 15 (>14 不给第 1 回合+1能量)
+    const lpDeck = ['coldEdge', 'coldEdge', 'frostGuard', 'frostGuard', 'frostGuard', 'coldEdge', 'coldEdge', 'frostGuard', 'frostGuard', 'frostGuard', 'coldEdge', 'coldEdge', 'frostGuard', 'frostGuard'];
+    const sLp = createBattle(battleConfig({ enc: 'E1', seed: 702, chars: { p1: 'rin', p2: 'gunner' }, relics: { p1: ['lightPack'] }, decks: { p1: lpDeck }, firstBattle: true })).state;
+    const lpP = sLp.players.p1;
+    assert.equal(lpP.energy, sLp.rules.energy + 1, '14张牌且空鞘时轻装星囊生效');
+    lpP.hand.push({ id: 'coldEdge', uid: 'c' + sLp.nextUid++ });
+    assert.equal(lpP.hand.length + lpP.draw.length + lpP.discard.length, 15);
+    assert.equal(apply(sLp, { type: CMD.SHEATH, pid: 'p1', uid: lpP.hand[lpP.hand.length - 1].uid }).ok, true);
+    assert.equal(lpP.hand.length + lpP.draw.length + lpP.discard.length, 14, '抽手弃 14 张 + 鞘内 1 张 = 总计 15 张');
+  }
+
+  // 4. 搭档引爆充能 + 多段攻击只充1次 + AOE 拔鞘全体固定+1冻伤 + 倒下退牌回弃牌堆
+  {
+    const s = createBattle(battleConfig({ enc: 'E1', seed: 702, chars: { p1: 'rin', p2: 'gunner' }, firstBattle: true })).state;
+    const p1 = s.players.p1, p2 = s.players.p2, e0 = s.enemies[0], e1 = s.enemies[1];
+    e0.hp = e0.maxHp = 200; e1.hp = e1.maxHp = 200;
+    e0.marks.p1 = 2; // 给搭档引爆
+    e0.frost = 1; e1.frost = 1;
+    const aoeAtk = { id: 'glacierFall', uid: 'c' + s.nextUid++ };
+    p1.hand.push(aoeAtk);
+    assert.equal(apply(s, { type: CMD.SHEATH, pid: 'p1', uid: aoeAtk.uid }).ok, true);
+    // 搭档引爆凛的星痕 -> 鞘霜 +1
+    const detCard = { id: 'twinShot', uid: 'c' + s.nextUid++ };
+    p2.hand.push(detCard); p2.energy = 5;
+    assert.equal(apply(s, { type: CMD.PLAY_CARD, pid: 'p2', uid: detCard.uid, target: e0.id }).ok, true);
+    assert.equal(p1.sheath.charge, 1, '搭档引爆凛星痕使霜剑鞘充能 +1');
+    end(s);
+    e0.frost = 1; e1.frost = 1;
+    e0.marks.p1 = 2;
+    const detCard2 = { id: 'twinShot', uid: 'c' + s.nextUid++ };
+    p2.hand.push(detCard2); p2.energy = 5;
+    assert.equal(apply(s, { type: CMD.PLAY_CARD, pid: 'p2', uid: detCard2.uid, target: e0.id }).ok, true);
+    assert.equal(p1.sheath.charge, 2, '第2轮搭档引爆充至满层 2/2');
+
+    // AOE 拔鞘即使 2/2 满层，每个存活敌人也只额外加 1 层冻伤（glacierFall 本身 4 + 鞘霜固定 1 + 已有 1 = 6）
+    p1.energy = 5;
+    assert.equal(selectors.sheathView(s, 'p1').extraFrost, 1, '全体牌即使满层2/2也只显示额外冻伤 +1');
+    assert.equal(selectors.sheathTargets(s, 'p1').kind, 'allEnemies');
+    assert.equal(apply(s, { type: CMD.UNSHEATH, pid: 'p1', target: null }).ok, true);
+    assert.equal(e0.frozen, 1);
+    assert.equal(e1.frozen, 1);
+
+    // 下一回合再次入鞘并在敌方回合被击倒 -> 鞘内牌退回弃牌堆不丢失
+    end(s);
+    const atk3 = { id: 'coldEdge', uid: 'c' + s.nextUid++ };
+    p1.hand.push(atk3);
+    assert.equal(apply(s, { type: CMD.SHEATH, pid: 'p1', uid: atk3.uid }).ok, true);
+    p1.hp = 1; p1.block = 0; p1.armor = 0;
+    e0.frozen = 0; e0.intentId = 'zap'; e0.tgt = 'p1';
+    end(s);
+    assert.equal(p1.down, true);
+    assert.equal(p1.sheath, null, '倒下清空霜剑鞘');
+    assert(p1.discard.some(c => c.uid === atk3.uid), '倒下时鞘内牌退回弃牌堆');
+    assert.deepEqual(load(serialize(s)), s);
+  }
+
+  // 5. 首领战拔鞘也正常点亮星位盘、触发出手后伏星
+  {
+    const s = createBattle({ ...battleConfig({ enc: 'B1', seed: 702, chars: { p1: 'rin', p2: 'gunner' } }), sim: { startPhase2: true } }).state;
+    const p1 = s.players.p1, boss = s.enemies[0];
+    const trap = { id: 'overwatch', uid: 'c' + s.nextUid++ };
+    const atk = { id: 'coldEdge', uid: 'c' + s.nextUid++ };
+    p1.hand.push(trap, atk); p1.energy = 10;
+    assert.equal(apply(s, { type: CMD.SET_TRAP, pid: 'p1', uid: trap.uid, owner: 'p1' }).ok, true);
+    assert.equal(apply(s, { type: CMD.SHEATH, pid: 'p1', uid: atk.uid }).ok, true);
+    const evs = apply(s, { type: CMD.UNSHEATH, pid: 'p1', target: boss.id }).events;
+    assert(evs.some(v => v.type === 'constLight' && v.by === 'p1'), '拔鞘点亮首领星位盘');
+    assert(evs.some(v => v.type === 'trapFlip' && v.id === 'overwatch'), '拔鞘触发出手后伏星');
+  }
 });

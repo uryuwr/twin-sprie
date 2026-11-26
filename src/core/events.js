@@ -18,7 +18,7 @@ export function applyEvent(shown, ev) {
     // —— 流程 ——
     case EV.TURN_START:
       S.turn = ev.turn;
-      for (const pid of PIDS) { const p = S.players[pid]; p.ready = false; p.soulAidUsed = false; p.revealed = false; }
+      for (const pid of PIDS) { const p = S.players[pid]; p.ready = false; p.soulAidUsed = false; p.revealed = false; if (p.sheathUsed != null) p.sheathUsed = false; }
       break;
     case EV.PHASE: S.phase = ev.phase; break;
     case EV.READY: S.players[ev.pid].ready = ev.ready; break;
@@ -104,6 +104,30 @@ export function applyEvent(shown, ev) {
     case EV_EXTRA.CONST_BLOCK: if (S.const) S.const.blocked = ev.blocked.slice(); break;
     case EV_EXTRA.CONST_SEEN: if (S.const) S.const.seen = ev.seen.slice(); break;   // 暗星盘（缄）：显形的星位全量
     case EV_EXTRA.CONST_GATE: if (S.const) { if (ev.closed) S.const.closed = ev.closed.slice(); if (ev.only != null) S.const.only = ev.only; if (ev.cyc != null) S.const.cyc = ev.cyc; } break;   // 终幕：潮位盘关闭的星位 / 经纬盘本回合指定的图形
+    // —— 凛 · 霜剑鞘 ——
+    case EV_EXTRA.SHEATH: {
+      const p = S.players[ev.pid];
+      if (!p) break;
+      const got = pull(p.hand, ev.uid);
+      p.sheath = Object.assign(got ? instOf(got) : instOf(ev), { charge: ev.charge || 0 });
+      p.sheathUsed = true;
+      break;
+    }
+    case EV_EXTRA.SHEATH_CHARGE: {
+      const p = S.players[ev.pid];
+      if (p && p.sheath) p.sheath.charge = ev.charge;
+      break;
+    }
+    case EV_EXTRA.UNSHEATH: {
+      const p = S.players[ev.pid];
+      if (p) { p.sheath = null; p.sheathUsed = true; }
+      break;
+    }
+    case EV_EXTRA.SHEATH_CLEAR: {
+      const p = S.players[ev.pid];
+      if (p) p.sheath = null;
+      break;
+    }
     // detonate / intentBroken 只是演出提示，不改显示字段（数值由紧随其后的事件推进）；trapFlip 只同步兼得的 fired（见上）
   }
   return S;

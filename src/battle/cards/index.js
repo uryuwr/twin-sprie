@@ -65,6 +65,7 @@ export function createCards() {
   // —— 本机界面状态（不进 vm 的部分：悬停、拖拽、指针）——
   let local = null;
   let hoverUid = null;
+  let hoverSent = '';
   let hoverRef = null;              // stage 的 UI.HOVER（单位或伏星位）
   let drag = null;
   const ptr = { x: 0, y: 0, inField: false, on: false, seen: false };
@@ -309,8 +310,12 @@ export function createCards() {
     el.__twa = { 'data-ts': 'card' };
     const parts = buildCard(doc, viewOf(st, pid, ci.uid, ci.id), { size: 'hand', pid, char: charOfState(st, pid) }, D);
     el.appendChild(parts.root);
+    const spip = doc.createElement('span');
+    spip.className = 'ts-card-spip';
+    spip.setAttribute('aria-hidden', 'true');
+    el.appendChild(spip);
     const s = {
-      uid: ci.uid, id: ci.id, pid: pid, el: el, card: parts.root, parts: parts,
+      uid: ci.uid, id: ci.id, pid: pid, el: el, card: parts.root, parts: parts, spip: spip,
       attached: false, flying: false, anim: null, has: false,
       x: 0, by: 0, rot: 0, sc: 1, tf: '',
     };
@@ -356,7 +361,7 @@ export function createCards() {
     w.place(s.el, null);
     s.attached = false;
     s.has = false;
-    if (hoverUid === s.uid) { hoverUid = null; hideTip(); }
+    if (hoverUid === s.uid) { hoverUid = null; emitHover(null, null); hideTip(); }
   }
 
   /** 出牌 / 弃牌时把手里的元素接管过来飞走（play 的同步部分，先于本事件的 update）。 */
@@ -367,7 +372,7 @@ export function createCards() {
     if (s.anim) { s.anim.cancel(); s.anim = null; }
     w.attr(s.el, 'data-ts', 'cardFly');            // 飞行中不再算手牌（测试选择器只认 data-ts="card"）
     w.style(s.el, 'pointerEvents', 'none');
-    if (hoverUid === s.uid) { hoverUid = null; hideTip(); }
+    if (hoverUid === s.uid) { hoverUid = null; emitHover(null, null); hideTip(); }
     if (drag && drag.uid === s.uid) endDrag();
   }
 
@@ -424,11 +429,18 @@ export function createCards() {
     else ctx.emit(UI.HOTKEY, { key: 'cancel' });         // 否则发同一条"取消"：cards 取消选中、hud 取消星魂之助选敌
   }
 
+  function emitHover(pid, uid) {
+    const key = pid && uid ? pid + ':' + uid : '';
+    if (key === hoverSent) return;
+    hoverSent = key;
+    if (ctx && ctx.emit) ctx.emit('card:hover', pid && uid ? { pid, uid } : { pid: null, uid: null });
+  }
   function switchLocal(pid) {
     const first = local === null;
     local = pid;
     for (let i = 0; i < PIDS.length; i++) show(hands[PIDS[i]].el, PIDS[i] === pid);
     hoverUid = null;
+    emitHover(null, null);
     hideTip();
     if (drag) endDrag();
     stopPtr();
@@ -463,11 +475,28 @@ export function createCards() {
     const Hd = hands[local], st = vm.state;
     const P = st.players ? st.players[local] : null;
     const str = P ? P.str | 0 : 0, weak = P && P.weak > 0 ? 1 : 0, ft = P && P.bc ? P.bc.freeTraps | 0 : 0;
+    const bv = st.const && st.phase === 'player' && R && R.constellationView ? R.constellationView(st) : null;
     for (let i = 0; i < Hd.list.length; i++) {
       const s = Hd.list[i];
       const cp = canPlaySafe(st, local, s.uid);
       w.attr(s.el, 'data-off', cp.ok ? null : (cp.reason || REJECT.BAD_CMD));
       w.attr(s.el, 'data-pending', isPending(vm, s.uid) ? '' : null);
+      // 首领连星徽章（方案 A）：这张牌可点亮或直接连成的星位
+      let starKind = null, starTx = '';
+      if (bv && cp.ok && R.starHint) {
+        try {
+          const h = R.starHint(st, local, s.uid);
+          const si = h ? (h.slot >= 0 ? h.slot : h.detSlot >= 0 ? h.detSlot : -1) : -1;
+          if (si >= 0) {
+            const lbl = (bv.slots[si] && bv.slots[si].label) || '';
+            const isForm = !!(h.forms && h.forms.length);
+            starKind = isForm ? 'form' : 'lit';
+            starTx = (isForm ? '✦ 连星「' : '✦ 点亮「') + lbl + '」';
+          }
+        } catch (e) { report('starHint', e); }
+      }
+      w.attr(s.el, 'data-star', starKind);
+      w.text(s.spip, starTx);
       // 输送提示（P3：搭档每回合最多收 1 能量、2 张牌；超额改替代效果）：只读 selectors.transferHint，值不变不写
       let th = null;
       if (R && R.transferHint) { try { th = R.transferHint(st, local, s.uid); } catch (e) { report('transferHint', e); th = null; } }
@@ -512,10 +541,11 @@ export function createCards() {
     let dragIdx = -1, armed = false;
     if (dragging) {
       for (let i = 0; i < n; i++) if (list[i].uid === drag.uid) dragIdx = i;
-      if (dragIdx >= 0 && !(isTargeted(drag.kind) && drag.inField)) {
+      if (dragIdx >= 0 && (drag.overSheath || !(isTargeted(drag.kind) && drag.inField))) {
         const it = L[dragIdx];
-        it.x = drag.x; it.by = drag.y + CH * m.s / 2; it.rot = 0; it.sc = m.s; it.z = 200; it.big = false; it.raised = false;
-        armed = !isTargeted(drag.kind) && drag.inField;
+        const sc = drag.overSheath ? m.s * 0.62 : m.s;
+        it.x = drag.x; it.by = drag.y + CH * sc / 2; it.rot = 0; it.sc = sc; it.z = 200; it.big = false; it.raised = false;
+        armed = !drag.overSheath && drag.canPlay !== false && !isTargeted(drag.kind) && drag.inField;
       }
     }
     const sp = speedOf(vm);
@@ -785,12 +815,14 @@ export function createCards() {
   function onSlotEnter(s) {
     if (!ctx || (drag && drag.active) || s.flying) return;
     hoverUid = s.uid;
+    emitHover(s.pid, s.uid);
     relayout();
     showTip(s);
   }
   function onSlotLeave(s) {
     if (hoverUid !== s.uid) return;
     hoverUid = null;
+    emitHover(null, null);
     relayout();
     hideTip();
   }
@@ -817,17 +849,21 @@ export function createCards() {
     inspect({ kind: 'card', ref: s.uid, pid: s.pid, id: s.id });
   }
 
+  function emitSheathDrag(active, can, over, uid) {
+    if (ctx && ctx.emit) ctx.emit('sheath:drag', { active: !!active, can: !!can, over: !!over, uid: uid || null });
+  }
   function onSlotDown(e, s) {
     if (!ctx || e.button !== 0 || drag || s.flying) return;
     if (e.preventDefault) e.preventDefault();
     const p = toD(e);
-    drag = { uid: s.uid, x0: p.x, y0: p.y, x: p.x, y: p.y, active: false, inField: false, kind: null, refs: null, ref: null };
+    drag = { uid: s.uid, x0: p.x, y0: p.y, x: p.x, y: p.y, active: false, inField: false, kind: null, refs: null, ref: null, canPlay: true, denyReason: null, canSheath: false, overSheath: false };
     win.addEventListener('pointermove', onDragMove, true);
     win.addEventListener('pointerup', onDragUp, true);          // 拖拽结束在 window 捕获阶段监听（UI设计/坑.md #34）
     win.addEventListener('pointercancel', onDragCancel, true);
     win.addEventListener('blur', onDragCancel);
   }
   function endDrag() {
+    if (drag && drag.active) emitSheathDrag(false, false, false, null);
     if (win) {
       win.removeEventListener('pointermove', onDragMove, true);
       win.removeEventListener('pointerup', onDragUp, true);
@@ -849,34 +885,45 @@ export function createCards() {
       const s = hands[local].slots.get(drag.uid);
       if (!s || s.flying || isPending(vm, drag.uid)) { endDrag(); return; }
       const cp = canPlaySafe(vm.state, local, drag.uid);
-      if (!cp.ok) { const uid = drag.uid; endDrag(); denyLocal(uid, cp.reason); return; }
-      const tg = targetsOf(vm, drag.uid);
+      const canSh = !!(R && typeof R.canSheath === 'function' && R.canSheath(vm.state, local, drag.uid).ok);
+      if (!cp.ok && !canSh) { const uid = drag.uid; endDrag(); denyLocal(uid, cp.reason); return; }
+      const tg = cp.ok ? targetsOf(vm, drag.uid) : { kind: 'none', refs: [] };
       drag.active = true; drag.kind = tg.kind; drag.refs = tg.refs;
+      drag.canPlay = cp.ok; drag.denyReason = cp.reason || null; drag.canSheath = canSh; drag.overSheath = false;
       hoverUid = null;
+      emitHover(null, null);
       hideTip();
-      const sel = selSlot(vm);
-      if (!sel || sel.uid !== drag.uid) select(drag.uid);
+      emitSheathDrag(true, canSh, false, drag.uid);
+      if (cp.ok) {
+        const sel = selSlot(vm);
+        if (!sel || sel.uid !== drag.uid) select(drag.uid);
+      }
     }
-    const wasIn = drag.inField, wasRef = drag.ref, first = !drag.moved;
+    const wasIn = drag.inField, wasRef = drag.ref, wasOverSh = drag.overSheath, first = !drag.moved;
     drag.moved = true;
-    drag.inField = p.y < FIELD_Y;
+    const overSh = !!(drag.canSheath && inRect(p.x, p.y, HUD.sheath, 14));
+    if (overSh !== drag.overSheath) {
+      drag.overSheath = overSh;
+      emitSheathDrag(true, drag.canSheath, overSh, drag.uid);
+    }
+    drag.inField = !overSh && drag.canPlay && p.y < FIELD_Y;
     let ref = null;
-    if (isTargeted(drag.kind) && drag.inField) {
+    if (drag.canPlay && isTargeted(drag.kind) && drag.inField) {
       const ht = svc().hitTest;
       let hit = null;
       if (ht) { try { hit = ht(p.x, p.y); } catch (err) { report('hitTest', err); hit = null; } }
       ref = legalRef(drag.kind, hit, drag.refs);
     }
     if (ref !== drag.ref) { drag.ref = ref; emitAim(drag.uid, ref); }
-    // 整手扇形只在"进出战场 / 吸附目标变了 / 刚开始拖"时重排；平时只挪被拖的那一张（指针热路径）
-    if (first || wasIn !== drag.inField || wasRef !== drag.ref) relayout();
+    // 整手扇形只在"进出战场 / 吸附目标变了 / 进出剑鞘 / 刚开始拖"时重排；平时只挪被拖的那一张（指针热路径）
+    if (first || wasIn !== drag.inField || wasRef !== drag.ref || wasOverSh !== drag.overSheath) relayout();
     else moveDragged(vm);
   }
-  /** 只更新被拖那张牌的位置（有目标牌进了战场时牌缩回原位不动，只让箭头跟着走）。 */
+  /** 只更新被拖那张牌的位置（有目标牌进了战场且未拖入剑鞘时牌缩回原位不动，只让箭头跟着走）。 */
   function moveDragged(vm) {
     const s = hands[local] ? hands[local].slots.get(drag.uid) : null;
     if (!s || !s.has) { relayout(); return; }
-    if (!(isTargeted(drag.kind) && drag.inField)) {
+    if (drag.overSheath || !(isTargeted(drag.kind) && drag.inField)) {
       s.x = drag.x; s.by = drag.y + CH * s.sc / 2; s.rot = 0;
       s.tf = slotTf(s.x, s.by, 0, s.sc, CW, CH);
       if (s.anim) { s.anim.cancel(); s.anim = null; }
@@ -890,6 +937,30 @@ export function createCards() {
     endDrag();
     if (!ctx) return;
     if (!d.active || pickPending(curVm())) { clickCard(d.uid); relayout(); return; }
+    if (d.overSheath && d.canSheath) {
+      if (selSlot(curVm())) deselect();
+      ctx.dispatch({ type: CMD.SHEATH, pid: local, uid: d.uid });
+      relayout();
+      return;
+    }
+    if (!d.canSheath && e && R && typeof R.canSheath === 'function') {
+      const dropP = toD(e);
+      if (inRect(dropP.x, dropP.y, HUD.sheath, 14)) {
+        const vmNow = curVm();
+        const sr = vmNow && vmNow.state ? R.canSheath(vmNow.state, local, d.uid) : null;
+        if (sr && !sr.ok && sr.reason && sr.reason !== REJECT.NO_SHEATH) {
+          if (selSlot(vmNow)) deselect();
+          ctx.emit(UI.DENY, { cmd: { type: CMD.SHEATH, pid: local, uid: d.uid }, pid: local, uid: d.uid, reason: sr.reason });
+          relayout();
+          return;
+        }
+      }
+    }
+    if (!d.canPlay) {
+      if (e && toD(e).y < FIELD_Y) denyLocal(d.uid, d.denyReason);
+      relayout();
+      return;
+    }
     if (isTargeted(d.kind)) { if (d.inField && d.ref != null) fire(d.uid, d.kind, d.ref); }
     else if (d.inField) fire(d.uid, d.kind, null);
     relayout();
@@ -1277,7 +1348,7 @@ export function createCards() {
     }
     while (flyLayer.firstChild) flyLayer.removeChild(flyLayer.firstChild);
     entering.clear();
-    hoverUid = null; hoverRef = null; lastAim = { uid: null, target: null };
+    hoverUid = null; hoverRef = null; emitHover(null, null); lastAim = { uid: null, target: null };
     memo.on = false; slideIn = false;
     tgCache.uid = null; tgCache.st = null; tgCache.res = null;
     if (prepCardEl) { prepWrap.removeChild(prepCardEl); prepCardEl = null; }

@@ -531,7 +531,8 @@ export function createGlobalStage(o) {
     gl.uniform1f(u.uFade, actA);
     if (st && u.uStatGeo) gl.uniform4f(u.uStatGeo, VW.oy + (fy + VW.sy) * kp, figH * kp, TMP.x, TMP.y);   // 常驻附着几何：脚底 y、身高、头部中心（设备像素；TMP = 上面 toDev 过的头部中心）——灼烧从下往上染、易伤从上往下、头部都不画
     if (st) {
-      gl.uniform4f(u.uStat, st.burn, st.ignite, st.vuln, st.weak);
+      const uBurn = vfx.look === 'v3' && (st.burn > 0 || st.ignite > 0) ? 2 + st.burn : st.burn;
+      gl.uniform4f(u.uStat, uBurn, st.ignite, st.vuln, st.weak);
       if (u.uIceStat) gl.uniform2f(u.uIceStat, st.frost || 0, st.frozen || 0);
       gl.uniform1f(u.uStatT, st.t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.activeTexture(gl.TEXTURE0);
     } else {

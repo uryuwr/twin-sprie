@@ -4,7 +4,7 @@
  * 角色名、起始牌组、起始遗物的唯一来源是 core（CHARACTERS / starterConfig）；本表只放选角页的介绍文案（tag / tend / flows）与锁定说明。
  * actor = assets/actors 的演员 id。 */
 
-import { selectors, STRONG } from '../../core/index.js';   // 星蚀强化亚种的生命倍率（节点说明现算）
+import { RELICS, selectors, STRONG } from '../../core/index.js';   // 星蚀强化亚种的生命倍率（节点说明现算）
 
 export const CHARS = Object.freeze({
   lutia: Object.freeze({
@@ -35,13 +35,25 @@ export const CHARS = Object.freeze({
 });
 export const CHAR_ORDER = Object.freeze(['lutia', 'gunner', 'rin', 'nova', 'wind']);
 
-/** 开局物资（局内流程 §3.3 事件 0）。 */
+/** 开局物资（第 0 层「坠毁的星舟」随机抽 4/5 件；共 8 件：6 件个人 + 2 件共鸣）。 */
+const supRelic = (key) => {
+  const r = RELICS[key], v = selectors.relicView(key);
+  return Object.freeze({ key, name: v ? v.name : key, kind: 'relic', rarity: (r && r.rarity) || 'common', res: !!(r && r.shared), text: v ? v.text : '' });
+};
 export const SUPPLIES = Object.freeze([
-  { key: 'shieldCore', name: '应急护盾核', kind: 'relic', rarity: 'common', text: '每场战斗第一回合获得 8 格挡' },
-  { key: 'energyJar', name: '星辉储能瓶', kind: 'relic', rarity: 'common', text: '每场战斗第一回合 +1 能量' },
-  { key: 'beacon', name: '双星信标', kind: 'relic', rarity: 'common', res: true, text: selectors.relicView('beacon').text },
-  { key: 'crate', name: '补给箱', kind: 'gold', n: 60, rarity: 'common', text: '立即获得 60 金币' },
+  supRelic('energyJar'),
+  supRelic('prismLens'),
+  supRelic('anchorClip'),
+  supRelic('tideWatch'),
+  supRelic('voidCloak'),
   { key: 'log', name: '星舟日志', kind: 'strike', rarity: 'common', text: '从牌组删除 1 张打击' },
+  supRelic('beacon'),
+  supRelic('twinPulse'),
+]);
+/** 兼容旧档、守夜临时遗物与历史单测用（不放进第一幕随机抽取池）。 */
+export const LEGACY_SUPPLIES = Object.freeze([
+  { key: 'shieldCore', name: '应急护盾核', kind: 'relic', rarity: 'common', text: '每场战斗第一回合获得 8 格挡' },
+  { key: 'crate', name: '补给箱', kind: 'gold', n: 60, rarity: 'common', text: '立即获得 60 金币' },
   { key: 'armor', name: '备用护甲', kind: 'maxhp', n: 8, rarity: 'common', text: '最大生命 +8' },
 ]);
 
@@ -78,13 +90,13 @@ export const ECON = Object.freeze({
 /** 节点：类型键 → [名称, 说明]。S0 坠落点、S 商店、D 分头行动（店∥营）。 */
 export const NODE_INFO = Object.freeze({
   S0: ['坠落点', '开局：坠毁的星舟'],
-  F: ['普通战', '金币 14–18（两人同额）+ 各自卡牌三选一（可赠 1）'],
-  Q: ['？未知', '进入时揭晓：事件 80% / 伏击战 20%（上一个？是战斗时这次必为事件）'],
+  F: ['普通战斗', '金币 14–18（两人同额）+ 各自卡牌三选一（可赠 1）'],
+  Q: ['事件', '进入时揭晓：事件 80% / 伏击战 20%（上一个事件是战斗时这次必为事件）'],
   E: ['精英', '进入时才揭晓是哪一只；金币 30–38 + 星匣 + 卡牌（品级更好）'],
-  S: ['商店', '牧风人商队：个人货架 + 共享柜台；可以替搭档付钱'],
-  C: ['营地', '休憩 30% / 锻星 / 守夜 / 共修'],
+  S: ['星际行商', '星际行商：个人货架 + 共享柜台；可以替搭档付钱'],
+  C: ['空间补给站', '休憩 30% / 锻星 / 守夜 / 共修'],
   T: ['宝箱', '艾瑟拉星舟残骸：两把锁各开一把；星匣 + 每人 24–32 金币'],
-  D: ['分头行动', '一人逛商店、一人扎营，下一层汇合'],
+  D: ['分头行动', '一人逛星际行商、一人去空间补给站，下一层汇合'],
   B: ['首领', '守门者·伊瑟：打开虫洞门'],
   X: ['暗域', '前方太暗，看不清是什么：走到 4 层以内才看得见（第三幕暗域）'],
   G: ['守关首领', '织机的看守（终幕第 3 层，进终幕时就定好是哪一位）：金币 30–38 + 星匣 + 卡牌三选一（罕见 / 稀有各半）'],   // 终幕（src/run/finale.js）

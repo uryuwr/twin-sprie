@@ -6,7 +6,7 @@
 import { rngOf, seedStreams } from './rng.js';
 import { gunnerRin, rinCampEvent, RIN_EVENTS } from './rin_events.js';
 import { genMap, colOf } from './map.js';
-import { SUPPLIES, ENC_POOLS, ECON } from './data/run_data.js';
+import { SUPPLIES, LEGACY_SUPPLIES, ENC_POOLS, ECON } from './data/run_data.js';
 import { startConfig, cardDef, relicDef, encName, isCurse, charName, coreRelicId } from './core_adapter.js';
 import * as core from '../core/index.js';
 import { rollCards, rollRelics, rollBossRelics, ownedRelicIds, poolOf } from './rules_local.js';
@@ -20,6 +20,7 @@ import { setSkinPrefs } from '../battle/cards/art/skins.js';
 import { ascMods, ascMapOpts, ascEasyCount, MAX_ASC } from './ascension.js';   // 进阶
 import { placeAnomaly, anomalyPool } from './anomaly.js';
 import { pickGuard, guardStep, echoBefore, guardDone, finalDone, isFinalAct } from './finale.js';   // 终幕：守关首领、回响事件、最终首领后直接通关（终幕关卡岗 2026-11-21；其余幕不走这些分支）   // 异变遭遇「星蚀之夜」（亚种分布岗 2026-11-21）
+import { initDial, zoneOf } from './dial.js';
 
 export const other = (p) => (p === 'p1' ? 'p2' : 'p1');
 export const PIDS = ['p1', 'p2'];
@@ -70,6 +71,8 @@ export function newRun(seed, chars, mode, opts) {
   run.P = { p1: newPlayer(run, 'p1', chars.p1), p2: newPlayer(run, 'p2', chars.p2) };
   const AM = ascMods(run.asc);
   run.map = genMap(R, ascMapOpts(mapOpts(1), run.asc));
+  run.dial = initDial(run.act);
+  run.lastZone = 'neutral';
   placeAnomaly(run);   // 星蚀之夜节点（独立随机流 xeno；本幕没有 anomaly 键时什么都不做）
   run.bossId = pickActBoss(run, R);
   run.prio = R.rnd('misc') < 0.5 ? 'p1' : 'p2';
@@ -130,7 +133,7 @@ export function addRelic(run, p, r, fx) {
   if (fx) fx.gain(p, r.res ? '共鸣遗物' : '遗物', r.name, r.text, r.res, r);
 }
 export const relicItem = (id) => { const r = relicDef(id); return r ? Object.assign({}, r) : null; };
-export const supplyDef = (key) => SUPPLIES.find((s) => s.key === key) || ACT_SUPPLIES.find((s) => s.key === key) || META_SUPPLIES.find((s) => s.key === key) || null;
+export const supplyDef = (key) => SUPPLIES.find((s) => s.key === key) || ACT_SUPPLIES.find((s) => s.key === key) || META_SUPPLIES.find((s) => s.key === key) || LEGACY_SUPPLIES.find((s) => s.key === key) || null;
 /** 着陆（第一幕 = 坠毁的星舟）翻出几件物资：结识了这颗星球的同伴（run.unl.comp 有这一幕）→ 5，否则 4。 */
 export const landingCount = (run, act) => (run && run.unl && (run.unl.comp || []).includes(act) ? LANDING_WITH_COMPANION : LANDING_BASE);
 export function applySupply(run, p, s, fx) {
@@ -209,12 +212,19 @@ export function mkFightStep(run, R, tag, bonus, pool) {
 export function mkPickStep(o) { return Object.assign({ t: 'pick', page: 0, sel: null, optional: true, linked: false }, o); }
 
 export function mkSplit() { return { t: 'split', shopPid: null, shop: null, done: { p1: false, p2: false }, camp: null, rm: false, note: '' }; }
-export function mkShop(run, R) { const s = genShop(run, R); return Object.assign({ t: 'shop', rm: { p1: false, p2: false }, gave: { p1: 0, p2: 0 }, left: { p1: false, p2: false } }, s); }
+export function mkShop(run, R, discount) {
+  const s = genShop(run, R, discount);
+  const st = Object.assign({ t: 'shop', rm: { p1: false, p2: false }, gave: { p1: 0, p2: 0 }, left: { p1: false, p2: false } }, s);
+  if (discount && discount < 1) st.discount = discount;
+  return st;
+}
 export function mkCamp(fire) { return { t: 'camp', fire: !!fire, ch: { p1: null, p2: null }, two: { p1: [], p2: [] }, talked: !fire }; }
 export function mkEvent(ev) { return { t: 'event', ev: ev.id, phase: 'choose', res: [], each: { p1: null, p2: null }, offer: null, after: null }; }
 
 export function enterNode(run, k, fx) {
   const R = rngOf(run);
+  const zone = zoneOf(run.map, run.dial, k);
+  run.lastZone = zone;
   run.pos = k; run.path.push(k); run.floor = colOf(run.map, k); run.st.nodes++;
   const t = run.map.type[k];
   let steps;
@@ -229,9 +239,9 @@ export function enterNode(run, k, fx) {
     if (ev) { if (!ev.ambush) run.evUsed.push(ev.id); steps = [mkEvent(ev)]; }
     else steps = [fightStep(run, nextFightEnc(run, R), '？')];
   } else if (t === 'D') steps = [mkSplit()];
-  else if (t === 'S') steps = [mkShop(run, R)];
+  else if (t === 'S') steps = [mkShop(run, R, zone === 'radiant' ? 0.85 : 1)];
   else if (t === 'C') steps = [mkCamp(colOf(run.map, k) === run.map.cols)];
-  else if (t === 'T') steps = [{ t: 'chest', locks: { p1: false, p2: false }, gold: 0 }];
+  else if (t === 'T') steps = [{ t: 'chest', locks: { p1: false, p2: false }, gold: 0, ...(zone !== 'neutral' ? { zone } : {}) }];
   else if (t === 'B') steps = [battleStep('boss', run.bossId || pickActBoss(run, R))];
   else if (t === 'G') steps = [guardStep(run)];   // 终幕第 3 层：守关首领（开幕抽好的 run.guardId）
   else steps = [];
@@ -320,7 +330,8 @@ export function rollFor(run, p, kind, ownOnly) {
   const ids = rollCards(run, rngOf(run), p, kind, ownOnly);
   // 已升级的奖励卡（第二幕起 10%，第二幕_v1 §5.2）：第一幕概率 0，不耗随机数（结果逐位不变）
   const pu = actOf(run.act).upReward || 0;
-  if (!pu || !(kind === 'fight' || kind === 'elite' || kind === 'boss' || kind === 'guard')) return ids;
+  const isFightReward = kind === 'fight' || kind === 'elite' || kind === 'boss' || kind === 'guard';
+  if (!pu || !isFightReward) return ids;
   const R = rngOf(run);
   return ids.map((id) => (R.rnd('reward') < pu && cardDef(id) && cardDef(id).up ? { id, up: true } : id));
 }
@@ -369,7 +380,14 @@ export function battleWon(run, res, fx) {
   // 异变战（亚种分布岗 2026-11-21）：星蚀之夜（rw 'node'）= 精英金币 + 星匣（精英品级）+ 稀有卡三选一；蚀光裂隙（rw 'lite'）= 普通金币 + 稀有卡三选一
   const big = k === 'elite' || (k === 'anomaly' && st.rw === 'node');
   const g = ECON.gold[big ? 'elite' : 'fight'];
-  const gold = R.ri('misc', g[0], g[1]) + (st.bonus || 0);
+  let gold = R.ri('misc', g[0], g[1]) + (st.bonus || 0);
+  if (run.lastZone === 'radiant') gold += Math.round(gold * 0.3);
+  else if (run.lastZone === 'eclipse') gold += Math.round(gold * 0.15);
+  if (k === 'elite' && run.dial) {
+    const before = run.dial.charges;
+    run.dial.charges = Math.min(run.dial.maxCharges, run.dial.charges + 1);
+    if (run.dial.charges > before && fx && fx.toast) fx.toast('精英战胜利：星盘校准充能 +1');
+  }
   PIDS.forEach((p) => { run.P[p].gold += gold; });
   const rk = k === 'anomaly' ? 'rare' : k;   // 异变战 = 事件口径的稀有卡三选一（本角色 + 通用 + 双人，不受奖励分层限制："超前拿一张"，同事件「天眼的低语」）
   const title = k === 'anomaly' ? `${st.rw === 'node' ? '星蚀之夜' : '蚀光裂隙'}胜利 · 稀有卡三选一` : `${k === 'elite' ? '精英' : '战斗'}胜利 · ${encName(st.enc)}`;
@@ -486,6 +504,8 @@ export function migrateRun(obj) {
   if (s.unl === undefined) s.unl = null;                     // 局外解锁前的旧档：不锁、不加（= 旧口径）
   if (!Array.isArray(s.steps)) s.steps = [];
   if (s.step === undefined) s.step = null;
+  if (s.dial === undefined) s.dial = (s.map && s.map.line) || s.act >= 4 ? null : initDial(s.act);
+  if (s.lastZone === undefined) s.lastZone = 'neutral';
   freshStep(s.step);
   if (s.lanes) for (const p of PIDS) (s.lanes[p] || []).forEach(freshStep);
   for (const p of PIDS) if (s.P[p] && !Array.isArray(s.P[p].items)) s.P[p].items = new Array(core.ITEM_SLOTS).fill(null);   // v1.8 星露前的旧档：空瓶位
@@ -551,6 +571,8 @@ export function nextAct(run) {
   run.pos = 'S'; run.path = ['S']; run.floor = 0;
   run.plans = { p1: [], p2: [] }; run.plansAt = null;
   run.map = genMap(R, ascMapOpts(mapOpts(run.act), run.asc));
+  run.dial = initDial(run.act);
+  run.lastZone = 'neutral';
   placeAnomaly(run);   // 本幕有 anomaly 键才放（第二、三幕现在没有 = 逐位不变）
   run.bossId = pickActBoss(run, R);
   { const g = pickGuard(run, R); if (g) run.guardId = g; }   // 终幕守关首领（没有守关池的幕不耗随机数、不写字段）

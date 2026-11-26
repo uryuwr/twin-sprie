@@ -76,7 +76,7 @@ installFakeAudio();
     if (globalThis.__glass) used.push(d.id);
   }
   fs.unlinkSync(tmp);
-  const ALLOWED = new Set(['a2.bellTick', 'a2.bellToll', 'a3.statusCard', 'a3.iceCrack', 'a3.iceChip', 'a3.frost']);
+  const ALLOWED = new Set(['a2.bellTick', 'a2.bellToll', 'a3.statusCard', 'a3.iceCrack', 'a3.iceChip', 'a3.frost', 'bt.sheathIn', 'bt.unsheathOut']);
   eq(used.filter((id) => !ALLOWED.has(id)), [], '玻璃 / 晶体 / 钟模态只出现在钟、冰、晶体类音效');
   ok(!used.some((id) => /^ui\.|^card\./.test(id)), '界面 / 卡牌音效没有玻璃模态');
 }
@@ -118,6 +118,9 @@ eq(names({ type: EV.ENERGY, pid: 'p1', value: 3, max: 3, _prev: 0 }), [], '回�
 
 /* —— 制作人反馈 2026-11-21："出牌先 biu 一下、命中再响一下" → 出牌只离手，武器声在出手帧（damage）每段一次 —— */
 eq(names({ type: EV.CARD_PLAY, pid: 'p1', uid: 'c1', id: 'strike', target: 'e1' }), ['card.release'], '露缇亚打击：出牌只响离手');
+eq(names({ type: EV.CARD_PLAY, pid: 'p1', uid: 'c1', id: 'strike', target: 'e1', from: 'sheath' }), [], '拔鞘攻击牌：出牌不再重复放 card.release');
+eq(names({ type: EV_EXTRA.SHEATH, pid: 'p1', uid: 'c1', id: 'strike', charge: 0 }), ['bt.sheathIn'], '霜剑鞘入鞘：冰剑归鞘音效');
+eq(names({ type: EV_EXTRA.UNSHEATH, pid: 'p1', uid: 'c1', id: 'strike', charge: 2, target: 'e1', cost: 0 }), ['bt.unsheathOut'], '霜剑鞘拔鞘：冰剑拔鞘音效');
 {
   const out = run({ type: EV.DAMAGE, src: 'p1', target: 'e1', amount: 6, hpLoss: 6, blocked: 0, block: 0, hp: 34, hit: 1, hits: 1, kind: 'attack' });
   eq(out.filter((x) => WEAPON_SFX.includes(x[0])).map((x) => [x[0], x[1].at]), [['bt.slashLight', 0]], '露缇亚打击：命中帧一声挥剑（at 0）');
