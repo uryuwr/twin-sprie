@@ -271,11 +271,17 @@ export function enterNode(run, k, fx) {
 /* ---------- v1.8 星露（src/core/data/items.js）----------
  * 瓶位 run.P[p].items（ITEM_SLOTS 个，空位 null）；拿到时瓶位满 → 进 run.P[p].itemOffer（待处理），界面弹"替换哪一瓶 / 放弃"，
  * 再发 itemTake {pid, id, replace}（commands.js）。随机只走 rngOf(run) 的 'item' 分流（不影响其他流）。 */
-/** 掷一瓶星露（品级权重 ITEM_DROP.rarityW，再在该品级里等概率）。 */
+/** 掷一瓶星露（品级权重 ITEM_DROP.rarityW，再在该品级里等概率；按队伍角色过滤专属星露）。 */
 export function rollItem(run) {
+  const chars = run && run.chars ? [run.chars.p1, run.chars.p2] : [];
+  const allowed = core.ITEM_IDS.filter((id) => {
+    const it = core.ITEMS[id];
+    return it && (!it.char || !chars.length || chars.includes(it.char));
+  });
+  const pool = allowed.length ? allowed : core.ITEM_IDS;
   const R = rngOf(run), r = R.wpick('item', core.ITEM_DROP.rarityW);
-  const ids = core.ITEM_IDS.filter((id) => core.ITEMS[id].rarity === r);
-  return R.pick('item', ids.length ? ids : core.ITEM_IDS);
+  const ids = pool.filter((id) => core.ITEMS[id].rarity === r);
+  return R.pick('item', ids.length ? ids : pool);
 }
 /** 战斗胜利掉不掉星露：按 run.itemP（缺省 base）掷，big（精英 / 星蚀之夜）掉率再 +elite；没掉 +step、掉了 −step（夹在 0–1）。掉了返回 {p1, p2}。 */
 export function rollItemDrop(run, big) {
@@ -304,7 +310,7 @@ export function mkReward(title, kind, gold, per) {
   const cols = {};
   for (const p of PIDS) {
     const ids = per[p] || [];   // 每项是 id，或 {id, up}（第二幕起已升级的奖励卡）
-    cols[p] = { opts: ids.map((x) => ({ id: idOf(x), gave: false, up: !!(x && typeof x === 'object' && x.up) })), recv: null, pick: null, done: !ids.length, none: !ids.length, locked: false };
+    cols[p] = { opts: ids.map((x) => ({ id: idOf(x), gave: false, up: !!(x && typeof x === 'object' && x.up) })), recv: null, pick: null, done: !ids.length, none: !ids.length, locked: false, rerolled: false };
   }
   return { t: 'reward', title, kind, gold, cols, withdrawn: { p1: false, p2: false } };
 }
@@ -334,6 +340,17 @@ export function rollFor(run, p, kind, ownOnly) {
   if (!pu || !isFightReward) return ids;
   const R = rngOf(run);
   return ids.map((id) => (R.rnd('reward') < pu && cardDef(id) && cardDef(id).up ? { id, up: true } : id));
+}
+/** 精英 / 首领奖励单张刷新：从同档卡池重抽 1 张（避开 excludeIds，不改稀有软保底）。 */
+export function rollOneFor(run, p, kind, excludeIds) {
+  const rk = kind || 'elite';
+  const ids = rollCards(run, rngOf(run), p, rk, false, null, { n: 1, exclude: excludeIds || [], keepPity: true });
+  const id = ids[0] || null;
+  if (!id) return null;
+  const pu = actOf(run.act).upReward || 0;
+  const isFightReward = rk === 'fight' || rk === 'elite' || rk === 'boss' || rk === 'guard';
+  const up = !!(pu && isFightReward && rngOf(run).rnd('reward') < pu && cardDef(id) && cardDef(id).up);
+  return { id, up };
 }
 /** 奖励步骤里 p 选中的这张是不是已升级版（送来的卡跟着送礼人那一格走）。 */
 export function rewardUp(st, p, id) {
@@ -395,7 +412,7 @@ export function battleWon(run, res, fx) {
   if (big) list.unshift(mkRelicBox(run, R, k === 'anomaly' ? '星匣 · 星蚀之夜' : '星匣 · 精英掉落', '战斗刚结束、两人都在：先分遗物，再各自选卡', relicW(run, 'elite')));
   const dew = rollItemDrop(run, big);   // v1.8 星露：普通战 25% 起（保底 ±10%），精英 / 星蚀之夜 +30%；两人各一瓶
   if (dew) list.push(mkReward('星露 · 战利品', 'item', 0, { p1: [dew.p1], p2: [dew.p2] }));
-  if (ECON.skipUp && ECON.skipUp[k]) for (const x of list) if (x.kind === 'card') x.skipUp = true;   // v1.9 锻星：选牌跳过 = 改为升级一张已有的牌（commands.rnext 结算时插锻星步骤）
+  if (ECON.skipUp && ECON.skipUp[k]) for (const x of list) if (x.kind === 'card') { x.skipUp = true; x.reroll = true; x.rollKind = rk; }   // v1.9 / 11.27：精英选牌支持跳过锻星或刷新单张（互斥）
   run.steps = list.concat(run.steps);
   nextStep(run);
 }
@@ -407,8 +424,12 @@ function bossDone(run, R) {
   if (isFinalAct(run)) { finalDone(run); return; }   // 终幕最终首领：不发奖励，碎片 → 虫洞（结局投票）→ 通关
   const g = ECON.gold.boss, gold = R.ri('misc', g[0], g[1]);
   PIDS.forEach((p) => { run.P[p].gold += gold; });
+  const bossRw = mkReward('首领胜利 · 稀有卡三选一', 'card', gold, { p1: rollFor(run, 'p1', 'boss'), p2: rollFor(run, 'p2', 'boss') });
+  if (ECON.skipUp && ECON.skipUp.boss) bossRw.skipUp = true;
+  bossRw.reroll = true;
+  bossRw.rollKind = 'boss';
   run.steps = [
-    mkReward('首领胜利 · 稀有卡三选一', 'card', gold, { p1: rollFor(run, 'p1', 'boss'), p2: rollFor(run, 'p2', 'boss') }),
+    bossRw,
     Object.assign(mkBox('首领遗物 · 4 件摆在两人中间，各取 1 件', '同名遗物两人不能各拿一件（首领遗物不赠予）', rollBossRelics(run, R)), { boss: true }),
     ...(Object.values(run.chars).includes('rin') ? [mkEvent(RIN_EVENTS.ring)] : []),
     { t: 'frag' }, { t: 'worm' },

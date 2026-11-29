@@ -376,6 +376,8 @@ function form(X, K, cfg, st, owner, sh, idx) {
     K.setStatus(X, owner, 'suppressed', v, null);
   }
   if (fx.blockBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) K.addBlock(X, q, fx.blockBoth, null, 'passive', X.bd ? [{ k: 'const', label: '星座 · ' + sh.name, v: fx.blockBoth }] : null); }
+  const formBlk = K.relicNum ? Math.max(...PIDS.map((pid) => K.relicNum(S, S.players[pid], 'constFormBlock'))) : 0;
+  if (formBlk > 0) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) K.addBlock(X, q, formBlk, null, 'passive', X.bd ? [{ k: 'relic', label: '霜裔的星图', v: formBlk }] : null); }
   if (fx.drawBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) K.drawN(X, q, fx.drawBoth); }
   if (fx.healBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) X.H.heal(q, fx.healBoth); }            // 归途星图·翠澜
   if (fx.energyBoth) for (const pid of PIDS) { const q = S.players[pid]; if (!q.down) X.H.gainEnergy(q, fx.energyBoth); }  // 归途星图·织星（自己的能量，不计输送）

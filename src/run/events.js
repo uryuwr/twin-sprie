@@ -57,14 +57,14 @@ const hurtAny = (run) => ALL.some((p) => run.P[p].hp <= run.P[p].maxHp - 10);
 export const EVENTS = [
   { id: 1, name: '缠住的风铃兽幼崽', loc: '荧光菌林', st: 'joint', cols: [2, 5], w: 10,
     text: '一只风铃兽幼崽被带刺的星藤缠住，铃声越来越弱。藤刺闪着星辉，徒手去解会被扎伤。',
-    talk: { lutia: '别怕，我们马上把你解开。', gunner: '哼，这点小刺，本小姐才不怕！', nova: '藤刺带电。慢点，别让它挣扎。' },
+    talk: { lutia: '别怕，我们马上把你解开。', gunner: '哼，这点小刺，本小姐才不怕！', nova: '藤刺带电。慢点，别让它挣扎。', rin: '刚才被扎得跳起来的那位，先往后退半步。' },
     opts: [
       { k: 'A', label: '一起解救', desc: '两人各 −5 生命，得到共鸣遗物「风铃兽的羽铃」', fx: [{ op: 'hp', n: -5, to: 'both' }, { op: 'relic', key: 'fawnBell', to: 'both' }] },
       { k: 'B', label: '一个人来', who: true, whoTxt: '来', desc: '出面的人 −10 生命，同样得到「风铃兽的羽铃」', fx: [{ op: 'hp', n: -10, to: 'who' }, { op: 'relic', key: 'fawnBell', to: 'both' }] },
       { k: 'C', label: '离开', desc: '什么也不发生', fx: [{ op: 'note', t: '你们绕开了藤丛。' }] }] },
   { id: 2, name: '孢光蘑菇圈', loc: '荧光菌林', st: 'secret', secret: 'same', cols: [2, 5], w: 10,
     text: '蘑菇精灵从光圈里探出头："不许商量哦！各自摘一朵，猜猜对方会摘哪朵～"',
-    talk: { lutia: '……我好像知道你会选哪朵。', gunner: '猜？本小姐闭着眼都猜得中！', nova: '概率三分之一。不过，我大概猜得到。' },
+    talk: { lutia: '……我好像知道你会选哪朵。', gunner: '猜？本小姐闭着眼都猜得中！', nova: '概率三分之一。不过，我大概猜得到。', rin: '你每次都挑最亮的那个，不用猜。' },
     opts: [
       { k: '青', label: '青色蘑菇', desc: '没猜中时：+30 金币', fx: [{ op: 'gold', n: 30, to: 'self' }] },
       { k: '琥珀', label: '琥珀蘑菇', desc: '没猜中时：回复 12 生命', fx: [{ op: 'heal', n: 12, to: 'self' }] },
@@ -72,7 +72,7 @@ export const EVENTS = [
     same: { desc: '摘了同一朵：两人各回复 8 生命，并各升级 1 张自选的牌', fx: [{ op: 'heal', n: 8, to: 'both' }, { op: 'upPick', to: 'both' }] } },
   { id: 3, name: '断裂的浮岩桥', loc: '浮岩峡谷', st: 'claim', cols: [5, 9], w: 10,
     text: '浮岩桥断成两截，对岸岩缝里卡着一只星辉匣。得有人留下来扶住摇晃的浮岩。',
-    talk: { lutia: '我来稳住它，你过去，小心脚下。', gunner: '扶石头这种事……好吧，就这一次！', nova: '我算过了，岩块撑得住一个人。' },
+    talk: { lutia: '我来稳住它，你过去，小心脚下。', gunner: '扶石头这种事……好吧，就这一次！', nova: '我算过了，岩块撑得住一个人。', rin: '冻住桥面很快。你别跑滑倒就行。' },
     opts: [
       { k: 'A', label: '守桥', who: true, whoTxt: '守桥', desc: '守桥的人 −10 生命；搭档过桥取宝：罕见卡三选一（搭档卡池）+ 30 金币',
         fx: [{ op: 'hp', n: -10, to: 'who' }, { op: 'gold', n: 30, to: 'partner' }, { op: 'cardPick', rar: 'unc', own: true, to: 'partner' }] },
@@ -80,7 +80,7 @@ export const EVENTS = [
       { k: 'C', label: '离开', desc: '什么也不发生', fx: [{ op: 'note', t: '你们没有冒险。' }] }] },
   { id: 5, name: '天眼的低语', loc: '织星者外环', st: 'claim', cols: [7, 9], w: 8,
     text: '一座织星者"天眼"在低声重复一段信号。解析它能学到东西，但那些低语会留在脑子里。',
-    talk: { lutia: '信号里有坐标……也许和回家的路有关。', gunner: '听着就头疼。要听你听，我……也不是不能听。', nova: '这段编码，我解得开。代价也算得出来。' },
+    talk: { lutia: '信号里有坐标……也许和回家的路有关。', gunner: '听着就头疼。要听你听，我……也不是不能听。', nova: '这段编码，我解得开。代价也算得出来。', rin: '不想听就直说，我替你记下来。' },
     opts: [
       { k: 'A', label: '解析', who: true, whoTxt: '来解析', desc: '解析的人得到诅咒「星蚀低语」；搭档得到稀有卡三选一',
         fx: [{ op: 'curse', to: 'who' }, { op: 'cardPick', rar: 'rare', to: 'partner' }] },
@@ -88,7 +88,7 @@ export const EVENTS = [
       { k: 'C', label: '切断信号', desc: '什么也不发生', fx: [{ op: 'note', t: '天眼暗了下去。' }] }] },
   { id: 6, name: '巨兽遗落的晶核', loc: '浮岩峡谷', st: 'joint', cols: [5, 9], w: 10,
     text: '浮岩巨兽蜕下的晶核还在发烫。牧风人愿意出价收购，也能把它劈成两半。',
-    talk: { lutia: '给更需要的人吧。你的构筑缺什么？', gunner: '这么亮的东西当然给我——咳，给你也行。', nova: '集中给一个人，收益更高。问题是给谁。' },
+    talk: { lutia: '给更需要的人吧。你的构筑缺什么？', gunner: '这么亮的东西当然给我——咳，给你也行。', nova: '集中给一个人，收益更高。问题是给谁。', rin: '热乎乎的，给你揣着刚好当暖手炉。' },
     opts: [
       { k: 'A', dyn: 'p1', label: '给{p1}', desc: '{p1}得到罕见遗物三选一', fx: [{ op: 'relicPick', w: [0, 1, 0], n: 3, to: 'dyn' }] },
       { k: 'B', dyn: 'p2', label: '给{p2}', desc: '{p2}得到罕见遗物三选一', fx: [{ op: 'relicPick', w: [0, 1, 0], n: 3, to: 'dyn' }] },
@@ -96,13 +96,13 @@ export const EVENTS = [
       { k: 'D', label: '卖给牧风人', desc: '两人各 +45 金币', fx: [{ op: 'gold', n: 45, to: 'both' }] }] },
   { id: 7, name: '信物交换', loc: '牧风人营地', st: 'each', cols: [4, 9], w: 8, cond: (run) => tradeable(run, 'p1') && tradeable(run, 'p2'),
     text: '牧风人的交换仪式：各自拿出一张牌交给对方。交出去的牌会被篝火祝福，到对方牌组时自动升级。',
-    talk: { lutia: '把你的那张给我吧，我会好好用它。', gunner: '给、给你就是了！升级了可别弄丢！', nova: '交换的不是牌，是打法。想清楚再给。' },
+    talk: { lutia: '把你的那张给我吧，我会好好用它。', gunner: '给、给你就是了！升级了可别弄丢！', nova: '交换的不是牌，是打法。想清楚再给。', rin: '放心，冻得牢牢的，丢不了。' },
     opts: [
       { k: 'give', label: '交出一张牌', desc: '从自己的牌组选 1 张交给搭档，到对方牌组时自动升级（起始牌和标志牌不能交；对方可以婉拒）', fx: [{ op: 'givePick', to: 'self' }] },
       { k: 'no', label: '不交', desc: '只有一人交时，那张照样升级', fx: [] }] },
   { id: 8, name: '流浪维护机的杂货', loc: '织星者外环', st: 'each', cols: [3, 9], w: 8, cond: (run) => ALL.some((p) => run.P[p].gold >= 70),
     text: '一台没坏透的织星者维护机在卖零件，屏幕上闪着价签。',
-    talk: { lutia: '织星者的零件……拆开看看也许有用。', gunner: '这破铁皮还会做生意？砍价！', nova: '型号很老。里面的东西不一定。' },
+    talk: { lutia: '织星者的零件……拆开看看也许有用。', gunner: '这破铁皮还会做生意？砍价！', nova: '型号很老。里面的东西不一定。', rin: '先别拿枪指着价签，它不吃这套。' },
     opts: [
       { k: 'A', label: '买随机个人遗物', desc: '75 金币：一件随机的普通个人遗物（不能挑）', need: 75, fx: [{ op: 'pay', n: 75, to: 'self' }, { op: 'relicRand', w: [1, 0, 0], res: false, to: 'self' }] },
       { k: 'B', label: '一起凑共鸣遗物', desc: '两人各付 70：一件随机的普通共鸣遗物（两人都选才成立）', need: 70, fx: [{ op: 'note', t: '{self}想凑共鸣遗物，但{other}没选：不扣钱' }] },
@@ -110,7 +110,7 @@ export const EVENTS = [
     combo: { 'B+B': { fx: [{ op: 'pay', n: 70, to: 'both' }, { op: 'relicRand', w: [1, 0, 0], res: true, to: 'both' }] } } },
   { id: 9, name: '双月潮汐', loc: '潮汐草原', st: 'secret', secret: 'comp', cols: [2, 9], w: 10,
     text: '两轮月亮同时升到天顶，草原下的潮汐涌起，带上来一块块发光的月石。一人撑筏、一人潜水才捞得到，不许商量。',
-    talk: { lutia: '我相信你会选对的。', gunner: '要是选撞了，可不是本小姐的错！', nova: '你会怎么选，我大概知道。' },
+    talk: { lutia: '我相信你会选对的。', gunner: '要是选撞了，可不是本小姐的错！', nova: '你会怎么选，我大概知道。', rin: '你怕冷，水里交给我。别抢。' },
     opts: [
       { k: 'A', label: '撑筏', desc: '两人都撑筏：筏子漂了一夜，两人各回复 10 生命', fx: [] },
       { k: 'B', label: '潜水', desc: '两人都潜水：只抓到碎月石，两人各 −4 生命、+25 金币', fx: [] }],
@@ -120,21 +120,21 @@ export const EVENTS = [
       'B+B': { fx: [{ op: 'hp', n: -4, to: 'both' }, { op: 'gold', n: 25, to: 'both' }] } } },
   { id: 10, name: '迷路的牧风人孩子', loc: '牧风人营地', st: 'claim', cols: [3, 9], w: 10,
     text: '一个牧风人孩子在雾里哭：她的小飞兽追着风铃声跑丢了。雾里传来掠食者的低吼。',
-    talk: { lutia: '交给我们。你在这里等，别乱跑。', gunner: '真麻烦……喂，别哭了，本小姐帮你找就是了！', nova: '风从东边来。它应该顺风跑了。' },
+    talk: { lutia: '交给我们。你在这里等，别乱跑。', gunner: '真麻烦……喂，别哭了，本小姐帮你找就是了！', nova: '风从东边来。它应该顺风跑了。', rin: '嘴上嫌麻烦，鞋带倒是系得比谁都快。' },
     opts: [
       { k: 'A', label: '我去找', who: true, whoTxt: '去找', desc: '出面的人 −8 生命，孩子的母亲送他遗物「牧风人的信笛」', fx: [{ op: 'hp', n: -8, to: 'who' }, { op: 'relic', key: 'windFlute', to: 'who' }] },
       { k: 'B', label: '一起找', desc: '两人各 −4 生命，得到「牧风人的信任」：本幕商店所有价格 −20%', fx: [{ op: 'hp', n: -4, to: 'both' }, { op: 'flag', k: 'trust', to: 'both' }] },
       { k: 'C', label: '让啾比带路', desc: '啾比把孩子送回营地，什么也没发生', fx: [{ op: 'note', t: '啾比把孩子送回了营地。' }] }] },
   { id: 11, name: '坠星坑', loc: '潮汐草原', st: 'joint', cols: [2, 9], w: 10,
     text: '昨夜坠下的小流星还冒着烟，坑底躺着一团纯净的星辉结晶。',
-    talk: { lutia: '好纯的星辉……能熔进剑里。', gunner: '熔了多浪费！卖了能换多少子弹你知道吗？', nova: '纯度很高。用在哪儿都不亏。' },
+    talk: { lutia: '好纯的星辉……能熔进剑里。', gunner: '熔了多浪费！卖了能换多少子弹你知道吗？', nova: '纯度很高。用在哪儿都不亏。', rin: '够你打空三个转轮。……虽然有一半会打偏。' },
     opts: [
       { k: 'A', label: '熔进武器', desc: '两人各随机升级 1 张牌', fx: [{ op: 'upRand', n: 1, to: 'both' }] },
       { k: 'B', label: '做成护符', desc: '两人最大生命各 +5', fx: [{ op: 'maxHp', n: 5, to: 'both' }] },
       { k: 'C', label: '卖给商队', desc: '两人各 +35 金币', fx: [{ op: 'gold', n: 35, to: 'both' }] }] },
   { id: 12, name: '救生舱的最后一格电', loc: '坠落草原', st: 'joint', cols: [2, 5], w: 10, cond: hurtAny,
     text: '你们那艘坠毁星舟的救生舱还剩最后一格电，医疗槽亮着微光。',
-    talk: { lutia: '你先用，我还撑得住。', gunner: '我、我才没受伤……你先躺进去啦！', nova: '电量只够一次完整治疗。分开用效率更低。' },
+    talk: { lutia: '你先用，我还撑得住。', gunner: '我、我才没受伤……你先躺进去啦！', nova: '电量只够一次完整治疗。分开用效率更低。', rin: '膝盖擦破了还在嘴硬。进去。' },
     opts: [
       { k: 'A', dyn: 'p1', label: '给{p1}', desc: '{p1}回复 50% 最大生命', fx: [{ op: 'heal', pct: 0.5, to: 'dyn' }] },
       { k: 'B', dyn: 'p2', label: '给{p2}', desc: '{p2}回复 50% 最大生命', fx: [{ op: 'heal', pct: 0.5, to: 'dyn' }] },
@@ -142,7 +142,7 @@ export const EVENTS = [
       { k: 'D', label: '拆出星辉电池', desc: '接下来 2 场战斗，两人第 1 回合各 +1 能量', fx: [{ op: 'temp', id: 'energyJar', n: 2, name: '星辉电池', to: 'both' }] }] },
   { id: 13, name: '回声菌窟', loc: '荧光菌林', st: 'joint', cols: [2, 5], w: 10,
     text: '洞口的菌丝随你们的脚步一明一暗。洞里传来奇怪的回声，像是什么东西在呼吸。',
-    talk: { lutia: '里面有光……但也可能有东西醒着。', gunner: '怕什么，有东西就打一架！', nova: '回声的间隔在变短。它醒了一半。' },
+    talk: { lutia: '里面有光……但也可能有东西醒着。', gunner: '怕什么，有东西就打一架！', nova: '回声的间隔在变短。它醒了一半。', rin: '声音小点。它刚被你吵醒了。' },
     opts: [
       { k: 'A', label: '深入', desc: '55%：找到孢光晶簇，两人各 +45 金币；45%：惊醒洞里的东西，打一场普通战（胜利后两人各多 +20 金币）',
         fx: [{ op: 'roll', p: 0.55, win: [{ op: 'note', t: '找到了孢光晶簇！' }, { op: 'gold', n: 45, to: 'both' }], lose: [{ op: 'note', t: '洞里的东西醒了！' }, { op: 'fight', bonus: 20 }] }] },
@@ -150,7 +150,7 @@ export const EVENTS = [
       { k: 'C', label: '离开', desc: '什么也不发生', fx: [{ op: 'note', t: '你们悄悄退开了。' }] }] },
   { id: 14, name: '啾比的故障', loc: '星径途中', st: 'each', cols: [3, 9], w: 8,
     text: '啾比吞了一颗星辉种子，开始嗡嗡乱转："星图……净化程序……启动？"它愿意替你们各处理一张牌，但会有点烫。',
-    talk: { lutia: '啾比，慢点……会烫到的！', gunner: '喂喂，别冲着我的牌冒烟啊！', nova: '……我没写过这个程序。随它吧。' },
+    talk: { lutia: '啾比，慢点……会烫到的！', gunner: '喂喂，别冲着我的牌冒烟啊！', nova: '……我没写过这个程序。随它吧。', rin: '再冒烟我就给它结层薄霜。' },
     opts: [
       { k: 'A', label: '抹掉一张', desc: '−7 生命，从自己的牌组删除 1 张牌', fx: [{ op: 'hp', n: -7, to: 'self' }, { op: 'removePick', to: 'self' }] },
       { k: 'B', label: '刻进一张', desc: '−4 生命，升级自己的 1 张牌', fx: [{ op: 'hp', n: -4, to: 'self' }, { op: 'upPick', to: 'self' }] },
@@ -158,7 +158,7 @@ export const EVENTS = [
   // 异变事件（亚种分布岗 2026-11-21，design/亚种分布与强化_v1.md §5.2）：共同决定（投票）要不要挑战两只星蚀强化亚种；胜利 = 普通战金币 + 两人各一次稀有卡三选一（flow.battleWon kind 'anomaly'）
   { id: 15, name: '蚀光裂隙', loc: '浮岩峡谷', st: 'joint', cols: [5, 9], w: 8, icon: 'n-eclipse',   // 没有事件插画：纹章位用星蚀图标（UI camp_event 读 ev.icon）
     text: '岩缝里裂开一道发暗的光缝。缝底趴着一只被星蚀浸透的掠食者——比草原上的同类大一圈，头顶悬着一圈暗色的环。它身下压着几块蚀晶。',
-    talk: { lutia: '那圈暗环……它比外面的同类强得多。', gunner: '个头大才好打中！不过——你确定要下去？', nova: '星蚀会放大它。打赢了，蚀晶里的东西值这个险。' },
+    talk: { lutia: '那圈暗环……它比外面的同类强得多。', gunner: '个头大才好打中！不过——你确定要下去？', nova: '星蚀会放大它。打赢了，蚀晶里的东西值这个险。', rin: '腿软了可以直说。我先下。' },
     opts: [
       { k: 'A', label: '下去挑战', desc: '和一只星蚀强化掠食者打一场（生命更高、头顶星蚀环）；胜利后普通战金币 + 两人各一次稀有卡三选一', fx: [{ op: 'fight', bonus: 0, pool: 'anomalyLite' }] },
       { k: 'B', label: '只撬一块蚀晶', desc: '趁它没醒撬一小块：两人各随机升级 1 张牌', fx: [{ op: 'upRand', n: 1, to: 'both' }] },   // 不扣血：挑战那一战两人合计只掉 6–9（模拟），扣血的话"撬蚀晶"反而比打一架还亏
@@ -168,7 +168,7 @@ export const EVENTS = [
 /** 伏击（？节点 20% 掷出，不进事件池、不受"本局不重复"限制；上一个？是伏击时这次必为事件）。 */
 export const AMBUSH = Object.freeze({ id: 20, name: '草丛伏击', loc: '潮汐草原', st: 'claim', ambush: true,
   text: '长草忽然静了。几道修长的影子从两侧包抄过来，是草原掠食者。',
-  talk: { lutia: '背靠背！', gunner: '来得正好，本小姐手正痒！', nova: '三只……不，四只。' },
+  talk: { lutia: '背靠背！', gunner: '来得正好，本小姐手正痒！', nova: '三只……不，四只。', rin: '左边的交给你。别抢我的。' },
   opts: [
     { k: 'A', label: '迎战', desc: '打一场普通战（正常战斗奖励）', fx: [{ op: 'fight', bonus: 0 }] },
     { k: 'B', label: '引开它们', who: true, whoTxt: '引开', desc: '出面的人 −9 生命，不用打；搭档趁机搜刮掠食者的巢：+20 金币', fx: [{ op: 'hp', n: -9, to: 'who' }, { op: 'gold', n: 20, to: 'partner' }] }] });

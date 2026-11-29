@@ -339,8 +339,9 @@ const resetMeta = (m) => localStorage.setItem('ts_run_meta_v1', JSON.stringify(m
   SK.setSkinCollect(true);   // 收藏开关当前关着（生图卡面默认显示）；这里测的是收藏系统本身，打开再测
   const SA = await import('../../src/battle/cards/art/skins.js');
   const R = SK.SKIN_RULES;
-  check('卡面：62 张、全是卡表里的卡、品级都是 RARITY 键', SA.SKIN_IDS.length === 62 && SA.SKIN_IDS.every((id) => core.CARDS[id] && core.RARITY[core.CARDS[id].rarity]), SA.SKIN_IDS.length);
-  check('卡面：按品级分组合计 = 62', Object.values(SK.SKINS_BY_RARITY).reduce((t, a) => t + a.length, 0) === 62);
+  const SK_TOTAL = SA.SKIN_IDS.length;
+  check(`卡面：${SK_TOTAL} 张（≥ 62）、全是卡表里的卡、品级都是 RARITY 键`, SK_TOTAL >= 62 && SA.SKIN_IDS.every((id) => core.CARDS[id] && core.RARITY[core.CARDS[id].rarity]), SK_TOTAL);
+  check(`卡面：按品级分组合计 = ${SK_TOTAL}`, Object.values(SK.SKINS_BY_RARITY).reduce((t, a) => t + a.length, 0) === SK_TOTAL);
   check('掉率：首领 > 精英；进阶抬高、封顶', SK.dropChance('boss', 0, 0) > SK.dropChance('elite', 0, 0) && SK.dropChance('elite', 5, 0) > SK.dropChance('elite', 0, 0) && SK.dropChance('elite', 99, 0) <= R.chance.elite + R.ascChanceCap + 1e-9);
   check('掉率：普通战 / 异变战不掉', SK.dropChance('fight', 0, 0) === 0 && SK.dropChance('anomaly', 0, 0) === 0);
   check('保底：连续 pity 场没掉 → 必掉', SK.dropChance('elite', 0, R.pity) === 1 && SK.dropChance('elite', 0, R.pity - 1) < 1);
@@ -410,11 +411,12 @@ const resetMeta = (m) => localStorage.setItem('ts_run_meta_v1', JSON.stringify(m
     resetMeta({}); flow.loadMeta(); }
   // 进度
   { const p = SK.skinProgress({ own: SK.SKINS_BY_RARITY.rare.slice(0, 2) });
-    check('进度：稀有 2 / 12、合计 2 / 62', p.got === 2 && p.total === 62 && p.by.rare.got === 2, p); }
-  // 收齐节奏（模拟 200 次）：平均几十局、p90 不超过 80 局、不会 20 局内集齐
+    check(`进度：稀有 2 / ${SK.SKINS_BY_RARITY.rare.length}、合计 2 / ${SK_TOTAL}`, p.got === 2 && p.total === SK_TOTAL && p.by.rare.got === 2, p); }
+  // 收齐节奏（模拟 200 次）：随星绘卡面总数按比例放宽上限，不会 20 局内集齐
   { const rs = []; for (let i = 1; i <= 200; i++) rs.push(SK.simulateCollect(i * 7919, { asc: 0 }).runs); rs.sort((x, y) => x - y);
     const mean = rs.reduce((t, x) => t + x, 0) / rs.length;
-    check(`收齐节奏：平均 ${mean.toFixed(1)} 局（30–70）、最快 ${rs[0]} 局 ≥ 20、p90 ${rs[180]} ≤ 80`, mean >= 30 && mean <= 70 && rs[0] >= 20 && rs[180] <= 80, { mean, min: rs[0], p90: rs[180] }); }
+    const meanMax = Math.ceil(70 * SK_TOTAL / 62), p90Max = Math.ceil(80 * SK_TOTAL / 62);
+    check(`收齐节奏：平均 ${mean.toFixed(1)} 局（30–${meanMax}）、最快 ${rs[0]} 局 ≥ 20、p90 ${rs[180]} ≤ ${p90Max}`, mean >= 30 && mean <= meanMax && rs[0] >= 20 && rs[180] <= p90Max, { mean, min: rs[0], p90: rs[180] }); }
 }
 
 if (process.env.SELFCHECK) check('SELFCHECK：故意失败', false);

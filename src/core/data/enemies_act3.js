@@ -20,7 +20,7 @@ export const ACT3_MOBS = Object.freeze({
   coilPlus: 3,        // 缠绕（初稿 +4）
   spikeCap: 3,        // 棱刺：每张牌至多 3 点
   frozenBlock: 24,    // 冰封：殖民机兵开场格挡
-  mimicPct: 0.6, mimicMin: 10, mimicMax: 20,   // 镜像协议（初稿 50% / 至少 6 / 至多 18：模拟里锚-7 最软；上限 20 ≤ 精英 24）
+  mimicPct: 0.65, mimicMin: 14, mimicMax: 26,   // 11.27 方案 B：镜像协议提压（上限 26 ≤ 第三幕精英 30）
   biteUp: 2,          // 沉光：下一次吞咬 +2（初稿 +3：HB4 在不配合组里是普通战的头号死因）
   moteMax: 4, moteRegen: 3,                   // 群光：光点至多 4 个，每 3 个敌方回合重生 1 个
 });
@@ -117,26 +117,26 @@ export const ENEMIES_3 = {
     onHit: spikeOnHit,   // 棱刺
   }),
 
-  // —— 精英 ——
+  // —— 精英（11.27 方案 B：降血量、提压迫、造 AOE 考点）——
   songWhale: E({
-    key: 'songWhale', name: '沉歌巨鲸', hp: [404, 419],   // 模拟链校准 +6%（精英死因偏低）
+    key: 'songWhale', name: '沉歌巨鲸', hp: [404, 419],
     elite: true, passives: ['breakIce'],
     loop: ['song', 'dive', 'fall', 'tail'],
     moves: {
       // 鲸歌：全体 + 给受伤较少（生命比例较高）的一人塞 1 张回声
-      song: { label: '鲸歌', dmg: 10, target: 'all', extra: ['echoCard'], custom(e, H) {
+      song: { label: '鲸歌', dmg: 13, target: 'all', extra: ['echoCard'], custom(e, H) {
         const al = H.players().filter((p) => !p.down).sort((a, b) => (b.hp / b.maxHp - a.hp / a.maxHp) || (a.id < b.id ? -1 : 1));
         if (al[0]) H.addStatusCard(al[0], 'echoCard', e.id);
       } },
-      dive: { label: '下潜', block: 22, extra: ['breakIce'], custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
-      fall: { label: '✦ 鲸落', dmg: 26, target: 'one', charged: true, halveIfShieldBroken: true, custom(e) { e.shieldUp = false; } },
-      tail: { label: '摆尾', dmg: 20, target: 'one' },
+      dive: { label: '下潜', block: 26, extra: ['breakIce'], custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
+      fall: { label: '✦ 鲸落', dmg: 34, target: 'one', charged: true, halveIfShieldBroken: true, custom(e) { e.shieldUp = false; } },
+      tail: { label: '摆尾', dmg: 24, target: 'one' },
     },
   }),
   anchor7: E({
-    key: 'anchor7', name: '前人守望者「锚-7」', hp: [419, 434],   // +6%
+    key: 'anchor7', name: '前人守望者「锚-7」', hp: [419, 434],
     elite: true, passives: ['mirrorProto'],
-    // 镜像协议：每个玩家回合记下两人各自打它的最高单次伤害；敌方回合末取较高者 × 60%（至少 10、封顶 20）定下一轮仿击的数值与目标（直取）
+    // 镜像协议：每个玩家回合记下两人各自打它的最高单次伤害；敌方回合末取较高者 × 65%（至少 14、封顶 26）定下一轮仿击的数值与目标（直取）
     init(e) { e.rec = { p1: 0, p2: 0 }; e.mimic = M.mimicMin; e.lock = null; },
     onHit(e, d, u, H, src) { if ((src === 'p1' || src === 'p2') && d > (e.rec[src] || 0)) e.rec[src] = d; },
     endTurn(e, H) {
@@ -152,25 +152,25 @@ export const ENEMIES_3 = {
     },
     loop: ['suppress', 'mimicA', 'array', 'mimicB'],
     moves: {
-      suppress: { label: '镇压射线', dmg: 16, target: 'one' },   // 初稿 11：机器人很少打出大单段，锚-7 在模拟里最软
+      suppress: { label: '镇压射线', dmg: 22, target: 'one' },
       mimicA:   { label: '仿击', dmg: M.mimicMin, target: 'locked', fixed: true, dmgFn(e) { return e.mimic || M.mimicMin; }, extra: ['mirrorProto'] },
-      array:    { label: '护盾阵列', dmg: 9, target: 'all', block: 18 },
+      array:    { label: '护盾阵列', dmg: 12, target: 'all', block: 20 },
       mimicB:   { label: '仿击', dmg: M.mimicMin, target: 'locked', fixed: true, dmgFn(e) { return e.mimic || M.mimicMin; }, extra: ['mirrorProto'] },
     },
   }),
   abyssVeil: E({
-    key: 'abyssVeil', name: '渊幕', hp: [303, 318],   // +6%
-    elite: true, passives: ['motes'],
+    key: 'abyssVeil', name: '渊幕', hp: [303, 318],
+    elite: true, strCap: 3, passives: ['motes'],
     init(e, H) { e.regen = 0; for (let i = 0; i < M.moteMax; i++) H.spawn('veilMote', { owner: e.id }); },
     loop: ['spear', 'rain', 'snare', 'gather', 'thorn'],
     moves: {
-      spear:  { label: '光矛', dmg: 13, target: 'reveal' },
-      rain:   { label: '光雨', dmg: 3, target: 'all', hitsFn: (e, S) => 1 + motesOf(S, e).length, extra: ['motes'] },
-      snare:  { label: '缠丝', dmg: 14, target: 'one' },
-      gather: { label: '收拢', dmg: 10, target: 'one', block: 16 },
-      thorn:  { label: '刺丝', dmg: 14, target: 'one' },
+      spear:  { label: '光矛', dmg: 16, target: 'reveal' },
+      rain:   { label: '光雨', dmg: 8, target: 'all', dmgFn: (e, S) => 8 + 3 * motesOf(S, e).length, extra: ['motes'] },   // 单段高额全体（不被 3 层冻伤直接归零），4 光点 = 20 全体
+      snare:  { label: '缠丝', dmg: 18, target: 'one' },
+      gather: { label: '收拢', dmg: 13, target: 'one', block: 18 },
+      thorn:  { label: '刺丝', dmg: 22, target: 'one' },
     },
-    // 群光：光点被打掉后，每 3 个敌方回合重生 1 个（至多 4）；本体倒下时光点一起熄灭
+    // 群光：光点主动攻击且击碎反震本体 10 伤害；被打掉后每 3 个敌方回合重生 1 个（至多 4）；本体倒下时光点一起熄灭
     endTurn(e, H) {
       if (motesOf(H.S, e).length >= M.moteMax) { e.regen = 0; return; }
       e.regen = (e.regen || 0) + 1;
@@ -179,9 +179,10 @@ export const ENEMIES_3 = {
     onDeath(e, H) { for (const x of motesOf(H.S, e)) H.kill(x); },
   }),
   veilMote: E({
-    key: 'veilMote', name: '光点', hp: [30, 30], part: true,
-    loop: [],
-    moves: {},
+    key: 'veilMote', name: '光点', hp: [24, 24], part: true, botKill: 10, passives: ['moteBacklash'],
+    loop: ['zap'],
+    moves: { zap: { label: '光矢', dmg: 3, target: 'one' } },
+    onDeath(e, H) { const o = H.S.enemies.find((x) => x.alive && x.id === e.owner); if (o) H.hurt(o, 10); },
   }),
 };
 

@@ -799,13 +799,18 @@ export function createFx(opts) {
   const charCache = {}, knownUnits = new Set(), seenUnits = new Set();
   const NAME_CHAR = new Map();
   for (const k in CHARACTERS) if (CHARACTERS[k] && CHARACTERS[k].name) NAME_CHAR.set(CHARACTERS[k].name, k);
-  /** 出牌人的角色键（起始牌按它换主题与弹道）：开战配置的 chars → 战斗状态里的名字 → 席位缺省（1P 露缇亚、2P 菲尔）。 */
+  /** 出牌人的角色键（起始牌按它换主题与弹道）：开战配置的 chars → 凛席位 → 战斗状态里的名字 → 席位缺省（不缓存未就绪回退值）。 */
   function charOf(pid) {
     if (charCache[pid]) return charCache[pid];
-    let ch = null;
-    try { const c = ctx && (typeof ctx.config === 'function' ? ctx.config() : ctx.config); ch = (c && c.chars && c.chars[pid]) || null; } catch (e) { /* 没有配置 */ }
-    if (!ch) { const p = lastVm && lastVm.state && lastVm.state.players && lastVm.state.players[pid]; if (p && p.name) ch = NAME_CHAR.get(p.name) || null; }
-    return (charCache[pid] = ch || (pid === 'p1' ? 'lutia' : 'gunner'));
+    let fromCfg = null;
+    try { const c = ctx && (typeof ctx.config === 'function' ? ctx.config() : ctx.config); fromCfg = (c && c.chars && c.chars[pid]) || null; } catch (e) { /* 没有配置 */ }
+    const st = lastVm && lastVm.state;
+    const fromRin = st && st.rules && st.rules.rinPid === pid ? 'rin' : null;
+    const p = st && st.players && st.players[pid];
+    const fromName = p && p.name ? NAME_CHAR.get(p.name) || null : null;
+    const ch = fromCfg || fromRin || fromName;
+    if (ch) { charCache[pid] = ch; return ch; }
+    return pid === 'p1' ? 'lutia' : 'gunner';
   }
   const host = {
     anchor(ref, part, out) {
@@ -842,8 +847,7 @@ export function createFx(opts) {
     player = createVfxPlayer(gsv, host);
     return true;
   }
-  /** 常驻附着：按呈现状态把灼烧层数 / 星痕 / 易伤 / 虚弱 / 格挡推给 vfx（值没变不动；零 DOM 写入）。
-   *  凛的冰系（冻伤 / 冻结 / 霜铠）只在世界层在画（gpuIce）时交给 vfx；否则传 0，由 ice_dom 的 DOM 回退画。 */
+  /** 常驻附着：按呈现状态把灼烧层数 / 星痕 / 易伤 / 虚弱 / 格挡 / 凛的冰系状态（冻伤 / 冻结 / 霜铠）推给 GPU vfx；无 GPU 舞台时（gpu=false）由 ice_dom 的 DOM 回退画。 */
   function syncUnits(vm, gpuIce) {
     const st = vm && vm.state;
     if (!player || !st) return;
@@ -868,14 +872,7 @@ export function createFx(opts) {
     if (changed) { const g = globalThis.__tsStage; if (g && g.kick) g.kick(); }
   }
 
-  /* —— 凛的冰系状态：世界层在画 → GPU（vfx.setUnit）；不在画 → DOM 回退（ice_dom）。世界层开关变化时按上次的呈现状态重排一次 —— */
-  let iceWorld = null, iceOff = null;
-  function watchWorld(w) {
-    if (w === iceWorld) return;
-    if (iceOff) { iceOff(); iceOff = null; }
-    iceWorld = w;
-    if (w && w.onActive) iceOff = w.onActive(() => { if (lastVm) update(lastVm); });
-  }
+  /* —— 凛的冰系状态：GPU 舞台激活时统一由 WebGL2 着色器绘制（不依赖 world_ui.active()）；无 GPU 时退回 ice_dom —— */
   const iceList = [];
   function iceStates(vm) {
     const st = vm && vm.state;
@@ -896,8 +893,7 @@ export function createFx(opts) {
   function update(vm) {
     if (!vm) return;
     lastVm = vm;
-    const gpu = ensureGpu(), w = worldOf(), gpuIce = gpu && !!(w && w.active());
-    watchWorld(w);
+    const gpu = ensureGpu(), gpuIce = gpu;
     if (gpu) syncUnits(vm, gpuIce);
     if (ice) ice.sync(gpuIce ? null : iceStates(vm), icePlace);
   }
@@ -927,7 +923,9 @@ export function createFx(opts) {
     cur.uid = null; cur.pid = null; cur.fx = 'slash'; cur.beamTo = null;
     for (const k in lblStack) delete lblStack[k];
     if (player) player.clear();
-    if (gsv) gsv.clear();
+    if (gsv) { gsv.clear(); if (typeof gsv.clearUnits === 'function') gsv.clearUnits(); }
+    for (const k in charCache) delete charCache[k];
+    knownUnits.clear();
     { const w = worldOf(); if (w) w.clearNums(); }
     checkIdle();
   }
@@ -941,7 +939,6 @@ export function createFx(opts) {
     if (w && w.removeEventListener) w.removeEventListener('resize', onResize);
     if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
     if (gsv) { gsv.clearUnits(); gsv.clear(); }
-    if (iceOff) { iceOff(); iceOff = null; } iceWorld = null;
     if (ice) ice.destroy();
     gsv = null; player = null; knownUnits.clear();
     layer = null; dom = null; cv = null; g = null; world = null; ctx = null; ice = null;

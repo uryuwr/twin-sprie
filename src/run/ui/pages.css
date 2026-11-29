@@ -88,12 +88,12 @@
 .bx-card { width: 296px; height: 400px; padding: 0 0 var(--sp-4); display: flex; flex-direction: column; align-items: stretch; transition: box-shadow calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter); }
 .bx-card.is-taken { box-shadow: 0 0 0 3px var(--pc), 0 0 0 5px var(--indigo), 0 0 26px 2px var(--pc-soft), var(--elev-3); }
 /* 卡里的遗物块不再自带面板（去框中框）：大图标 → 名字 → 品级 · 来源 → 效果一句 */
-.rn-relic.is-box { flex: 1; width: auto; height: auto; padding: var(--sp-6) var(--sp-5) var(--sp-3); gap: var(--sp-2); background: none; box-shadow: none; border-radius: 0; }
+.rn-relic.is-box { flex: 1; min-height: 0; overflow: hidden; width: auto; height: auto; padding: var(--sp-6) var(--sp-5) var(--sp-3); gap: var(--sp-2); background: none; box-shadow: none; border-radius: 0; }
 .rn-relic.is-box .rn-relic-ic { width: 112px; height: 112px; margin-bottom: var(--sp-2); background: radial-gradient(circle at 50% 42%, var(--surf-2) 0%, var(--surf-2) 55%, rgba(232, 226, 212, 0) 72%); box-shadow: none; color: var(--indigo); }
 .rn-relic.is-box .rn-relic-n { font: var(--fw-title) var(--fs-l)/var(--lh-tight) var(--font-title); letter-spacing: var(--ls-title); }
 .rn-relic.is-box .rn-relic-r { font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--text-dim); }
-.rn-relic.is-box .rn-relic-t { font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text); }
-.bx-btns { display: flex; gap: var(--sp-2); padding: 0 var(--sp-4); }
+.rn-relic.is-box .rn-relic-t { font: var(--fw-body) var(--fs-s-ui)/var(--lh-dense) var(--font-ui); color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.bx-btns { flex: none; margin-top: auto; display: flex; gap: var(--sp-2); padding: 0 var(--sp-4); }
 .bx-give { flex: 1; min-width: 0; height: 52px; padding: 0 6px; gap: 6px; justify-content: center; }
 .bx-give span { display: inline-flex; align-items: center; gap: 4px; }
 .bx-card.is-taken .rn-relic.is-box { box-shadow: none; }
@@ -186,8 +186,8 @@
 .rn-hdr.bx-hdr p { margin-top: 4px; }
 .bx-row.has-ban { top: 318px; }
 .bx-row.has-ban .bx-card { height: 356px; }
-.bx-row.has-ban .rn-relic.is-box { padding-top: var(--sp-4); }
-.bx-row.has-ban .rn-relic.is-box .rn-relic-ic { width: 92px; height: 92px; }
+.bx-row.has-ban .rn-relic.is-box { padding-top: var(--sp-3); padding-bottom: var(--sp-2); gap: 6px; }
+.bx-row.has-ban .rn-relic.is-box .rn-relic-ic { width: 82px; height: 82px; margin-bottom: 2px; }
 .bx-foot.has-ban { top: 690px; }
 
 /* ===================== 营地（各自决定 = 两栏；去掉外层面板的框中框，四个选项是直接放在场景上的瓷卡，2×2 填满）===================== */

@@ -11,7 +11,7 @@ const ITEMS_ON = !!ITEMS && !(typeof process !== "undefined" && process.env.NO_I
 const ITEM_T = { normal: 14, elite: 7, boss: 4 };   // 用星露的估值门槛（按战斗档）
 import { tryCombo } from "./engine.mjs";
 import { ACTS, ACT_SUPPLIES } from "../../src/run/acts.js";
-import { ECON, SUPPLIES } from "../../src/run/data/run_data.js";
+import { ECON, SUPPLIES, LEGACY_SUPPLIES } from "../../src/run/data/run_data.js";
 import { ascMods, ascBattleRules } from "../../src/run/ascension.js";   // 进阶（局外成长岗 2026-11-21）：opts.asc；asc 0 / 不传时逐位不变
 import {
   rngNext, alivePlayers, aliveEnemies, otherOf, partner, cardOf, moveOf, mainsDead, incoming, intentTotal, targetsOf, enemyDef, hurtEnemy, touch,
@@ -375,9 +375,9 @@ function openingSupply(rng, st, extra) {
       const i = st.decks[pid].indexOf("strike");
       if (i >= 0) st.decks[pid].splice(i, 1);
     } else if (pick === "crate") {
-      st.gold[pid] += SUPPLIES.find(s => s.key === pick).n;
+      st.gold[pid] += SUPPLIES.concat(LEGACY_SUPPLIES).find(s => s.key === pick).n;
     } else if (pick === "armor") {
-      const gain = SUPPLIES.find(s => s.key === pick).n;
+      const gain = SUPPLIES.concat(LEGACY_SUPPLIES).find(s => s.key === pick).n;
       st.maxHp[pid] += gain;
       st.hp[pid] += gain;
     }

@@ -34,7 +34,7 @@ check('终幕：守关首领 pool guard4 / 最终首领 pool boss4', ['G4a', 'G4
 check('终幕：守关首领有地图预告 hint', ['G4a', 'G4b', 'G4c'].every((id) => core.ENCOUNTERS[id].hint));
 check('终幕：星匣 40 / 40 / 20、已升级 25%', J(A4.relicW.guard) === J([40, 40, 20]) && A4.upReward === 0.25);
 check('终幕：守关卡牌奖励 0 / 50 / 50（REWARD.byAct[4].guard）', J(core.REWARD.byAct[4] && core.REWARD.byAct[4].guard) === J([0, 50, 50]));
-check('终幕：上限 首领 28 / 蓄力 36', A4.caps.boss === 28 && A4.chargedCaps.boss === 36);
+check('终幕：上限 首领 30 / 蓄力 38', A4.caps.boss === 30 && A4.chargedCaps.boss === 38);
 check('终幕：回响事件在第 1 / 2 / 4 层、至多 3 个', J(A4.echo.cols) === J([1, 2, 4]) && A4.echo.max === 3);
 for (const k of A4.landing.supplies) check(`着陆物资 ${k} 有定义`, !!flow.supplyDef(k) || !!core.RELICS[k], k);
 check('着陆物资「星径终点的信标」是 core 遗物（物资来源）', core.RELICS.pathBeacon && core.RELICS.pathBeacon.source === 'supply');
@@ -159,7 +159,7 @@ for (let s = 1; s <= N; s++) {
       if (st.t === 'battle') {
         const cfg = battleConfig(run, st.enc, 1);
         check('终幕开战：遭遇在 core 里、属于终幕', core.ENCOUNTERS[cfg.enc] && core.ENCOUNTERS[cfg.enc].act === 4, cfg.enc);
-        check('终幕开战：配置带幕号 4，core 按遭遇的幕取上限（首领 28 / 蓄力 36）', cfg.act === 4 && core.RULES.actCaps[4].boss === 28 && core.RULES.actChargedCaps[4].boss === 36, cfg.act);
+        check('终幕开战：配置带幕号 4，core 按遭遇的幕取上限（首领 30 / 蓄力 38）', cfg.act === 4 && core.RULES.actCaps[4].boss === 30 && core.RULES.actChargedCaps[4].boss === 38, cfg.act);
         if (st.kind === 'guard') {
           check('守关首领战：kind guard、遭遇 = 开幕抽好的那位、在第 3 层', st.enc === run.guardId && run.floor === 3);
           check('守关首领战：剧情门 a4.guard（按守关首领分支）', gateOf(run) === 'a4.guard' && ['loomGuard', 'tide', 'shuttle'].includes(guardKey(st.enc)), guardKey(st.enc));

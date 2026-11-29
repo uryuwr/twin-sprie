@@ -185,6 +185,7 @@ export function createHostSession(o) {
         if (st.t === 'event' && st.phase === 'choose') { st.votes = null; st.split = false; st.secret = null; }
       }
       S.run = cloneRun(run);
+      if (o.save) o.save(S.run, 'host');
       S.lobby.chars = { p1: run.P.p1.ch, p2: run.P.p2.ch };
       S.seq = 0;
       if (S.peer) send({ k: 'rsnap', seq: 0, run: S.run });

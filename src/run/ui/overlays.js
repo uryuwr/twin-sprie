@@ -4,8 +4,10 @@ import { esc, btn, ic, cardHTML, charName, pagerHTML, inventoryRelicText } from 
 import { cardDef, relicDef, rarityName } from '../core_adapter.js';
 import { bustHTML } from './portraits.js';
 import { relicIcon, relicMedal } from '../../ui/icons.js';
-import { itemView, itemIcon, itemCardHTML, slotsOf, itemsLive, ITEM_SLOTS } from '../../ui/items.js';   // 星露（v1.8）
+import { itemView, itemIcon, itemCardHTML, itemDef, slotsOf, itemsLive, ITEM_SLOTS } from '../../ui/items.js';   // 星露（v1.8）
+import * as core from '../../core/index.js';
 import * as flow from '../flow.js';
+import { loadLanSave, loadLanCopy } from '../../net/app_net.js';
 import { getPowerSave, setPowerSave } from '../../battle/stage/cast.js';
 import { getGlobalStage, QUALITY_KEY } from '../../render/stage.js';   // 画质档（设置 → 画质，UI 美术 2026-11-21）
 import { getCutinMode, setCutinMode, CUTIN_MODES, CUTIN_MODE_LABEL } from '../../render/cutin/settings.js';
@@ -29,10 +31,47 @@ export function renderOverlay(A) {
     return `<div class="rn-ov"><div class="rn-cf rn-panel" data-ts="runConfirm"><b>${esc(o.text)}</b>${o.sub ? `<p class="rn-dim">${esc(o.sub)}</p>` : ''}<div class="rn-row">${btn(esc(o.noLabel || '取消'), o.no || 'ovClose')}${btn(esc(o.yesLabel || '确认'), o.yes, null, { kind: 'pri' })}</div></div></div>`;
   }
   if (o.t === 'set') return settingsHTML(A, o);
+  if (o.t === 'contPick') return contPickHTML();
   if (o.t === 'item') return itemHTML(A, o);           // 星露：局内点瓶位（看 / 战斗外喝 / 丢弃）
   if (o.t === 'itemTake') return itemTakeHTML(A, o);   // 星露：瓶位满了时替换哪一瓶 / 放弃
+  if (o.t === 'healDrop') return healDropHTML(A, o);   // 11.27 #9：回血星露丢弃/替换前选择喝给谁
   if (o.t === 'codex' || o.t === 'cxCard') return codexOverlayHTML(A, o);   // 星录（图鉴）与卡牌详情：src/menu/codex.js
   return deckHTML(A, o);
+}
+
+function contPickHTML() {
+  const sv = flow.loadSave(), rawLan = loadLanSave(), lanCopy = loadLanCopy();
+  const singleSv = sv && !sv.result ? sv : null;
+  const lanSv = rawLan && rawLan.run && !rawLan.run.result ? rawLan : null;
+  const card = (badge, title, sub, actions) =>
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:var(--radius-m);background:var(--surf-2);border:1px solid var(--edge);max-height:88px;box-sizing:border-box">`
+    + `<div style="min-width:0;display:flex;flex-direction:column;gap:4px">`
+    + `<div style="display:flex;align-items:center;gap:8px"><span class="ui-chip">${esc(badge)}</span><b style="font:var(--fw-em) var(--fs-m)/1.2 var(--font-ui);color:var(--text)">${esc(title)}</b></div>`
+    + `<span style="font:var(--fw-body) var(--fs-s-ui)/1.2 var(--font-ui);color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</span>`
+    + `</div>`
+    + `<div style="display:flex;align-items:center;gap:8px;flex:none">${actions}</div>`
+    + `</div>`;
+  const cards = [];
+  const teamStr = (r) => `${charName(r.chars.p1)} + ${charName(r.chars.p2)}`;
+  const progStr = (r) => `第 ${r.act || 1} 幕 第 ${r.floor} 层 · ${teamStr(r)}`;
+  if (singleSv) {
+    cards.push(card('单人双控', '单人存档', progStr(singleSv), btn('继续单人', 'contSingle', null, { kind: 'pri', sm: true })));
+  }
+  if (lanSv) {
+    const codeStr = lanSv.code ? `房间 ${lanSv.code}` : '局域网主机';
+    cards.push(card('局域网主机', codeStr, progStr(lanSv.run), btn('重开房间续档', 'contLanHost', null, { kind: 'pri', sm: true })));
+  }
+  if (lanCopy) {
+    const codeStr = lanCopy.code ? `房间 ${lanCopy.code}` : '2P 副本';
+    const acts = btn('重连房间', 'contLanJoin', null, { kind: 'pri', sm: true }) + btn('转为单人继续', 'contLanToSingle', null, { sm: true });
+    cards.push(card('局域网 2P', codeStr, progStr(lanCopy.run), acts));
+  }
+  const body = cards.length
+    ? `<div style="display:flex;flex-direction:column;gap:10px">${cards.join('')}</div>`
+    : `<p class="rn-dim">还没有可用存档</p>`;
+  return `<div class="rn-ov"><div class="rn-ovp rn-panel" data-ts="runContPick" style="left:50%;right:auto;top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:none;overflow:visible;padding:20px 24px">`
+    + `<h3>选择继续的旅程</h3>${btn('', 'ovClose', null, { icon: 'close', cls: 'rn-ovx is-icon', title: '关闭（Esc）' })}`
+    + `${body}</div></div>`;
 }
 
 function deckHTML(A, o) {
@@ -118,6 +157,23 @@ function itemHTML(A, o) {
     + `<p class="pv-itp-t">${esc(v.text)}</p>${v.canAlly && v.allyText ? `<p class="pv-itp-a">${esc(/^投给搭档/.test(v.allyText) ? v.allyText : '投给搭档 +50%：' + v.allyText)}</p>` : ''}`
     + `<p class="pv-itp-n">${v.outOfBattle ? '战斗内外都能用；不耗能量、不算出牌' : '只能在战斗里用：战斗中点顶栏的这一瓶，再选目标'}</p>`
     + `<div class="rn-row">${btn('丢弃', 'itemDrop', `${o.pid}:${o.slot}`, { cls: 'is-danger', off: off && !/搭档/.test(off) ? '' : off })}${use}</div></div></div>`;
+}
+/** 11.27 #9：是否属于战斗外可喝的回血星露。 */
+function isHealDew(id) {
+  const d = itemDef(id);
+  return !!(d && d.outOfBattle && d.fx && d.fx.heal);
+}
+function healDropHTML(A, o) {
+  const run = A.run, p = o.pid, q = otherP(p), P = run.P[p], Q = run.P[q];
+  const v = itemView(o.id);
+  const selfFx = core.itemFx ? core.itemFx(o.id, false) : { heal: 12 };
+  const allyFx = core.itemFx ? core.itemFx(o.id, true) : { heal: 18 };
+  const verb = o.mode === 'replace' ? '替换掉' : o.mode === 'abandon' ? '放弃' : '丢弃';
+  return `<div class="rn-ov"><div class="rn-ovp rn-panel pv-itp ts-${p}" data-ts="healDropPanel" data-pid="${p}">${btn('', 'ovClose', null, { icon: 'close', cls: 'rn-ovx is-icon', title: '取消（Esc）' })}`
+    + `<div class="pv-itp-h"><span class="pv-itc-ic">${itemIcon(o.id, { size: 48 })}</span><span><b>${verb}「${esc(v.name)}」前先喝掉？</b><i>可以选择给自己或搭档喝，再完成${verb}</i></span></div>`
+    + `<p class="pv-itp-t">${esc(charName(P.ch))} 当前生命 <b>${P.hp}/${P.maxHp}</b> · ${esc(charName(Q.ch))} 当前生命 <b>${Q.hp}/${Q.maxHp}</b></p>`
+    + `<p class="pv-itp-a">给自己回复 +${selfFx.heal} 生命；投给搭档享受 +50% 回复 +${allyFx.heal} 生命</p>`
+    + `<div class="rn-row">${btn(`不喝，直接${verb}`, 'healDropGo', 'none', { cls: 'is-danger' })}${btn(`给${esc(charName(P.ch))}喝 (+${selfFx.heal})`, 'healDropGo', p)}${btn(`投给${esc(charName(Q.ch))}喝 (+${allyFx.heal})`, 'healDropGo', q, { kind: 'pri' })}</div></div></div>`;
 }
 function itemTakeHTML(A, o) {
   const run = A.run, P = run.P[o.pid], slots = slotsOf(P.items, ITEM_SLOTS), v = itemView(o.id);
@@ -280,12 +336,74 @@ export function overlayAct(A, act, arg) {
     case 'rstUndo': A.cmd({ t: 'rstCancel', pid: 'p1' }); return true;
     // 星露（v1.8）：战斗外喝 / 投给搭档、丢弃（二次确认）、满了替换 / 放弃（规则指令在 commands.js，主数值岗 P4）
     case 'itemUseOut': { const [p, s, t] = String(arg).split(':'); A.ov = o && o.back ? o.back : null; A.renderOv(); A.cmd({ t: 'itemUseOut', pid: p, slot: +s, target: t }); return true; }
-    case 'itemDrop': { const [p, s] = String(arg).split(':'); const id = slotsOf(A.run.P[p].items, ITEM_SLOTS)[+s]; A.ov = { t: 'cf', text: `丢弃「${itemView(id).name}」？丢掉就没了。`, yes: 'itemDropYes', drop: { p, s: +s }, yesLabel: '丢弃', back: o && o.t === 'item' ? null : o }; A.renderOv(); return true; }
+    case 'itemDrop': {
+      const [p, s] = String(arg).split(':');
+      const id = slotsOf(A.run.P[p].items, ITEM_SLOTS)[+s];
+      if (isHealDew(id) && !(A.run.step && A.run.step.t === 'battle')) {
+        A.ov = { t: 'healDrop', pid: p, id, mode: 'drop', cmd: { t: 'itemDrop', pid: p, slot: +s }, back: o && o.t === 'item' ? null : o };
+      } else {
+        A.ov = { t: 'cf', text: `丢弃「${itemView(id).name}」？丢掉就没了。`, yes: 'itemDropYes', drop: { p, s: +s }, yesLabel: '丢弃', back: o && o.t === 'item' ? null : o };
+      }
+      A.renderOv();
+      return true;
+    }
     case 'itemDropYes': { const d = o && o.drop; A.ov = o ? o.back || null : null; A.renderOv(); if (d) A.cmd({ t: 'itemDrop', pid: d.p, slot: d.s }); return true; }
-    case 'itemTakeAt': if (o && o.t === 'itemTake') { A.ov = o.back || null; A.renderOv(); A.cmd(Object.assign({}, o.cmd || { t: 'itemTake', pid: o.pid, id: o.id }, { replace: +arg })); } return true;
-    case 'itemTakeNo': if (o && o.t === 'itemTake') { A.ov = o.back || null; A.renderOv(); if (!o.cmd || o.cmd.t === 'itemTake') A.cmd(Object.assign({}, o.cmd || { t: 'itemTake', pid: o.pid, id: o.id }, { replace: -1 })); } return true;   // 商店里放弃 = 不买
+    case 'itemTakeAt': if (o && o.t === 'itemTake') {
+      const slot = +arg, oldId = slotsOf(A.run.P[o.pid].items, ITEM_SLOTS)[slot];
+      const baseCmd = Object.assign({}, o.cmd || { t: 'itemTake', pid: o.pid, id: o.id }, { replace: slot });
+      if (isHealDew(oldId) && !(A.run.step && A.run.step.t === 'battle')) {
+        A.ov = { t: 'healDrop', pid: o.pid, id: oldId, mode: 'replace', cmd: baseCmd, back: o.back || null };
+        A.renderOv();
+      } else {
+        A.ov = o.back || null; A.renderOv(); A.cmd(baseCmd);
+      }
+    } return true;
+    case 'itemTakeNo': if (o && o.t === 'itemTake') {
+      const isBuy = o.cmd && o.cmd.t !== 'itemTake';
+      if (!isBuy && isHealDew(o.id) && !(A.run.step && A.run.step.t === 'battle')) {
+        const baseCmd = Object.assign({}, o.cmd || { t: 'itemTake', pid: o.pid, id: o.id }, { replace: -1 });
+        A.ov = { t: 'healDrop', pid: o.pid, id: o.id, mode: 'abandon', cmd: baseCmd, back: o.back || null };
+        A.renderOv();
+      } else {
+        A.ov = o.back || null; A.renderOv();
+        if (!isBuy) A.cmd(Object.assign({}, o.cmd || { t: 'itemTake', pid: o.pid, id: o.id }, { replace: -1 }));
+      }
+    } return true;   // 商店里放弃 = 不买
+    case 'healDropGo': if (o && o.t === 'healDrop') {
+      const cmd = Object.assign({}, o.cmd);
+      if (arg === 'p1' || arg === 'p2') cmd.drinkTarget = arg;
+      A.ov = o.back || null; A.renderOv(); A.cmd(cmd);
+    } return true;
     case 'abandon': A.ov = { t: 'cf', text: '放弃本局？这一局按已到达的层数结算成星图点，不能撤销。', yes: 'abandonYes', yesLabel: '放弃本局', back: o }; A.renderOv(); return true;
     case 'abandonYes': A.ov = null; flow.finishRun(A.run, false); A.render(); return true;
+    case 'contSingle': {
+      const sv = flow.loadSave();
+      A.ov = null;
+      if (sv && !sv.result) A.startRun(sv);
+      else { A.renderOv(); A.toast('单人存档不存在', true); }
+      return true;
+    }
+    case 'contLanHost': {
+      const raw = loadLanSave();
+      A.ov = null;
+      if (raw && raw.run && !raw.run.result && A.net) { A.net.host({ resume: raw }); A.render(); }
+      else { A.renderOv(); A.toast('局域网主机存档不存在', true); }
+      return true;
+    }
+    case 'contLanJoin': {
+      const copy = loadLanCopy();
+      A.ov = null;
+      if (copy) A.go('lobbyJoin', { addr: copy.addr || '', code: copy.code || '', auto: true });
+      else { A.renderOv(); A.toast('局域网 2P 副本不存在', true); }
+      return true;
+    }
+    case 'contLanToSingle': {
+      const copy = loadLanCopy();
+      A.ov = null;
+      if (copy && A.resumeLanCopyAsSingle) A.resumeLanCopyAsSingle(copy);
+      else { A.renderOv(); A.toast('局域网 2P 副本不存在', true); }
+      return true;
+    }
     default: return false;
   }
 }

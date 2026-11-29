@@ -13,20 +13,20 @@ export const CHECKS = Object.freeze({
   ise: C(['beam', 'pull'], { block: 0.15 }),            // 伊瑟：核心闭合
   skywing: C(['dive', 'claw'], { rage: 1 }),             // 苍翼：狂暴
   sporeQueen: C(['bloom', 'devour'], { rage: 1 }),       // 孢冠：孢林疯长
-  sentinel: C(['cannon'], { rage: 1 }),
-  behemoth: C(['crush'], { block: 0.1 }, { adds: 'rock' }),   // 清场检定：碾压那回合清光 3 块浮岩（12 血）= 打断——AOE 牌升级前 5 / 4、升级后 10 / 8
+  sentinel: C(['cannon'], { rage: 1, str: 1 }),
+  behemoth: C(['crush'], { block: 0.15 }, { adds: 'rock' }),   // 清场检定：碾压那回合清光浮岩 = 打断；打不断获 15% 格挡
   drone: C(['overbeam'], { heal: 0.1 }),
-  hunter: C(['pierce'], { rage: 1 }),
+  hunter: C(['pierce'], { rage: 1, str: 1 }),
   // —— 第二幕 ——
   hengSun: C(['cross'], { heal: 0.1 }, { forgeDetPer: 6 }), hengMoon: C(['blade'], { heal: 0.1 }, { forgeDetPer: 6 }), hengUnion: C(['judge'], { heal: 0.1 }, { forgeDetPer: 6 }),
   huanmu: C(['sunset', 'ouro'], { rage: 1 }, { forgeDetPer: 6 }),
   qiandeng: C(['bright', 'blaze'], { heal: 0.1 }, { forgeDetPer: 6 }),
-  bellTower: C(['ring'], { rage: 1 }, { forgeDetPer: 6 }), dawnHerald: C(['dawn'], { heal: 0.1 }, { forgeDetPer: 6 }), haulGolem: C(['crash'], { block: 0.1 }, { forgeDetPer: 6 }),
+  bellTower: C(['ring'], { rage: 1, str: 1 }, { forgeDetPer: 6 }), dawnHerald: C(['dawn'], { heal: 0.12 }, { adds: 'heraldLantern', forgeDetPer: 6 }), haulGolem: C(['crash'], { block: 0.15 }, { forgeDetPer: 6 }),
   // —— 第三幕 ——
   hawk3: C(['polarNight', 'forsake'], { rage: 1 }, { forgeDetPer: 7 }),
   jian: C(['abyssCold', 'devourLight'], { block: 0.15 }, { forgeDetPer: 7 }),
   qianxu: C(['tangle', 'devour', 'dragIn'], { rage: 1 }, { forgeDetPer: 7 }),
-  songWhale: C(['fall'], { block: 0.1 }, { forgeDetPer: 7 }), abyssVeil: C(['thorn'], { rage: 1 }, { forgeDetPer: 7 }), anchor7: C(['suppress'], { heal: 0.1 }, { forgeDetPer: 7 }),
+  songWhale: C(['fall'], { block: 0.15 }, { forgeDetPer: 7 }), abyssVeil: C(['thorn'], { rage: 1, str: 1 }, { adds: 'veilMote', forgeDetPer: 7 }), anchor7: C(['suppress'], { heal: 0.12 }, { forgeDetPer: 7 }),
   // —— 终幕 ——
   loomGuard: C(['snapIse', 'snapWing', 'snapSpore', 'weaveFate'], { rage: 1 }, { forgeDetPer: 20 }),
   starTide: C(['swallow', 'tsunami'], { block: 0.15 }, { forgeDetPer: 20 }),

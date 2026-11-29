@@ -37,7 +37,9 @@ export const box = {
     const tile = (it, i) => {
       const r = boxItem(it), ownBy = PIDS.find((p) => st.own[p] === i);
       const give = (p) => {
-        const on = st.own[p] === i, off = ownBy && ownBy !== p ? `这件已经给了${nm(A, ownBy)}` : '';
+        const on = st.own[p] === i;
+        const wrongChar = r && r.char && !r.res && r.char !== A.run.P[p].ch ? `仅${charName(r.char)}可用` : '';
+        const off = wrongChar || (ownBy && ownBy !== p ? `这件已经给了${nm(A, ownBy)}` : '');
         const label = st.mine ? (on ? '已选' : '选这件') : esc(nm(A, p));   // 首局第 0 层：每件只有主人一个按钮
         return `<button type="button" class="ui-b2 bx-give ts-${p}${on ? ' is-on' : ''}${off ? ' is-off' : ''}" data-act="boxGive" data-arg="${p}:${i}"${off ? ` data-off="${esc(off)}"` : ''}>${bustHTML(A.run.P[p].ch, nm(A, p), 26, 'bx-av')}<span>${on ? ic('check', 16) : st.mine ? '' : '给'}${label}</span></button>`;
       };
@@ -77,10 +79,11 @@ export const reward = {
     const okMark = `<span class="rn-slot-ok"><span class="rn-okc">${ic('check', 16)}</span>${IT ? '已收下（放进瓶位）' : '已选 · 再点取消'}</span>`;   // 星露拿了就进瓶位，不能再改
     const col = (p, x) => {
       const c = st.cols[p], o = other(p), c2 = st.cols[o];
-      const skipUpgrade = L && st.skipUp && run.P[p].deck.some((card) => flow.upgradable(run, card));
-      const skipLabel = skipUpgrade ? '跳过 · 改为升级一张牌' : '跳过';
+      const canReroll = !!(L && st.reroll && !c.locked && !c.none);
+      const skipUpgrade = !!(L && st.skipUp && !c.rerolled && run.P[p].deck.some((card) => flow.upgradable(run, card)));
+      const skipLabel = skipUpgrade ? '跳过 · 改为升级一张牌' : (L && st.skipUp && c.rerolled ? '跳过（已刷新，无锻星）' : '跳过');
       const pickedName = c.pick && c.pick !== 'skip' ? (L ? cardName(c.pick) : IT ? itemView(c.pick).name : (relicDef(c.pick) || {}).name) : '';   // 星露：名字读 ui/items.js itemView（规则 selectors.itemView）
-      const status = c.none ? '本次没有奖励' : c.done ? (c.pick === 'skip' ? '已跳过' : (IT ? '已收下：' : '已选：') + pickedName) + (IT ? '' : ' · 继续前可改') : IT ? '点星露收下（瓶位满了会让你选换哪一瓶），或跳过' : `选 1 ${unit}，或跳过`;
+      const status = c.none ? '本次没有奖励' : c.done ? (c.pick === 'skip' ? (skipUpgrade ? '已跳过 · 结算后锻星' : '已跳过') : (IT ? '已收下：' : '已选：') + pickedName) + (IT ? '' : ' · 继续前可改') : IT ? '点星露收下（瓶位满了会让你选换哪一瓶），或跳过' : `选 1 ${unit}，或跳过`;
       const gaveAny = c.opts.some((y) => y.gave);
       const slots = c.opts.map((x, i) => {
         if (x.gave) {
@@ -89,17 +92,20 @@ export const reward = {
         }
         const isPick = c.pick === x.id;
         const gOff = L && transferWhy(x.id, 'gift', A.run.P[o].ch) ? transferWhy(x.id, 'gift', A.run.P[o].ch) : c2.none ? `${nm(A, o)}这次没有奖励，不能送` : gaveAny ? '每次奖励每人最多送 1 个' : isPick ? `这${unit}你自己选了` : '';
+        const rrOff = c.rerolled ? '本次奖励已刷新过 1 张牌' : c.pick === 'skip' ? '已选跳过锻星，取消跳过后可刷新' : '';
+        const rrBtn = canReroll && !c.rerolled ? btn('刷新', 'rreroll', p + ':' + i, { sm: true, off: rrOff, cls: 'rn-alt rn-rr', title: '将这张牌重抽为新卡（使用后本次跳过不再锻星）' }) : '';
         const tip = isPick ? '再点取消' : (c.done ? '改选这' : '选这') + unit;
         return `<div class="rn-slot${isPick ? ' is-sel' : ''}" data-ts="rewardSlot" data-pid="${p}" data-i="${i}"><div class="rn-slot-c" role="button" data-act="rpick" data-arg="${p}:${i}" title="${tip}">${item(x.id, p)}</div>
-<div class="rn-slot-b">${isPick ? okMark : btn(`送给${esc(nm(A, o))}`, 'rgift', p + ':' + i, { kind: o, sm: true, off: gOff, cls: 'rn-alt' })}</div></div>`;
+<div class="rn-slot-b">${isPick ? okMark : btn(`送给${esc(nm(A, o))}`, 'rgift', p + ':' + i, { kind: o, sm: true, off: gOff, cls: 'rn-alt' })}${isPick ? '' : rrBtn}</div></div>`;
       });
       if (c.recv) {
         const isPick = c.pick === c.recv.id, swap = c.done && !isPick && c.pick !== 'skip';
         slots.push(`<div class="rn-slot is-gift${isPick ? ' is-sel' : ''}" data-ts="rewardSlot" data-pid="${p}" data-i="r"><div class="rn-slot-c ts-${c.recv.from}" role="button" data-act="rpick" data-arg="${p}:r" title="${isPick ? '再点取消' : swap ? '换成这' + unit : '选这' + unit}"><span class="rn-giftframe"></span>${item(c.recv.id, p)}</div>
 <div class="rn-slot-b">${isPick ? okMark : `<span class="rn-slot-tag ts-${c.recv.from}"><i class="rn-dot"></i>${swap ? `${esc(nm(A, c.recv.from))}送来的：点它换成这${unit}` : `${esc(nm(A, c.recv.from))}送来的`}</span>`}</div></div>`);
       }
+      const footHint = c.none ? '' : c.pick === 'skip' ? '' : (canReroll ? (c.rerolled ? '<span class="rn-dim">已用刷新 · 跳过无锻星</span>' : '<span class="rn-dim">刷新 1 张与跳过锻星二选一</span>') : (skipUpgrade ? '' : '<span class="rn-dim">无补偿</span>'));
       return `<div class="rn-rcol rn-onscene ts-${p}" style="left:${x}px" data-ts="rewardCol" data-pid="${p}"><div class="rn-rcol-h">${nameChip(p, nm(A, p), p === 'p1' ? '1P' : '2P')}<span class="rn-rstatus${c.done ? ' is-done' : ''}">${esc(status)}</span></div>
-<div class="rn-rslots">${slots.join('')}</div><div class="rn-rcol-f">${c.none ? '' : btn(c.pick === 'skip' ? '已跳过 · 再点取消' : skipLabel, 'rskip', p, { sm: true, on: c.pick === 'skip' })}${c.none || c.pick === 'skip' || skipUpgrade ? '' : '<span class="rn-dim">无补偿</span>'}</div></div>`;
+<div class="rn-rslots">${slots.join('')}</div><div class="rn-rcol-f">${c.none ? '' : btn(c.pick === 'skip' ? '已跳过 · 再点取消' : skipLabel, 'rskip', p, { sm: true, on: c.pick === 'skip' })}${footHint}</div></div>`;
     };
     const ready = PIDS.every((p) => st.cols[p].done || st.cols[p].none);
     const waiting = PIDS.filter((p) => !st.cols[p].done && !st.cols[p].none).map((p) => nm(A, p)).join('、');
@@ -116,6 +122,7 @@ ${col('p1', 56)}${col('p2', 824)}<div class="rn-foot" style="top:640px">${btn('�
       A.cmd({ t: 'rpick', pid: p, who: p, ref: ref === 'r' ? 'r' : +ref });
     },
     rskip(A, p) { A.cmd({ t: 'rskip', pid: p, who: p }); },
+    rreroll(A, a) { const [p, si] = a.split(':'); A.cmd({ t: 'rreroll', pid: p, who: p, i: +si }); },
     rgift(A, a) { const [p, si] = a.split(':'); A.cmd({ t: 'rgift', pid: p, who: p, i: +si }); },
     ungift(A, p) { A.cmd({ t: 'ungift', pid: p, who: p }); },
     rnext(A) { A.cmd({ t: 'rnext', pid: me(A) }); },

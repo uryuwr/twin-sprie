@@ -73,7 +73,7 @@ export const ECON = Object.freeze({
   gold: { fight: [14, 18], elite: [30, 38], chest: [24, 32], boss: [75, 85] },
   reviveHpPct: 0.2,          // 战后复活回 20% 最大生命（局内流程 v1.1，与唤醒同一个数）
   restPct: 0.3, cotrainPct: 0.1,
-  skipUp: Object.freeze({ elite: true, fight: false }),   // v1.9 锻星（制作人定）：这一档战斗的选牌「跳过 = 改为升级一张已有的牌」（卡牌与数值岗 2026-11-22）
+  skipUp: Object.freeze({ elite: true, boss: true, guard: true, fight: false }),   // v1.9 / 11.27 #3：精英、首领与守关首领的选牌跳过 = 改为升级一张已有的牌（与刷新单张互斥）
   removeBase: 70, removeStep: 25,
   cardPrice: { common: 50, uncommon: 75, rare: 150 },
   relicPrice: { common: 150, uncommon: 225, rare: 285 },

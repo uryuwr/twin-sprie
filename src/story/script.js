@@ -17,7 +17,7 @@
  * 文本占位：{1P} {2P} = 两个座位的角色名；{boss} = 首领名；{stay} {go} = 结局"约定"里留下 / 回去的人。 */
 
 export const PAIR_ORDER = Object.freeze(['lutia', 'gunner', 'nova', 'rin']);
-export const PAIRS = Object.freeze(['lutia+gunner', 'lutia+nova', 'gunner+nova']);
+export const PAIRS = Object.freeze(['lutia+gunner', 'lutia+nova', 'gunner+nova', 'gunner+rin']);
 /** 两个角色键 → 组合键（与座位无关；不认识的角色排在最后）。 */
 export function pairKey(a, b) {
   const r = (x) => { const i = PAIR_ORDER.indexOf(x); return i < 0 ? 99 : i; };

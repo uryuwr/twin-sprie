@@ -8,6 +8,7 @@
  * 性能：SVG 全部静态，动的只有 <g> 的 transform（悬停时）；入场一次性 WAAPI；待机时 DOM 零写入（星潮只在舞台里画）。 */
 import * as core from '../core/index.js';
 import * as flow from '../run/flow.js';
+import { loadLanSave, loadLanCopy } from '../net/app_net.js';
 import { esc } from '../run/ui/widgets.js';
 import { charName } from '../run/core_adapter.js';
 import { getGlobalStage } from '../render/stage.js';
@@ -160,10 +161,24 @@ s += '<circle class="tideRim" cx="' + CX + '" cy="' + CY + '" r="339"/>';
 }
 
 function menuOf() {
-  const sv = flow.loadSave(), mt = flow.loadMeta();
+  const sv = flow.loadSave(), rawLan = loadLanSave(), lanCopy = loadLanCopy(), mt = flow.loadMeta();
+  const singleSv = sv && !sv.result ? sv : null;
+  const lanSv = rawLan && rawLan.run && !rawLan.run.result ? rawLan : null;
+  const saves = [singleSv && { k: 'single', r: singleSv }, lanSv && { k: 'lanHost', s: lanSv }, lanCopy && { k: 'lanCopy', s: lanCopy }].filter(Boolean);
+  const names = (r) => `${charName(r.chars.p1)} + ${charName(r.chars.p2)}`;
+  let contSub = '还没有存档', contOff = '还没有存档：开局后每一步都会自动存档';
+  if (saves.length === 1) {
+    contOff = null;
+    if (singleSv) contSub = `第 ${singleSv.act || 1} 幕 第 ${singleSv.floor} 层 · ${names(singleSv)}`;
+    else if (lanSv) contSub = `局域网 · 第 ${lanSv.run.act || 1} 幕 第 ${lanSv.run.floor} 层 · ${names(lanSv.run)}`;
+    else contSub = `局域网(2P) · 房间 ${lanCopy.code || '----'} · 第 ${lanCopy.run.act || 1} 幕 第 ${lanCopy.run.floor} 层`;
+  } else if (saves.length > 1) {
+    contOff = null;
+    contSub = `共 ${saves.length} 份存档（单人 / 局域网）· 点击选择`;
+  }
   return MENU0.map((m) => {
     const o = Object.assign({}, m);
-    if (m.k === 'cont') { o.s = sv ? `${(sv.act || 1) >= 4 ? '终幕' : '第' + '一二三'[(sv.act || 1) - 1] + '幕'} 第 ${sv.floor} 层 · ${charName(sv.chars.p1)} + ${charName(sv.chars.p2)}` : '还没有存档'; if (!sv) o.off = '还没有存档：开局后每一步都会自动存档'; }
+    if (m.k === 'cont') { o.s = contSub; if (contOff) o.off = contOff; }
     if (m.k === 'frag') o.s = `局外成长 · 星图点 ${mt.pts} · 已点亮 ${mt.segs} / 4 段`;
     if (m.k === 'codex') { const cs = codexSummary(); o.s = `角色信息 · 卡牌图鉴 · 已录入 ${cs.got} / ${cs.total}`; }
     return o;
@@ -237,9 +252,19 @@ export const title = {
   act: {
     go(A, to) { A.go(to); },
     continue(A) {
-      const sv = flow.loadSave();   // 防 SL v1：回到存档时的那一步（战斗回到刷新前那一刻）；旧版存档（v2）由 migrateRun 回到地图
-      if (!sv) return;
-      A.startRun(sv);
+      const sv = flow.loadSave(), rawLan = loadLanSave(), lanCopy = loadLanCopy();
+      const singleSv = sv && !sv.result ? sv : null;
+      const lanSv = rawLan && rawLan.run && !rawLan.run.result ? rawLan : null;
+      const saves = [singleSv && { k: 'single', r: singleSv }, lanSv && { k: 'lanHost', s: lanSv }, lanCopy && { k: 'lanCopy', s: lanCopy }].filter(Boolean);
+      if (!saves.length) { A.toast('还没有存档', true); return; }
+      if (saves.length === 1) {
+        if (singleSv) A.startRun(singleSv);
+        else if (lanSv) { A.net.host({ resume: lanSv }); A.render(); }
+        else { A.ov = { t: 'contPick' }; A.renderOv(); }
+        return;
+      }
+      A.ov = { t: 'contPick' };
+      A.renderOv();
     },
     // 全屏游玩：不在全屏 → 进入并记偏好（下次打开不会自动全屏）；已经全屏 → 退出并关掉偏好
     fullscreen(A) { toggleFs(A.doc); },

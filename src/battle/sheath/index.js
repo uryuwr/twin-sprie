@@ -10,8 +10,8 @@ import { HUD, W, H } from '../layout.js';
 import { EV_EXTRA } from '../../core/index.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const SHEATH_ART_SRC = 'assets/ui/rin_frost_sheath.png';
-const BLADE_ART_SRC = 'assets/ui/rin_frost_blade.png';
+const SHEATH_ART_SRC = new URL('../../../assets/ui/rin_frost_sheath.png', import.meta.url).href;
+const BLADE_ART_SRC = new URL('../../../assets/ui/rin_frost_blade.png', import.meta.url).href;
 const DRAG_START = 10;
 
 const SAY = {
@@ -31,9 +31,9 @@ const sayOf = (r) => SAY[r] || REJECT_TEXT[r] || '现在不能使用霜剑鞘';
 
 export function createSheathView() {
   let ctx = null, doc = null, win = null, mounted = false;
-  let layer = null, slotBtn = null, bladeWrap = null, bladeImg = null, artImg = null, sealSvg = null;
-  let fxWrap = null, fxBlade = null, fxRing = null, fxSlash = null, fxShards = null;
-  let cardPill = null, nameEl = null, metaEl = null, dropHintEl = null, pipsEl = null;
+  let layer = null, slotBtn = null, figureEl = null, bladeClip = null, bladeImg = null, artImg = null, sealSvg = null;
+  let fxWrap = null, fxClip = null, fxBlade = null, fxRing = null, fxSlash = null, fxShards = null;
+  let wingEl = null, nameEl = null, metaEl = null, dropHintEl = null, pipsEl = null;
   let pipEls = [], pipsNumEl = null;
   let pop = null, popBody = null, popOpen = false;
   let aimSvg = null, aimLine = null, aimHead = null, aimTag = null, aimTagMain = null, aimTagSub = null;
@@ -103,60 +103,64 @@ export function createSheathView() {
     slotBtn.setAttribute('data-ts', 'frostSheath');
     placeRect(slotBtn, HUD.sheath);
 
-    // 鞘内冰剑护手与剑柄（有剑时显形、与鞘口精准嵌合）
-    bladeWrap = el('div', 'ts-sh-blade-wrap', slotBtn);
-    bladeImg = el('img', 'ts-sh-blade', bladeWrap);
-    bladeImg.src = BLADE_ART_SRC;
-    bladeImg.alt = '';
-    bladeImg.draggable = false;
+    // 左侧剑鞘本体区（0..66）：剑鞘底层 + 鞘口前唇裁切容器（压在剑鞘之上严密封口）+ 冷却纹章 + 出入鞘特效
+    figureEl = el('div', 'ts-sh-figure', slotBtn);
 
-    artImg = el('img', 'ts-sh-art', slotBtn);
+    artImg = el('img', 'ts-sh-art', figureEl);
     artImg.src = SHEATH_ART_SRC;
     artImg.alt = '霜剑鞘';
     artImg.draggable = false;
 
+    bladeClip = el('div', 'ts-sh-blade-clip', figureEl);
+    bladeImg = el('img', 'ts-sh-blade', bladeClip);
+    bladeImg.src = BLADE_ART_SRC;
+    bladeImg.alt = '';
+    bladeImg.draggable = false;
+
     // 拔鞘冷却封锁纹章（当回合不可再次入鞘时显现）
-    sealSvg = svgEl('svg', 'ts-sh-seal', slotBtn);
-    sealSvg.setAttribute('viewBox', '0 0 112 158');
+    sealSvg = svgEl('svg', 'ts-sh-seal', figureEl);
+    sealSvg.setAttribute('viewBox', '0 0 66 168');
     sealSvg.setAttribute('aria-hidden', 'true');
     const bar1 = svgEl('path', 'ts-sh-seal-bar', sealSvg);
-    bar1.setAttribute('d', 'M24 38 L88 86');
+    bar1.setAttribute('d', 'M11 38 L55 74');
     const bar2 = svgEl('path', 'ts-sh-seal-bar', sealSvg);
-    bar2.setAttribute('d', 'M88 38 L24 86');
+    bar2.setAttribute('d', 'M55 38 L11 74');
     const sealRing = svgEl('circle', 'ts-sh-seal-ring', sealSvg);
-    sealRing.setAttribute('cx', '56'); sealRing.setAttribute('cy', '62'); sealRing.setAttribute('r', '14');
+    sealRing.setAttribute('cx', '33'); sealRing.setAttribute('cy', '56'); sealRing.setAttribute('r', '12');
     const sealCore = svgEl('polygon', 'ts-sh-seal-core', sealSvg);
-    sealCore.setAttribute('points', '56,51 64,62 56,73 48,62');
+    sealCore.setAttribute('points', '33,47 40,56 33,65 26,56');
 
     // 一次性入鞘 / 拔鞘 VFX 层
-    fxWrap = el('div', 'ts-sh-fx', slotBtn);
-    fxBlade = el('img', 'ts-sh-fx-blade', fxWrap);
+    fxWrap = el('div', 'ts-sh-fx', figureEl);
+    fxClip = el('div', 'ts-sh-fx-clip', fxWrap);
+    fxBlade = el('img', 'ts-sh-fx-blade', fxClip);
     fxBlade.src = BLADE_ART_SRC;
     fxBlade.alt = '';
     fxBlade.draggable = false;
     const fxSvg = svgEl('svg', 'ts-sh-fx-svg', fxWrap);
-    fxSvg.setAttribute('viewBox', '-24 -40 160 210');
+    fxSvg.setAttribute('viewBox', '-24 -24 114 176');
     fxRing = svgEl('circle', 'ts-sh-fx-ring', fxSvg);
-    fxRing.setAttribute('cx', '56'); fxRing.setAttribute('cy', '38'); fxRing.setAttribute('r', '22');
+    fxRing.setAttribute('cx', '33'); fxRing.setAttribute('cy', '55'); fxRing.setAttribute('r', '18');
     fxSlash = svgEl('path', 'ts-sh-fx-slash', fxSvg);
-    fxSlash.setAttribute('d', 'M22 52 Q56 12 90 -18');
+    fxSlash.setAttribute('d', 'M10 68 Q33 34 56 6');
     fxShards = svgEl('g', 'ts-sh-fx-shards', fxSvg);
-    for (const [x, y, rot] of [[30, 26, -32], [82, 26, 32], [22, 46, -65], [90, 46, 65], [44, 12, -14], [68, 12, 14]]) {
+    for (const [x, y, rot] of [[14, 46, -32], [52, 46, 32], [8, 62, -65], [58, 62, 65], [22, 34, -14], [44, 34, 14]]) {
       const sh = svgEl('polygon', 'ts-sh-fx-shard', fxShards);
-      sh.setAttribute('points', '0,-8 4,0 0,8 -4,0');
+      sh.setAttribute('points', '0,-7 3.5,0 0,7 -3.5,0');
       sh.setAttribute('transform', `translate(${x},${y}) rotate(${rot})`);
     }
 
-    dropHintEl = el('div', 'ts-sh-drop-hint', slotBtn, '拖入剑鞘');
-    dropHintEl.style.display = 'none';
-
-    cardPill = el('div', 'ts-sh-pill', slotBtn);
-    nameEl = el('div', 'ts-sh-name', cardPill, '空鞘');
-    metaEl = el('div', 'ts-sh-meta', cardPill);
-
-    pipsEl = el('div', 'ts-sh-pips', slotBtn);
+    // 右侧集成状态翼牌（64..128）：鞘霜晶格 / 剑名 / 费与冻伤，零遮挡剑鞘本体
+    wingEl = el('div', 'ts-sh-wing', slotBtn);
+    pipsEl = el('div', 'ts-sh-pips', wingEl);
+    pipsEl.setAttribute('data-ts', 'sheathPips');
     pipEls = [0, 1].map(() => el('i', 'ts-sh-pip', pipsEl));
     pipsNumEl = el('span', 'ts-sh-pips-n', pipsEl, '0/2');
+    nameEl = el('div', 'ts-sh-name', wingEl, '空鞘');
+    metaEl = el('div', 'ts-sh-meta', wingEl);
+
+    dropHintEl = el('div', 'ts-sh-drop-hint', slotBtn, '拖入剑鞘');
+    dropHintEl.style.display = 'none';
 
     slotBtn.addEventListener('pointerdown', onSlotDown);
     slotBtn.addEventListener('click', onSlotClick);
@@ -236,7 +240,7 @@ export function createSheathView() {
     if (!tip || !rinPid || !ctx.rules || typeof ctx.rules.sheathView !== 'function') return;
     const sv = ctx.rules.sheathView(S, rinPid);
     if (!sv) return;
-    const chargeDesc = `每轮至多 1 次（共用）：霜铠抵消过攻击或搭档引爆你的星痕 +1（未满层不减费，满 ${sv.maxCharge} 层 −1 费）`;
+    const chargeDesc = `每轮至多 1 次（共用）：你或搭档的霜铠抵消攻击或搭档引爆你的星痕 +1 鞘霜（未满层不减费，满 ${sv.maxCharge} 层 −1 费）`;
     if (!sv.has || !sv.card) {
       const stateStr = sv.down ? '星魂状态不能使用'
         : sv.used ? '剑鞘冷却中（刚拔鞘或已入鞘）：本回合不可再入鞘，下回合开始恢复'
@@ -311,7 +315,7 @@ export function createSheathView() {
       el('div', 'ts-sh-pop-empty', popBody, stateStr);
     }
 
-    el('div', 'ts-sh-pop-rule', popBody, `温养与冷却：剑鞘有牌时回合末 +1 霜铠；每轮至多 1 次（共用）通过霜铠抵消攻击或搭档引爆你的星痕 +1 鞘霜；满 ${sv.maxCharge} 层拔鞘 −1 费（未满层不减费），全体牌额外冻伤固定 +1；拔鞘后本回合冷却，下回合解锁。`);
+    el('div', 'ts-sh-pop-rule', popBody, `温养与冷却：剑鞘有牌时回合末 +1 霜铠；每轮至多 1 次（共用）通过你或搭档的霜铠抵消攻击或搭档引爆你的星痕 +1 鞘霜；满 ${sv.maxCharge} 层拔鞘 −1 费（未满层不减费），全体牌额外冻伤固定 +1；拔鞘后本回合冷却，下回合解锁。`);
 
     const acts = el('div', 'ts-sh-pop-acts', popBody);
     if (!isRinLocal) {
@@ -507,7 +511,7 @@ export function createSheathView() {
     return td ? td(ev.clientX, ev.clientY) : { x: ev.clientX, y: ev.clientY };
   }
   function drawAimArrow(x1, y1, on) {
-    const x0 = HUD.sheath.x + HUD.sheath.w / 2, y0 = HUD.sheath.y + 28;
+    const x0 = HUD.sheath.x + 33, y0 = HUD.sheath.y + 52;
     const cx = (x0 + x1) / 2, cy = Math.min(y0, y1) - Math.max(48, Math.abs(x1 - x0) * 0.16);
     aimLine.setAttribute('d', `M${r1(x0)},${r1(y0)} Q${r1(cx)},${r1(cy)} ${r1(x1)},${r1(y1)}`);
     const ang = Math.atan2(y1 - cy, x1 - cx), sz = 11, s = 0.45;
@@ -690,6 +694,8 @@ export function createSheathView() {
     layer.style.display = '';
     slotBtn.setAttribute('data-has', sv.has ? '1' : '0');
     slotBtn.setAttribute('data-can', sv.has && sv.canUnsheath && isRinLocal ? '1' : '0');
+    if (sv.has && sv.charge >= (sv.maxCharge || 2)) slotBtn.setAttribute('data-full', '1');
+    else slotBtn.removeAttribute('data-full');
     if (isCooldown) slotBtn.setAttribute('data-cooldown', '1');
     else slotBtn.removeAttribute('data-cooldown');
     if (quickReady) slotBtn.setAttribute('data-ready-sheath', '1');
@@ -712,7 +718,7 @@ export function createSheathView() {
     } else if (isCooldown) {
       nameEl.textContent = '冷却中';
       metaEl.replaceChildren();
-      el('span', 'ts-sh-cd-txt', metaEl, '下回合可入鞘');
+      el('span', 'ts-sh-cd-txt', metaEl, '下回合解');
     } else {
       nameEl.textContent = sv.down ? '星魂' : '空鞘';
       metaEl.replaceChildren();
@@ -745,10 +751,10 @@ export function createSheathView() {
       if (fxBlade && fxBlade.animate) {
         trackAnim(fxBlade.animate(
           [
-            { transform: 'translate(-50%, -66px) scale(1.06)', opacity: 0 },
-            { transform: 'translate(-50%, -44px) scale(1.04)', opacity: 1, offset: 0.25 },
-            { transform: 'translate(-50%, 0px) scale(1)', opacity: 1, offset: 0.72 },
-            { transform: 'translate(-50%, 0px) scale(1)', opacity: 0 },
+            { transform: 'translateY(-54px) scale(1.04)', opacity: 0 },
+            { transform: 'translateY(-36px) scale(1.03)', opacity: 1, offset: 0.22 },
+            { transform: 'translateY(0px) scale(1)', opacity: 1, offset: 0.78 },
+            { transform: 'translateY(0px) scale(1)', opacity: 0 },
           ],
           { duration: 280 * k, easing: 'cubic-bezier(0.22, 0.8, 0.35, 1)' },
         ));
@@ -785,11 +791,11 @@ export function createSheathView() {
       if (fxBlade && fxBlade.animate) {
         trackAnim(fxBlade.animate(
           [
-            { transform: 'translate(-50%, 0px) scale(1)', opacity: 1 },
-            { transform: 'translate(-50%, -48px) rotate(-5deg) scale(1.08)', opacity: 0.95, offset: 0.48 },
-            { transform: 'translate(-50%, -86px) rotate(-9deg) scale(1.1)', opacity: 0 },
+            { transform: 'translateY(0px) scale(1)', opacity: 1 },
+            { transform: 'translateY(-40px) scale(1.05)', opacity: 0.96, offset: 0.5 },
+            { transform: 'translateY(-64px) scale(1.08)', opacity: 0 },
           ],
-          { duration: 340 * k, easing: 'cubic-bezier(0.18, 0.86, 0.32, 1)' },
+          { duration: 300 * k, easing: 'cubic-bezier(0.18, 0.86, 0.32, 1)' },
         ));
       }
       if (fxSlash && fxSlash.animate) {
@@ -799,7 +805,7 @@ export function createSheathView() {
             { strokeDashoffset: 36, opacity: 0.98, offset: 0.35 },
             { strokeDashoffset: -110, opacity: 0 },
           ],
-          { duration: 340 * k, easing: 'ease-out' },
+          { duration: 300 * k, easing: 'ease-out' },
         ));
       }
       if (fxShards && fxShards.animate) {
@@ -808,7 +814,7 @@ export function createSheathView() {
             { transform: 'translateY(0) scale(0.55)', opacity: 0.95 },
             { transform: 'translateY(-18px) scale(1.55)', opacity: 0 },
           ],
-          { duration: 320 * k, easing: 'ease-out' },
+          { duration: 300 * k, easing: 'ease-out' },
         ));
       }
       if (slotBtn && slotBtn.animate) {
@@ -821,7 +827,7 @@ export function createSheathView() {
     }
     if (ev.type === EV_EXTRA.SHEATH_CHARGE && slotBtn && slotBtn.animate) {
       trackAnim(slotBtn.animate(
-        [{ transform: 'scale(1)' }, { transform: 'scale(1.07)', offset: 0.4 }, { transform: 'scale(1)' }],
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.4 }, { transform: 'scale(1)' }],
         { duration: 180 * k, easing: 'ease-out' },
       ));
     }

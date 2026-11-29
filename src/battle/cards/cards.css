@@ -144,6 +144,7 @@
   position: absolute; inset: 0; display: grid; place-items: center;
   font-family: var(--font-num); font-size: 19px; font-weight: var(--fw-num); color: var(--text-on-indigo);
 }
+.ts-card-cv[data-down] { color: var(--buff); }
 .ts-card-name { left: 30px; right: 34px; top: 113px; height: 25px; display: flex; align-items: center; justify-content: center; }
 .ts-card-nm {
   min-width: 0; overflow: hidden; text-overflow: ellipsis;

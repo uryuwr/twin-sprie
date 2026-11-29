@@ -56,9 +56,13 @@ export const guardStep = (run) => ({ t: 'battle', kind: 'guard', enc: guardOf(ru
 export function guardDone(run, R) {
   const st = run.step, g = ECON.gold.elite, gold = R.ri('misc', g[0], g[1]);
   PIDS.forEach((p) => { run.P[p].gold += gold; });
+  const cardRw = flow.mkReward(`守关首领胜利 · ${encName(st.enc)}`, 'card', gold, { p1: flow.rollFor(run, 'p1', 'guard'), p2: flow.rollFor(run, 'p2', 'guard') });
+  if (ECON.skipUp && ECON.skipUp.guard) cardRw.skipUp = true;
+  cardRw.reroll = true;
+  cardRw.rollKind = 'guard';
   const list = [
     flow.mkRelicBox(run, R, '星匣 · 守关首领', '战斗刚结束、两人都在：先分遗物，再各自选卡', flow.relicW(run, 'guard')),
-    flow.mkReward(`守关首领胜利 · ${encName(st.enc)}`, 'card', gold, { p1: flow.rollFor(run, 'p1', 'guard'), p2: flow.rollFor(run, 'p2', 'guard') }),
+    cardRw,
   ];
   run.steps = list.concat(run.steps);
   flow.nextStep(run);

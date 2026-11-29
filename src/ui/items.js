@@ -16,9 +16,12 @@ export const itemsLive = () => !!(core.ITEMS || DATA_ITEMS);
 export const itemDef = (id) => (id ? defsOf()[id] || null : null);
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TARGET_NAME = { self: '自己 / 搭档', ally: '自己 / 搭档', enemy: '一个敌人', board: '首领星位盘', both: '两人一起' };
+const TARGET_NAME = { self: '自己 / 搭档', ally: '自己 / 搭档', enemy: '一个敌人', allEnemies: '全体敌人', board: '首领星位盘', both: '两人一起' };
 /* 选择器 itemView 落地前的显示文案：数字一律来自 core 的 itemFx（投给搭档 = itemFx(id, true)），这里只配字；itemView 一到就改读它（itemView 里优先） */
-const FX_WORD = { heal: (n) => `回复 ${n} 生命`, block: (n) => `获得 ${n} 格挡`, draw: (n) => `抽 ${n} 张牌`, energy: (n) => `本回合 +${n} 能量`, mark: (n) => `刻 ${n} 层你的星痕`, burn: (n) => `灼烧 ${n}`,
+const FX_WORD = { heal: (n) => `回复 ${n} 生命`, block: (n) => `获得 ${n} 格挡`, str: (n) => `本场 +${n} 力量`, endBlock: (n) => `本场每回合结束 +${n} 格挡`,
+  recover: (n) => `从弃牌堆取回 ${n} 张最高费牌`, dupCard: (n) => `下张攻击或技能额外结算 ${n} 次`, halfDmg: () => '本回合受击伤害减半',
+  draw: (n) => `抽 ${n} 张牌`, energy: (n) => `本回合 +${n} 能量`, dmg: (n) => `造成 ${n} 伤害`, aoeDmg: (n) => `全体各造成 ${n} 伤害`,
+  mark: (n) => `刻 ${n} 层你的星痕`, burn: (n) => `灼烧 ${n}`, burnCapUp: (n) => `本场灼烧上限 +${n}`, frost: (n) => `冻伤 ${n}`, selfEdge: (n) => `你获得 ${n} 层凝锋`, selfArmor: (n) => `你获得 ${n} 层霜铠`,
   vuln: (n) => `易伤 ${n}`, weak: (n) => `虚弱 ${n}`, load: (n) => `装填 ${n}`, ammoCapUp: (n) => `本场转轮上限 +${n}`, wardCut: (n) => `首领星障 −${n}%`, form: (n) => `星位盘连星进度 +${n}` };
 function fxText(id, ally) {
   const fx = typeof itemFx === 'function' ? itemFx(id, ally) : null;
@@ -51,8 +54,8 @@ export function slotsOf(items, n) {
 
 /* ---------- 图标 ---------- */
 // 按效果分的液色与小符号（fx 字段名先认，认不出再按名字认，都没有就是星芒）
-const KIND_BY_FX = [['heal', 'heal'], ['hp', 'heal'], ['block', 'block'], ['draw', 'draw'], ['energy', 'energy'], ['mark', 'mark'], ['burn', 'burn'], ['vuln', 'debuff'], ['ward', 'debuff'], ['weak', 'debuff'], ['load', 'load'], ['ammo', 'load'], ['light', 'board'], ['star', 'board']];
-const KIND_BY_NAME = [['回光', 'heal'], ['磐', 'block'], ['迅', 'draw'], ['炽', 'energy'], ['刻', 'mark'], ['焚', 'burn'], ['碎障', 'debuff'], ['缚', 'debuff'], ['满膛', 'load'], ['星核', 'board'], ['共鸣', 'both']];
+const KIND_BY_FX = [['heal', 'heal'], ['hp', 'heal'], ['endblock', 'block'], ['halfdmg', 'block'], ['block', 'block'], ['recover', 'draw'], ['draw', 'draw'], ['dupcard', 'energy'], ['str', 'energy'], ['energy', 'energy'], ['aoedmg', 'burn'], ['dmg', 'burn'], ['mark', 'mark'], ['burn', 'burn'], ['frost', 'debuff'], ['vuln', 'debuff'], ['ward', 'debuff'], ['weak', 'debuff'], ['load', 'load'], ['ammo', 'load'], ['light', 'board'], ['star', 'board']];
+const KIND_BY_NAME = [['回光', 'heal'], ['磐', 'block'], ['星盾', 'block'], ['虚空', 'block'], ['迅', 'draw'], ['溯光', 'draw'], ['炽', 'energy'], ['战星', 'energy'], ['镜星', 'energy'], ['裂星', 'burn'], ['星爆', 'burn'], ['刻', 'mark'], ['焚', 'burn'], ['极寒', 'debuff'], ['碎障', 'debuff'], ['缚', 'debuff'], ['满膛', 'load'], ['星核', 'board'], ['共鸣', 'both']];
 export function itemKind(id) {
   const d = itemDef(id);
   if (!d) return 'none';

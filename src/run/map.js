@@ -1,7 +1,7 @@
 /* 星球地图（多幕：参数按幕取，src/run/acts.js mapOpts；第一幕缺省）：生成（局内流程 §1.4 M1–M6 + v1.2 分头行动）与几何（手绘地表上的坐标、星丝路线）。
  * 生成移植自主流程灰盒 v1.2（work/flow_sim/map_econ.mjs --v12 同一套约束）：6 次随机游走、相邻列道差 ≤ 1 且不交叉；
- *   固定列 1 普通战 / 6 宝箱 / 10 门前营地；自由节点按权重 F32 Q18 E28 C14 S18（v1.3：C 12 → 14）；精英 / 商店 / 营地不连同类、同父兄弟不同类；
- *   精英、营地第 4 列起，商店第 3 列起；店∥营双节点（D）每图尝试三次（v1.3：原两次）、每次 80%、第 3 至倒数第 3 列、父子兄弟不相邻同类；
+ *   固定列 1 普通战 / 6 宝箱 / 10 门前营地；自由节点按权重 F30 Q18 E26 C14 S18（v1.3：C 12 → 14）；精英 / 商店 / 营地不连同类、同父兄弟不同类；
+ *   精英第 3 列起，营地、商店第 2 列起（倒数第 2 列不放营地）；店∥营双节点（D）每图尝试三次（v1.3：原两次）、每次 80%、第 3 至倒数第 3 列、父子兄弟不相邻同类；
  *   校验：商店 ≥ 2 且第 3–6 列至少一家；存在精英 ≤ 1 和 ≥ 2 的路线；每条路线普通战 ≥ 3。
  * 节点键："c,l"（第 c 层、上数第 l+1 道）；坠落点 'S'、首领 'B'。状态纯 JSON（存档直接存）。 */
 import { ACT1_MAP, MAP_K } from './data/act1_map.js';
@@ -48,13 +48,50 @@ function genStructure(R, O) {
 
 function assignTypes(m, R, O) {
   const type = {};
+  const byCol = {};
   for (const k of m.nodes) {
     const c = +k.split(',')[0];
+    (byCol[c] = byCol[c] || []).push(k);
+  }
+  const ringDist = (l1, l2) => {
+    const d = Math.abs(l1 - l2);
+    return Math.min(d, LANES - d);
+  };
+  for (const k of m.nodes) {
+    const [c, lane] = k.split(',').map(Number);
     if (O.fixed[c]) { type[k] = O.fixed[c]; continue; }
     const parT = (m.pars[k] || []).map((p) => type[p]);
     const sib = new Set();
     for (const p of m.pars[k] || []) for (const s of m.kids[p] || []) if (s !== k && type[s]) sib.add(type[s]);
-    const opts = Object.entries(O.wt).filter(([t]) => allowedT(t, c, O) && !(NO_REP.includes(t) && parT.includes(t)) && !sib.has(t));
+    // 同环去重约束（11.27 #2）：同一星环同类节点最多 2 个；非普通战节点尽量不重复（避免转盘失去意义）
+    const ringNodes = byCol[c] || [];
+    const ringSize = ringNodes.length;
+    const colCnt = {};
+    const colLanes = {};
+    for (const rk of ringNodes) {
+      const rt = type[rk];
+      if (!rt) continue;
+      colCnt[rt] = (colCnt[rt] || 0) + 1;
+      (colLanes[rt] = colLanes[rt] || []).push(+rk.split(',')[1]);
+    }
+    const baseOpts = Object.entries(O.wt).filter(([t]) => allowedT(t, c, O) && !(NO_REP.includes(t) && parT.includes(t)) && !sib.has(t));
+    const nonFAt2 = Object.entries(colCnt).filter(([t, n]) => t !== 'F' && n >= 2).length;
+    // 第一档严格：非 F 节点在环大小 <= 4 时上限 1，>= 5 时全环最多允许 1 种非 F 节点到 2；F 上限 2（保证每条路仍能满足普通战 >= 3）
+    let opts = baseOpts.filter(([t]) => {
+      const n = colCnt[t] || 0;
+      if (n >= 2) return false;
+      if (t !== 'F' && n >= 1 && (ringSize <= 4 || nonFAt2 >= 1)) return false;
+      return true;
+    });
+    // 若环内已有同类节点，优先选未在同环出现过、或与已有同类槽位距离 >= 2 的类型
+    const spaced = opts.filter(([t]) => !(colLanes[t] || []).some((l0) => ringDist(lane, l0) < 2));
+    if (spaced.length) opts = spaced;
+    // 第二档回退：任意类型在同环至多 2 个
+    if (!opts.length) opts = baseOpts.filter(([t]) => (colCnt[t] || 0) < 2);
+    // 第三档兜底：若连兄弟去重都卡住，放宽 sib 但仍守同环上限 2
+    if (!opts.length) {
+      opts = Object.entries(O.wt).filter(([t]) => allowedT(t, c, O) && !(NO_REP.includes(t) && parT.includes(t)) && (colCnt[t] || 0) < 2);
+    }
     type[k] = R.wpick('map', opts.length ? opts : [['F', 1]]);
   }
   for (let attempt = 0; attempt < O.splitTries; attempt++) {
@@ -84,6 +121,17 @@ function validMap(m, type, ps, O) {
   if (shops.length < 2 || !shops.some((k) => { const c = +k.split(',')[0]; return c >= 3 && c <= chestCol; })) return false;
   if (!ps.some((p) => cntT(p, 'E') <= 1) || !ps.some((p) => cntT(p, 'E') >= 2)) return false;
   if (ps.some((p) => cntT(p, 'F') < 3)) return false;
+  // 同环多样性校验（11.27 #2）：每个自由环同类节点不得 >= 3；3 节点环至少 2 种类型、>= 4 节点环至少 3 种不同类型
+  for (let c = 1; c <= O.cols; c++) {
+    if (O.fixed[c]) continue;
+    const ks = m.nodes.filter((k) => +k.split(',')[0] === c);
+    if (ks.length < 3) continue;
+    const cnt = {};
+    for (const k of ks) cnt[type[k]] = (cnt[type[k]] || 0) + 1;
+    if (Math.max(...Object.values(cnt)) >= 3) return false;
+    const minKinds = ks.length >= 4 ? 3 : 2;
+    if (Object.keys(cnt).length < minKinds) return false;
+  }
   return true;
 }
 

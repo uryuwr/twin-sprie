@@ -14,25 +14,25 @@ export const RULES = Object.freeze({
   // CORE_REV 29：按幕、按档的生命系数（N=300 模拟链标定对准 70 / 60 / 55 / 80 目标带）。生成与转阶段 round(基础 × hpMult × 系数)，部件不乘。
   // 打断阈值仍除以同一个系数，回到乘倍率之前的生命。同档里不能共用系数的身体写在 enemyHpCoef（守卫与经纬都是首领档；第二幕三首领拉平）。
   actTierHp: Object.freeze({
-    1: Object.freeze({ normal: 1.24, elite: 1.38, boss: 1.42 }),
-    2: Object.freeze({ normal: 1.50, elite: 1.80, boss: 1.92 }),
-    3: Object.freeze({ normal: 1.58, elite: 1.72, boss: 1.76 }),
-    4: Object.freeze({ normal: 1.58, elite: 1.54, boss: 1.88, guard: 1.54 }),
+    1: Object.freeze({ normal: 1.22, elite: 1.04, boss: 1.39 }),
+    2: Object.freeze({ normal: 1.44, elite: 1.26, boss: 1.72 }),
+    3: Object.freeze({ normal: 1.47, elite: 1.19, boss: 1.59 }),
+    4: Object.freeze({ normal: 1.52, elite: 1.42, boss: 1.74, guard: 1.46 }),
   }),
   enemyHpCoef: Object.freeze({
-    hengSun: 1.88, hengMoon: 1.88, hengUnion: 1.88,
-    huanmu: 1.78, qiandeng: 2.12,
-    loomGuard: 1.54, starTide: 1.54, shuttleLord: 1.54,
+    hengSun: 1.68, hengMoon: 1.68, hengUnion: 1.68,
+    huanmu: 1.60, qiandeng: 1.90,
+    loomGuard: 1.46, starTide: 1.46, shuttleLord: 1.46,
   }),
   // 星魂（制作人 2026-11-20 采纳）：每回合一次星魂之助（护佑 3 格挡 / 星引 抽 1 / 星印 刻 1）；搭档花 2 能量唤醒，回 20% 最大生命，每场 1 次
   soulBlock: 3, soulDraw: 1, soulMark: 1,
   reviveCost: 2, reviveHpPct: 0.2,
-  // 单回合单人受伤上限（格挡前），红线 2：min(k × EB, p × 最大生命)；模拟统计超限用
-  caps: Object.freeze({ normal: 14, elite: 18, boss: 20 }),
-  chargedCaps: Object.freeze({ normal: 14, elite: 22, boss: 26 }),
+  // 单回合单人受伤上限（格挡前），红线 2：11.27 方案 B（降精英血量、提三幕递进压迫感）
+  caps: Object.freeze({ normal: 14, elite: 22, boss: 22 }),
+  chargedCaps: Object.freeze({ normal: 14, elite: 26, boss: 26 }),
   // 第二幕起按幕取（数值框架 §8.3；engine.capsOf(R, act, charged)，--check 同一口径）。第一幕仍是上面的 caps / chargedCaps。
-  actCaps: Object.freeze({ 2: Object.freeze({ normal: 14, elite: 18, boss: 20 }), 3: Object.freeze({ normal: 17, elite: 24, boss: 28 }), 4: Object.freeze({ normal: 17, elite: 24, boss: 28 }) }),
-  actChargedCaps: Object.freeze({ 2: Object.freeze({ normal: 14, elite: 22, boss: 26 }), 3: Object.freeze({ normal: 17, elite: 28, boss: 36 }), 4: Object.freeze({ normal: 17, elite: 28, boss: 36 }) }),
+  actCaps: Object.freeze({ 2: Object.freeze({ normal: 17, elite: 26, boss: 24 }), 3: Object.freeze({ normal: 20, elite: 30, boss: 30 }), 4: Object.freeze({ normal: 20, elite: 30, boss: 30 }) }),
+  actChargedCaps: Object.freeze({ 2: Object.freeze({ normal: 17, elite: 32, boss: 30 }), 3: Object.freeze({ normal: 20, elite: 38, boss: 38 }), 4: Object.freeze({ normal: 20, elite: 38, boss: 38 }) }),
   // 星痕对拍（数值框架 §3.4①）
   markCap: 6,       // 每个目标、每种颜色最多 6 层
   detPerTurn: 4,    // 每个目标每个玩家回合最多被引爆 4 次
@@ -42,8 +42,8 @@ export const RULES = Object.freeze({
   // 灼烧（卡池_火枪少女 P14 / Q9 A）：敌人状态，不分颜色，每敌最多 6 层；两人都准备后按生成顺序结算（无视格挡、不是攻击），
   // 有任一色星痕则保层，否则向下减半；随后才是星痕减半 → 余烬星火 → 敌人出手
   burnCap: 6,
-  // 转轮（装填 / 射出，Q10 A）：每人 0–6 发，溢出舍弃无惩罚，跨回合保留，战斗结束清空
-  ammoCap: 6,
+  // 转轮（装填 / 射出，11.27 #1 回调）：基础上限 5 发，本场破限硬封顶 8 发，杜绝无限扩膛
+  ammoCap: 5, ammoCapMax: 8,
   // 输送（P3，Q3 ②）：每名接收方每回合最多从搭档的牌 / 伏星 / 个人遗物收 1 能量、2 张额外抽牌；共鸣遗物不计
   recvEnergyCap: 1, recvDrawCap: 2,
   // 少抽下限（P12）：少抽不会让一回合抽到少于 4 张
@@ -78,11 +78,11 @@ export const RULES = Object.freeze({
   indie: false,
   // v1.8 迎击（菲尔的非格挡防御）：敌人对你出手时对冲 1 发，造成 interceptDmg（受力量影响）并让这一击对你的伤害减少同样的数；破限「星陨连斩 / 连爆引信」引爆次数上限本场至多 +detCapMax
   interceptDmg: 5, detCapMax: 2,
-  // v1.9 压力检定：狂暴（检定失败后果之一）每层让这名敌人之后的检定招打断值 + 当前阶段生命 × rageStep
-  rageStep: 0.05,
+  // v1.9 + 11.27 压力检定：狂暴每层让检定招打断值 +6%，精英打断线提高到 18%（逼出爆发或裂星露）
+  rageStep: 0.06,
   // v1.8 打断口径：✦ 蓄力招（charged / breakAt / halveIfShieldBroken / halveIfBothHit）在它是当前意图的那个玩家回合里，累计受到 ≥ 阈值的攻击 / 引爆 / 反击 / 伏星伤害（被格挡的也算）就被打断：
   //   这一招作废、敌人失衡（不出手，循环前进一步）。阈值 = 招式写的 breakAt，没写的 = 当前阶段最大生命 × chargeBreak[档]（向上取整）
-  chargeBreak: Object.freeze({ normal: 0.6, elite: 0.15, boss: 0.2 }),   // v1.9：按乘本幕生命倍率之前的生命算（engine.breakAtOf）；首领 20% / 精英 15% ≈ 升级后牌组检定回合伤害的中位（v1.8 是实际生命的 25% / 40%：首领几乎打不断、精英打不断）
+  chargeBreak: Object.freeze({ normal: 0.6, elite: 0.18, boss: 0.19 }),
   comboLean: Object.freeze({ p1: 'lock', p2: 'burst' }),
   charLean: Object.freeze({ lutia: 'lock', gunner: 'burst', rin: 'rimeSeal' }),
   // 凛专属 · 霜剑鞘（单槽霜鞘，三大流派通用联动）

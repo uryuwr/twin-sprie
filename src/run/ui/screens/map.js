@@ -48,7 +48,7 @@ const DIAL_ACT_META = {
     eyebrow: 'ACT I · 潮汐星盘',
     rule: '盘面无固定连线：拖动未走星环，将远方星位旋入你前方的金色跃迁弧即可前往，同时调整天象归属。',
     radiantName: '星辉盛区 · 涨潮',
-    radiantDesc: '战斗金币 +30% · 星际行商 85 折 · 宝箱金币 +30% · 空间补给站多回 +10 HP',
+    radiantDesc: '战斗金币 +30% · 星际行商 85 折 · 宝箱金币 +30%',
     eclipseName: '星蚀暗区 · 退潮',
     eclipseDesc: '战斗金币 +15% · 普通与精英战敌人生命 ×1.6 · 战后保底 1 张稀有卡',
   },
@@ -56,7 +56,7 @@ const DIAL_ACT_META = {
     eyebrow: 'ACT II · 昼夜沿星盘',
     rule: '盘面无固定连线：拖动未走星环把目标星位旋进前方跃迁弧；踏入「夜蚀深阶」敌人生命 ×1.6，但金币 +15% 且保底 1 张稀有卡。',
     radiantName: '昼辉高阶 · 阳面',
-    radiantDesc: '战斗金币 +30% · 星际行商 85 折 · 宝箱金币 +30% · 空间补给站多回 +10 HP',
+    radiantDesc: '战斗金币 +30% · 星际行商 85 折 · 宝箱金币 +30%',
     eclipseName: '夜蚀深阶 · 阴面',
     eclipseDesc: '战斗金币 +15% · 普通与精英战敌人生命 ×1.6 · 战后保底 1 张稀有卡',
   },
@@ -64,14 +64,14 @@ const DIAL_ACT_META = {
     eyebrow: 'ACT III · 暗域声呐星盘',
     rule: '盘面无固定连线：拖动前方星环接入跃迁弧；渊冰内环被暗域迷雾遮蔽，点盘缘「◎ 声呐探测 (−20金)」可永久照亮。',
     radiantName: '极光暖流 · 星辉',
-    radiantDesc: '战斗金币 +30% · 星际行商 85 折 · 宝箱金币 +30% · 空间补给站多回 +10 HP',
+    radiantDesc: '战斗金币 +30% · 星际行商 85 折 · 宝箱金币 +30%',
     eclipseName: '深渊寒蚀 · 星蚀',
     eclipseDesc: '战斗金币 +15% · 普通与精英战敌人生命 ×1.6 · 战后保底 1 张稀有卡',
   },
 };
 
-const A_CX = 800, A_CY = 442;
-const A_R = { 0: 344, 1: 288, 2: 226, 3: 164, 4: 102, 5: 0 };
+const A_CX = 800, A_CY = 398;
+const A_R = { 0: 312, 1: 258, 2: 204, 3: 150, 4: 96, 5: 0 };
 
 function actOf(run) {
   if (run && run.act >= 1 && run.act <= 4) return run.act | 0;
@@ -114,11 +114,10 @@ function braidedPaths(p1, p2, amp = 4.2, waves = 2.5) {
 function dialZoneMod(act, type, zone, ring) {
   const dm = DIAL_ACT_META[act] || DIAL_ACT_META[1];
   if (zone === 'radiant') {
-    let text = '处于星辉盛区：该星位受星辉加持。';
+    let text = '位于星辉盛区（战斗与宝箱金币 +30%，星际行商享 85 折）。';
     if (type === 'F' || type === 'E' || type === 'V') text = '战斗金币 +30%！';
     else if (type === 'S') text = '行商沐浴星辉：全场货架、删卡与刷新享 85 折！';
     else if (type === 'T') text = '星匣镀辉：宝箱金币 +30%！';
-    else if (type === 'C') text = '星辉温养：空间补给站休憩回复额外受星辉加持！';
     else if (type === 'D') text = '分头收益提升：星际行商侧享 85 折！';
     return { cls: 'is-radiant', title: `✦ ${dm.radiantName}`, text };
   }
@@ -459,19 +458,19 @@ class MapCtl {
   buildAstrolabe() {
     const act = actOf(this.run), dm = DIAL_ACT_META[act] || DIAL_ACT_META[1];
     const m = this.m, pos = this.run.pos;
-    const radTextArc = arcLinePath(A_CX, A_CY, 372, 22, 128, 1);
-    const eclTextArc = arcLinePath(A_CX, A_CY, 380, 304, 200, 0);
+    const radTextArc = arcLinePath(A_CX, A_CY, 338, 22, 128, 1);
+    const eclTextArc = arcLinePath(A_CX, A_CY, 346, 304, 200, 0);
 
     let outerTicks = '';
     for (let i = 0; i < 72; i++) {
       const deg = i * 5, major = i % 6 === 0;
-      const p1 = polarToXY(A_CX, A_CY, major ? 332 : 337, deg), p2 = polarToXY(A_CX, A_CY, 344, deg);
+      const p1 = polarToXY(A_CX, A_CY, major ? 300 : 305, deg), p2 = polarToXY(A_CX, A_CY, 312, deg);
       outerTicks += `<line class="${major ? 'dial-tick-maj' : 'dial-tick-min'}" x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/>`;
     }
-    const radWedge = arcWedgePath(A_CX, A_CY, 58, 342, 15, 135);
-    const eclWedge = arcWedgePath(A_CX, A_CY, 58, 342, 195, 315);
-    const radRim = arcLinePath(A_CX, A_CY, 342, 16, 134, 1);
-    const eclRim = arcLinePath(A_CX, A_CY, 342, 196, 314, 1);
+    const radWedge = arcWedgePath(A_CX, A_CY, 54, 310, 15, 135);
+    const eclWedge = arcWedgePath(A_CX, A_CY, 54, 310, 195, 315);
+    const radRim = arcLinePath(A_CX, A_CY, 310, 16, 134, 1);
+    const eclRim = arcLinePath(A_CX, A_CY, 310, 196, 314, 1);
 
     const nodeSvg = (k, rad, showLbl) => {
       const t = m.type[k], icKey = ICON[t] || 'n-unknown';
@@ -508,7 +507,7 @@ class MapCtl {
     const startDeg = this.dial.posCol === 0 ? 180 : angleOfNode(m, this.run.dial, pos);
     const startPos = polarToXY(A_CX, A_CY, A_R[0], startDeg);
     const startLbl = pos === 'S' ? '着陆点' : `${(NODE_INFO[m.type[pos]] || ['当前'])[0]} · ${this.dial.posCol}层`;
-    const sonarBadgePos = polarToXY(A_CX, A_CY, 386, 326), sonarEndPos = polarToXY(A_CX, A_CY, 148, 326);
+    const sonarBadgePos = polarToXY(A_CX, A_CY, 352, 326), sonarEndPos = polarToXY(A_CX, A_CY, 138, 326);
     const bName = flow.bossName(this.run) || ACT_INFO[act].boss;
 
     const tokMarkup = (p, i) => {
@@ -528,27 +527,27 @@ class MapCtl {
       <path id="dial-arc-rad" d="${radTextArc}"/><path id="dial-arc-ecl" d="${eclTextArc}"/>
     </defs>
     <g class="dial-baseplate">
-      <circle class="dial-base-disc" cx="${A_CX}" cy="${A_CY}" r="352"/>
-      <circle class="dial-base-ring" cx="${A_CX}" cy="${A_CY}" r="344"/>
-      <circle class="dial-base-div" cx="${A_CX}" cy="${A_CY}" r="257"/>
-      <circle class="dial-base-div" cx="${A_CX}" cy="${A_CY}" r="195"/>
-      <circle class="dial-base-div" cx="${A_CX}" cy="${A_CY}" r="133"/>
+      <circle class="dial-base-disc" cx="${A_CX}" cy="${A_CY}" r="320"/>
+      <circle class="dial-base-ring" cx="${A_CX}" cy="${A_CY}" r="312"/>
+      <circle class="dial-base-div" cx="${A_CX}" cy="${A_CY}" r="231"/>
+      <circle class="dial-base-div" cx="${A_CX}" cy="${A_CY}" r="177"/>
+      <circle class="dial-base-div" cx="${A_CX}" cy="${A_CY}" r="123"/>
       ${outerTicks}
       <path d="${radWedge}" fill="url(#dial-g-rad)"/><path class="dial-sector-rim dial-rad-rim" d="${radRim}"/>
       <path d="${eclWedge}" fill="url(#dial-g-ecl)"/><path class="dial-sector-rim dial-ecl-rim" d="${eclRim}"/>
     </g>
     <g id="dial-edges-layer"></g>
-    <circle id="dial-sonar-wave" class="dial-sonar-wave" cx="${A_CX}" cy="${A_CY}" r="150"/>
+    <circle id="dial-sonar-wave" class="dial-sonar-wave" cx="${A_CX}" cy="${A_CY}" r="138"/>
     <g id="dial-rings-root">${ringsMarkup}</g>
     <g id="dial-sector-labels">
-      <path class="dial-sector-hit" data-sector="radiant" d="${arcLinePath(A_CX, A_CY, 366, 22, 128, 1)}" fill="none" stroke="transparent" stroke-width="34"/>
+      <path class="dial-sector-hit" data-sector="radiant" d="${arcLinePath(A_CX, A_CY, 334, 22, 128, 1)}" fill="none" stroke="transparent" stroke-width="34"/>
       <text class="dial-sector-hit dial-sector-lbl-rad" data-sector="radiant"><textPath href="#dial-arc-rad" startOffset="50%" text-anchor="middle">✦ ${esc(dm.radiantName)} ✦</textPath></text>
-      <path class="dial-sector-hit" data-sector="eclipse" d="${arcLinePath(A_CX, A_CY, 370, 200, 304, 1)}" fill="none" stroke="transparent" stroke-width="34"/>
+      <path class="dial-sector-hit" data-sector="eclipse" d="${arcLinePath(A_CX, A_CY, 338, 200, 304, 1)}" fill="none" stroke="transparent" stroke-width="34"/>
       <text class="dial-sector-hit dial-sector-lbl-ecl" data-sector="eclipse"><textPath href="#dial-arc-ecl" startOffset="50%" text-anchor="middle">☾ ${esc(dm.eclipseName)} ☾</textPath></text>
     </g>
     <g class="dial-sn is-${m.type[pos]}" data-dial-node="${pos}" data-ring="0" transform="translate(${startPos.x},${startPos.y})">
       ${nodeSvg(pos, 18, false)}
-      <text class="node-lbl" y="31" text-anchor="middle">${esc(startLbl)}</text>
+      <text class="node-lbl" y="24" text-anchor="middle">${esc(startLbl)}</text>
     </g>
     <g class="dial-sn is-B" data-dial-node="B" data-ring="5" transform="translate(${A_CX},${A_CY})">
       <circle class="hit" r="52"/>
@@ -785,7 +784,7 @@ class MapCtl {
     // 1. 纯角度邻近跃迁扇区弧（去蜘蛛网连线，只在前方下一环标注 ±65° 跃迁区间）
     if (this.dial.cols[0]) {
       const rNext = A_R[1];
-      const wedge = arcWedgePath(A_CX, A_CY, Math.max(58, rNext - 30), Math.min(342, rNext + 30), curDeg - DIAL_HOP_DEG, curDeg + DIAL_HOP_DEG);
+      const wedge = arcWedgePath(A_CX, A_CY, Math.max(54, rNext - 26), Math.min(310, rNext + 26), curDeg - DIAL_HOP_DEG, curDeg + DIAL_HOP_DEG);
       html += `<path class="dial-hop-arc" d="${wedge}"/>`;
     }
 
@@ -1196,7 +1195,7 @@ class MapCtl {
     const dm = DIAL_ACT_META[actOf(this.run)] || DIAL_ACT_META[1], isRad = sector === 'radiant';
     tip.className = `dial-sector-tip is-on ${isRad ? 'is-radiant' : 'is-eclipse'}`;
     tip.innerHTML = `<b>${isRad ? '✦ ' + esc(dm.radiantName) : '☾ ' + esc(dm.eclipseName)}</b><span>${esc(isRad ? dm.radiantDesc : dm.eclipseDesc)}</span>`;
-    const pt = polarToXY(A_CX, A_CY, 370, isRad ? 64 : 244);
+    const pt = polarToXY(A_CX, A_CY, 338, isRad ? 64 : 244);
     tip.style.left = Math.round(clamp(isRad ? pt.x + 14 : pt.x - 284, 20, 1600 - 290)) + 'px';
     tip.style.top = Math.round(clamp(pt.y - 24, 80, 780)) + 'px';
   }

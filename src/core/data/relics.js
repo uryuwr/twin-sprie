@@ -10,9 +10,12 @@
  * 效果字段（engine 在对应时机读；每场计数放 player.bc / state.rc，回合计数放 player.tc，己方回合开始清零）：
  *   —— 起始 / 火枪少女 ——
  *   startMarkAll  每场战斗开始时，对所有敌人刻印 N（你的颜色）
+ *   startArmor    每场战斗第一回合获得 N 层霜铠
+ *   startFrostAll 每场战斗开始时，对所有敌人施加 N 层冻伤
  *   firstAttack   {dmg, mark}  每场你打出的第一张攻击牌：第一段伤害 +dmg，结算后对目标额外刻印 mark
  *   firstDetEnergy 每场你第一次引爆时，获得 N 能量（自己的，不算输送）
  *   startLoad     每场战斗开始时装填 N
+ *   firstFireMark 每场你第一次射出时，对主目标（全体射出则生命最高的敌人）刻印 N
  *   firstEchoLoad 每场搭档第一次引爆你的星痕时，装填 N
  *   burnPlusIfPartnerMark {n, cap}  你施加灼烧时，若目标有负面（v1.8 统一负面：任意颜色星痕 / 灼烧 / 易伤 / 虚弱；字段名沿用旧名），灼烧 +n（每回合最多 cap 次）
  *   linkFirstBurn 每回合在搭档结算过攻击牌之后，你打出的第一张攻击牌对其目标额外灼烧 N
@@ -86,17 +89,19 @@ const R = (o) => {
 
 export const RELICS = Object.freeze({
   // —— 起始 ——
-  sealRing: R({ id: 'sealRing', name: '封星环', rarity: 'common', starter: true, source: 'start', char: 'rin', firstAttack: { dmg: 2, mark: 2 } }),
+  sealRing: R({ id: 'sealRing', name: '封星环', rarity: 'common', starter: true, source: 'start', char: 'rin', startArmor: 2, startFrostAll: 1 }),
   frostPendant: R({ id: 'frostPendant', name: '霜晶坠', rarity: 'common', char: 'rin', firstFreeze: 1, freezeDraw: 2, iceText: '每场首次冻结敌人时抽 2 张，获得 1 能量。' }),
   stillTassel: R({ id: 'stillTassel', name: '静水剑穗', rarity: 'uncommon', char: 'rin', bankEdge: 2, edgeBankMax: 4, energyStep: 1, iceText: '开战凝锋 2。回合结束每剩 1 能量，凝锋 2，至多 4。' }),
+  rimeEdge: R({ id: 'rimeEdge', name: '凛冽剑铭', rarity: 'uncommon', char: 'rin', shatterBonus: 2, shatterEdge: 1, iceText: '你的碎冰每层冻伤额外 +2 伤害，每次触发碎冰后获得 1 层凝锋。' }),
+  frostMantle: R({ id: 'frostMantle', name: '寒晶护肩', rarity: 'common', char: 'rin', armorReflectDmg: 4, armorReflectCap: 2, iceText: '你的霜铠抵消敌人攻击伤害时，对攻击者造成 4 伤害（每回合至多 2 次）。' }),
   rimeStars: R({ id: 'rimeStars', name: '霜星同辉', rarity: 'uncommon', fromAct: 2, shared: true, party: ['rin', 'lutia'], rimeStars: true, iceText: '敌人同时有任意星痕与冻伤时，两者均不减半。' }),
   sharedEmberFrost: R({ id: 'sharedEmberFrost', name: '同心炉霜', rarity: 'rare', shared: true, party: ['rin', 'gunner'], bond: true, shareIceFire: true, iceText: '按冻伤或灼烧层数计算时，两者合计。消耗层数时一同消耗。' }),
   rimePromise: R({ id: 'rimePromise', name: '融雪之约', rarity: 'uncommon', shared: true, party: ['rin', 'gunner'], bond: true, melt: 4, iceText: '灼烧结算时每对冰火额外造成 4 伤害并相互消耗。' }),
   starHairpin:  R({ id: 'starHairpin',  name: '星形发饰', rarity: 'common', starter: true, source: 'start', char: 'lutia', startMarkAll: 2 }),
   brassAstrolabe: R({ id: 'brassAstrolabe', name: '黄铜星盘', rarity: 'common', starter: true, source: 'start', char: 'nova', firstDetEnergy: 1 }),
-  tracerWheel:  R({ id: 'tracerWheel',  name: '曳光转轮', rarity: 'common', starter: true, source: 'start', char: 'gunner', firstAttack: { dmg: 2, mark: 2 } }),
+  tracerWheel:  R({ id: 'tracerWheel',  name: '曳光转轮', rarity: 'common', starter: true, source: 'start', char: 'gunner', startLoad: 2, firstFireMark: 2 }),
   // —— 火枪少女池 ——
-  spareMag:     R({ id: 'spareMag',     name: '备用弹匣', rarity: 'common', char: 'gunner', startLoad: 3, firstEchoLoad: 1 }),   // v1.7：开场装填 2 → 3
+  spareMag:     R({ id: 'spareMag',     name: '备用弹匣', rarity: 'common', char: 'gunner', startLoad: 2, firstEchoLoad: 1 }),   // 11.27 #1：开场装填 3 → 2，防止开局直接爆溢伤
   flameHairpin: R({ id: 'flameHairpin', name: '焰心发饰', rarity: 'uncommon', char: 'gunner', burnPlusIfPartnerMark: { n: 2, cap: 3 } }),   // v1.7：+1 → +2（盘点几乎没用）
   twinFlameOath: R({ id: 'twinFlameOath', name: '双焰之誓', rarity: 'uncommon', shared: true, onlyWith: 'gunner', linkFirstBurn: 2 }),   // v1.4：3 → 2（实测每场 −10 血 −1.3 回合，超罕见共鸣区间）
   fullChamber:  R({ id: 'fullChamber',  name: '满膛誓约', rarity: 'uncommon', char: 'gunner', bigFireAlly: { min: 3, block: 2, mark: 2 } }),   // v1.4 G2：打空转轮护住搭档、留一颗球
@@ -126,7 +131,7 @@ export const RELICS = Object.freeze({
   // —— 首领（稀有 + source boss；首领战后 4 件按星匣规则各取 1）——
   iseHeart:     R({ id: 'iseHeart',     name: '伊瑟之心',   rarity: 'rare', source: 'boss', energyPlus: 1, noRest: true, wormholeHeal: 0.5 }),
   stellarEmber: R({ id: 'stellarEmber', name: '恒星余烬',   rarity: 'rare', source: 'boss', noDecay: true, ownMarkCap: 4 }),
-  twinSlots:    R({ id: 'twinSlots',    name: '双生星位',   rarity: 'rare', source: 'boss', partnerOnly: true, trapReturn: 1, freeTraps: 2 }),
+  twinSlots:    R({ id: 'twinSlots',    name: '双生星位',   rarity: 'rare', source: 'boss', partnerOnly: true, trapReturn: 1, trapReturnFree: true }),   // 11.27 #7 重做：去掉与牧风人风铃重复的 freeTraps，改为触发回手后下回合免费再盖
   halfMoon:     R({ id: 'halfMoon',     name: '半月棱镜',   rarity: 'rare', source: 'boss', halfDet: true, detPer: 2, firstTurnBlock: 4 }),   // v1.7 收带（卡牌与数值岗 2026-11-22）：首回合格挡 8 → 4（首领遗物每人每幕必拿，8 时第二 / 三幕中点 +13 / +25 超带）
   starWatch:    R({ id: 'starWatch',    name: '星盘守望',   rarity: 'rare', source: 'boss', keepHand: 2 }),   // v1.7 收带：保留"去掉少抽"，撤掉每回合第一次格挡 +2（正式链新 loop 种子 1 / 2：连乘 18.6% / 20.7%）
   // —— 开局物资（坠毁的星舟，局内流程 §3.3 事件 0）与事件遗物 ——
@@ -136,7 +141,7 @@ export const RELICS = Object.freeze({
   // —— 着陆物资（source 'supply'，一件一记、不盖掉事件 / 商店 / 大成字段）——
   prismLens:    R({ id: 'prismLens',    name: '折光星镜',   rarity: 'common', source: 'supply', firstAttack: { dmg: 3, mark: 2, capDmg: 3, capMark: 2 } }),
   anchorClip:   R({ id: 'anchorClip',   name: '星锚书签',   rarity: 'common', source: 'supply', freeTraps: 1 }),
-  tideWatch:    R({ id: 'tideWatch',    name: '双拍怀表',   rarity: 'common', source: 'supply', evenTurnDraw: 1 }),
+  tideWatch:    R({ id: 'tideWatch',    name: '双拍怀表',   rarity: 'common', source: 'supply', turnDraw: { turn: 3, draw: 2 } }),
   voidCloak:    R({ id: 'voidCloak',    name: '空隙披风',   rarity: 'common', source: 'supply', firstTurnBlock: 6 }),
   twinPulse:    R({ id: 'twinPulse',    name: '同频星扣',   rarity: 'common', source: 'supply', shared: true, turnEnergyBoth: { turn: 4, energy: 1 } }),
   // 局外解锁的开局物资（归途星图「星舟货舱」档，src/run/meta.js；局外成长岗 2026-11-21）：只用已有效果字段，不加引擎代码；不进任何随机池（source 'supply'）
@@ -144,10 +149,10 @@ export const RELICS = Object.freeze({
   rescueLine:   R({ id: 'rescueLine',   name: '星舟救生索', rarity: 'common', source: 'supply', shared: true, once: { maxHp: 5 } }),   // v1.7 一次性：两人最大生命各 +5   // 共鸣：3 × 1.2 + 抽 1 × 3.5 × 盖给搭档率 0.7 ≈ 6 V，×1.6 ≈ 10 V / 场
   fawnBell:     R({ id: 'fawnBell',     name: '风铃兽的羽铃', rarity: 'common', source: 'event', shared: true, firstSingleBlock: 4 }),
   // —— 第二幕事件固定给（第二幕_v1 §4 / §5.1；玩法系统 2026-11-21，强度按框架 §3.2：个人普通 8–12 V / 场，共鸣 ×1.6）——
-  sorenKey:     R({ id: 'sorenKey',     name: '索伦的发条钥匙', rarity: 'common', source: 'event', shared: true, startBlockBoth: 4 }),   // 事件「索伦的机关偶」：第 1 回合两人各 4 格挡 ≈ 9.6 V / 场（两人合计）
+  sorenKey:     R({ id: 'sorenKey',     name: '索伦的发条钥匙', rarity: 'common', source: 'event', shared: true, turnEnergyBoth: { turn: 2, energy: 1 } }),   // 11.27 #7 重做：告别首回合格挡重复，发条上满在第 2 回合两人各 +1 能量
   balanceBadge: R({ id: 'balanceBadge', name: '衡律徽章',   rarity: 'common', source: 'event', shared: true, balanceBlock: { gap: 0.2, block: 4 } }),   // 事件「天秤法庭」：护弱
   twinBeacon:   R({ id: 'twinBeacon',   name: '双塔信灯',   rarity: 'common', source: 'event', shared: true, coverDraw: 2, coverBlock: 4 }),   // 重做：伏星保护搭档抓牌 + 格挡，替换一次性回血
-  masterRule:   R({ id: 'masterRule',   name: '师傅的星规', rarity: 'common', source: 'event', firstDetEnergy: 1 }),   // 事件「失踪的灯匠师傅」：每场第一次引爆 +1 能量 ≈ 7 V / 场
+  masterRule:   R({ id: 'masterRule',   name: '师傅的星规', rarity: 'common', source: 'event', firstDetPartnerDraw: { draw: 1, cap: 2 } }),   // 11.27 #7 重做：区别于黄铜星盘，前 2 次引爆让搭档抽 1（不计输送上限）
   // v1.4 事件遗物（玩法系统岗的事件固定给：windFlute「迷路的牧风人孩子」、tideStone「双月潮汐」）
   windFlute:    R({ id: 'windFlute',    name: '牧风人的信笛', rarity: 'common', source: 'event', flipAllyDraw: { draw: 1, cap: 3 } }),   // 重做：伏星翻开给搭档过牌
   tideStone:    R({ id: 'tideStone',    name: '潮汐月石',   rarity: 'common', source: 'event', shared: true, turnBoth: { turn: 3, energy: 1, draw: 1 } }),
@@ -163,12 +168,12 @@ export const RELICS = Object.freeze({
   lanLamp:      R({ id: 'lanLamp',      name: '澜的贝灯',   rarity: 'common', source: 'event', shared: true, once: { heal: 15 } }),   // v1.7 一次性：两人各回 15 生命   // 事件「暗海垂钓」："？"揭晓时没被打的那位 +4 格挡、抽 1
   frostPick:    R({ id: 'frostPick',    name: '霜裔的冰镐', rarity: 'common', source: 'shop', fromAct: 3, removeFixed: 70 }),   // 商店专属：你的删卡价固定 70（局内流程 shop.js 读）
   // 第三幕事件：「孩子们的画」两人都挑"两颗星" → 双星画片（共鸣）；只一人挑 → 临时增益「两颗星」（source 'temp'：不进任何池，只借给 P.temp 用）
-  twinPicture:  R({ id: 'twinPicture',  name: '双星画片',   rarity: 'common', source: 'event', shared: true, startBlockBoth: 5 }),
+  twinPicture:  R({ id: 'twinPicture',  name: '双星画片',   rarity: 'common', source: 'event', shared: true, linkFirstBonus: 4 }),   // 11.27 #7 重做：区别于首回合格挡重复，每回合两人首次连携攻击第一段 +4 伤害
   starDrawing:  R({ id: 'starDrawing',  name: '两颗星的画', rarity: 'common', source: 'temp', firstTurnBlockBoth: 4 }),
   // 第三幕首领遗物池（第三幕_v1 §5.1；fromAct 3：打完第三幕首领才进池）
   jianHeart:    R({ id: 'jianHeart',    name: '缄之心',     rarity: 'rare', source: 'boss', fromAct: 3, firstTurnEnergy: 2, noTrapT1: true }),
   frozenMoment: R({ id: 'frozenMoment', name: '冻结时刻',   rarity: 'rare', source: 'boss', fromAct: 3, trapStay: 2 }),
-  frostAtlas:   R({ id: 'frostAtlas',   name: '霜裔的星图', rarity: 'rare', source: 'boss', fromAct: 3, shared: true, constKeep: 1, startBlockBoth: 3 }),
+  frostAtlas:   R({ id: 'frostAtlas',   name: '霜裔的星图', rarity: 'rare', source: 'boss', fromAct: 3, shared: true, constKeep: 1, constFormBlock: 5 }),   // 11.27 #7 重做：去掉首回合格挡凑数，连星成立时两人各 +5 格挡
   // —— 终幕（终幕_v1 §5.1；fromAct 4）——
   twinThread:   R({ id: 'twinThread',   name: '双股星丝',   rarity: 'rare', fromAct: 4, shared: true, downAid: { pct: 0.2, draw: 2 } }),   // 池 · 共鸣：倒地不雪崩的玩家侧补强
   weaverShuttle: R({ id: 'weaverShuttle', name: '织星者的梭', rarity: 'uncommon', fromAct: 4, once: { upRand: 3 } }),                     // 池 · 个人：伏星向终盘件
@@ -180,7 +185,7 @@ export const RELICS = Object.freeze({
   hawkWord:     R({ id: 'hawkWord',     name: '霍克的口信', rarity: 'common', source: 'temp', noLoner: true }),   // 「回响·誓约」：维迦的独行者对两人都不生效
   // —— v1.7 构筑成长（卡牌与数值岗 2026-11-21 / 22，design/构筑成长方案_v1.html）：本轮先加了 9 件破限 / 满溢 / 对轴遗物，遗物盘点（relic_audit）里 7 件几乎没用、
   //    只会稀释星匣池，删掉；破限 / 满溢改由「星座加护」（成型时开战自动带上，见下）承担。留下爆燃火种（第二幕起、有菲尔时）与引线星盘（对轴检索）。表尾追加（前面的池子顺序不变）。
-  blastSeed:    R({ fromAct: 2, id: 'blastSeed',    name: '爆燃火种', rarity: 'uncommon', onlyWith: 'gunner', burnSpill: 2 }),     // 你的灼烧溢出每层 2 伤害
+  blastSeed:    R({ fromAct: 2, id: 'blastSeed',    name: '爆燃火种', rarity: 'uncommon', char: 'gunner', onlyWith: 'gunner', burnTransfer: true }),   // 11.27 #5/#7：显式标 char:'gunner' 防错分，重做为灼烧遗体转移（区别于焚天炉心/G1满溢）
   // v1.7 对轴（刻印 / 引爆错位）：刻完自动给搭档检索引爆牌
   markTutor:    R({ id: 'markTutor',    name: '引线星盘', rarity: 'uncommon', markTutor: 1 }),
   // v1.8 精简牌组的收益（补强途径）：牌组不超过 max 张时，每场第一回合 +n 能量
@@ -189,33 +194,33 @@ export const RELICS = Object.freeze({
   lightPack:    R({ id: 'lightPack',    name: '轻装星囊', rarity: 'uncommon', thinEnergy: { max: 20, n: 1 } }),   // 每回合你第一次刻印后，搭档手里没有引爆牌 → 他从抽牌堆检索 1 张
   // —— v1.7 星座加护（卡牌与数值岗 2026-11-22）：流派星座点亮 4 颗（成型）/ 6 颗（圆满）时，开战自动带上的加护（source 'cst'：不进任何池、不是战利品，
   //    由 run_api.battleConfig 按牌组现算塞进 BattleConfig.relics；界面在星座盘里写「成型加护」）。字段全部复用遗物字段，引爆每层 detPer、引爆每层再灼烧 detBurnPer 是新加的
-  cstR1a: R({ id: 'cstR1a', name: '星座加护·霜蚀', rarity: 'uncommon', source: 'cst', char: 'rin', frostLimit: 2, frostSpill: 2, frostRemnant: 4, iceText: '冻伤上限 +2，满溢每层造成 2 伤害。敌方回合结束减半时，丢掉的层数变成余寒（至多 4），下一张冻伤牌加上一次。冻住造成的减半不进余寒。' }),
+  cstR1a: R({ id: 'cstR1a', name: '星座加护·霜蚀', rarity: 'uncommon', source: 'cst', char: 'rin', frostLimit: 2, frostSpill: 1, frostRemnant: 4, iceText: '冻伤上限 +2，满溢每层造成 1 伤害。敌方回合结束减半时，丢掉的层数变成余寒（至多 4），下一张冻伤牌加上一次。冻住造成的减半不进余寒。' }),
   cstR1b: R({ id: 'cstR1b', name: '星座圆满·霜蚀', rarity: 'uncommon', source: 'cst', char: 'rin', freezeEase: 1, iceText: '冻结线降低 1。' }),
   cstR1c: R({ id: 'cstR1c', name: '星座大成·霜蚀', rarity: 'uncommon', source: 'cst', char: 'rin', frostLimit: 2, freezeEase: 1, keepFrost: 1, iceText: '冻伤上限再 +2，冻结线合计降低 2，冻伤不再自然减半。' }),
   cstR2a: R({ id: 'cstR2a', name: '星座加护·凝锋', rarity: 'uncommon', source: 'cst', char: 'rin', edgeLimit: 2, edgeKeep: 2, iceText: '凝锋上限 +2。重斩后留下 2 层凝锋。' }),
   cstR2b: R({ id: 'cstR2b', name: '星座圆满·凝锋', rarity: 'uncommon', source: 'cst', char: 'rin', halfEdge: 1, iceText: '重斩后保留半数凝锋。' }),
   cstR2c: R({ id: 'cstR2c', name: '星座大成·凝锋', rarity: 'uncommon', source: 'cst', char: 'rin', freeHeavy: 1, iceText: '每回合第一次重斩保留全部凝锋。' }),
-  cstR3a: R({ id: 'cstR3a', name: '星座加护·霜铠', rarity: 'uncommon', source: 'cst', char: 'rin', armorLimit: 2, armorRemnant: 4, iceText: '霜铠上限 +2。你的回合开始霜铠减半时，丢掉的层数变成余铠（至多 4），下一次你自己获得霜铠时加上。' }),
+  cstR3a: R({ id: 'cstR3a', name: '星座加护·霜铠', rarity: 'uncommon', source: 'cst', char: 'rin', armorLimit: 2, armorRemnant: 4, iceText: '霜铠上限 +2。你的回合开始霜铠减少时，丢掉的层数变成余铠（至多 4），下一次你自己获得霜铠时加上。' }),
   cstR3b: R({ id: 'cstR3b', name: '星座圆满·霜铠', rarity: 'uncommon', source: 'cst', char: 'rin', armorBlock: 1, iceText: '每回合霜铠首次抵挡攻击，获得 1 格挡。' }),
-  cstR3c: R({ id: 'cstR3c', name: '星座大成·霜铠', rarity: 'uncommon', source: 'cst', char: 'rin', keepArmor: 1, armorFrost: 2, iceText: '霜铠不再自然减半。每回合霜铠首次抵挡攻击，攻击者冻伤 2。' }),
-  cstL1a: R({ id: 'cstL1a', name: '星座加护·流星连斩', rarity: 'uncommon', source: 'cst', char: 'lutia', markCapPlus: 3, markSpill: 4 }),
+  cstR3c: R({ id: 'cstR3c', name: '星座大成·霜铠', rarity: 'uncommon', source: 'cst', char: 'rin', keepArmor: 1, armorFrost: 2, iceText: '霜铠不再自然减少。每回合霜铠首次抵挡攻击，攻击者冻伤 2。' }),
+  cstL1a: R({ id: 'cstL1a', name: '星座加护·流星连斩', rarity: 'uncommon', source: 'cst', char: 'lutia', markCapPlus: 3, markSpill: 1 }),
   cstL1b: R({ id: 'cstL1b', name: '星座圆满·流星连斩', rarity: 'rare', source: 'cst', char: 'lutia', markCapPlus: 2, markSpill: 1 }),
   cstL2a: R({ id: 'cstL2a', name: '星座加护·星盾守誓', rarity: 'uncommon', source: 'cst', char: 'lutia', keepBlockPct: 50, keepThornsPct: 50 }),   // v1.9 中成：格挡 / 反击回合开始只减半
   cstL2b: R({ id: 'cstL2b', name: '星座圆满·星盾守誓', rarity: 'rare', source: 'cst', char: 'lutia', firstBlockPlus: 1 }),
   cstL3a: R({ id: 'cstL3a', name: '星座加护·破晓终结', rarity: 'uncommon', source: 'cst', char: 'lutia', detPer: 1 }),
   cstL3b: R({ id: 'cstL3b', name: '星座圆满·破晓终结', rarity: 'rare', source: 'cst', char: 'lutia', detPer: 1 }),
-  cstG1a: R({ id: 'cstG1a', name: '星座加护·星火连射', rarity: 'uncommon', source: 'cst', char: 'gunner', burnCapPlus: 3, burnSpill: 4 }),
+  cstG1a: R({ id: 'cstG1a', name: '星座加护·星火连射', rarity: 'uncommon', source: 'cst', char: 'gunner', burnCapPlus: 3, burnSpill: 1 }),
   cstG1b: R({ id: 'cstG1b', name: '星座圆满·星火连射', rarity: 'rare', source: 'cst', char: 'gunner', burnCapPlus: 2, burnSpill: 1 }),
-  cstG2a: R({ id: 'cstG2a', name: '星座加护·转轮满膛', rarity: 'uncommon', source: 'cst', char: 'gunner', ammoCapPlus: 2, loadSpill: 5 }),
-  cstG2b: R({ id: 'cstG2b', name: '星座圆满·转轮满膛', rarity: 'rare', source: 'cst', char: 'gunner', startLoad: 2 }),
+  cstG2a: R({ id: 'cstG2a', name: '星座加护·转轮满膛', rarity: 'uncommon', source: 'cst', char: 'gunner', ammoCapPlus: 1, loadSpill: 1 }),   // 11.28：全角色满溢统一削弱
+  cstG2b: R({ id: 'cstG2b', name: '星座圆满·转轮满膛', rarity: 'rare', source: 'cst', char: 'gunner', startLoad: 1 }),   // 11.27 #1：开局装填 2 → 1
   cstG3a: R({ id: 'cstG3a', name: '星座加护·引爆火', rarity: 'uncommon', source: 'cst', char: 'gunner', detBurnPer: 1 }),
   cstG3b: R({ id: 'cstG3b', name: '星座圆满·引爆火', rarity: 'rare', source: 'cst', char: 'gunner', detPer: 1 }),
   // —— v1.8 星座大成（成型第三档：核心件 ≥ 8、质变件 ≥ 3、破限件 ≥ 1）：大成难凑，凑成了要有质的飞跃 ——
-  cstL1c: R({ id: 'cstL1c', name: '星座大成·流星连斩', rarity: 'rare', source: 'cst', char: 'lutia', markCapPlus: 2, markSpill: 3, noDecay: true }),   // v1.9 破限模板：大成时你的星痕不再减半
+  cstL1c: R({ id: 'cstL1c', name: '星座大成·流星连斩', rarity: 'rare', source: 'cst', char: 'lutia', markCapPlus: 2, markSpill: 1, noDecay: true }),   // 11.28：满溢 1/2/3（原 4/5/8）
   cstL2c: R({ id: 'cstL2c', name: '星座大成·星盾守誓', rarity: 'rare', source: 'cst', char: 'lutia', keepBlockPct: 100, keepThornsPct: 100 }),   // v1.9 大成：格挡 / 反击回合开始不消失（不设上限，靠收割牌和挨打消耗）
   cstL3c: R({ id: 'cstL3c', name: '星座大成·破晓终结', rarity: 'rare', source: 'cst', char: 'lutia', detPer: 2, echoBonus: 1 }),
-  cstG1c: R({ id: 'cstG1c', name: '星座大成·星火连射', rarity: 'rare', source: 'cst', char: 'gunner', burnCapPlus: 2, burnSpill: 3, burnNoDecay: true }),   // v1.9 破限模板：大成时灼烧不再减半
-  cstG2c: R({ id: 'cstG2c', name: '星座大成·转轮满膛', rarity: 'rare', source: 'cst', char: 'gunner', ammoCapPlus: 2, loadSpill: 3, shotReload: 1 }),
+  cstG1c: R({ id: 'cstG1c', name: '星座大成·星火连射', rarity: 'rare', source: 'cst', char: 'gunner', burnCapPlus: 2, burnSpill: 1, burnNoDecay: true }),   // 11.28：满溢 1/2/3（原 4/5/8）
+  cstG2c: R({ id: 'cstG2c', name: '星座大成·转轮满膛', rarity: 'rare', source: 'cst', char: 'gunner', ammoCapPlus: 1, loadSpill: 1, shotReload: 1 }),   // 11.28：大成合计满溢 2（原 4）、上限 +2（总硬顶 8）
   cstG3c: R({ id: 'cstG3c', name: '星座大成·引爆火', rarity: 'rare', source: 'cst', char: 'gunner', detBurnPer: 1, detPer: 1, echoBonus: 1 }),
 });
 
@@ -237,7 +242,7 @@ export const RELIC_ICONS = Object.freeze({
   jianHeart: 'energy', frozenMoment: 'trap', frostAtlas: 'resonance', twinPicture: 'block', starDrawing: 'block',
   twinThread: 'soul', weaverShuttle: 'trap', warpCompass: 'resonance', oldGear: 'hand', pathBeacon: 'block', vegaShard: 'mark', hawkWord: 'link',   // 终幕
   blastSeed: 'burn', markTutor: 'draw', lightPack: 'energy', thornCrown: 'plating',   // v1.7 满溢 / 对轴
-  sealRing: 'engrave', frostPendant: 'draw', stillTassel: 'energy', rimeStars: 'resonance', sharedEmberFrost: 'resonance', rimePromise: 'burn',
+  sealRing: 'plating', frostPendant: 'draw', stillTassel: 'energy', rimeEdge: 'det', frostMantle: 'plating', rimeStars: 'resonance', sharedEmberFrost: 'resonance', rimePromise: 'burn',
   cstR1a: 'mark', cstR1b: 'mark', cstR1c: 'mark', cstR2a: 'det', cstR2b: 'det', cstR2c: 'det', cstR3a: 'plating', cstR3b: 'plating', cstR3c: 'plating',
   cstL1a: 'mark', cstL1b: 'mark', cstL2a: 'plating', cstL2b: 'plating', cstL3a: 'det', cstL3b: 'det', cstG1a: 'burn', cstG1b: 'burn', cstG2a: 'ammo', cstG2b: 'load', cstG3a: 'burn', cstG3b: 'det', cstL1c: 'mark', cstL2c: 'plating', cstL3c: 'det', cstG1c: 'burn', cstG2c: 'ammo', cstG3c: 'det',
 });

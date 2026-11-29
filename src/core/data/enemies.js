@@ -133,15 +133,15 @@ export const ENEMIES = {
     },
   }),
 
-  // —— 精英（原型界面不开放；规则要覆盖，模拟要用）——
+  // —— 精英（11.27 方案 B：降血量、提压迫、造考点）——
   sentinel: E({
-    key: 'sentinel', name: '失控哨兵', hp: [166, 171], elite: true, passives: ['charged'],
+    key: 'sentinel', name: '失控哨兵', hp: [166, 171], elite: true, strCap: 2, passives: ['charged'],
     loop: ['sweep', 'lock', 'cannon', 'pulse'],
     moves: {
-      sweep:  { label: '扫射', dmg: 10, target: 'all' },
-      lock:   { label: '锁定射击', dmg: 8, target: 'one', block: 8, extra: ['lock'], custom(e, H) { H.setStatus(e, 'lock', e.tgt, e.id); } },
-      cannon: { label: '核心光炮', dmg: 22, target: 'locked', breakAt: 30, broken: 'overload', fixed: true },   // 直取（v1.2：挺身拉不走，提前一回合显示）
-      pulse:  { label: '反击脉冲', dmg: 13, target: 'unlocked' },        // 打没被锁定的那位
+      sweep:  { label: '扫射', dmg: 11, target: 'all' },
+      lock:   { label: '锁定射击', dmg: 10, target: 'one', block: 8, extra: ['lock'], custom(e, H) { H.setStatus(e, 'lock', e.tgt, e.id); } },
+      cannon: { label: '核心光炮', dmg: 23, target: 'locked', breakAt: 32, broken: 'overload', fixed: true },   // 直取（检定失败 +1 力量）
+      pulse:  { label: '反击脉冲', dmg: 14, target: 'unlocked' },        // 打没被锁定的那位
       overload: { label: '过载（被打断）', custom(e, H) { H.hurt(e, 10); } },
     },
   }),
@@ -150,34 +150,39 @@ export const ENEMIES = {
     init(e, H) { for (let i = 0; i < 3; i++) H.spawn('rock', { owner: e.id }); e.t = 0; },
     loop: ['stomp', 'throw', 'regrow', 'crush'],
     moves: {
-      stomp:  { label: '践踏', dmg: 9, target: 'all' },
+      stomp:  { label: '践踏', dmg: 10, target: 'all' },
       throw:  { label: '投岩', dmg: 14, target: 'one',
         dmgFn(e, S) { return rocksOf(S, e).length > 0 ? 14 : 8; },
         custom(e, H) { const r = rocksOf(H.S, e)[0]; if (r) H.kill(r); } },
-      regrow: { label: '积岩', block: 8, custom(e, H) { while (rocksOf(H.S, e).length < 3) H.spawn('rock', { owner: e.id }); } },   // v1.9 清场检定：补满 3 块（原 +1）
-      crush:  { label: '碾压', dmg: 14, target: 'one' },
+      regrow: { label: '积岩', block: 8, custom(e, H) { while (rocksOf(H.S, e).length < 3) H.spawn('rock', { owner: e.id }); } },
+      crush:  { label: '碾压', dmg: 18, target: 'one', charged: true },
     },
-    // 岩荫：回合结束时每块浮岩给本体 2 格挡（v1.9：3 → 2）。震怒：每 3 个敌方回合 +2 力量，封顶 +4
+    // 岩荫：回合结束时每块浮岩给本体 2 格挡；每块浮岩主动投岩 3 伤，击碎浮岩反震本体 8 伤。震怒：每 3 个敌方回合 +2 力量，封顶 +4
     endTurn(e, H) {
-      H.addBlock(e, 2 * rocksOf(H.S, e).length, e.id, 'passive');   // v1.9 岩荫 3 → 2（积岩改成补满 3 块）
+      H.addBlock(e, 2 * rocksOf(H.S, e).length, e.id, 'passive');
       e.t += 1; if (e.t % 3 === 0) H.setStatus(e, 'str', Math.min(e.str + 2, 4), e.id);
     },
     onDeath(e, H) { for (const r of rocksOf(H.S, e)) H.kill(r); },
   }),
-  rock: E({ key: 'rock', name: '浮岩', hp: [12, 12], part: true }),
+  rock: E({
+    key: 'rock', name: '浮岩', hp: [14, 14], part: true, botKill: 10, passives: ['rockBacklash'],
+    loop: ['pelt'],
+    moves: { pelt: { label: '碎岩投掷', dmg: 3, target: 'one' } },
+    onDeath(e, H) { const o = H.S.enemies.find((x) => x.alive && x.id === e.owner); if (o) H.hurt(o, 8); },
+  }),
   hunter: E({
-    key: 'hunter', name: '牧风人猎手', hp: [183, 187], elite: true, strCap: 2, growth: true, passives: ['focus'],
+    key: 'hunter', name: '牧风人猎手', hp: [183, 187], elite: true, strCap: 3, growth: true, passives: ['focus'],
     loop: ['mark', 'pierce', 'volley'],
     moves: {
-      mark:   { label: '猎印', block: 6, extra: ['hunt'], custom(e, H) { e.marked = H.pickFair(e); H.S.marked = e.marked; } },
-      pierce: { label: '穿心箭', dmg: 16, target: 'marked', str: 1 },   // 专注：每次穿心箭后 +1 力量，封顶 2
+      mark:   { label: '猎印', block: 8, str: 1, extra: ['hunt'], custom(e, H) { e.marked = H.pickFair(e); H.S.marked = e.marked; } },
+      pierce: { label: '穿心箭', dmg: 18, target: 'marked', str: 1 },   // 专注：猎印 +1 / 穿心箭 +1 力量，封顶 3（反龟缩加速竞速）
       volley: { label: '风矢', dmg: 4, hits: 2, target: 'all' },
     },
   }),
   hawk: E({
-    key: 'hawk', name: '猎鹰', hp: [24, 26], part: true,   // 部件：击杀不是胜利条件
+    key: 'hawk', name: '猎鹰', hp: [26, 28], part: true, botKill: 9,   // 部件：击杀不是胜利条件
     loop: ['peck'],
-    moves: { peck: { label: '啄击', dmg: 5, target: 'unmarked' } },
+    moves: { peck: { label: '啄击', dmg: 6, target: 'unmarked' } },
   }),
 
   // —— 首领（原型界面不开放）——
@@ -819,36 +824,36 @@ export const ENEMIES = {
     },
   }),
 
-  // —— 第二幕精英 ——
+  // —— 第二幕精英（11.27 方案 B：AOE 考点 + 压迫力回归第二幕标准）——
   dawnHerald: E({
     key: 'dawnHerald', name: '拂晓会执灯使', hp: [186, 192], elite: true, passives: ['lampOath', 'lampOut'],
-    init(e, H) { H.spawn('heraldLantern', { owner: e.id }); },
+    init(e, H) { for (let i = 0; i < 2; i++) H.spawn('heraldLantern', { owner: e.id }); },
     loop: ['summon', 'chain', 'dawn', 'rain'],
     moves: {
-      summon: { label: '召灯', kind: 'special', block: 10, extra: ['summon'], custom(e, H) { if (heraldLamps(H.S, e).length < 2) H.spawn('heraldLantern', { owner: e.id }); } },
-      chain:  { label: '灯链', dmg: 12, target: 'one', weakT: 1 },
-      // ✦ 拂晓：场上没有灯笼精时减半（灯尽则半）
-      dawn:   { label: '✦ 拂晓', dmg: 22, target: 'one', charged: true, dmgFn(e, S) { return heraldLamps(S, e).length ? 22 : 11; } },   // 有灯 = 精英蓄力上限；灯尽则半
-      rain:   { label: '灯雨', dmg: 8, target: 'all' },
+      summon: { label: '召灯', kind: 'special', block: 10, extra: ['summon'], custom(e, H) { if (heraldLamps(H.S, e).length < 3) H.spawn('heraldLantern', { owner: e.id }); } },
+      chain:  { label: '灯链', dmg: 14, target: 'one', weakT: 1 },
+      // ✦ 拂晓：基础 12 + 每盏灯笼 +6（3 盏 = 30，清光灯笼 = 12 且清场打断！）
+      dawn:   { label: '✦ 拂晓', dmg: 24, target: 'one', charged: true, dmgFn(e, S) { return 12 + 6 * heraldLamps(S, e).length; } },
+      rain:   { label: '灯雨', dmg: 10, target: 'all' },
     },
     // 灯誓：敌方回合末每盏灯笼精给执灯使 4 格挡；执灯使倒下时灯笼一起熄灭
     endTurn(e, H) { H.addBlock(e, 4 * heraldLamps(H.S, e).length, e.id, 'passive'); },
     onDeath(e, H) { for (const x of heraldLamps(H.S, e)) H.kill(x); },
   }),
   heraldLantern: E({
-    key: 'heraldLantern', name: '执灯使的灯笼', hp: [35, 35], part: true,
+    key: 'heraldLantern', name: '执灯使的灯笼', hp: [26, 26], part: true, botKill: 10,
     loop: ['flame'],
-    moves: { flame: { label: '灯焰', dmg: 7, target: 'one' } },
+    moves: { flame: { label: '灯焰', dmg: 6, target: 'one' } },
   }),
   bellTower: E({
-    key: 'bellTower', name: '鸣钟机楼', hp: [285, 297], elite: true, passives: ['bellRule'],
+    key: 'bellTower', name: '鸣钟机楼', hp: [285, 297], elite: true, strCap: 3, passives: ['bellRule'],
     init(e) { e.bell = 3; e.hitP1 = 0; e.hitP2 = 0; },
     loop: ['pendulum', 'hammer', 'tune'],
     moves: {
-      pendulum: { label: '钟摆', dmg: 16, target: 'one' },
-      hammer:   { label: '齿槌', dmg: 6, hits: 2, target: 'one' },
-      tune:     { label: '校音', dmg: 8, target: 'one', block: 12 },
-      ring:     { label: '✦ 鸣钟', dmg: 13, target: 'all', clogT: 1, charged: true, extra: ['bellRule'], custom(e, H) { H.setStatus(e, 'bell', 3, e.id); } },
+      pendulum: { label: '钟摆', dmg: 18, target: 'one' },
+      hammer:   { label: '齿槌', dmg: 7, hits: 2, target: 'one' },
+      tune:     { label: '校音', dmg: 10, target: 'one', block: 14 },
+      ring:     { label: '✦ 鸣钟', dmg: 16, target: 'all', clogT: 1, charged: true, extra: ['bellRule'], custom(e, H) { H.setStatus(e, 'bell', 3, e.id); } },
     },
     // 钟律：每个玩家回合结束时，每一名存活角色都对它造成过 ≥ 1 点攻击伤害 → 钟数不变；否则 −1。钟数到 0 → 下一轮换成鸣钟（提前一整回合可见）
     onHit(e, d, u, H, src) { if (d > 0 && src === 'p1') e.hitP1 = 1; if (d > 0 && src === 'p2') e.hitP2 = 1; },
@@ -865,10 +870,10 @@ export const ENEMIES = {
     init(e) { e.haulPlus = 0; },
     loop: ['haul', 'cable', 'tighten', 'crash'],
     moves: {
-      haul:    { label: '拽击', dmg: 14, target: 'one', dmgFn(e) { return 14 + (e.haulPlus || 0); }, custom(e) { e.haulPlus = 0; } },   // 绞紧后 +4 = 18，贴精英非蓄力上限。崩缆 19 走蓄力上限 22
-      cable:   { label: '横缆', dmg: 7, target: 'all' },
-      tighten: { label: '绞紧', block: 14, extra: ['haulPlus'], custom(e) { e.haulPlus = 4; } },   // 下一次拽击 +4（封顶一次）
-      crash:   { label: '✦ 崩缆', dmg: 19, target: 'one', charged: true },
+      haul:    { label: '拽击', dmg: 18, target: 'one', dmgFn(e) { return 18 + (e.haulPlus || 0); }, custom(e) { e.haulPlus = 0; } },   // 绞紧后 +6 = 24 ≤ 第二幕精英上限 26
+      cable:   { label: '横缆', dmg: 11, target: 'all' },
+      tighten: { label: '绞紧', block: 16, extra: ['haulPlus'], custom(e) { e.haulPlus = 6; } },   // 下一次拽击 +6
+      crash:   { label: '✦ 崩缆', dmg: 26, target: 'one', charged: true },
     },
   }),
 

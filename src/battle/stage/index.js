@@ -579,13 +579,21 @@ export function createStage(opts) {
     const d = linkPath(sc.link);
     w.attr(linkGlow, 'd', d); w.attr(linkCore, 'd', d);
     // 敌人：站位不随本机变，但第一次 / 名单变化时要摆
-    // 头顶一列（战斗视觉岗 2026-11-22，制作人"名字显示在敌人头顶"）：名字贴头顶锚点、意图牌在名字上方（部件敌人的名字只在悬停 / 瞄准时出现，排在意图牌上方）；
-    // 先按头顶锚点叠好，再让前后排之间互不相压（后排那块往上让），最后整块避让顶栏 / 搭档面板 / 星位盘面板（placeIntent）
-    const heads = [];
     for (const rec of enemies) {
       const f = rec.fig;
       rec.actor.place(f);
       placeHit(rec, f, 0);
+    }
+    relayoutHeads(vm);
+  }
+
+  /* 敌人头顶一列（名字 + 意图牌 + 胸口星痕）：只在存活敌人之间避让，避免同槽位死去的部件（如浮岩）把新长出的部件意图顶飞；
+   * 部件敌人的名字仅悬停可见，不计入彼此避让包围盒，避免无端把意图顶高。 */
+  function relayoutHeads(vm) {
+    const sc = vm.scene;
+    const heads = [];
+    for (const rec of enemies) {
+      const f = rec.fig;
       const iw = rec.cls === 'B' ? HUD.intent.bossW : HUD.intent.w, ih = HUD.intent.h;
       const hd = restPt(rec.actor, 'head', f.head);
       const e = vm.state && vm.state.enemies ? vm.state.enemies[rec.idx] : null;
@@ -595,9 +603,13 @@ export function createStage(opts) {
       if (!part) { nm = { x: hd.x - nw / 2, y: hd.y - NAME_GAP - nh, w: nw, h: nh }; it = { x: hd.x - iw / 2, y: nm.y - NAME_GAP - CHG_H - ih, w: iw, h: ih }; }
       else { it = { x: hd.x - iw / 2, y: hd.y - HUD.intent.gap - CHG_H - ih, w: iw, h: ih }; nm = { x: hd.x - nw / 2, y: it.y - NAME_GAP - nh, w: nw, h: nh }; }
       rec.nmFs = fs; rec.nmHover = part;
-      heads.push({ rec, it, nm, foot: f.y });
+      if (!e || e.alive) heads.push({ rec, it, nm, foot: f.y, part });
     }
-    const box = (b) => { const x0 = Math.min(b.it.x, b.nm.x), y0 = Math.min(b.it.y, b.nm.y); return { x: x0, y: y0, w: Math.max(b.it.x + b.it.w, b.nm.x + b.nm.w) - x0, h: Math.max(b.it.y + b.it.h, b.nm.y + b.nm.h) - y0 }; };
+    const box = (b) => {
+      if (b.part) return { x: b.it.x, y: b.it.y, w: b.it.w, h: b.it.h };
+      const x0 = Math.min(b.it.x, b.nm.x), y0 = Math.min(b.it.y, b.nm.y);
+      return { x: x0, y: y0, w: Math.max(b.it.x + b.it.w, b.nm.x + b.nm.w) - x0, h: Math.max(b.it.y + b.it.h, b.nm.y + b.nm.h) - y0 };
+    };
     const shift = (b, dx, dy) => { b.it.x += dx; b.it.y += dy; b.nm.x += dx; b.nm.y += dy; };
     heads.sort((a, b) => b.foot - a.foot);   // 前排先定，后排的头顶块碰到就往上让
     for (let i = 1; i < heads.length; i++) {
@@ -720,9 +732,11 @@ export function createStage(opts) {
 
     // 敌人：姿势 / 高亮 / 意图牌 / 凝视线 / 星痕
     sweepNeed.p1 = false; sweepNeed.p2 = false;
-    let ak = '';                                  // 谁还活着（凝视线要绕开的意图牌随它变）
+    let ak = '';                                  // 谁还活着（凝视线与头顶排布随它变）
     for (const rec of enemies) { const e = list[rec.idx]; ak += e && e.alive ? '1' : '0'; }
+    const aliveChanged = aliveK !== '' && ak !== aliveK;
     aliveK = ak;
+    if (aliveChanged) relayoutHeads(vm);
     dimRef = st.phase === 'player' ? hoverEnemy(vm.hover) : null;
     chargeDirty = false;
     for (const rec of enemies) updateEnemy(rec, list[rec.idx], vm, alive, strong, aimTgt, legal);
@@ -1556,9 +1570,8 @@ export function createStage(opts) {
       const fi = ctx.rules.freezeInfo(st, e.id);
       if (fi && fi.lines) for (const ln of fi.lines) lines.push(ln);
     }
-    if (iv.iceDamage?.length) {
-      const targets = who.filter(p => st.players[p] && !st.players[p].down);
-      lines.push({ name: t === '?' ? '若被选中' : '这招合计', text: targets.map((p, i) => st.players[p].name + ' ' + iv.iceDamage[i]).join(' / ') + '（已计入冻伤，扣格挡与霜铠前）' });
+    if (iv.kind === 'attack' && iv.dmg === 0 && (e.frost || (e.burn && st.relics && (st.relics.shared || []).includes('sharedEmberFrost')))) {
+      lines.push({ name: '伤害', text: '0（冻伤已抵消基础伤害）' });
     }
     const inc = [];
     for (const p of who) {

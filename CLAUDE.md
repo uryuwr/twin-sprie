@@ -49,3 +49,9 @@
   - 资源路径规则：`new URL(..., import.meta.url)` 里不要用 `'a/' + f + '.webp'` 这种字符串拼接（Vite 分析不了，开发服能显示、打包后丢图），要用模板字符串 `` `a/${f}.webp` `` 或 `import.meta.glob`。
 - 试玩说明：`../doc/twin-spire/dev/第一幕闭环_试玩说明.md`（正式入口）；调试战斗（开发模式 `/?enc=H1`）见 `../doc/twin-spire/dev/战斗原型_v1_说明.md`。
 - 页面约定：启动完成置 `window.__ready = true`，运行错误收集到 `window.__errors`。
+
+
+  1. 仅解锁到最高进阶（进阶 13，保留现有局外进度）
+
+    (() => { const m = __run.flow.loadMeta(); m.ascMax = 13; m.ascLast = 13; __run.flow.saveMeta(m);
+    __run.app.render(); })()

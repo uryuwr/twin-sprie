@@ -102,11 +102,14 @@ export function genShop(run, R, discount) {
     return { id, price: applyStepDiscount(Math.round(ECON.relicPrice[r.rarity] * (r.res ? ECON.sharedMult : 1) * jitter(R) * priceMult(run)), discount), sold: false, to: null, shopOnly: first.includes(id) };
   });
   seeCards(['p1', 'p2'].flatMap((p) => shelf[p].map((w) => w.id)).concat(cc.map((w) => w.id)));   // 星录：货架 / 柜台出现过即录入
-  // v1.8 星露：每人货架 ITEM_DROP.shelf 瓶（随机只走 'item' 分流，不影响卡 / 遗物的货）；价格按品级 × 浮动（浮动也走 'item'）× 信任折扣
+  // v1.8 星露：每人货架 ITEM_DROP.shelf 瓶（随机只走 'item' 分流，不影响卡 / 遗物的货；按队伍角色过滤专属星露）
   const items = {};
+  const partyChars = [run.P.p1.ch, run.P.p2.ch];
+  const allowedItems = core.ITEM_IDS.filter((id) => { const it = core.ITEMS[id]; return it && (!it.char || partyChars.includes(it.char)); });
+  const itemPool = allowedItems.length ? allowedItems : core.ITEM_IDS;
   for (const p of ['p1', 'p2']) items[p] = Array.from({ length: core.ITEM_DROP.shelf }, () => {
-    const r = R.wpick('item', core.ITEM_DROP.rarityW), ids = core.ITEM_IDS.filter((id) => core.ITEMS[id].rarity === r);
-    const id = R.pick('item', ids.length ? ids : core.ITEM_IDS);
+    const r = R.wpick('item', core.ITEM_DROP.rarityW), ids = itemPool.filter((id) => core.ITEMS[id].rarity === r);
+    const id = R.pick('item', ids.length ? ids : itemPool);
     return { id, price: applyStepDiscount(Math.max(1, Math.round(core.ITEM_DROP.price[core.ITEMS[id].rarity] * (0.9 + 0.2 * R.rnd('item')) * priceMult(run))), discount), sold: false, to: null, item: true };
   });
   return { shelf, cc, cr, items, refreshed: { p1: false, p2: false } };
@@ -165,6 +168,10 @@ export function buyWhy(run, st, where, i, payer, to, name) {
   if (w.sold) return '已售出';
   const isRelic = where === 'cr', isItem = isItemWhere(where);
   if (isRelic && relicDef(w.id) && relicDef(w.id).res) return '共鸣遗物要两人合购';
+  if (isRelic && relicDef(w.id) && relicDef(w.id).char && !relicDef(w.id).res && relicDef(w.id).char !== run.P[to].ch) {
+    const ch = relicDef(w.id).char;
+    return `「${relicDef(w.id).name}」仅${core.CHARACTERS[ch] ? core.CHARACTERS[ch].name : ch}可用`;
+  }
   if (!isRelic && !isItem) { const f = forWhy(w.id, run.P[to].ch); if (f) return f; }   // 卡的 notFor：柜台上的援护菲尔买不了（也不能买给她）
   if (payer !== to) {
     if (!giftLeft(st, payer)) return `每家店每人只能替搭档付 ${ECON.buyForPerShop} 件（${name(payer)}已经付过了）`;

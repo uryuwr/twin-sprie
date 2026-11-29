@@ -813,6 +813,32 @@ for (const id of ['roseRapid', 'heartBlast', 'twinShot', 'starMark', 'fullMoon',
     ok(imp && !v8.busy(), '⑧ 冰火交织：冲击帧照放、播完不 busy');
     v8.clear();
   }
+  // 回归：双枪点射（普通卡）触发配合引爆时，引爆不抢占本卡预算组，高 / 中画质两段命中均完整放出 v3 hit3（burstDir + flame + ring + tear）
+  {
+    for (const q of ['high', 'mid']) {
+      const vt = createVfx({ quality: q, prepare: false });
+      const ht = makeHost({ charOf: () => 'gunner' });
+      vt.setAnchor((r, p, o) => ht.anchor(r, p, o));
+      const pt = createVfxPlayer(vt, ht);
+      pt.cardStart({ pid: 'p2', uid: 'uTwin_' + q, id: 'twinShot', target: 'e1' });
+      pt.detonate({ by: 'p2', target: 'e1', color: 'p1', layers: 3, bonus: 9 }, 'coop');
+      for (let hN = 1; hN <= 2; hN++) {
+        const hitCells = new Set();
+        const origSp = vt.spawn.bind(vt);
+        vt.spawn = (p) => { hitCells.add(p.cell); return origSp(p); };
+        const lead = pt.hit({ src: 'p2', target: 'e1', kind: 'attack', hit: hN, hits: 2, amount: 6, hpLoss: 6, blocked: 0 }, 40);
+        vt.step(lead / 1000 + 0.01);
+        vt.spawn = origSp;
+        ok(hitCells.has('burstDir') && hitCells.has('flame') && hitCells.has('ring') && hitCells.has('tear'),
+          `⑧ 双枪点射触发引爆后第 ${hN} 段仍完整播放 v3 hit3（${q}）`, [...hitCells]);
+        vt.step(0.08);
+      }
+      pt.cardEnd('uTwin_' + q);
+      tick(vt, 1.5);
+      ok(!vt.busy(), `⑧ 双枪点射触发引爆播完不 busy（${q}）`);
+      vt.clear();
+    }
+  }
 }
 
 if (process.env.SELFCHECK === '1') ok(false, 'SELFCHECK 故意失败');

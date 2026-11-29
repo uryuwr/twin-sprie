@@ -28,6 +28,19 @@ export function loadLanSave() {
   const run = flow.migrateRun ? flow.migrateRun(s.run) : s.run;
   return run ? Object.assign({}, s, { run }) : null;
 }
+/** 读局域网 2P 客户端副本（迁移并校验未结算；非法或已结算返回 null）。 */
+export function loadLanCopy() {
+  const s = readJ(ls(), LAN_COPY);
+  if (!s || !s.run || s.run.result || !s.run.act) return null;
+  try {
+    const r = flow.migrateRun ? flow.migrateRun(s.run) : s.run;
+    if (!r || r.result) return null;
+    return { run: r, code: s.code || '', addr: s.addr || '', at: s.at || 0 };
+  } catch (e) { return null; }
+}
+export function clearLanCopy() {
+  try { ls() && ls().removeItem(LAN_COPY); } catch (e) { /* 存储被禁用 */ }
+}
 export function recentHosts() { const r = readJ(ls(), RECENT); return Array.isArray(r) ? r.slice(0, 4) : []; }
 
 /**
@@ -97,15 +110,17 @@ export function createNet(o) {
     if (opt.resume) s.resumeRun(opt.resume.run);
     return s;
   };
+  const normAddr = (a) => (!a || a === ((win.location && win.location.host) || '') ? '' : a);
   N.join = (addr, code) => {
     const c = normCode(code);
     if (!isCode(c)) { N.err = '房间码是 4 位（字母和数字）'; return null; }
+    const a = normAddr(addr);
     const prev = readJ(ss(), JOIN_TK);
     const q = { room: c };
-    if (prev && prev.code === c && prev.addr === (addr || '')) q.token = prev.token;
-    const s = open('client', addr || null, q);
-    const rec = recentHosts().filter((x) => !(x.addr === (addr || '') && x.code === c));
-    writeJ(ls(), RECENT, [{ addr: addr || '', code: c, at: Date.now() }].concat(rec).slice(0, 4));
+    if (prev && prev.code === c && normAddr(prev.addr) === a) q.token = prev.token;
+    const s = open('client', a || null, q);
+    const rec = recentHosts().filter((x) => !(normAddr(x.addr) === a && x.code === c));
+    writeJ(ls(), RECENT, [{ addr: a, code: c, at: Date.now() }].concat(rec).slice(0, 4));
     return s;
   };
   function leave(silent) {
@@ -123,6 +138,7 @@ export function createNet(o) {
   N.goHome = () => {
     if (!N.session) return false;
     const host = N.role === 'host';
+    if (N.session.run && !N.session.run.result) save(N.session.run, N.role);
     if (host && N.session.homeNotice) N.session.homeNotice();
     parkBattle();
     if (N.link) N.link.close(false);
@@ -229,7 +245,7 @@ export function createNet(o) {
     if (run.result) { try { ls() && ls().removeItem(role === 'host' ? LAN_SAVE : LAN_COPY); } catch (e) { /* */ } return; }
     const snap = cloneRun(run);   // 防 SL v1：整份存（当前步骤、队列、车道、战斗指令日志），读档回到同一步
     if (role === 'host') { const k = readJ(ls(), LAN_SAVE + ':host') || {}; writeJ(ls(), LAN_SAVE, { run: snap, code: k.code || N.info.code, token: k.token || '', at: Date.now() }); }
-    else writeJ(ls(), LAN_COPY, { run: snap, code: N.info.code, at: Date.now() });
+    else writeJ(ls(), LAN_COPY, { run: snap, code: N.info.code, addr: N.info.addr || '', at: Date.now() });
   }
 
   /* ---------- 渲染钩子：给搭档的按钮挂 data-off；presence ---------- */

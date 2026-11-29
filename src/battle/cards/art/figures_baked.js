@@ -831,5 +831,226 @@ export const BAKED = Object.freeze({
    "ey": 60
   },
   "tone": true
+ },
+ "coldEdge": {
+  "file": "coldEdge.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "iceCleave": {
+  "file": "iceCleave.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "cleaveMountain": {
+  "file": "cleaveMountain.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 104,
+   "ey": 56
+  },
+  "tone": true
+ },
+ "frostGuard": {
+  "file": "frostGuard.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "frostFlurry": {
+  "file": "frostFlurry.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.25,
+   "ex": 140,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "rimeTide": {
+  "file": "rimeTide.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "rimeCut": {
+  "file": "rimeCut.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 58
+  },
+  "tone": true
+ },
+ "coldWake": {
+  "file": "coldWake.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "shatter": {
+  "file": "shatter.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 126,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "glacierBlade": {
+  "file": "glacierBlade.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "thousandFrost": {
+  "file": "thousandFrost.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 100,
+   "ey": 62
+  },
+  "tone": true
+ },
+ "glacierFall": {
+  "file": "glacierFall.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 100,
+   "ey": 60
+  },
+  "tone": true
+ },
+ "winterSever": {
+  "file": "winterSever.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 42
+  },
+  "tone": true
+ },
+ "snowHorizon": {
+  "file": "snowHorizon.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 120,
+   "ey": 52
+  },
+  "tone": true
+ },
+ "moonReservoir": {
+  "file": "moonReservoir.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 52
+  },
+  "tone": true
+ },
+ "armorBloom": {
+  "file": "armorBloom.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 10.5,
+   "ex": 92,
+   "ey": 38
+  },
+  "tone": true
+ },
+ "starfallIce": {
+  "file": "starfallIce.webp",
+  "w": 588,
+  "h": 770,
+  "kb": 0.42,
+  "pad": 22,
+  "fit": {
+   "k": 11.5,
+   "ex": 98,
+   "ey": 60
+  },
+  "tone": true
  }
 });

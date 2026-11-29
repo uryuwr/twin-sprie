@@ -123,6 +123,7 @@ export function intentNumber(iv) {
     const [first, second] = iv.iceDamage;
     return second == null || first === second ? String(first) : first + '/' + second;
   }
+  if (iv.kind === 'attack' && iv.dmg === 0) return iv.hits > 1 ? '0×' + iv.hits : '0';
   if (iv.dmg > 0) return iv.hits > 1 ? iv.dmg + '×' + iv.hits : String(iv.dmg);
   if (iv.block > 0) return String(iv.block);
   return '';

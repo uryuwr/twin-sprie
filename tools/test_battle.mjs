@@ -616,7 +616,7 @@ for (const speed of [0, 25]) {
   const T = boot({ cfg: { ...base, run: true, chars }, speed });
   const { ctrl, api } = T;
   await api.idle();
-  const S0 = ctrl.vm().state, e = S0.enemies.find((x) => x.alive);
+  const S0 = ctrl.vm().state, e = S0.enemies.find((x) => x.alive), f0 = e.frost | 0;
   ctrl.ctx.dispatch({ type: CMD.PLAY_CARD, pid: 'p2', uid: S0.players.p2.hand.find((c) => c.id === 'snapShot').uid, target: e.id });
   await api.idle();
   ok((api.state().enemies.find((x) => x.id === e.id).burn | 0) === 1, '冷热冲击（界面路径，speed ' + speed + '）：菲尔先点 1 层火');
@@ -625,8 +625,8 @@ for (const speed of [0, 25]) {
   await api.idle();
   const sh = api.events().slice(n0).filter((x) => x.type === 'damage' && x.cause === 'thermalShock');
   const e1 = api.state().enemies.find((x) => x.id === e.id);
-  ok(sh.length === 0 && (e1.burn | 0) === 1 && (e1.frost | 0) === 3 && (api.state().stats.dmgBy.p1 || 0) === 0,
-    '未和解（界面路径，speed ' + speed + '）：寒流不再浇灭灼烧，两层并存，没有冷热冲击', { sh, burn: e1.burn, frost: e1.frost, dmgBy: api.state().stats.dmgBy });
+  ok(sh.length === 0 && (e1.burn | 0) === 1 && f0 === 1 && (e1.frost | 0) === f0 + 3 && (api.state().stats.dmgBy.p1 || 0) === 0,
+    '未和解（界面路径，speed ' + speed + '）：寒流不再浇灭灼烧，两层并存（开局 sealRing 1 冻伤 + 3 = 4），没有冷热冲击', { sh, burn: e1.burn, f0, frost: e1.frost, dmgBy: api.state().stats.dmgBy });
   checkIdle(T, '冰火共存 speed ' + speed);
   ok(api.replayCheck().ok, '冰火共存 speed ' + speed + '：回放校验一致');
   T.ctrl.destroy();

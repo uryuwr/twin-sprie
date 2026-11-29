@@ -43,18 +43,20 @@ function withStream(run, stream, fn) {
   return out;
 }
 
-/** 卡牌三选一。kind：fight / elite / boss（战斗奖励，走 core）；unc / rare（事件，本地）。ownOnly：只从本角色池。 */
-export function rollCards(run, R, p, kind, ownOnly, chOver) {
+/** 卡牌三选一（支持 extraOpts = { n, exclude } 用于单张刷新）。kind：fight / elite / boss / guard（战斗奖励，走 core）；unc / rare（事件，本地）。ownOnly：只从本角色池。 */
+export function rollCards(run, R, p, kind, ownOnly, chOver, extraOpts) {
   const P = run.P[p];
   if (kind === 'fight' || kind === 'elite' || kind === 'boss' || kind === 'guard') {   // guard：终幕守关首领（core REWARD.byAct[4].guard）
     const lock = lockSet(run, 'lockCards');
     const guaranteeRare = (kind === 'fight' || kind === 'elite') && run.lastZone === 'eclipse';
-    const opts = lock || guaranteeRare ? { ...(lock ? { exclude: run.unl.lockCards } : {}), ...(guaranteeRare ? { guaranteeRare: true } : {}) } : undefined;
+    const ex = extraOpts && extraOpts.exclude ? [...new Set([...(lock ? run.unl.lockCards : []), ...extraOpts.exclude])] : (lock ? run.unl.lockCards : null);
+    const hasOpt = ex || guaranteeRare || (extraOpts && extraOpts.n);
+    const opts = hasOpt ? { ...(ex ? { exclude: ex } : {}), ...(guaranteeRare ? { guaranteeRare: true } : {}), ...(extraOpts && extraOpts.n ? { n: extraOpts.n } : {}) } : undefined;
     const r = withStream(run, 'reward', (rng) => core.rollCardReward({
       char: P.ch, deck: P.deck.map((x) => (x.up ? { id: x.id, up: 1 } : x.id)), battleNo: run.battlesDone, eliteCleared: run.elitesDone > 0,
       kind: kind === 'fight' ? 'normal' : kind, rarePity: P.pity, seen: seenOf(run, p).slice(), act: run.act || 1,
     }, rng, opts));   // 局外未解锁的卡不出 / 星蚀扇区三选一保底 1 张稀有
-    P.pity = r.rarePity;
+    if (!(extraOpts && extraOpts.keepPity)) P.pity = r.rarePity;
     const ids = r.cards.map((c) => c.id);
     markSeen(run, p, ids);
     return ids;
@@ -80,17 +82,43 @@ const charsOf = (run) => [run.P.p1.ch, run.P.p2.ch];
  *  boost（可选）= {id: 权重}：同档候选里这些遗物按权重抽（缺省 1）；池里没有它们时走原来的等权抽法（随机消耗逐位不变）。 */
 export function rollRelics(run, R, n, w, resChance, excl, boost) {
   const LR = lockSet(run, 'lockRelics');   // 局外未解锁的遗物不进星匣 / 商店 / 事件
-  const all = relicPool(charsOf(run), false, run.act || 1, run.flags?.rinBond).filter((id) => !excl.includes(id) && !(LR && LR.has(id)));
+  const chars = charsOf(run);
+  const all = relicPool(chars, false, run.act || 1, run.flags?.rinBond).filter((id) => !excl.includes(id) && !(LR && LR.has(id)));
   const out = [], resSlot = R.rnd('relic') < resChance ? Math.floor(R.rnd('relic') * n) : -1;
+  const usableBy = (id, ch) => { const r = relicDef(id); return !!(r && (!r.char || r.res || r.char === ch)); };
+  const charCount = {};
   for (let i = 0; i < n; i++) {
     const rar = R.wpick('relic', [['common', w[0]], ['uncommon', w[1]], ['rare', w[2]]]);
     let res = i === resSlot, pool = [];
-    for (let g = 0; g < 2 && !pool.length; g++) {
-      for (let j = RORD.indexOf(rar); j >= 0 && !pool.length; j--) pool = all.filter((id) => { const r = relicDef(id); return r.rarity === RORD[j] && r.res === res && !out.includes(id); });
-      for (let j = RORD.indexOf(rar) + 1; j < RORD.length && !pool.length; j++) pool = all.filter((id) => { const r = relicDef(id); return r.rarity === RORD[j] && r.res === res && !out.includes(id); });
-      if (!pool.length) res = !res;
+    // 11.27 #5 硬保底：同一角色专属遗物同盒最多 1 件；最后一格若某角色至今 0 件可用，则强制抽该角色可用的遗物
+    let mustFor = null;
+    if (n >= 2 && i === n - 1 && !res) {
+      const missing = chars.filter((ch) => !out.some((id) => usableBy(id, ch)));
+      if (missing.length === 1) mustFor = missing[0];
     }
-    if (pool.length) out.push(boost && pool.some((id) => boost[id]) ? R.wpick('relic', pool.map((id) => [id, boost[id] || 1])) : R.pick('relic', pool));
+    const okPick = (id, strictChar) => {
+      if (out.includes(id)) return false;
+      const r = relicDef(id);
+      if (!r || r.res !== res) return false;
+      if (mustFor && !usableBy(id, mustFor)) return false;
+      if (strictChar && n >= 2 && r.char && !r.res && (charCount[r.char] || 0) >= 1) return false;
+      return true;
+    };
+    for (let pass = 0; pass < 2 && !pool.length; pass++) {
+      const strictChar = pass === 0;
+      for (let g = 0; g < 2 && !pool.length; g++) {
+        for (let j = RORD.indexOf(rar); j >= 0 && !pool.length; j--) pool = all.filter((id) => relicDef(id).rarity === RORD[j] && okPick(id, strictChar));
+        for (let j = RORD.indexOf(rar) + 1; j < RORD.length && !pool.length; j++) pool = all.filter((id) => relicDef(id).rarity === RORD[j] && okPick(id, strictChar));
+        if (!pool.length) res = !res;
+      }
+      if (!pool.length) res = i === resSlot;
+    }
+    if (pool.length) {
+      const picked = boost && pool.some((id) => boost[id]) ? R.wpick('relic', pool.map((id) => [id, boost[id] || 1])) : R.pick('relic', pool);
+      out.push(picked);
+      const pr = relicDef(picked);
+      if (pr && pr.char && !pr.res) charCount[pr.char] = (charCount[pr.char] || 0) + 1;
+    }
   }
   return out;
 }

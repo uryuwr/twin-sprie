@@ -672,6 +672,100 @@ await (async () => {
   void worst;
 })();
 
+/* ======================= ⑦ GPU 冰火并存 & clear() 重置缓存 ======================= */
+{
+  const env = fakeEnv();
+  const unitCalls = [];
+  const cueThemes = [];
+  let clearUnitsCalled = 0;
+  const prevStage = globalThis.__tsStage;
+  globalThis.__tsStage = {
+    ok: true,
+    disposed: false,
+    world: { active: () => false, clearNums() {} },
+    vfx: {
+      q: { k: 1 },
+      palette: {
+        ink: [0.1, 0.1, 0.2], star0: [1, 1, 1], star1: [0.5, 0.9, 1], star2: [0.3, 0.7, 1],
+        starDeep: [0.1, 0.3, 0.6], starGold: [1, 0.8, 0.3], ice1: [0.7, 0.95, 1], ice2: [0.4, 0.8, 1], ice3: [0.2, 0.5, 0.8],
+        fire1: [1, 0.9, 0.5], fire2: [1, 0.5, 0.2], fire3: [0.9, 0.2, 0.2], fire4: [0.6, 0.1, 0.2],
+        hit: [1, 1, 1], neutral: [0.8, 0.8, 0.9], slash: [1, 0.9, 0.7], slashD: [0.7, 0.5, 0.3],
+        p1: [0.4, 0.8, 1], p1D: [0.2, 0.4, 0.7], p2: [1, 0.5, 0.3], p2D: [0.7, 0.2, 0.1],
+      },
+      setAnchor() {},
+      setScale() {},
+      setUnit(id, st) { unitCalls.push({ id, st: st ? { ...st } : null }); return !!st; },
+      clear() {},
+      clearUnits() { clearUnitsCalled++; },
+      group() { return 1; },
+      groupLive() { return 0; },
+      spawn() {},
+      cue(c) { if (c && c.theme) cueThemes.push(c.theme); },
+      ignite() {},
+      rim() {},
+    },
+    kick() {},
+    light() {},
+  };
+  try {
+    let curChars = { p1: 'lutia', p2: 'gunner' };
+    const ctx5 = {
+      dom: { stage: new env.El('div'), world: new env.El('div'), ui: new env.El('div') },
+      config: () => ({ chars: curChars }),
+      services: {},
+      data: { CARDS: { strike: { id: 'strike', name: '打击', type: 'attack', char: 'any' } }, KEYWORDS: {} },
+      rules: {},
+      emit() {}, on() { return () => {}; }, dispatch() {},
+    };
+    const fx5 = createFx({ env, enabled: true });
+    fx5.mount(ctx5);
+    const vmLow = {
+      speed: 1,
+      scene: scene(PLAN, '1P'),
+      local: 'p1',
+      partner: 'p2',
+      state: {
+        rules: {},
+        players: {
+          p1: { id: 'p1', name: '露缇亚', maxHp: 75, block: 0, vuln: 0, weak: 0, armor: 2 },
+          p2: { id: 'p2', name: '菲尔', maxHp: 75, block: 0, vuln: 0, weak: 0, armor: 0 },
+        },
+        enemies: [{ id: 'e1', alive: true, maxHp: 40, burn: 3, frost: 4, frozen: 0, marks: { p1: 0, p2: 0 }, vuln: 0, weak: 0, block: 0 }],
+      },
+    };
+    fx5.update(vmLow);
+    const e1Call = unitCalls.find((x) => x.id === 'e1' && x.st);
+    const p1Call = unitCalls.find((x) => x.id === 'p1' && x.st);
+    check(!!e1Call && e1Call.st.burn === 3 && e1Call.st.frost === 4 && fx5.iceShown().length === 0,
+      'low 画质（world_ui.active() === false）且 GPU 激活时仍同步传 burn 与 frost，不走 DOM 回退', e1Call && e1Call.st);
+    check(!!p1Call && p1Call.st.armor === 2, 'low 画质且 GPU 激活时同步传 armor', p1Call && p1Call.st);
+
+    // clear() 清空 charCache / knownUnits / gsv.clearUnits()，换角色不串台
+    fx5.play({ type: EV.CARD_PLAY, pid: 'p1', uid: 'c1', id: 'strike', target: 'e1', cost: 1 }, vmLow);
+    fx5.clear();
+    check(clearUnitsCalled >= 1, 'fx.clear() 调用 gsv.clearUnits()', clearUnitsCalled);
+    curChars = { p1: 'rin', p2: 'lutia' };
+    const vmSwapped = {
+      ...vmLow,
+      state: {
+        ...vmLow.state,
+        rules: { rinPid: 'p1' },
+        players: {
+          p1: { id: 'p1', name: '凛', maxHp: 75, block: 0, vuln: 0, weak: 0, armor: 2 },
+          p2: { id: 'p2', name: '露缇亚', maxHp: 75, block: 0, vuln: 0, weak: 0, armor: 0 },
+        },
+      },
+    };
+    fx5.update(vmSwapped);
+    fx5.play({ type: EV.CARD_PLAY, pid: 'p1', uid: 'c2', id: 'strike', target: 'e1', cost: 1 }, vmSwapped);
+    check(cueThemes.length >= 2 && cueThemes[0] !== 'ice' && cueThemes[cueThemes.length - 1] === 'ice',
+      'fx.clear() 后 p1 从露缇亚换为凛不再读脏 charCache', cueThemes);
+    fx5.destroy();
+  } finally {
+    globalThis.__tsStage = prevStage;
+  }
+}
+
 if (process.env.FX_TEST_SELFCHECK === '1') check(false, '自检：这一条应当 FAIL');
 console.log((fails ? 'FAILED ' : 'ALL PASS ') + passes + ' pass, ' + fails + ' fail');
 process.exit(fails ? 1 : 0);

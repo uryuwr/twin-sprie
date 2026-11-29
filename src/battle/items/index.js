@@ -80,11 +80,12 @@ export function createItemView() {
   function targetsOf(S, pid, slot, v) {
     const R = ctx.rules || {};
     if (typeof R.itemTargets === 'function' && Array.isArray(S.players[pid] && S.players[pid].items)) {
-      // 规则单一来源：[{ref, ok, reason(键), ally}]；ref null = 星位盘 / 两人同享（target 也给 null）
-      try { const t = R.itemTargets(S, pid, slot); if (Array.isArray(t)) return t.map((x) => Object.assign({}, x, { reason: x.reason ? sayOf(x.reason) : '', board: x.ref == null && v.target === 'board', both: x.ref == null && v.target !== 'board' })); } catch (e) { if (ctx.report) ctx.report('items.itemTargets', e); }
+      // 规则单一来源：[{ref, ok, reason(键), ally}]；ref null = 星位盘 / 全体敌人 / 两人同享（target 也给 null）
+      try { const t = R.itemTargets(S, pid, slot); if (Array.isArray(t)) return t.map((x) => Object.assign({}, x, { reason: x.reason ? sayOf(x.reason) : '', board: x.ref == null && v.target === 'board', allEnemies: x.ref == null && v.target === 'allEnemies', both: x.ref == null && v.target !== 'board' && v.target !== 'allEnemies' })); } catch (e) { if (ctx.report) ctx.report('items.itemTargets', e); }
     }
     if (v.target === 'self' || v.target === 'ally') return ['p1', 'p2'].map((q) => { const p = S.players[q]; const dn = !p || p.down || p.hp <= 0; return { ref: q, ok: !dn, reason: dn ? '已经倒下' : '', ally: q !== pid }; });
     if (v.target === 'enemy') return (S.enemies || []).filter((e) => e.hp > 0 && !e.dead).map((e) => ({ ref: e.id, ok: true, reason: '' }));
+    if (v.target === 'allEnemies') return [{ ref: null, ok: (S.enemies || []).some((e) => e.hp > 0 && !e.dead), allEnemies: true, reason: '没有存活敌人' }];
     if (v.target === 'board') {   // 规则口径（core/data/items.js）：target 给 null，作用在整张星位盘上；合体技已用过不能用
       const bv = R.constellationView ? R.constellationView(S) : null;
       if (!bv) return [];
@@ -93,9 +94,18 @@ export function createItemView() {
     if (v.target === 'both') return [{ ref: null, ok: true, both: true }];
     return [];
   }
-  /** 签的位置（设计坐标）：单位 = 头顶；星位 = 星位盘几何（与星位盘视图同一算法：首领胸口 −30、半径 RING_R）；两人一起 = 两人胸口中点上方。 */
+  /** 签的位置（设计坐标）：单位 = 头顶；星位 = 星位盘几何（与星位盘视图同一算法：首领胸口 −30、半径 RING_R）；两人一起 = 两人胸口中点上方；全体敌人 = 存活敌人中点上方。 */
   function posOf(S, t) {
     const sv = ctx.services || {}, P = { x: 0, y: 0 };
+    if (t.allEnemies) {
+      const live = (S.enemies || []).filter((e) => e.alive && e.hp > 0);
+      let sx = 0, minY = 9999, cnt = 0;
+      for (const e of live) {
+        const q = { x: 0, y: 0 };
+        if (sv.anchor && sv.anchor(e.id, 'head', q)) { sx += q.x; if (q.y < minY) minY = q.y; cnt++; }
+      }
+      return cnt ? { x: sx / cnt, y: minY - 64 } : { x: 1180, y: 300 };
+    }
     if (t.both) {
       const a = { x: 0, y: 0 }, b = { x: 0, y: 0 };
       if (sv.anchor && sv.anchor('p1', 'head', a) && sv.anchor('p2', 'head', b)) return { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - 70 };
@@ -133,11 +143,11 @@ export function createItemView() {
       const b = el('button', 'ts-item-chip' + (t.ok ? '' : ' is-off') + (t.ally ? ' is-ally ts-' + t.ref : ''), chips);
       b.type = 'button';
       b.setAttribute('data-ts', 'itemTarget');
-      b.setAttribute('data-ref', t.board ? 'board' : t.ref == null ? 'both' : String(t.ref));
+      b.setAttribute('data-ref', t.board ? 'board' : t.allEnemies ? 'allEnemies' : t.ref == null ? 'both' : String(t.ref));
       if (!t.ok) b.setAttribute('data-off', t.reason || '不能选');
       b.style.left = Math.round(xy.x) + 'px';
       b.style.top = Math.round(xy.y) + 'px';
-      const label = t.both ? '两人一起 · 释放' : t.board ? '用在星位盘上' : t.ref === p.pid ? `${nameOf(S, t.ref)}（自己）` : t.ally ? nameOf(S, t.ref) : nameOf(S, t.ref);
+      const label = t.allEnemies ? '全体敌人 · 释放' : t.both ? '两人一起 · 释放' : t.board ? '用在星位盘上' : t.ref === p.pid ? `${nameOf(S, t.ref)}（自己）` : t.ally ? nameOf(S, t.ref) : nameOf(S, t.ref);
       el('span', 'ts-item-chip-n', b, label);
       if (t.ally && t.ok) el('em', 'ts-item-chip-a', b, '投给搭档 · 效果 +50%');
       if (!t.ok) el('em', 'ts-item-chip-r', b, t.reason || '不能选');
@@ -154,7 +164,7 @@ export function createItemView() {
     if (!b || !pick) return;
     if (b.hasAttribute('data-off')) { const r = b.getBoundingClientRect(), sv = ctx.services, a = sv.toDesign(r.left, r.top), z = sv.toDesign(r.right, r.bottom); tell(b.getAttribute('data-off'), { x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y }); return; }
     const ref = b.getAttribute('data-ref');
-    const target = ref === 'both' || ref === 'board' ? null : ref;
+    const target = ref === 'both' || ref === 'board' || ref === 'allEnemies' ? null : ref;
     const cmd = { type: 'useItem', pid: pick.pid, slot: pick.slot, target };
     end();
     ctx.dispatch(cmd);

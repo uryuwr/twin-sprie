@@ -162,11 +162,13 @@ export function buildCard(doc, view, opts, data) {
     const cost = el(doc, 'div', 'ts-card-cost');
     const cv = el(doc, 'span', 'ts-card-cv');
     cv.textContent = String(view.cost);
+    if (view.costDown) cv.setAttribute('data-down', '');
     cost.appendChild(cv);
     root.appendChild(cost);
     if (view.duo) root.appendChild(el(doc, 'i', 'ts-card-cduo'));
     if (trap) root.appendChild(el(doc, 'i', 'ts-card-cseal'));
     parts.cost = cv; parts.name = nms;
+    cv.__twa = { 'data-down': view.costDown ? '' : null };
     return parts;
   }
 
@@ -195,6 +197,7 @@ export function buildCard(doc, view, opts, data) {
   const cost = el(doc, 'div', 'ts-card-cost');
   const cv = el(doc, 'span', 'ts-card-cv');
   cv.textContent = String(view.cost);
+  if (view.costDown) cv.setAttribute('data-down', '');
   cost.appendChild(cv);
   face.appendChild(cost);
   const name = el(doc, 'div', 'ts-card-name');
@@ -227,6 +230,7 @@ export function buildCard(doc, view, opts, data) {
   desc.__twa = { 'data-long': desc.hasAttribute('data-long') ? '' : null };
   ds.__twh = view.text || '';
   cv.__twt = String(view.cost);
+  cv.__twa = { 'data-down': view.costDown ? '' : null };
   nm.__twt = view.name || '';
   return parts;
 }
@@ -235,7 +239,7 @@ export function buildCard(doc, view, opts, data) {
 export function refreshCard(w, parts, view) {
   if (parts.desc) w.html(parts.desc, view.text || '');
   if (parts.descBox) w.attr(parts.descBox, 'data-long', descUnits(view.text) > DESC_LONG ? '' : null);
-  if (parts.cost) w.text(parts.cost, String(view.cost));
+  if (parts.cost) { w.text(parts.cost, String(view.cost)); w.attr(parts.cost, 'data-down', view.costDown ? '' : null); }
   if (parts.name) w.text(parts.name, view.name || '');
 }
 

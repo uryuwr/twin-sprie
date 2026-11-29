@@ -65,7 +65,7 @@ export function skinsPageHTML(st) {
   const sk = mySkins(), prog = skinProgress(sk);
   const list = skinsList(st, sk), pages = Math.max(1, Math.ceil(list.length / SK_PER));
   st.page = Math.max(0, Math.min(st.page | 0, pages - 1));
-  const chars = ['lutia', 'gunner', 'nova'].filter((k) => SKIN_IDS.some((id) => core.CARDS[id] && core.CARDS[id].char === k));
+  const chars = ['lutia', 'gunner', 'rin', 'nova'].filter((k) => SKIN_IDS.some((id) => core.CARDS[id] && core.CARDS[id].char === k));
   const tools = `<div class="cx-tools ui-p1">${progressHTML(prog)}
 <div class="cx-row"><span class="cx-k">角色</span>${seg('sk', [['all', '全部']].concat(chars.map((k) => [k, core.CHARACTERS[k] ? core.CHARACTERS[k].name : k])), st.sk || 'all')}<span class="cx-k">收藏</span>${seg('so', [['all', '全部'], ['own', '已获得'], ['not', '未获得']], st.so || 'all')}</div></div>`;
   const cells = list.slice(st.page * SK_PER, st.page * SK_PER + SK_PER).map((id) => cellHTML(id, sk)).join('');

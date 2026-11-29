@@ -569,7 +569,9 @@ export function createVfxPlayer(vfx, host) {
     const rec = own ? own.rec : null, T = own ? own.T : TIER.common;
     const style = rec && rec.det.length ? rec.det[0].m : 'shatter';
     const pal = vfx.palette, k2 = co ? (ev.by && ev.by !== ev.color ? ev.by : other(ev.color)) : null;   // 第二色 = 引爆者色（只配合引爆有）
-    const C = ctx({ T, theme: rec ? rec.theme : 'neutral', src: ev.by, ref: ev.target, rnd: own ? own.rnd : makeRng(hashStr('det' + ev.target)), budget: own ? own.budget : null,
+    // 引爆走独立预算组：避免配合引爆（15–19 个精灵）占满普通攻击牌的预算（如双枪点射 cap 48 / mid 34 / low 22），导致随后多段命中的 v3 hit3 火舌 / 冲击环被偶发裁掉
+    const detBudget = { g: vfx.group(), cap: Math.round(T.parts * vfx.q.k), lights: Math.max(1, T.lights) };
+    const C = ctx({ T, theme: rec ? rec.theme : 'neutral', src: ev.by, ref: ev.target, rnd: own ? own.rnd : makeRng(hashStr('det' + ev.target)), budget: detBudget,
       markCol: pal[ev.color] || pal.hit, markCol2: k2 ? pal[k2] : null, markKey: ev.color, markKey2: k2 });
     vfx.cue({ type: 'det', ev, at: C.at, src: C.src, mz: C.mz, lead: 0, tier: T.key || null, theme: rec ? rec.theme : 'neutral', recipe: rec, style, side });
     if (vfx.muteAttacks) return;

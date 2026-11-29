@@ -8,7 +8,7 @@ export const RIN_EVENTS = {
   lamp: {
     id: 212, act: 2, name: '灯库失火', loc: '灯市街区', st: 'each', cols: [3, 7], w: 10,
     cond: (run) => hasRin(run) && gunnerRin(run.chars),
-    talk: { rin: '贴着冰墙走。', gunner: '孩子交给我！', lutia: '凛，我在你身后。' },
+    talk: { rin: '贴着冰墙走，别逞英雄。', gunner: '本小姐冲进去抱孩子，冰块你帮我开路！', lutia: '凛，我在你身后。' },
     text: LAMP_TEXT,
     opts: [
       { k: 'in', label: '进去救人', desc: '−6 生命，灯匠送上谢礼（随机普通遗物）', fx: LAMP_IN },
@@ -18,7 +18,7 @@ export const RIN_EVENTS = {
   lampClaim: {
     id: 213, act: 2, name: '灯库失火', loc: '灯市街区', st: 'claim', cols: [3, 7], w: 10,
     cond: (run) => hasRin(run) && !gunnerRin(run.chars),
-    talk: { rin: '贴着冰墙走。', gunner: '孩子交给我！', lutia: '凛，我在你身后。' },
+    talk: { rin: '贴着冰墙走，别逞英雄。', gunner: '本小姐冲进去抱孩子，冰块你帮我开路！', lutia: '凛，我在你身后。' },
     text: LAMP_TEXT,
     opts: [
       { k: 'in', label: '进去救人', who: true, whoTxt: '进去', desc: '进去的人 −6 生命，灯匠送上谢礼（随机普通遗物）', fx: [{ op: 'hp', n: -6, to: 'who' }, { op: 'relicRand', w: [1, 0, 0], to: 'who' }] },

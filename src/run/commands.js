@@ -84,7 +84,7 @@ function donePick(run, st) {
 }
 /** 点了"继续"之后可以先去地图的步骤（结算不会再给这个人塞步骤）。 */
 const AHEAD = {
-  reward: () => true,
+  reward: (run, st, p) => !(st.skipUp && st.cols && st.cols[p] && st.cols[p].pick === 'skip' && !st.cols[p].rerolled),
   box: () => true,
   shop: (run, st, p) => !!(st.left && st.left[p]),
   event: (run, st) => st.phase === 'done' && !(st.after && st.after.length) && !st.offer,
@@ -133,8 +133,8 @@ export function pickPair(run, st) {
 export const pairCan = (run, s) => run.P[s.pid].deck.some((x) => !x.up && !isCurse(x.id) && isLinked(x.id));
 
 /* ---------- 收货（商店 / 报价共用） ---------- */
-function deliver(run, w, payer, to, isRelic, fx, replace) {
-  if (w.item) { putItem(run, to, w.id, replace, fx); return; }   // v1.8 星露（商店货架）
+function deliver(run, w, payer, to, isRelic, fx, replace, drinkTarget) {
+  if (w.item) { putItem(run, to, w.id, replace, fx, drinkTarget); return; }   // v1.8 星露（商店货架）
   if (isRelic) flow.addRelic(run, to, flow.relicItem(w.id), fx);
   else { flow.addCard(run, to, w.id); fx.gain(to, payer === to ? '卡牌' : `${nm(run, payer)}付钱的卡牌`, cardName(w.id), plainText(w.id)); }
 }
@@ -143,14 +143,31 @@ const nameFn = (run) => (q) => nm(run, q);
 /* ---------- v1.8 星露：拿进瓶位 ---------- */
 const slotsOf = (P) => (Array.isArray(P.items) ? P.items : (P.items = new Array(core.ITEM_SLOTS).fill(null)));
 const okReplace = (r) => r == null || r === -1 || (Number.isInteger(r) && r >= 0 && r < core.ITEM_SLOTS);
+/** 11.27 #9：回血星露在非战斗丢弃/替换/放弃时可顺手喝掉（自己或搭档 +50%）。 */
+function drinkOutHeal(run, p, id, target, fx) {
+  if (!isPid(target) || (run.step && run.step.t === 'battle')) return false;
+  const it = id ? core.ITEMS[id] : null;
+  if (!it || !it.outOfBattle || !it.fx || !it.fx.heal) return false;
+  const fxv = core.itemFx(id, target !== p), T = run.P[target];
+  if (!fxv || !fxv.heal || !T) return false;
+  const h = Math.max(0, Math.min(fxv.heal, T.maxHp - T.hp));
+  T.hp += h; T.hpLog.push(T.hp);
+  fx.toast(`${nm(run, p)}喝掉了「${it.name}」：${nm(run, target)}回复 ${h} 生命`);
+  return true;
+}
 /** 放一瓶进 p 的瓶位：replace = 下标（替换那一瓶）/ null（放进第一个空位，满了进待处理 itemOffer）/ -1（放弃）。 */
-function putItem(run, p, id, replace, fx) {
-  if (replace === -1) { fx.toast(`${nm(run, p)}放弃了星露「${core.ITEMS[id].name}」`); return; }
+function putItem(run, p, id, replace, fx, drinkTarget) {
+  if (replace === -1) {
+    if (drinkTarget && drinkOutHeal(run, p, id, drinkTarget, fx)) return;
+    fx.toast(`${nm(run, p)}放弃了星露「${core.ITEMS[id].name}」`);
+    return;
+  }
   if (replace == null) { flow.gainItem(run, p, id, fx); return; }
   const P = run.P[p], old = slotsOf(P)[replace];
+  const drankOld = !!(old && drinkTarget && drinkOutHeal(run, p, old, drinkTarget, fx));
   P.items[replace] = id;
   seeItems([id]);   // 星录获得记录（只写本机局外进度，不碰 run、不耗随机数）
-  fx.toast(`${nm(run, p)}拿到星露「${core.ITEMS[id].name}」${old ? `（换掉了「${core.ITEMS[old].name}」）` : ''}`);
+  if (!drankOld) fx.toast(`${nm(run, p)}拿到星露「${core.ITEMS[id].name}」${old ? `（换掉了「${core.ITEMS[old].name}」）` : ''}`);
 }
 
 /* ---------- 事件结算 ---------- */
@@ -209,6 +226,8 @@ const H = {
     run(run, c, st) {
       if (!isPid(c.who) || !Number.isInteger(c.i) || !st.items[c.i]) return no('没有这件');
       const o = other(c.who);
+      const it = st.items[c.i], r = it.supply ? null : flow.relicItem(it.id);
+      if (r && r.char && !r.res && r.char !== run.P[c.who].ch) return no(`「${r.name}」仅${core.CHARACTERS[r.char] ? core.CHARACTERS[r.char].name : r.char}可用`);
       if (st.mine && !(st.mine[c.who] || []).includes(c.i)) return no(`这件在${nm(run, o)}面前：每人从自己的 2 件里挑 1 件`);   // 首局第 0 层
       if (!net(run) && st.own[o] === c.i) return no(`这件已经给了${nm(run, o)}`);
       st.own[c.who] = st.own[c.who] === c.i ? null : c.i;
@@ -273,6 +292,30 @@ const H = {
       return ok();
     },
   },
+  // 11.27 额外需求 #1：精英 / 首领奖励支持刷新 1 张牌（与跳过锻星互斥：刷新后跳过不再触发锻星）
+  rreroll: {
+    step: 'reward', owner: (run, c) => c.who,
+    run(run, c, st, fx) {
+      const p = c.who, col = st.cols[p];
+      if (st.kind !== 'card' || !st.reroll) return no('本次奖励不支持刷新卡牌');
+      if (!col || col.locked || col.none) return no('这一栏不能刷新');
+      if (col.rerolled) return no('本次奖励已经刷新过 1 张牌');
+      if (col.pick === 'skip') return no('已选择跳过锻星，取消跳过后才能刷新卡牌');
+      const x = Number.isInteger(c.i) ? col.opts[c.i] : null;
+      if (!x) return no('没有这个选项');
+      if (x.gave) return no('送出的卡牌不能刷新：先撤回');
+      const excl = col.opts.map((o) => o.id).concat(col.recv ? [col.recv.id] : []);
+      const fresh = flow.rollOneFor(run, p, st.rollKind || 'elite', excl);
+      if (!fresh) return no('卡池里没有可替换的新牌了');
+      const oldId = x.id;
+      col.opts[c.i] = { id: fresh.id, gave: false, up: !!fresh.up };
+      if (col.pick === oldId) { col.pick = null; col.done = false; }
+      col.rerolled = true;
+      unbar(run, st, p);
+      fx.toast(`${nm(run, p)}刷新了「${cardName(oldId)}」→「${cardName(fresh.id)}${fresh.up ? '+' : ''}」（本次跳过不再锻星）`);
+      return ok();
+    },
+  },
   rgift: {
     step: 'reward', owner: (run, c) => c.who,
     run(run, c, st, fx) {
@@ -320,7 +363,7 @@ const H = {
           const col = st.cols[p];
           if (col.locked) continue;
           col.locked = true;
-          if (col.pick === 'skip' && st.skipUp && !col.none && run.P[p].deck.some((x) => flow.upgradable(run, x))) upAfter.push(p);
+          if (col.pick === 'skip' && st.skipUp && !col.rerolled && !col.none && run.P[p].deck.some((x) => flow.upgradable(run, x))) upAfter.push(p);
           if (col.none || !col.pick || col.pick === 'skip') continue;
           if (col.recv && col.pick === col.recv.id) run.st.giftTaken[p]++;
           if (st.kind === 'card') { flow.addCard(run, p, col.pick, flow.rewardUp(st, p, col.pick)); fx.gain(p, col.recv && col.pick === col.recv.id ? `${nm(run, other(p))}送的卡牌` : '卡牌', cardName(col.pick), plainText(col.pick)); }
@@ -328,7 +371,7 @@ const H = {
           else flow.addRelic(run, p, flow.relicItem(col.pick), fx);
         }
         if (upAfter.length) flow.pushFront(run, upAfter.map((p) => flow.mkPickStep({ mode: 'upgrade', pid: p, by: p, optional: false, title: `跳过选牌 · 锻星：${nm(run, p)}升级自己的 1 张牌`, sub: '升级前 / 升级后并排比较' })));
-        flow.nextStep(run);
+        advance(run);   // 11.27 #8：局域网各自进车道并行升级，无需互等
       };
       if (!net(run)) {
         const wait = PIDS.filter((p) => !done(p)).map((p) => nm(run, p));
@@ -450,7 +493,7 @@ const H = {
       if (SH.isItemWhere(c.where) && !okReplace(c.replace)) return no('瓶位不对');
       const r = SH.buy(run, st, c.where, c.i, payer, to, nameFn(run));
       if (!r.ok) return no(r.why);
-      deliver(run, r.w, payer, to, r.isRelic, fx, c.replace);
+      deliver(run, r.w, payer, to, r.isRelic, fx, c.replace, c.drinkTarget);
       if (r.clash) fx.toast(`撞车：两人都想买，${nm(run, payer)}持优先星先买下；优先星交给${nm(run, other(payer))}`);
       return ok();
     },
@@ -863,7 +906,7 @@ const H = {
       if (!src && (P.itemOffer || []).includes(c.id)) src = 'offer';
       if (!src) return no('没有待拿的这瓶星露');
       if (c.replace == null && !items.includes(null)) return no('瓶位满了：选一瓶替换，或放弃');
-      putItem(run, p, c.id, c.replace == null ? items.indexOf(null) : c.replace, fx);
+      putItem(run, p, c.id, c.replace == null ? items.indexOf(null) : c.replace, fx, c.drinkTarget);
       if (src === 'reward') {
         const col = st.cols[p];
         if (col.recv && col.recv.id === c.id && c.replace !== -1) run.st.giftTaken[p]++;
@@ -882,7 +925,9 @@ const H = {
       const items = slotsOf(run.P[p]), id = items[c.slot];
       if (!id) return no('这个瓶位是空的');
       items[c.slot] = null;
-      fx.toast(`${nm(run, p)}丢掉了星露「${core.ITEMS[id].name}」`);
+      if (!(c.drinkTarget && drinkOutHeal(run, p, id, c.drinkTarget, fx))) {
+        fx.toast(`${nm(run, p)}丢掉了星露「${core.ITEMS[id].name}」`);
+      }
       return ok();
     },
   },
@@ -1012,7 +1057,7 @@ export function actOwner(run, screen, act, arg, viewer) {
   const a = String(arg == null ? '' : arg), first = a.split(':')[0];
   const st = run && (isPid(viewer) ? viewOf(run, viewer) : run.step);
   switch (screen + '.' + act) {
-    case 'box.boxGive': case 'reward.rpick': case 'reward.rgift': case 'camp.camp': case 'camp.two': case 'event.evEach': return isPid(first) ? first : null;
+    case 'box.boxGive': case 'reward.rpick': case 'reward.rgift': case 'reward.rreroll': case 'camp.camp': case 'camp.two': case 'event.evEach': return isPid(first) ? first : null;
     case 'reward.rskip': case 'reward.ungift': case 'chest.unlock': case 'shop.shopRefresh': case 'shop.op': case 'map.mapWho': return isPid(a) ? a : null;
     case 'shop.buy': case 'shop.want': { const parts = a.split(':'); return isPid(parts[2]) ? parts[2] : null; }
     case 'pick.pkSel': case 'pick.pkPage': case 'pick.pkGo': case 'pick.pkSkip': return st ? st.by || st.pid : null;

@@ -9,6 +9,7 @@
 import * as core from '../../src/core/index.js';
 import * as flow from '../../src/run/flow.js';
 import { applyRunCmd, cmdOwner, actOwner, viewOf, aheadOf, laneOf, onMap, unlane, pendingSplit, RST_MS, pickPair, offersFor } from '../../src/run/commands.js';
+import { dialReachSet } from '../../src/run/dial.js';
 import { removePrice } from '../../src/run/rules_local.js';
 import { rngOf } from '../../src/run/rng.js';
 import { battleConfig } from '../../src/run/core_adapter.js';
@@ -218,8 +219,9 @@ function playGame(seed, opt) {
     if (it) { cmdAs(p, { t: 'pkSel', u: it.u }); settle(); cmdAs(p, { t: 'pkGo' }); } else cmdAs(p, { t: 'pkSkip' });
     settle();
   };
-  /** 地图上要投的节点（与 map 分支同一套偏好）。 */
-  const wantNode = (run) => { const kids = run.map.kids[run.pos]; const pref = ['D', 'S', 'C', 'Q', 'E', 'F', 'T']; const want = pref[(run.path.length + seed) % pref.length]; return kids.find((k) => run.map.type[k] === 'D') || kids.find((k) => run.map.type[k] === want) || kids[0]; };
+  /** 地图上要投的节点（与 map 分支同一套偏好，兼容星环拨转可达集）。 */
+  const reachKids = (run) => { const r = run.dial && !run.map.line ? dialReachSet(run) : null; return r && r.length ? r : (run.map.kids[run.pos] || []); };
+  const wantNode = (run) => { const kids = reachKids(run); const pref = ['D', 'S', 'C', 'Q', 'E', 'F', 'T']; const want = pref[(run.path.length + seed) % pref.length]; return kids.find((k) => run.map.type[k] === 'D') || kids.find((k) => run.map.type[k] === want) || kids[0]; };
   const stepsSeen = {};
   const act0 = host.run.act || 1;
   while (guard++ < 3000) {
@@ -282,7 +284,7 @@ function playGame(seed, opt) {
       continue;
     }
     if (t === 'map') {
-      const kids = run.map.kids[run.pos];
+      const kids = reachKids(run);
       // 选路偏好轮换（覆盖分头行动 / 商店 / 营地 / 事件）：每局从不同的类型开始
       const pref = ['D', 'S', 'C', 'Q', 'E', 'F', 'T'];
       const want = pref[(run.path.length + seed) % pref.length];
@@ -378,10 +380,19 @@ function playGame(seed, opt) {
       continue;
     }
     if (t === 'box') {
-      // 第一次：两人放同一件 → 撞车，持优先星的先拿，另一人改选
-      const same = clashes === 0;
+      // 第一次：两人放同一件（挑双方都可用的）→ 撞车，持优先星的先拿，另一人改选
+      const canUse = (pid, i) => {
+        const it = st.items[i]; if (!it) return false;
+        if (it.supply) return true;
+        const r = core.RELICS[it.id];
+        return !r || !r.char || r.shared || r.char === run.P[pid].ch;
+      };
+      const sharedI = st.items.findIndex((_, i) => canUse('p1', i) && canUse('p2', i));
+      const same = clashes === 0 && sharedI >= 0;
       const prio = run.prio;
-      cmdAs('p1', { t: 'boxGive', who: 'p1', i: 0 }); cmdAs('p2', { t: 'boxGive', who: 'p2', i: same ? 0 : 1 }); settle();
+      const p1I = same ? sharedI : st.items.findIndex((_, i) => canUse('p1', i));
+      const p2I = same ? sharedI : st.items.findIndex((_, i) => i !== p1I && canUse('p2', i));
+      cmdAs('p1', { t: 'boxGive', who: 'p1', i: p1I }); cmdAs('p2', { t: 'boxGive', who: 'p2', i: p2I }); settle();
       cmdAs('p1', { t: 'boxTake' }); settle();
       check(`[${seed}] 只有一人确认时不揭晓`, host.run.step === st);
       cmdAs('p2', { t: 'boxTake' }); settle();
@@ -389,7 +400,8 @@ function playGame(seed, opt) {
         clashes++;
         const lose = prio === 'p1' ? 'p2' : 'p1';
         check(`[${seed}] 撞车：输家意向清空、优先星交接`, host.run.step === st && st.own[lose] === null && host.run.prio === lose, { own: st.own, prio: host.run.prio });
-        cmdAs(lose, { t: 'boxGive', who: lose, i: 2 }); settle();
+        const alt = st.items.findIndex((_, i) => i !== sharedI && canUse(lose, i));
+        cmdAs(lose, { t: 'boxGive', who: lose, i: alt }); settle();
         cmdAs(lose, { t: 'boxTake' }); settle();
         check(`[${seed}] 撞车后改选再确认就揭晓`, host.run.step !== st);
       }
@@ -561,7 +573,8 @@ if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'p
     L.push([c1, go(run, c1)]); L.push([c2, go(run, c2)]);
     const c3 = { t: 'boxGive', pid: 'p2', who: 'p2', i: 1 }; L.push([c3, go(run, c3)]);
     const c4 = { t: 'boxTake', pid: 'p1' }; L.push([c4, go(run, c4)]);
-    const k = run.map.kids[run.pos][0]; const c5 = { t: 'vote', pid: 'p1', node: k }; L.push([c5, go(run, c5)]);
+    const rk = run.dial && !run.map.line ? dialReachSet(run) : run.map.kids[run.pos];
+    const k = rk[0]; const c5 = { t: 'vote', pid: 'p1', node: k }; L.push([c5, go(run, c5)]);
     if (rec) log.push(...L);
     return L;
   };
@@ -734,7 +747,8 @@ if (N >= 4) for (const s of ['par.aheadVote', 'par.lateGift', 'par.parallel', 'p
   {
     const r = mkNet(22), pk = pick('p2');
     r.lanes = { p1: [], p2: [pk] };
-    const k = r.map.kids[r.pos][0], k2 = r.map.kids[r.pos][1] || k;
+    const rk = r.dial && !r.map.line ? dialReachSet(r) : r.map.kids[r.pos];
+    const k = rk[0], k2 = rk[1] || k;
     check('车道：先回地图的人看到地图', viewOf(r, 'p1') === null && viewOf(r, 'p2') === pk && !onMap(r));
     check('车道：先回地图的人投票只记下', go(r, { t: 'vote', pid: 'p1', node: k }, 'p1').ok && r.pos === 'S' && r.mv.p1 === k);
     check('车道：还在挑牌的人不能投、不能"跟着走"', !go(r, { t: 'vote', pid: 'p2', node: k }, 'p2').ok && !go(r, { t: 'mapFollow', pid: 'p2' }, 'p2').ok);

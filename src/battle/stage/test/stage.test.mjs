@@ -152,6 +152,9 @@ test('凝视线绕开别的敌人的意图牌：点名 / 横扫 / "？"分叉的
 
 test('意图数字与前冲落点', () => {
   assert.equal(intentNumber({ dmg: 9, hits: 1 }), '9');
+  assert.equal(intentNumber({ dmg: 8, hits: 2 }), '8×2');
+  assert.equal(intentNumber({ kind: 'attack', dmg: 0, hits: 2 }), '0×2');
+  assert.equal(intentNumber({ kind: 'attack', dmg: 0, hits: 1 }), '0');
   assert.equal(intentNumber({ dmg: 3, hits: 2 }), '3×2');
   const ice = { dmg: 3, hits: 2, target: 'both', iceDamage: [0, 4] };
   assert.equal(intentNumber(ice), '0/4');
@@ -411,4 +414,32 @@ test('stage：换遭遇（敌人名单变化）重建编队；destroy 撤掉 DOM
   assert.equal(world.children.length, 0);
   assert.equal(ctx.services.figOf, undefined);
   assert.ok(ECLS.M);
+});
+
+test('stage：浮岩死亡并积岩重生在同一槽位时，意图牌不会被死掉的部件顶飞', () => {
+  const doc = makeDoc();
+  const { ctx, world } = mkCtx(doc);
+  const stg = createStage();
+  stg.mount(ctx);
+  const st = mkState();
+  const rockIntent = { move: 'throw', label: '投掷', kind: 'attack', dmg: 3, hits: 1, target: 'p1' };
+  st.enemies = [
+    E('e1', 'behemoth', { intent: { move: 'slam', label: '重砸', kind: 'attack', dmg: 12, hits: 1, target: 'p1' } }),
+    E('e2', 'rock', { part: true, intent: rockIntent }),
+    E('e3', 'rock', { part: true, intent: rockIntent }),
+    E('e4', 'rock', { part: true, intent: rockIntent }),
+  ];
+  stg.update(mkVm(st, 'p1'));
+  const top0 = parseFloat(part(world, 'e2', 'intent').style.top);
+  // e2 连续碎掉两次、在原槽位重生两次，新浮岩的意图高度应保持与初始一致，不会被尸体叠高
+  st.enemies[1].alive = false; st.enemies[1].hp = 0; st.enemies[1].intent = null;
+  st.enemies.push(E('e5', 'rock', { part: true, intent: rockIntent }));
+  stg.update(mkVm(st, 'p1'));
+  const top1 = parseFloat(part(world, 'e5', 'intent').style.top);
+  assert.equal(top1, top0, '第一次重生同槽浮岩意图不偏移');
+  st.enemies[4].alive = false; st.enemies[4].hp = 0; st.enemies[4].intent = null;
+  st.enemies.push(E('e6', 'rock', { part: true, intent: rockIntent }));
+  stg.update(mkVm(st, 'p1'));
+  const top2 = parseFloat(part(world, 'e6', 'intent').style.top);
+  assert.equal(top2, top0, '第二次重生同槽浮岩意图不偏移');
 });

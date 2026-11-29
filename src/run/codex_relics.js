@@ -24,13 +24,13 @@ export const groupOfRelic = (id) => {
   return 'common';
 };
 const RORD = core.RARITY_ORDER;
-const CH_ORD = ['lutia', 'gunner', 'nova'];
-/** 某一组的遗物（顺序：角色 → 品级 → 表顺序）。 */
+const CH_ORD = ['lutia', 'gunner', 'rin', 'nova'];
+/** 某一组的遗物（顺序：起始遗物在前 → 角色 → 品级 → 表顺序）。 */
 export function groupRelics(k) {
   const ids = Object.keys(core.RELICS), idx = new Map(ids.map((id, i) => [id, i]));
   const chi = (id) => { const c = core.RELICS[id].char; const i = CH_ORD.indexOf(c); return c ? (i < 0 ? 9 : i) : -1; };
   return ids.filter((id) => groupOfRelic(id) === k)
-    .sort((a, b) => chi(a) - chi(b) || (core.RELICS[b].starter ? 1 : 0) - (core.RELICS[a].starter ? 1 : 0) || RORD.indexOf(core.RELICS[a].rarity) - RORD.indexOf(core.RELICS[b].rarity) || idx.get(a) - idx.get(b));
+    .sort((a, b) => (core.RELICS[b].starter ? 1 : 0) - (core.RELICS[a].starter ? 1 : 0) || chi(a) - chi(b) || RORD.indexOf(core.RELICS[a].rarity) - RORD.indexOf(core.RELICS[b].rarity) || idx.get(a) - idx.get(b));
 }
 const charName = (k) => (k && core.CHARACTERS[k] ? core.CHARACTERS[k].name : '');
 const actWord = (n) => (n > 1 ? `第 ${n} 幕起` : '第一幕起');

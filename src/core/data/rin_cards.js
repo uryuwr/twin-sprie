@@ -9,7 +9,7 @@ export function rinCards(def) {
   };
   const A = 'attack', S = 'skill', T = 'trap', P = 'power';
   const C = 'common', U = 'uncommon', R = 'rare';
-  add('coldEdge', '寒锋', A, 1, C, null, null, { dmg: 5, mark: 2 }, { dmg: 7, frost: 2 });
+  add('coldEdge', '寒锋', A, 1, C, null, null, { dmg: 5, mark: 2, edge: 1 }, { dmg: 7, frost: 2, edge: 2 });
   add('iceCleave', '断冰', A, 1, C, null, null, { dmg: 6, det: 3 }, { dmg: 8, detFrost: 2 });
   add('cleaveMountain', '劈山', A, 2, C, null, null, { dmg: 12, heavy: 2 }, { dmg: 15, retain: true });   // CORE_REV 29：起始重斩，每层 +2。没有凝锋时仍是 12。断岳每层 4，攒到 2 层之后更赚。
   add('frostGuard', '凝霜护体', S, 1, C, null, null, { block: 5, armor: 1, signature: true }, { block: 7, armor: 2, keepArmor: true });
@@ -26,14 +26,14 @@ export function rinCards(def) {
   add('rimeSight', '寒眸', S, 0, U, 'T1a', 'R1', { findFrost: 1, retain: true }, { findFrost: 2 });
   add('iceLock', '凝冰锁', S, 1, U, 'T1b', 'R1', { target: 'enemy', frost: 4, freezeEase: 2, draw: 1, signature: true }, { cost: 0, draw: 0 });   // CORE_REV 26：升级减到 0 费后不再抽牌（0 费 + 抽 1 + 不消耗，两张互抽无限出；配凛冬将至的满溢 0 能量打穿首领）
   add('frostHeart', '寒心', P, 1, U, 'T1b', 'R1', { power: { onFreeze: 1 } }, { cost: 0 });
-  add('winterComing', '凛冬将至', P, 1, R, 'T2', 'R1', { power: { frostLimit: 4, frostSpill: 2 } }, { cost: 0 });
+  add('winterComing', '凛冬将至', P, 1, R, 'T2', 'R1', { power: { frostLimit: 4, frostSpill: 1 } }, { cost: 0 });
   add('thousandFrost', '千霜葬', A, 2, R, 'T2', 'R1', { dmg: 9, aoe: true, shatter: 3, frozenShatter: true }, { frost: 3 });
   add('glacierFall', '冰原坠雪', A, 2, R, 'T3', 'R1', { dmg: 10, aoe: true, frost: 4, ceiling: true }, { dmg: 7, hits: 2 });   // CORE_REV 25：基础群伤 8 → 10（V/B 0.81 → 0.94），升级改多段 1→2
   add('whiteSilence', '雪国无声', P, 2, R, 'T3', 'R1', { power: { frostLimit: 3, freezeLine: 2 }, ceiling: true }, { cost: 1 });   // CORE_REV 25：独立用途 = 你造成的冻结线 −2（原满溢 2 与凛冬将至重叠，两张 + 加护满溢每层 6 伤）
 
   add('swordRest', '纳剑', S, 1, U, 'T0', 'R2', { block: 8, draw: 1 }, { block: 10, retain: true });   // CORE_REV 25：锻星质变 = 保留（原只 +3 格挡）
   add('fullArc', '斩月', A, 2, C, 'T0', 'R2', { dmg: 15 }, { dmg: 19, retain: true });
-  add('stillBreath', '屏息', S, 1, C, 'T1a', 'R2', { block: 5, edge: 2 }, { edge: 3, retain: true });
+  add('stillBreath', '屏息', S, 1, C, 'T0', 'R2', { block: 5, edge: 2 }, { edge: 3, retain: true });   // 11.27 #4：下放 T0，确保第 1–3 场就能拿到凝锋起步件
   add('sunderPeak', '断岳', A, 2, C, 'T1a', 'R2', { dmg: 10, heavy: 4 }, { dmg: 13, halfEdge: true });
   add('crescent', '残月架势', T, 1, C, 'T1a', 'R2', { trap: { when: 'attacked', dmg: 7, edge: 1, dawn: { edge: 2, block: 4 } } },
     { trap: { when: 'attacked', dmg: 9, edge: 1, both: true, dawn: { edge: 2, block: 4 } } });
@@ -44,7 +44,7 @@ export function rinCards(def) {
   add('stillWater', '止水', P, 1, U, 'T1b', 'R2', { power: { quietEdge: 2 } }, { cost: 0 });
   add('winterSever', '凛冬一断', A, 3, R, 'T2', 'R2', { dmg: 14, heavy: 4, killEnergy: 2 }, { dmg: 18, edgeCap: 2 });
   add('snowHorizon', '雪际一线', A, 2, R, 'T3', 'R2', { dmg: 14, heavy: 4 }, { dmg: 18, retain: true });   // CORE_REV 25：重斩每层 5 → 4，6 层峰值 43/48 → 38/42（稀有峰值 38.5/42.4）
-  add('moonReservoir', '映月', S, 1, R, 'T3', 'R2', { block: 5, edge: 2, draw: 1 }, { edge: 3, block: 6 });   // CORE_REV 25：V/B 1.55 → 1.08
+  add('moonReservoir', '映月', S, 1, R, 'T3', 'R2', { edge: 2, nextHeavyFree: 1 }, { edge: 3, retain: true });   // 11.27 #6 方案 B 重做：凝锋 2 + 本回合下一张重斩不消耗凝锋，与屏息彻底拉开定位
 
   add('frostPlate', '凝甲', S, 1, C, 'T0', 'R3', { block: 4, armor: 4 }, { armorAlly: 2 });
   add('guardPartner', '霜护同袍', S, 1, C, 'T0', 'R3', { block: 3, armor: 3, armorAlly: 3 }, { block: 5, armor: 4, retain: true });   // CORE_REV 29：搭档每回合从你获得霜铠上限为 3，升级不再写超限的 armorAlly: 4，改为格挡 +2 与自身霜铠 +1、保留

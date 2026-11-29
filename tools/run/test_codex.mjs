@@ -427,8 +427,10 @@ for (const t of tabs) {
   let A = mkApp(); A.menu.cx = UI.cxState('skins');
   let html = S.render(A);
   audit('skins-空', html, S);
-  check('卡面收藏：空收藏 0 / 62、全部剪影、一页 14 张', html.includes('data-ts="skinProgress" data-got="0" data-total="62"') && (html.match(/data-ts="skinCell"/g) || []).length === 14 && !html.includes('data-own="1"'), (html.match(/data-ts="skinCell"/g) || []).length);
-  check('卡面收藏：右上合计换成收藏进度', /data-ts="codexSum" data-got="0" data-total="62"/.test(html));
+  const SK_TOTAL = SA.SKIN_IDS.length;
+  const SK_PAGES = Math.ceil(SK_TOTAL / 14);
+  check(`卡面收藏：空收藏 0 / ${SK_TOTAL}、全部剪影、一页 14 张`, html.includes(`data-ts="skinProgress" data-got="0" data-total="${SK_TOTAL}"`) && (html.match(/data-ts="skinCell"/g) || []).length === 14 && !html.includes('data-own="1"'), (html.match(/data-ts="skinCell"/g) || []).length);
+  check('卡面收藏：右上合计换成收藏进度', new RegExp(`data-ts="codexSum" data-got="0" data-total="${SK_TOTAL}"`).test(html));
   check('卡面收藏：说明里的概率从规则现算', html.includes(Math.round(SK.SKIN_RULES.chance.boss * 100) + '%') && html.includes(String(SK.SKIN_RULES.pity)));
   check('卡面收藏：未获得的强制按星绘卡面画（剪影类）', html.includes('sk-cardc is-sil'));
   // 拥有两张：排在最前、显示"使用中"，点一下切成程序卡面
@@ -452,7 +454,7 @@ for (const t of tabs) {
   S.act.cxSkSet(A, 'so:all'); S.act.cxSkSet(A, 'sk:gunner'); html = S.render(A);
   check('筛选角色：只有菲尔的卡面', [...html.matchAll(/data-ts="skinCell" data-id="([^"]+)"/g)].every((m) => core.CARDS[m[1]].char === 'gunner'));
   S.act.cxSkSet(A, 'sk:all'); S.act.cxPage(A, 99); html = S.render(A);
-  check('翻页夹住：62 张 → 5 页', html.includes('data-pages="5"') && A.menu.cx.page === 4, A.menu.cx.page);
+  check(`翻页夹住：${SK_TOTAL} 张 → ${SK_PAGES} 页`, html.includes(`data-pages="${SK_PAGES}"`) && A.menu.cx.page === SK_PAGES - 1, A.menu.cx.page);
   // 卡牌详情：已拥有的有开关
   const O2 = mkApp(); O2.ov = { t: 'cxCard', id: 'heartBlast' };
   const det = renderOverlay ? renderOverlay(O2) : '';
@@ -496,7 +498,7 @@ for (const t of tabs) {
   audit('items-空', html, S);
   check('星露页：11 种一页、全部未获得', (html.match(/data-ts="codexItem"/g) || []).length === core.ITEM_IDS.length && !/data-ts="codexItem"[^>]*data-on="1"/.test(html) && !/data-ts="codexPager"/.test(html));
   check('星露页：未获得不露名字和效果', core.ITEM_IDS.every((id) => !html.includes(core.ITEMS[id].name)) && html.includes(CI.IT_LOCK));
-  check('星露页：右上合计换成星露进度', /data-kind="items" data-got="0" data-total="11"/.test(html));
+  check('星露页：右上合计换成星露进度', new RegExp(`data-kind="items" data-got="0" data-total="${core.ITEM_IDS.length}"`).test(html));
   check('星露页：说明条的数字从 core 现算', html.includes(`每人 ${core.ITEM_SLOTS} 个瓶位`) && html.includes(`×${core.ITEM_ALLY_MUL}`) && html.includes(`${Math.round(core.ITEM_DROP.base * 100)}%`) && html.includes(`${core.ITEM_DROP.price.rare} 金币`));
   CX.seeItems(['lightDew', 'markDew', 'lightDew']);
   html = S.render(A);

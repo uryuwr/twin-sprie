@@ -687,11 +687,11 @@ section("胜利判定 / 手牌上限 / 校验顺序 / 选择器");
  * ====================================================================== */
 section("红线上限：单回合单人受伤 ≤ 上限（与模拟基线一致）");
 {
-  const EXPECT = { E1: 10, E2: 10, E3: 12, H1: 14, H2: 14, H3: 14, H4: 13, L1: 22, L2: 18, L3: 18, B1: 26, "B1·阶段二": 19, B1b: 26, "B1b·阶段二": 19, B1c: 26, "B1c·阶段二": 20, B2: 20, "B2·阶段二": 22,   // B2 = 第二幕衡（星座与合体技岗 2026-11-21：阶段二按 phase2List 从合衡开局）
+  const EXPECT = { E1: 10, E2: 10, E3: 12, H1: 14, H2: 14, H3: 14, H4: 13, L1: 25, L2: 22, L3: 21, B1: 26, "B1·阶段二": 19, B1b: 26, "B1b·阶段二": 19, B1c: 26, "B1c·阶段二": 20, B2: 20, "B2·阶段二": 22,   // B2 = 第二幕衡（11.27 方案 B 精英提压）
     B2b: 26, "B2b·阶段二": 23, B2c: 26, "B2c·阶段二": 26,
-    B3: 30, "B3·阶段二": 26, B3b: 30, "B3b·阶段二": 32, B3c: 28, "B3c·阶段二": 26,   // 第三幕首领轮换（上限 28、蓄力 36）   // 第二幕：B2b 26 = ✦ 日落之咬，B2c 26 = ✦ 万灯齐明 10 + 2 × 8；阶段二峰值是检定招（衔尾 23、炽芯 26），非检定贴上限 20
-    EA1: 9, EA2: 10, EA3: 14, HA1: 14, HA2: 14, HA3: 14, HA4: 14, HA5: 14, LA1: 22, LA2: 16, LA3: 19,
-    EB1: 10, EB2: 15, EB3: 11, HB1: 16, HB2: 14, HB3: 14, HB4: 15, HB5: 15, LB1: 26, LB2: 16, LB3: 15,
+    B3: 30, "B3·阶段二": 26, B3b: 30, "B3b·阶段二": 32, B3c: 28, "B3c·阶段二": 26,
+    EA1: 9, EA2: 10, EA3: 14, HA1: 14, HA2: 14, HA3: 14, HA4: 14, HA5: 14, LA1: 30, LA2: 21, LA3: 26,
+    EB1: 10, EB2: 15, EB3: 11, HB1: 16, HB2: 14, HB3: 14, HB4: 15, HB5: 15, LB1: 34, LB2: 22, LB3: 29,
     V1: 14, V2: 14, V3: 14, V4: 12, V5: 12,
     // 终幕（终幕首领规则程序岗 2026-11-21；上限首领 28、蓄力 36）：G4a 28 = ✦ 断经（伊瑟 / 苍翼回响），孢冠回响 31 = ✦ 断经 20 + 4 × 2 孢囊 + 孢囊敌方回合开始 3；
     // 阶段二各 24 = 双梭 / 漩涡 (10 + 2) × 2；G4b 26 = ✦ 吞没；G4c 28 = ✦ 断线；B4 30 = ✦ 断经、阶段二 26 = 归途之斩 21 + 孤立 5、阶段三 27 = 织命 24 + 力量 3
@@ -839,17 +839,17 @@ section("闭环 v1.2：起始配置 / 开场遗物 / 首手固定（P13）");
   }
   const st = starterConfig("gunner");
   ok(st.deck.length === 10 && st.relics[0] === "tracerWheel" && st.firstDet === "twinShot", "starterConfig：火枪少女", st);
-  // 曳光转轮：第一张攻击牌 +2、结算后刻 2
+  // 曳光转轮：开局装填 2 + 首次射出对主目标刻印 2
   const { state: S } = mkLoop("E1", 3);
+  ok(S.players.p2.ammo === 2, "曳光转轮：开局装填 2 发", S.players.p2.ammo);
   const e = S.enemies[0];
-  const [u] = giveHand(S, "p2", ["flare"]);
-  const hp0 = e.hp;
+  const [u] = giveHand(S, "p2", ["rapidFire"]);
   apply(S, { type: "playCard", pid: "p2", uid: u, target: e.id });
-  ok(hp0 - e.hp === 8 && e.marks.p2 === 3, "曳光转轮：信号弹 6 + 2 伤害，刻印 1 + 2", { d: hp0 - e.hp, m: e.marks });
-  const [u2] = giveHand(S, "p2", ["flare"]);
-  const hp1 = e.hp;
+  ok((e.marks.p2 || 0) === 2, "曳光转轮：首次射出对主目标刻印 2", e.marks);
+  S.players.p2.ammo = 1;
+  const [u2] = giveHand(S, "p2", ["rapidFire"]);
   apply(S, { type: "playCard", pid: "p2", uid: u2, target: e.id });
-  ok(hp1 - e.hp === 6, "曳光转轮每场只管第一张攻击牌", hp1 - e.hp);
+  ok((e.marks.p2 || 0) === 2, "曳光转轮每场只管第一次射出", e.marks.p2);
 }
 
 section("闭环 v1.2：灼烧（P14：先烧、有星痕保层、无视格挡、计入打断、致死）");
@@ -885,24 +885,26 @@ section("闭环 v1.2：灼烧（P14：先烧、有星痕保层、无视格挡、
   ok(!ev4.some((x) => x.type === "intentBroken" && x.eid === sen.id), "v1.8：灼烧结算不再计入 ✦ 打断");
 }
 
-section("闭环 v1.2：装填 / 射出（6 发、跨回合、溢出舍弃、每发是追加段）");
+section("闭环 v1.2 / 11.27：装填 / 射出（5 发、跨回合、溢出舍弃、每发是追加段、硬封顶 8）");
 {
   const { state: S } = mkLoop("E1", 5);
   const p2 = S.players.p2;
   const [c1, c2, c3, c4] = giveHand(S, "p2", ["chamber", "chamber", "chamber", "chamber"]);
   S.players.p2.energy = 9;
   for (const u of [c1, c2, c3, c4]) apply(S, { type: "playCard", pid: "p2", uid: u, target: null });
-  ok(p2.ammo === 6, "装填封顶 6 发，溢出舍弃无惩罚", p2.ammo);
+  ok(p2.ammo === RULES.ammoCap, "装填封顶 5 发，溢出舍弃无惩罚", p2.ammo);
   endBoth(S);
-  ok(p2.ammo === 6, "转轮跨回合保留", p2.ammo);
+  ok(p2.ammo === RULES.ammoCap, "转轮跨回合保留", p2.ammo);
   const e = S.enemies.find((x) => x.alive);
   e.block = 0; e.vuln = 0;
   const [r] = giveHand(S, "p2", ["rapidFire"]);
   S.players.p2.bc.firstAttack = 1;
   const r1 = apply(S, { type: "playCard", pid: "p2", uid: r, target: e.id });
   const segs = r1.events.filter((x) => x.type === "damage" && x.target === e.id);
-  ok(segs.length === Math.min(7, segs.length) && segs[0].amount === 6 && segs.slice(1).every((x) => x.amount === 3) && p2.ammo === 0, "转轮速射：本体 6 + 每发 3，打空转轮", segs.map((x) => x.amount));
-  ok(segs.every((x) => x.hits === 7), "射出段计入这张攻击的段数（hits = 1 + 6）", segs.map((x) => x.hits));
+  ok(segs.length === 1 + RULES.ammoCap && segs[0].amount === CARDS.rapidFire.dmg && segs.slice(1).every((x) => x.amount === CARDS.rapidFire.fire.dmg) && p2.ammo === 0, "转轮速射：本体 5 + 每发 3，打空转轮", segs.map((x) => x.amount));
+  ok(segs.every((x) => x.hits === 1 + RULES.ammoCap), "射出段计入这张攻击的段数（hits = 1 + 5）", segs.map((x) => x.hits));
+  p2.bc.ammoCapUp = 10;
+  ok(selectors.ammoView(S, "p2").cap === RULES.ammoCapMax, "转轮上限硬封顶 8 发", selectors.ammoView(S, "p2").cap);
 }
 
 section("闭环 v1.2：挺身 / 直取 / 改向只一次（P9）/ 反击");
@@ -1021,10 +1023,11 @@ section("闭环 v1.2：输送上限（P3）与替代效果、保留、X 费、�
   const [ec] = giveHand(E, "p2", ["coBurn"]);
   apply(E, { type: "playCard", pid: "p2", uid: ec, target: null });
   E.enemies[0].marks.p2 = 2;
+  const a0 = E.players.p2.ammo;
   const [rp2] = giveHand(E, "p1", ["riftPierce"]);
   E.players.p1.energy = 3;
   apply(E, { type: "playCard", pid: "p1", uid: rp2, target: E.enemies[0].id });
-  ok(E.players.p2.ammo === 1, "共燃（呼应）：露缇亚引爆火枪少女的星痕 → 装填 1", E.players.p2.ammo);
+  ok(E.players.p2.ammo === a0 + 1, "共燃（呼应）：露缇亚引爆火枪少女的星痕 → 装填 +1", [a0, E.players.p2.ammo]);
 }
 
 section("闭环 v1.2：随机对局（三人起始牌、全卡池、遗物、升级实例）");
@@ -1199,7 +1202,7 @@ section("v1.3：星径跃迁（选弃牌指令）/ 回溯星光（重放）/ 星
   apply(G, { type: "playCard", pid: "p2", uid: rw5, target: null });
   const hp2 = ge.hp;
   apply(G, { type: "playCard", pid: "p2", uid: rf, target: ge.id });
-  ok(hp2 - ge.hp === 6 + 3 * 3 + 6 && G.players.p2.ammo === 0, "转轮速射被重放：射出 3 发只在第一次（6 + 9），重放只打本体 6", hp2 - ge.hp);
+  ok(hp2 - ge.hp === CARDS.rapidFire.dmg + 3 * CARDS.rapidFire.fire.dmg + CARDS.rapidFire.dmg && G.players.p2.ammo === 0, "转轮速射被重放：射出 3 发只在第一次（5 + 9），重放只打本体 5", hp2 - ge.hp);
 }
 {
   const { state: S } = mk("E1", 6);
@@ -1314,7 +1317,36 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   apply(S, { type: "playCard", pid: "p1", uid: g1, target: "e1" });
   apply(S, { type: "playCard", pid: "p1", uid: g2, target: "e1" });
   ok(S.players.p1.hand.length === hn - 2 + RELICS.glintRing.bigMarkDraw.draw, "星芒戒指：每回合第一次刻 ≥ 2 层抽 N（只一次）", S.players.p1.hand.length - hn);
-  // 星辉碎片（罕见）：首次引爆回 1 能 + 这一击 +6 伤；与起始件黄铜星盘一件一记
+  // 星辉碎片（罕见）：先打无伤引爆「护持星环」只触发 +1 能、保留 +6 增伤；之后「破星斩」仍吃到 +6 伤，且引信 / 坠星剑穗也吃得到 +6 伤
+  S = R(["starShard"]);
+  S.enemies[0].marks.p2 = 1; S.enemies[1].marks.p2 = 2;
+  const [shGr, shBk2] = giveHand(S, "p1", ["guardRing", "breakStar"]);
+  const shE0 = S.players.p1.energy;
+  apply(S, { type: "playCard", pid: "p1", uid: shGr, target: S.enemies[0].id });
+  ok(S.players.p1.energy === shE0 && selectors.relicCounters(S, "p1").starShard.used === 0, "星辉碎片：无伤引爆先回 1 能并保留 +6 增伤名额", { en: S.players.p1.energy - shE0, rc: selectors.relicCounters(S, "p1").starShard });
+  const shHp2 = S.enemies[1].hp;
+  apply(S, { type: "playCard", pid: "p1", uid: shBk2, target: S.enemies[1].id });
+  ok(S.enemies[1].hp === shHp2 - (5 + 2 * 4 + 6) && selectors.relicCounters(S, "p1").starShard.used === 1, "星辉碎片：后续破星斩正常吃到 +6 伤且计数 1/1", shHp2 - S.enemies[1].hp);
+  // 星辉碎片 + 破星斩+（引信）：搭档刻印触发引信时也能吃到 +6 伤，且预览与实发一致
+  S = R(["starShard"]);
+  S.enemies[0].marks.p2 = 0; S.enemies[0].hp = S.enemies[0].maxHp = 200;
+  const fuseCard = { uid: "c" + S.nextUid++, id: "breakStar", up: 1 };
+  S.players.p1.hand.push(fuseCard);
+  apply(S, { type: "playCard", pid: "p1", uid: fuseCard.uid, target: S.enemies[0].id });
+  const [gBs] = giveHand(S, "p2", ["beaconShell"]);
+  const pvFuse = selectors.preview(S, { type: "playCard", pid: "p2", uid: gBs, target: S.enemies[0].id });
+  const fHp0 = S.enemies[0].hp;
+  apply(S, { type: "playCard", pid: "p2", uid: gBs, target: S.enemies[0].id });
+  ok(fHp0 - S.enemies[0].hp === 5 + 2 * 4 + 6 && pvFuse[S.enemies[0].id].dmg === fHp0 - S.enemies[0].hp, "星辉碎片+引信：触发时正常 +6 伤且预览=实发", { actual: fHp0 - S.enemies[0].hp, pv: pvFuse[S.enemies[0].id].dmg });
+  // 星辉碎片 + 坠星剑穗（末段引爆）：多段末段触发引爆时也吃到 +6 伤且预览=实发
+  S = R(["starShard", "fallingTassel"]);
+  S.enemies[0].marks.p2 = 2; S.enemies[0].hp = S.enemies[0].maxHp = 200;
+  const [ftMs] = giveHand(S, "p1", ["meteorSlash"]);
+  const pvTas = selectors.preview(S, { type: "playCard", pid: "p1", uid: ftMs, target: S.enemies[0].id });
+  const tHp0 = S.enemies[0].hp;
+  apply(S, { type: "playCard", pid: "p1", uid: ftMs, target: S.enemies[0].id });
+  ok(tHp0 - S.enemies[0].hp === 3 + (3 + 2 * RELICS.fallingTassel.lastHitDet + 6) && pvTas[S.enemies[0].id].dmg === tHp0 - S.enemies[0].hp, "星辉碎片+坠星剑穗：末段引爆 +6 伤且预览=实发", { actual: tHp0 - S.enemies[0].hp, pv: pvTas[S.enemies[0].id].dmg });
+  // 星辉碎片 + 黄铜星盘一件一记
   S = R(["starShard", "brassAstrolabe"]);
   S.enemies[0].marks.p2 = 2;
   const [shBk] = giveHand(S, "p1", ["breakStar"]);
@@ -1322,12 +1354,36 @@ section("v1.3：遗物进战斗（星匣 / 商店 / 首领 / 开局物资 / 事�
   const shEn0 = S.players.p1.energy;
   apply(S, { type: "playCard", pid: "p1", uid: shBk, target: S.enemies[0].id });
   ok(S.enemies[0].hp === shHp0 - (5 + 2 * 4 + 6) && S.players.p1.energy === shEn0 - 1 + 2, "星辉碎片：首次引爆+6伤并各自回1能（一件一记 +2 能）", { d: shHp0 - S.enemies[0].hp, en: S.players.p1.energy - shEn0 });
-  // 折光星镜：单带 +3 伤 +2 刻，配曳光转轮(+2/+2)时封顶总计 +3 伤 +2 刻
+  // 双拍怀表：第 2 回合不抽，第 3 回合开始多抽 2 张且计次 1/1（与星尘沙漏错开）
+  S = R(["tideWatch"]);
+  for (const k of ["e1", "e2"]) force(S, k, "drift");
+  endBoth(S);
+  ok(S.turn === 2 && S.players.p1.hand.length === RULES.handDraw && selectors.relicCounters(S, "p1").tideWatch.used === 0, "双拍怀表：第 2 回合不触发");
+  for (const k of ["e1", "e2"]) force(S, k, "drift");
+  endBoth(S);
+  ok(S.turn === 3 && S.players.p1.hand.length === RULES.handDraw + 2 && selectors.relicCounters(S, "p1").tideWatch.used === 1, "双拍怀表：第 3 回合多抽 2 张且计次 1/1", S.players.p1.hand.length);
+  // 折光星镜：单带 +3 伤 +2 刻，且曳光转轮开局装填 2、首次射出对主目标/全体最高血敌人刻印 2
   S = R(null, ["prismLens", "tracerWheel"]);
+  ok(S.players.p2.ammo === 2, "曳光转轮：开局装填 2 发", S.players.p2.ammo);
   const [plSt] = giveHand(S, "p2", ["strike"]);
   const plHp0 = S.enemies[0].hp;
   apply(S, { type: "playCard", pid: "p2", uid: plSt, target: S.enemies[0].id });
-  ok(S.enemies[0].hp === plHp0 - (6 + 3) && (S.enemies[0].marks.p2 || 0) === 2, "折光星镜+曳光转轮：首击伤害+3、刻印+2封顶", { d: plHp0 - S.enemies[0].hp, m: S.enemies[0].marks.p2 });
+  ok(S.enemies[0].hp === plHp0 - (6 + 3) && (S.enemies[0].marks.p2 || 0) === 2, "折光星镜：首击伤害+3、刻印+2封顶", { d: plHp0 - S.enemies[0].hp, m: S.enemies[0].marks.p2 });
+  // 曳光转轮：单体首次射出对主目标刻印 2（一件一记），第二次射出不再触发
+  const [twShot1, twShot2] = giveHand(S, "p2", ["rapidFire", "rapidFire"]);
+  S.players.p2.energy = 5;
+  apply(S, { type: "playCard", pid: "p2", uid: twShot1, target: S.enemies[1].id });
+  ok((S.enemies[1].marks.p2 || 0) === 2 && selectors.relicCounters(S, "p2").tracerWheel.used === 1, "曳光转轮：首次射出对主目标刻印 2 且计次 1/1", { m: S.enemies[1].marks.p2, cnt: selectors.relicCounters(S, "p2").tracerWheel });
+  S.players.p2.ammo = 1;
+  apply(S, { type: "playCard", pid: "p2", uid: twShot2, target: S.enemies[1].id });
+  ok((S.enemies[1].marks.p2 || 0) === 2, "曳光转轮：每场只触发一次", S.enemies[1].marks.p2);
+  // 曳光转轮：全体射出（玫瑰绽放）对生命最高敌人刻印 2
+  S = R(null, ["tracerWheel"]);
+  S.enemies[0].hp = 20; S.enemies[1].hp = 45;
+  const [rbFire] = giveHand(S, "p2", ["roseBloom"]);
+  S.players.p2.energy = 5;
+  apply(S, { type: "playCard", pid: "p2", uid: rbFire, target: null });
+  ok((S.enemies[1].marks.p2 || 0) === 2 && (S.enemies[0].marks.p2 || 0) === 0, "曳光转轮：全体射出对生命最高敌人刻印 2", S.enemies.map((e) => e.marks.p2 || 0));
   // 同频星扣：第 4 回合两人各 +1 能量；双星信标：首次引爆各抽 1 且引爆者+4 格挡
   S = R(null, null, ["twinPulse", "beacon"]);
   S.enemies[0].marks.p2 = 1;
@@ -1554,14 +1610,14 @@ section("v1.4：新遗物（破晓剑镡 / 满膛誓约 / 双星和弦 / 双子�
   endBoth(S);
   ok(S.players.p1.hp === 1 && !S.players.p1.down, "诅咒：生命 1 时不会因此倒下");
   ok(!["lutia", "gunner", "colorless", "duo"].some((k) => cardPool(k).includes("curse1")), "诅咒不进任何奖励池");
-  // 预览分解（v1.4.1，制作人截图：玫瑰连发 −17）：3 × 5 段（目标有任意星痕 +1 段）+ 曳光转轮 2 = 17
-  S = R(null, ["tracerWheel"]);
+  // 预览分解（v1.4.1，制作人截图：玫瑰连发）：3 × 5 段（目标有任意星痕 +1 段）+ 折光星镜 3 = 18
+  S = R(null, ["prismLens"]);
   S.enemies[0].marks.p1 = 1; S.enemies[0].block = 0;
   const [rz] = giveHand(S, "p2", ["roseRapid"]); S.players.p2.energy = 3;
   const pz = selectors.preview(S, { type: "playCard", pid: "p2", uid: rz, target: "e1" }).e1;
   const rose = CARDS.roseRapid, roseHits = rose.hits + rose.plusHitIfMarked;
-  const roseTotal = rose.dmg * roseHits + 2;
-  ok(pz.hpLoss === roseTotal && pz.calc === `${rose.dmg} × ${roseHits} 段（目标有任意星痕 +1 段） + 曳光转轮 2 = ${roseTotal}` && pz.parts.reduce((s, x) => s + x.v, 0) === roseTotal, "玫瑰连发预览分解与实际卡表的每段面板、标记加段和曳光转轮一致", pz.calc);
+  const roseTotal = rose.dmg * roseHits + 3;
+  ok(pz.hpLoss === roseTotal && pz.calc === `${rose.dmg} × ${roseHits} 段（目标有任意星痕 +1 段） + 折光星镜 3 = ${roseTotal}` && pz.parts.reduce((s, x) => s + x.v, 0) === roseTotal, "玫瑰连发预览分解与实际卡表的每段面板、标记加段和折光星镜一致", pz.calc);
   S.players.p2.str = 2; S.players.p2.weak = 1; S.enemies[0].vuln = 1; S.enemies[0].block = 5;
   const pz2 = selectors.preview(S, { type: "playCard", pid: "p2", uid: rz, target: "e1" }).e1;
   ok(pz2.parts.reduce((s, x) => s + x.v, 0) === pz2.dmg && pz2.dmg - pz2.blocked - pz2.overkill === pz2.hpLoss && /力量/.test(pz2.calc) && /虚弱/.test(pz2.calc) && /易伤/.test(pz2.calc) && /格挡挡掉 5/.test(pz2.calc), "预览分解：力量 / 虚弱 / 易伤 / 格挡逐项列出且求和", pz2.calc);
@@ -2087,7 +2143,7 @@ section("v1.5 卡池扩充：拂除 / 给搭档的引爆加成 / 星河不息 / 
     endBoth(S);
     ok(!E1(S).alive || (E1(S).marks.p1 || 0) >= m0 + 1, "放电打露缇亚 → 反击 2 并刻印 1", E1(S).marks);
   }
-  // —— 连环弹巢（refill）：每回合第一次射出后装填 2 ——
+  // —— 连环弹巢（refill）：每回合第一次射出后装填 1 ——
   {
     const { state: S } = mk("E1", 7);
     const p = S.players.p2; p.energy = 9;
@@ -2095,7 +2151,7 @@ section("v1.5 卡池扩充：拂除 / 给搭档的引爆加成 / 星河不息 / 
     apply(S, { type: "playCard", pid: "p2", uid: n, target: null });
     p.ammo = 3;
     apply(S, { type: "playCard", pid: "p2", uid: f1, target: "e1" });
-    ok(p.ammo === 2, "第一次射出 3 发后装填 2", p.ammo);
+    ok(p.ammo === CARDS.ammoNest.refill, "第一次射出 3 发后装填 1", p.ammo);
     apply(S, { type: "playCard", pid: "p2", uid: f2, target: E1(S).alive ? "e1" : "e2" });
     ok(p.ammo === 0, "同回合第二次射出不再装填", p.ammo);
   }
@@ -2378,14 +2434,14 @@ section("第三幕遗物 / 敌人机制：暖炉 / 暗星罗盘 / 冰棱护符 /
     apply(S, { type: "playCard", pid: "p1", uid: u, target: crab.id });
     ok(hp0 - p.hp === 3, "棱刺：5 段牌 → 第 2–4 段各 1（每张牌至多 3）", hp0 - p.hp);
   }
-  // 镜像协议：记录最高单次伤害 × 60%，下一轮仿击直取那个人
+  // 镜像协议：记录最高单次伤害 × 65%，下一轮仿击直取那个人
   {
     const { state: S } = mk("LB2", 8, { cardDefs: { tBig: { name: "测·重击", cost: 0, dmg: 30 } } });
     const a = S.enemies[0]; a.block = 0;
     const [u] = giveHand(S, "p2", ["tBig"]);
     apply(S, { type: "playCard", pid: "p2", uid: u, target: a.id });
     endBoth(S);
-    ok(a.mimic === 18 && a.lock === "p2", "镜像协议：30 × 60% = 18，锁定打出它的人", [a.mimic, a.lock]);
+    ok(a.mimic === Math.floor(30 * 0.65) && a.lock === "p2", "镜像协议：30 × 65% = 19，锁定打出它的人", [a.mimic, a.lock]);
   }
 }
 
@@ -2630,14 +2686,15 @@ section("v1.7 构筑成长：破限（星痕 / 灼烧 / 转轮上限）、满溢
     const evs = endBoth(S);
     ok(evs.some((x) => x.type === "damage" && x.kind === "thorns" && x.target === e.id && x.amount === CARDS.oathHalo.trap.thorns), "守誓光环：翻开当场反击 4", evs.filter((x) => x.type === "damage" && x.target === e.id));
   }
-  // 爆燃火种（第二幕起、有菲尔时进池）：你施加的灼烧溢出每层 2；星座加护：成型 / 圆满时开战自动带上（run_api.battleConfig 按牌组现算）
+  // 爆燃火种（11.27 #7 重做：第二幕起、菲尔专属）：带灼烧敌人死亡时剩余灼烧转移给生命最低的存活敌人
   {
     const R = (p1, p2, shared) => mk("E1", 3, { relics: { p1: p1 || [], p2: p2 || [], shared: shared || [] } }).state;
     const S = R([], ["blastSeed"]); big(S);
-    const e = S.enemies[0]; e.burn = RULES.burnCap;
-    const [m] = giveHand(S, "p2", ["tracer"]); S.players.p2.energy = 3;
-    const r = apply(S, { type: "playCard", pid: "p2", uid: m, target: e.id });
-    ok(e.burn === RULES.burnCap && spillDmg(r.events, e.id) === CARDS.tracer.burn * RELICS.blastSeed.burnSpill, "爆燃火种：灼烧已满，曳光弹的 1 层溢出成 2 伤害", [e.burn, spillDmg(r.events, e.id)]);
+    const [e1, e2] = S.enemies; e1.hp = 5; e1.block = 0; e1.burn = 4; e2.burn = 1;
+    const [m] = giveHand(S, "p2", ["strike"]); S.players.p2.energy = 3;
+    apply(S, { type: "playCard", pid: "p2", uid: m, target: e1.id });
+    ok(!e1.alive && e2.burn === 5, "爆燃火种：带 4 灼烧的敌人死亡时，灼烧转移给生命最低的存活敌人（1 + 4 = 5）", [e1.alive, e2.burn]);
+    ok(RELICS.blastSeed.char === "gunner", "爆燃火种：显式标明菲尔专属");
     ok(relicPoolIds(["lutia", "gunner"], { act: 2 }).includes("blastSeed") && !relicPoolIds(["lutia", "gunner"]).includes("blastSeed") && !relicPoolIds(["lutia", "nova"], { act: 3 }).includes("blastSeed"), "爆燃火种：第二幕起、队伍里有菲尔才进池");
     ok(relicPoolIds(["lutia", "gunner"]).includes("markTutor"), "引线星盘：第一幕就在池里（对轴从第一幕起就要有解）");
     // 星座加护：L1 凑齐 4 张不同核心件 = 成型（cstL1a），6 张 = 圆满（再加 cstL1b）；不进任何遗物池
@@ -2700,6 +2757,38 @@ section("v1.7 构筑成长：破限（星痕 / 灼烧 / 转轮上限）、满溢
     const [ss] = giveHand(S, "p1", ["syncStar"]); p1.energy = 3;
     apply(S, { type: "playCard", pid: "p1", uid: ss, target: null });
     ok(p1.hand.length === h1 + 1 && p1.hand.some((c) => c.id === "starMark") && p2.hand.length === h2 + 1 && p2.hand[p2.hand.length - 1].id === "twinShot" && p2.recvD === 1, "星引双轨：你抽到星落斩、搭档抽到双枪点射（计输送抽牌）", [p1.hand.map((c) => c.id), p2.hand.map((c) => c.id)]);
+    // 11.28：引爆牌在弃牌堆时也能检索取回；若抽牌堆与弃牌堆都无引爆牌（如已在手）则兜底抽 1 张
+    {
+      const { state: S2 } = mk("E1", 3); big(S2);
+      const q1 = S2.players.p1, q2 = S2.players.p2;
+      q2.draw = [{ uid: "c" + S2.nextUid++, id: "defend" }];
+      q2.discard = [{ uid: "c" + S2.nextUid++, id: "twinShot" }];
+      const h2a = q2.hand.length;
+      const [ss2] = giveHand(S2, "p1", ["syncStar"]); q1.energy = 3;
+      const r2 = apply(S2, { type: "playCard", pid: "p1", uid: ss2, target: null });
+      ok(q2.hand.length === h2a + 1 && q2.hand[q2.hand.length - 1].id === "twinShot" && q2.discard.length === 0 && r2.events.some((ev) => ev.type === "draw" && ev.pid === "p2" && ev.from === "discard"), "星引双轨：搭档引爆牌在弃牌堆时可正常检索取回", q2.hand.map((c) => c.id));
+      // 再次打出（此时抽牌堆与弃牌堆均无引爆牌）→ 兜底抽 1 张 defend
+      const [ss3] = giveHand(S2, "p1", ["syncStar"]); q1.energy = 3;
+      const h2b = q2.hand.length;
+      apply(S2, { type: "playCard", pid: "p1", uid: ss3, target: null });
+      ok(q2.hand.length === h2b + 1 && q2.hand[q2.hand.length - 1].id === "defend" && q2.recvD === 2, "星引双轨：搭档牌堆无引爆牌时兜底抽 1 张，不空过", q2.hand.map((c) => c.id));
+      ok(!!selectors.transferHint(S2, "p1", "syncStar")?.drawOver, "星引双轨：搭档收牌达上限时 transferHint 提示抽牌已满");
+    }
+    // 11.28：灼烧状态标展示 cur/cap，燎原扩散不触发满溢直伤，升级减费卡 cardView.costDown 为 true
+    {
+      const { state: S3 } = mk("E1", 3); big(S3);
+      const [e1, e2] = S3.enemies;
+      const [fh] = giveHand(S3, "p2", ["furnaceHeart"]); S3.players.p2.energy = 9;
+      apply(S3, { type: "playCard", pid: "p2", uid: fh, target: null });
+      e1.burn = 10; e2.burn = 10;
+      const burnChip = selectors.statusList(S3, e1.id).find((x) => x.key === "burn");
+      ok(burnChip && burnChip.show === "10/10" && burnChip.lines?.[0]?.text.includes("10 / 上限 10"), "灼烧标显示当前层数与上限 10/10", burnChip);
+      const [wf] = giveHand(S3, "p2", ["wildfire"]);
+      const rWf = apply(S3, { type: "playCard", pid: "p2", uid: wf, target: e1.id });
+      ok(spillDmg(rWf.events, e2.id) === 0, "燎原扩散灼烧到满层敌人不触发满溢核爆", spillDmg(rWf.events, e2.id));
+      const upView = selectors.cardView(S3, "p1", { id: "starSea", up: 1 });
+      ok(upView && upView.cost === 0 && upView.costDown === true, "升级减费卡 cardView.costDown 为 true", upView);
+    }
   }
   {
     // 引线星盘：你刻印后，搭档手里没有引爆牌 → 检索 1 张
@@ -2908,17 +2997,21 @@ section("v1.8 新卡：星律 / 星垣 / 星盾裁决 / 星陨连斩 / 炽心弹
     for (let i = 0; i < 7; i++) { const hp0 = e.hp; play(S, "p2", "forgeShot", e.id); d.push(hp0 - e.hp); }
     ok(J(d) === J([6, 8, 10, 12, 14, 16, 16]), "炽心弹：6 → 8 → … → 16 封顶", d);
   }
-  // 速装：装填 3，转轮满 +1 能量（每回合 1 次）
+  // 速装（11.27 #1）：装填 2，仅从未满装满时 +1 能量（每回合 1 次；已满再打不再白嫖）
   {
     const { state: S } = mk("E1", 3); big(S);
-    const p = S.players.p2; p.ammo = 0;
-    play(S, "p2", "quickLoad", null);
+    const p = S.players.p2; p.ammo = 3;
     const e1 = p.energy;
     play(S, "p2", "quickLoad", null);
-    ok(p.ammo === RULES.ammoCap && p.energy === Math.max(e1, 5) - 1 + 1, "速装：第二张装满 +1 能量", [p.ammo, p.energy]);
+    ok(p.ammo === RULES.ammoCap && p.energy === Math.max(e1, 5) - 1 + 1, "速装：从未满(3)装满(5)时 +1 能量", [p.ammo, p.energy]);
     const e2 = p.energy;
     play(S, "p2", "quickLoad", null);
-    ok(p.energy === Math.max(e2, 5) - 1, "速装：每回合只一次", p.energy);
+    ok(p.energy === Math.max(e2, 5) - 1, "速装：每回合只一次且已满不返能", p.energy);
+    const { state: S2 } = mk("E1", 3); big(S2);
+    const p2 = S2.players.p2; p2.ammo = RULES.ammoCap;
+    const e3 = p2.energy;
+    play(S2, "p2", "quickLoad", null);
+    ok(p2.energy === Math.max(e3, 5) - 1, "速装：出牌前已满膛不触发返能", p2.energy);
   }
   // 火控标定：每回合第一次引爆后抽 1
   {
@@ -2941,7 +3034,7 @@ section("v1.8 新卡：星律 / 星垣 / 星盾裁决 / 星陨连斩 / 炽心弹
     const ev = endBoth(S);
     const ic = ev.find((x) => x.type === "intercept");
     ok(ic && ic.pid === "p2" && ic.dmg === RULES.interceptDmg && hpE - S.enemies[0].hp >= RULES.interceptDmg && p.ammo === a0 - 1, "迎击：对冲 1 发（敌人受 5、焰弹 −1）", { ic, ammo: p.ammo });
-    ok(p.intercept === CARDS.standGround.intercept - 1, "迎击：对冲掉 1 层后留下，回合结束不清零", p.intercept);
+    ok(p.intercept === 0, "迎击：11.27 #10 下个己方回合开始清零（不跨回合留存）", p.intercept);
     ok(S.players.p2.bc.intercepts === 1, "迎击：本场计数 +1");
     const hp1 = S.enemies[0].hp; play(S, "p2", "counterShot", S.enemies[0].id);
     ok(hp1 - S.enemies[0].hp === CARDS.counterShot.dmg + 1, "交锋射击：本场迎击 1 次 → +1 伤害", hp1 - S.enemies[0].hp);
@@ -2989,7 +3082,7 @@ section("v1.8 星露：useItem（每种效果、投给搭档 +50%、拒绝原因
     if (J(shown.players.p1.items) !== J(S0.players.p1.items) || J(shown.players.p2.items) !== J(S0.players.p2.items)) errs.push("items");
     return { r, bad, errs };
   };
-  ok(ITEM_IDS.length === 11 && ITEM_SLOTS === 2 && ITEM_IDS.every((id) => ITEMS[id].id === id && ["common", "uncommon", "rare"].includes(ITEMS[id].rarity)), "星露表：11 种、2 个瓶位、品级复用卡牌三档", ITEM_IDS);
+  ok(ITEM_IDS.length === 19 && ITEM_SLOTS === 2 && ITEM_IDS.every((id) => ITEMS[id].id === id && ["common", "uncommon", "rare"].includes(ITEMS[id].rarity)), "星露表：19 种、2 个瓶位、品级复用卡牌三档", ITEM_IDS);
   // 没给 items：战斗状态没有这个字段（旧状态逐位不变）
   ok(!("items" in createBattle({ seed: 1, enc: "E1", decks: STARTER_DECK }).state.players.p1), "没给 items 时玩家状态没有 items 字段");
   // 回光：自己 12 / 投给搭档 18（不超过上限）
@@ -3008,37 +3101,71 @@ section("v1.8 星露：useItem（每种效果、投给搭档 +50%、拒绝原因
     const S = W({ p1: ["stoneDew", "swiftDew"], p2: ["blazeDew", "chamberDew"] });
     const b0 = S.players.p2.block, h0 = S.players.p2.hand.length;
     use(S, "p1", 0, "p2"); use(S, "p1", 1, "p2");
-    ok(S.players.p2.block === b0 + 18 && S.players.p2.hand.length === h0 + 4, "磐星露 / 迅星露投给搭档：18 格挡、抽 4", [S.players.p2.block - b0, S.players.p2.hand.length - h0]);
+    ok(S.players.p2.block === b0 + Math.floor(ITEMS.stoneDew.fx.block * 1.5) && S.players.p2.hand.length === h0 + Math.floor(ITEMS.swiftDew.fx.draw * 1.5), "磐星露 / 迅星露投给搭档：21 格挡、抽 4", [S.players.p2.block - b0, S.players.p2.hand.length - h0]);
     const e0 = S.players.p1.energy;
     use(S, "p2", 0, "p1");
     ok(S.players.p1.energy === e0 + 3, "炽星露投给搭档：+3 能量（不计输送上限）", S.players.p1.energy - e0);
     const a = replayed(S, { type: "useItem", pid: "p2", slot: 1, target: "p2" });
-    ok(S.players.p2.ammo === 3 && S.players.p2.bc.ammoCapUp === 2 && !a.bad && !a.errs.length, "满膛星露（自己）：装填 3、本场转轮上限 +2", [S.players.p2.ammo, S.players.p2.bc.ammoCapUp]);
+    ok(S.players.p2.ammo === ITEMS.chamberDew.fx.load && S.players.p2.bc.ammoCapUp === ITEMS.chamberDew.fx.ammoCapUp && !a.bad && !a.errs.length, "满膛星露（自己）：装填 3、本场转轮上限 +1", [S.players.p2.ammo, S.players.p2.bc.ammoCapUp]);
   }
   // 敌人类：刻 / 焚 / 碎障 / 缚（不吃 +50%）
   {
     const S = W({ p1: ["markDew", "burnDew"], p2: ["shatterDew", "bindDew"] });
     const e = S.enemies[0];
     const a = replayed(S, { type: "useItem", pid: "p1", slot: 0, target: e.id });
-    ok(e.marks.p1 === 3 && !a.bad && !a.errs.length, "刻星露：刻使用者颜色 3 层", e.marks);
+    ok(e.marks.p1 === ITEMS.markDew.fx.mark && !a.bad && !a.errs.length, "刻星露：刻使用者颜色 4 层", e.marks);
     use(S, "p1", 1, e.id);
-    ok(e.burn === 6, "焚星露：灼烧 6", e.burn);
+    ok(e.burn === ITEMS.burnDew.fx.burn, "焚星露：本场灼烧上限 +2 并灼烧 8", e.burn);
     use(S, "p2", 0, e.id); use(S, "p2", 1, e.id);
-    ok(e.vuln === 2 && e.weak === 2, "碎障 / 缚星露：易伤 2、虚弱 2", [e.vuln, e.weak]);
+    ok(e.vuln === ITEMS.shatterDew.fx.vuln && e.weak === ITEMS.bindDew.fx.weak, "碎障 / 缚星露：易伤 3、虚弱 3", [e.vuln, e.weak]);
   }
-  // 碎障星露打首领：星障 −10%
+  // 11.27 新增星露：裂星露 / 星爆露 / 战星露 / 星盾凝露 / 溯光露 / 极寒星露 / 镜星露 / 虚空星露（含回放增量自洽）
+  {
+    const S = W({ p1: ["strikeDew", "novaDew"], p2: ["mightDew", "aegisDew"] });
+    const [e1, e2] = S.enemies; e1.hp = 80; e2.hp = 80; e1.block = 0; e2.block = 0;
+    const r1 = replayed(S, { type: "useItem", pid: "p1", slot: 0, target: e1.id });
+    ok(r1.r.ok && e1.hp === 60 && !r1.bad && !r1.errs.length, "裂星露：单体 20 伤且回放自洽", [e1.hp, r1.bad, r1.errs]);
+    const r2 = replayed(S, { type: "useItem", pid: "p1", slot: 1, target: null });
+    ok(r2.r.ok && e1.hp === 48 && e2.hp === 68 && !r2.bad && !r2.errs.length, "星爆露：全体 12 伤且回放自洽", [e1.hp, e2.hp, r2.errs]);
+    const r3 = replayed(S, { type: "useItem", pid: "p2", slot: 0, target: "p1" });
+    ok(r3.r.ok && S.players.p1.str === 3 && !r3.bad && !r3.errs.length, "战星露投给搭档：本场 +3 力量", [S.players.p1.str, r3.errs]);
+    const r4 = replayed(S, { type: "useItem", pid: "p2", slot: 1, target: "p2" });
+    ok(r4.r.ok && S.players.p2.bc.endBlock === 4 && !r4.bad && !r4.errs.length, "星盾凝露：本场回合末 +4 格挡", [S.players.p2.bc.endBlock, r4.errs]);
+  }
+  {
+    const S = W({ p1: ["recallDew", "frostDew"], p2: ["mirrorDew", "voidDew"] });
+    const p1 = S.players.p1, p2 = S.players.p2;
+    const highC = { uid: "c999", id: "meteorRain" };
+    p1.discard.push({ uid: "c998", id: "strike" }, highC);
+    const e0 = p1.energy;
+    const r1 = replayed(S, { type: "useItem", pid: "p1", slot: 0, target: "p1" });
+    ok(r1.r.ok && p1.hand.some((c) => c.uid === "c999") && !p1.discard.some((c) => c.uid === "c999") && p1.energy === e0 + 1 && !r1.bad && !r1.errs.length, "溯光露：从弃牌堆取回最高费牌 + 1 能量，且回放自洽", [r1.bad, r1.errs]);
+    const e = S.enemies[0]; e.frost = 0;
+    const r2 = replayed(S, { type: "useItem", pid: "p1", slot: 1, target: e.id });
+    ok(r2.r.ok && e.frost === 4 && p1.edge === 2 && p1.armor === 2 && !r2.bad && !r2.errs.length, "极寒星露：目标冻伤 4 + 自己凝锋 2 / 霜铠 2", [e.frost, p1.edge, p1.armor, r2.errs]);
+    const r3 = replayed(S, { type: "useItem", pid: "p2", slot: 0, target: "p2" });
+    const [dCard] = giveHand(S, "p2", ["defend"]); p2.energy = 3; const b0 = p2.block;
+    apply(S, { type: "playCard", pid: "p2", uid: dCard, target: null });
+    ok(r3.r.ok && p2.block === b0 + CARDS.defend.block * 2 && !r3.errs.length, "镜星露：下一张技能/攻击牌重放 1 次", [p2.block - b0, r3.errs]);
+    const r4 = replayed(S, { type: "useItem", pid: "p2", slot: 1, target: "p2" });
+    p2.block = 0; p2.armor = 0; S.enemies[0].frost = 0; const hp0 = p2.hp;
+    force(S, "e1", "zap", "p2"); force(S, "e2", "drift");
+    endBoth(S);
+    ok(r4.r.ok && hp0 - p2.hp === Math.floor(ENEMIES.jelly.moves.zap.dmg / 2), "虚空星露：本回合受击伤害减半", hp0 - p2.hp);
+  }
+  // 碎障星露打首领：星障 −15%
   {
     const S = createBattle({ seed: 2, enc: "B1", decks: STARTER_DECK, sim: { startPhase2: true }, items: { p1: ["shatterDew", "coreShard"], p2: ["resonDew", null] } }).state;
     const b = S.enemies.find((x) => x.id === S.const.eid), w0 = b.ward;
     use(S, "p1", 0, b.id);
-    ok(b.ward === Math.max(0, w0 - 10), "碎障星露：首领星障 −10%", [w0, b.ward]);
+    ok(b.ward === Math.max(0, w0 - ITEMS.shatterDew.fx.wardCut), "碎障星露：首领星障 −15%", [w0, b.ward]);
     const f0 = S.const.formed;
     const a = replayed(S, { type: "useItem", pid: "p1", slot: 1, target: null });
     ok(S.const.formed === f0 + 1 && !a.bad && !a.errs.length, "星核碎片：连星进度 +1（显示态同步）", [S.const.formed, a.errs]);
     ok(S.const.unlocked === (S.const.formed >= comboAtOf(S, boardCfg(ENEMIES, S.const))), "星核碎片：够了就解锁");
     const h1 = S.players.p1.hand.length, h2 = S.players.p2.hand.length, e1 = S.players.p1.energy, e2 = S.players.p2.energy;
     use(S, "p2", 0, null);
-    ok(S.players.p1.hand.length === h1 + 1 && S.players.p2.hand.length === h2 + 1 && S.players.p1.energy === e1 + 1 && S.players.p2.energy === e2 + 1, "共鸣星露：两人各抽 1、各 +1 能量（不吃 +50%）");
+    ok(S.players.p1.hand.length === h1 + ITEMS.resonDew.fx.draw && S.players.p2.hand.length === h2 + ITEMS.resonDew.fx.draw && S.players.p1.energy === e1 + ITEMS.resonDew.fx.energy && S.players.p2.energy === e2 + ITEMS.resonDew.fx.energy, "共鸣星露：两人各抽 2、各 +2 能量（不吃 +50%）");
   }
   // 拒绝原因
   {
@@ -3067,20 +3194,21 @@ section("v1.8 星露：useItem（每种效果、投给搭档 +50%、拒绝原因
     ok(J(t0.map((x) => [x.ref, x.ok, x.ally])) === J([["p1", true, false], ["p2", true, true]]), "itemTargets：回光 = 自己 / 搭档（搭档 ally）", t0);
     ok(t1.length === S.enemies.filter((e) => e.alive).length && t1.every((x) => x.ok && !x.ally), "itemTargets：刻星露 = 存活敌人", t1);
     ok(selectors.itemTargets(S, "p2", 0).length === 0, "itemTargets：空瓶位 → []");
-    ok(itemFx("swiftDew", true).draw === 4 && itemFx("markDew", true).mark === 3, "itemFx：投给搭档只对自己 / 搭档类 +50%");
+    ok(itemFx("swiftDew", true).draw === 4 && itemFx("markDew", true).mark === ITEMS.markDew.fx.mark, "itemFx：投给搭档只对自己 / 搭档类 +50%");
   }
 }
 
 section("v1.8 打断口径统一：伤害阈值（写了 breakAt 用它，没写按 chargeBreak × 当前阶段生命）/ 结果统一 = 失衡 / interruptInfo");
 {
-  // 精英哨兵·核心光炮（breakAt 30）：玩家回合累计 ≥ 30 → 失衡，敌方回合不出手
+  // 精英哨兵·核心光炮（breakAt 34）：玩家回合累计 ≥ 34 → 失衡，敌方回合不出手
   {
     const { state: S } = createBattle({ seed: 1, enc: "L1", decks: STARTER_DECK });
     const sen = S.enemies.find((e) => e.key === "sentinel");
     force(S, sen.id, "cannon"); sen.lock = "p1"; touch(S);
     const info0 = selectors.interruptInfo(S, sen.id);
-    ok(info0 && info0.canInterrupt && info0.charged && info0.ways[0].kind === "damage" && info0.need === 30 && info0.progress === 0, "interruptInfo：核心光炮 = 伤害阈值 30", info0);
-    sen.hp = 999; sen.block = 0; sen.chargeDmg = 25;
+    const wantBk = ENEMIES.sentinel.moves.cannon.breakAt;
+    ok(info0 && info0.canInterrupt && info0.charged && info0.ways[0].kind === "damage" && info0.need === wantBk && info0.progress === 0, `interruptInfo：核心光炮 = 伤害阈值 ${wantBk}`, info0);
+    sen.hp = 999; sen.block = 0; sen.chargeDmg = wantBk - 5;
     const [u] = giveHand(S, "p1", ["strike"]); S.players.p1.energy = 3;
     const r = apply(S, { type: "playCard", pid: "p1", uid: u, target: sen.id });
     const ib = r.events.find((x) => x.type === "intentBroken");
@@ -3657,11 +3785,12 @@ section("CORE_REV 26：审核 1123「制作人保留的三项」（0 费抽牌�
     const cfg = battleConfig({ enc: "B1", seed: 1, chars: rin === "p1" ? { p1: "rin", p2: "gunner" } : { p1: "gunner", p2: "rin" }, rinBond: "rift" });
     const S = createBattle({ ...cfg, sim: { startPhase2: true } }).state, b = S.enemies.find((e) => e.id === S.const.eid);
     b.burn = 1; b.burnBy = { p1: 0, p2: 0, [fire]: 1 };
+    const f0 = b.frost || 0;
     const [u] = giveHand(S, rin, ["coldWake"]); S.players[rin].energy = 3;
     const hp0 = b.hp, by0 = S.stats.dmgBy[rin], S0 = clone(S);
     const r = apply(S, { type: "playCard", pid: rin, uid: u, target: b.id });
     const sh = r.events.filter((e) => e.type === "damage" && e.cause === "thermalShock");
-    ok(b.ward === RULES.ward.pct && sh.length === 0 && (b.burn || 0) === 1 && (b.frost || 0) === 3 && b.hp === hp0 && S.stats.dmgBy[rin] === by0,
+    ok(b.ward === RULES.ward.pct && sh.length === 0 && (b.burn || 0) === 1 && (b.frost || 0) === f0 + 3 && b.hp === hp0 && S.stats.dmgBy[rin] === by0,
       `未和解（凛在 ${rin}）：寒流不再浇灭灼烧，两层并存，没有冷热冲击`, { burn: b.burn, frost: b.frost, hp: b.hp });
     const r2 = apply(S0, { type: "playCard", pid: rin, uid: u, target: b.id });
     ok(checksum(S0) === checksum(S) && J(r2.events) === J(r.events) && J(load(serialize(S))) === J(S), `未和解共存（凛在 ${rin}）：重放 / 存读档一致`);

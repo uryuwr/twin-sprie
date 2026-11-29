@@ -292,12 +292,15 @@
 .dial-svg { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; overflow: visible; touch-action: none; }
 
 /* 贴星海的轻量幕次铭文与交互提示（非边框卡片，零字面色值） */
-.dial-sky-tl { position: absolute; left: 24px; top: 82px; max-width: 340px; pointer-events: none; z-index: 8; }
+.dial-sky-tl { position: absolute; left: 24px; top: 72px; width: 356px; max-width: 356px; pointer-events: none; z-index: 15; }
 .dial-eyebrow { font: var(--fw-em) var(--fs-xs)/1.1 var(--font-ui); letter-spacing: var(--ls-eyebrow); color: var(--gold-bright); text-shadow: 0 1px 6px var(--text-halo-dark); }
 .dial-title { margin-top: 4px; font: var(--fw-title) var(--fs-l)/1.2 var(--font-title); letter-spacing: var(--ls-title); color: var(--porcelain-hi); text-shadow: 0 2px 10px var(--text-halo-dark); }
-.dial-rule { margin: 6px 0 0; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark); }
+.dial-rule {
+  margin: 6px 0 0; font: var(--fw-body) var(--fs-xs)/1.4 var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
 
-.dial-sky-tr { position: absolute; right: 24px; top: 82px; max-width: 340px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; z-index: 8; }
+.dial-sky-tr { position: absolute; right: 24px; top: 72px; max-width: 340px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; z-index: 15; }
 .dial-charge-pill {
   pointer-events: auto;
   display: inline-flex; align-items: center; gap: 8px;
@@ -320,8 +323,11 @@
 .dial-hint { text-align: right; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark); }
 .dial-hint b { color: var(--gold-bright); font-weight: var(--fw-em); }
 
-.dial-sky-bl { position: absolute; left: 24px; bottom: 124px; max-width: 340px; pointer-events: none; z-index: 8; }
-.dial-steps { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dial-sky-bl {
+  position: absolute; left: 24px; top: 596px; bottom: auto; width: 356px; max-width: 356px; pointer-events: none; z-index: 15;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.dial-steps { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1.3; }
 .dial-step { display: inline-flex; align-items: center; gap: 4px; font: var(--fw-em) var(--fs-xs)/1 var(--font-ui); color: var(--text-on-indigo-dim); opacity: 0.72; }
 .dial-step i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-on-indigo-dim); box-shadow: 0 0 0 1px var(--porcelain); display: inline-block; opacity: 0.45; }
 .dial-step.is-done { color: var(--porcelain); opacity: 1; }
@@ -329,7 +335,10 @@
 .dial-step.is-now { color: var(--gold-bright); font-weight: var(--fw-title); opacity: 1; }
 .dial-step.is-now i { background: var(--gold-bright); opacity: 1; transform: scale(1.2); }
 .dial-step-sep { width: 12px; height: 1px; background: var(--porcelain); opacity: 0.25; }
-.dial-log { margin-top: 8px; font: var(--fw-body) var(--fs-xs)/var(--lh-dense) var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark); }
+.dial-log {
+  margin-top: 0; font: var(--fw-body) var(--fs-xs)/1.35 var(--font-ui); color: var(--text-on-indigo-dim); text-shadow: 0 1px 6px var(--text-halo-dark);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
 
 /* 星盘 SVG 元素 */
 .dial-base-disc { fill: var(--space-0); fill-opacity: 0.56; stroke: url(#dial-g-brass); stroke-width: 2.4; }
@@ -446,10 +455,10 @@
 
 /* 贴合星盘下缘的「确定拨转」白瓷胶囊 */
 .dial-confirm-dock {
-  position: absolute; bottom: 18px; left: 50%;
+  position: absolute; bottom: 102px; left: 50%;
   transform: translate(-50%, 16px); opacity: 0; pointer-events: none; z-index: 26;
   display: flex; align-items: center; gap: 10px;
-  padding: 6px 8px 6px 16px; border-radius: var(--radius-pill);
+  height: 46px; padding: 6px 12px; border-radius: var(--radius-pill);
   background: linear-gradient(180deg, var(--porcelain-hi) 0%, var(--porcelain) 100%);
   box-shadow: 0 0 0 1.5px var(--gold), var(--elev-3);
   transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter), transform calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter);
@@ -596,7 +605,7 @@
 }
 .dial-act-caps b { color: var(--gold-bright); font-weight: var(--fw-em); }
 .dial-leg-h + .dial-act-caps { width: 100%; justify-content: center; margin-bottom: 4px; }
-.dial-legend { top: 270px; width: 224px; }
+.dial-legend { top: 254px; width: 220px; z-index: 15; }
 .dial-sky-tr { max-width: 310px; }
 .dial-hint { max-width: 260px; }
 .sm-tip .tg.is-cap { color: var(--debuff); }
@@ -626,8 +635,8 @@
 
 /* ===================== 左侧全幕推荐航线与拨环成本面板 ===================== */
 .dial-rec-panel {
-  position: absolute; left: 24px; top: 238px; width: 372px; z-index: 12;
-  padding: 10px 11px; border-radius: var(--radius-m);
+  position: absolute; left: 24px; top: 184px; width: 356px; z-index: 24;
+  padding: 8px 10px; border-radius: var(--radius-m);
   background: var(--indigo); color: var(--text-on-indigo);
   box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1px var(--gold-dim), var(--elev-2);
   transition: opacity calc(var(--mo-t2) * var(--mo-k)) var(--ease-enter);
@@ -635,15 +644,15 @@
 .dial-stage.is-tip-left .dial-rec-panel { opacity: 0; pointer-events: none; }
 .dial-rec-h {
   display: flex; align-items: center; justify-content: space-between;
-  padding-bottom: 6px; margin-bottom: 7px;
+  padding-bottom: 5px; margin-bottom: 6px;
   border-bottom: 1px solid rgba(243, 238, 227, 0.14);
   font: var(--fw-em) var(--fs-xs)/1.1 var(--font-ui); color: var(--gold-bright);
 }
 .dial-rec-h small { font: var(--fw-em) 12px/1 var(--font-ui); color: var(--text-on-indigo-dim); }
-.dial-rec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.dial-rec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
 .dial-rec-btn {
-  display: flex; flex-direction: column; gap: 3px;
-  padding: 6px 8px; border: 0; border-radius: var(--radius-s); cursor: pointer; text-align: left;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 5px 8px; border: 0; border-radius: var(--radius-s); cursor: pointer; text-align: left;
   background: rgba(255, 255, 255, 0.04); color: var(--text-on-indigo);
   box-shadow: inset 0 0 0 1px rgba(243, 238, 227, 0.12);
   transition: background-color calc(var(--mo-t1) * var(--mo-k)), box-shadow calc(var(--mo-t1) * var(--mo-k));
@@ -677,9 +686,9 @@
 .dial-rec-btn .drb-sub .warn { font-style: normal; color: var(--debuff); font-weight: var(--fw-em); }
 
 .dial-rec-detail {
-  margin-top: 8px; padding: 8px 9px; border-radius: var(--radius-s);
+  margin-top: 6px; padding: 6px 8px; border-radius: var(--radius-s);
   background: rgba(10, 14, 34, 0.36); color: var(--text-on-indigo-dim);
-  font: var(--fw-body) 12px/1.45 var(--font-ui);
+  font: var(--fw-body) 12px/1.35 var(--font-ui);
 }
 .dial-rec-detail.is-idle b { color: var(--gold-bright); }
 .drd-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; color: var(--porcelain); }

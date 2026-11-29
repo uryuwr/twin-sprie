@@ -7,9 +7,12 @@
  *   战斗的 DOM（HUD、意图牌、血条）在后段淡入（一次性 opacity）。没有全局舞台（?render=legacy / 没有 WebGL2）就直接切。
  *   起始画面一律是全局舞台的当前画面快照（地图 A 的程序星球地表）；不再用 assets/maps/act1.webp 生图地表兜底（制作人 2026-11-21"入场背景像 AI 图"，战斗视觉岗）。 */
 import { encName } from './core_adapter.js';
+import { actOf } from './acts.js';
 import { ECON } from './data/run_data.js';
 const REVIVE_PCT = ECON.reviveHpPct;   // 没给局内复活比例时（调试直进战斗）按基础口径
+const ACT_LABEL = ['第一幕', '第二幕', '第三幕', '终幕'];
 import { esc } from './ui/widgets.js';
+import { PORTRAIT } from './ui/portraits.js';
 import { svg as isvg } from '../ui/icons.js';
 import { getGlobalStage } from '../render/stage.js';
 import { MO } from '../battle/shared.js';
@@ -119,9 +122,14 @@ export function createBattleBridge(ctrl) {
     const s = ctrl.vm().state;
     if (!s || (s.phase !== 'won' && s.phase !== 'lost')) return;
     const won = s.phase === 'won';
-    const hp = {}, down = {};
-    for (const pid of ['p1', 'p2']) { const p = s.players[pid]; hp[pid] = p ? Math.max(0, p.hp) : 0; down[pid] = !!(p && (p.down || p.hp <= 0)); }
-    cur.result = { won, hp, down, passed: Object.assign({}, cur.cfg.hp || {}), turns: s.turn };
+    const hp = {}, maxHp = {}, down = {};
+    for (const pid of ['p1', 'p2']) {
+      const p = s.players[pid];
+      hp[pid] = p ? Math.max(0, p.hp) : 0;
+      maxHp[pid] = (p && p.maxHp > 0) ? p.maxHp : ((cur.cfg.maxHp && cur.cfg.maxHp[pid]) || 75);
+      down[pid] = !!(p && (p.down || p.hp <= 0));
+    }
+    cur.result = { won, hp, maxHp, down, passed: Object.assign({}, cur.cfg.hp || {}), turns: s.turn };
     if (s.players.p1 && Array.isArray(s.players.p1.items)) cur.result.items = { p1: s.players.p1.items.slice(), p2: (s.players.p2.items || []).slice() };   // v1.8 星露：战斗里用掉的随战果写回 run
     // 防 SL v1：胜负一出来就交给局内结算并存档（面板还没点也算数；刷新不能重打已经分出胜负的一场）
     if (cur.onResult) { try { cur.onResult(cur.result); } catch (e) { if (Array.isArray(globalThis.__errors)) globalThis.__errors.push('[bridge] onResult: ' + ((e && e.message) || e)); } }
@@ -131,11 +139,52 @@ export function createBattleBridge(ctrl) {
 
   function showPanel() {
     if (!cur || !cur.result) return;
-    const r = cur.result, names = cur.cfg.names || {};
-    const line = (pid) => `<span class="rn-bend-p ts-${pid}"><i class="rn-dot"></i>${esc(names[pid] || pid)} ${r.down[pid] ? (r.won ? `倒下过 → 战后以 ${Math.round((cur.revivePct == null ? REVIVE_PCT : cur.revivePct) * 100)}% 生命复活` : '化作了星魂') : `生命 ${r.hp[pid]}`}</span>`;
-    panel.innerHTML = `<b class="rn-bend-t${r.won ? '' : ' is-lost'}">${r.won ? '胜利' : '两人都化作了星魂'}</b>
-<p>${r.won ? `第 ${r.turns} 回合 · ${esc(encName(cur.cfg.enc))}` : '旅程在这里中断'}</p><div class="rn-bend-ps">${line('p1')}${line('p2')}</div>
-<button type="button" class="rn-btn is-pri" data-act="bendGo"><span>${r.won ? '领取奖励 →' : '查看结算 →'}</span></button>`;
+    const r = cur.result, names = cur.cfg.names || {}, chars = cur.cfg.chars || {};
+    const act = actOf(cur.cfg.act || 1);
+    const actTag = ACT_LABEL[(act.n || 1) - 1] || act.roman;
+    const revPct = Math.round((cur.revivePct == null ? REVIVE_PCT : cur.revivePct) * 100);
+    const card = (pid) => {
+      const name = names[pid] || pid, seat = pid === 'p1' ? '1P' : '2P';
+      const ch = chars[pid] || (pid === 'p1' ? 'lutia' : 'gunner');
+      const P = PORTRAIT[ch], img = P && (P.card || P.bust);
+      const hp = r.hp[pid] | 0, max = (r.maxHp && r.maxHp[pid]) || 75, isDown = !!r.down[pid];
+      const pct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, max)) * 100)));
+      const note = isDown
+        ? (r.won ? `倒下过 → 战后以 ${revPct}% 生命复活` : '化作了星魂')
+        : (hp >= max ? `生命 ${hp} · 满血` : `生命 ${hp} · 剩余 ${pct}%`);
+      const artInner = img
+        ? `<img src="${esc(img)}" alt="${esc(name)}" draggable="false">`
+        : `<span class="rn-bend-init">${esc(name.slice(0, 1))}</span>`;
+      return `<div class="rn-bend-p ts-${pid}${isDown ? ' is-down' : ''}">`
+        + `<div class="rn-bend-art${isDown ? ' is-soul' : ''}">${artInner}<div class="rn-bend-art-edge"></div>`
+        + `<span class="rn-bend-tag"><i class="rn-dot"></i>${seat} · ${esc(name)}</span></div>`
+        + `<div class="rn-bend-foot">`
+        + `<div class="rn-bend-frow"><span class="rn-bend-name">${esc(name)}</span><span class="rn-bend-hp">${hp} <small>/ ${max}</small></span></div>`
+        + `<div class="rn-bend-bar${isDown ? ' is-soul' : ''}"><i style="width:${pct}%"></i></div>`
+        + `<div class="rn-bend-note${isDown ? ' is-warn' : ''}">${note}</div>`
+        + `</div></div>`;
+    };
+    const pill = r.won
+      ? `<span>${esc(actTag)} · <b>${esc(act.name)}</b></span><span class="rn-bend-sep">·</span><span>第 ${r.turns} 回合</span><span class="rn-bend-sep">·</span><span>${esc(encName(cur.cfg.enc))}</span>`
+      : `<span>${esc(actTag)} · <b>${esc(act.name)}</b></span><span class="rn-bend-sep">·</span><span>旅程在这里中断</span>`;
+    panel.classList.toggle('is-lost', !r.won);
+    panel.innerHTML = `<div class="rn-bend-veil" aria-hidden="true"></div>`
+      + `<svg class="rn-bend-orbit" viewBox="0 0 1080 740" aria-hidden="true">`
+      + `<ellipse class="rn-bend-orbit-a" cx="540" cy="365" rx="500" ry="265"/>`
+      + `<ellipse class="rn-bend-orbit-b" cx="540" cy="365" rx="462" ry="236"/>`
+      + `</svg>`
+      + `<div class="rn-bend-wrap">`
+      + `<div class="rn-bend-head"><b class="rn-bend-t${r.won ? '' : ' is-lost'}">${r.won ? '胜利' : '两人都化作了星魂'}</b>`
+      + `<p class="rn-bend-pill">${pill}</p></div>`
+      + `<div class="rn-bend-ps">${card('p1')}`
+      + `<svg class="rn-bend-link" viewBox="0 0 66 66" aria-hidden="true">`
+      + `<line class="rn-bend-link-line" x1="0" y1="33" x2="66" y2="33"/>`
+      + `<circle class="rn-bend-link-ring" cx="33" cy="33" r="18"/>`
+      + `<polygon class="rn-bend-link-v" points="33,21 38,33 33,45 28,33"/>`
+      + `<polygon class="rn-bend-link-h" points="21,33 33,28 45,33 33,38"/>`
+      + `</svg>${card('p2')}</div>`
+      + `<button type="button" class="rn-btn is-pri rn-bend-cta" data-act="bendGo"><span>${r.won ? '领取奖励 →' : '查看结算 →'}</span></button>`
+      + `</div>`;
     panel.hidden = false;
   }
 

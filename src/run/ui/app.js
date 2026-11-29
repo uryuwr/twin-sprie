@@ -24,7 +24,8 @@ import { getGlobalStage } from '../../render/stage.js';
 /** 页面底的缺省参数（page 场景 = 隙光帷幕）：聚光在内容身后偏上、光从左上来、无透镜门、无暖光。 */
 const PAGE_PARAMS = Object.freeze({ V: [800, 430], L: [-80, -120], warm: 0, lens: 0, plate: 0, halo: 0, dial: [0, 0, 0] });
 const PAGE_SCENE = (() => { try { return /(?:^|[?&])pagebg=fold(?:&|$)/.test(String(globalThis.location && globalThis.location.search).slice(1)) ? 'pagefold' : 'page'; } catch (e) { return 'page'; } })();
-import { applyRunCmd, viewOf } from '../commands.js';
+import { applyRunCmd, viewOf, unlane } from '../commands.js';
+import { clearLanCopy } from '../../net/app_net.js';
 
 const W = 1600, H = 900;
 
@@ -57,9 +58,9 @@ export function createRunApp(o) {
     flow,
     render, toast, gain,
     /** 菜单界面切换（不在局内）。 */
-    go(screen, extra) { A.run = null; A.menu = Object.assign({ screen }, extra || {}); A.ov = null; render(); },
+    go(screen, extra) { if (battleOn) { battleOn = false; A.battle.hide(); showSelf(); } A.run = null; A.menu = Object.assign({ screen }, extra || {}); A.ov = null; render(); },
     /** 开始 / 读入一局（之后由 run.step 决定界面）。 */
-    startRun(run) { A.run = run; A.ov = null; A.menu = { screen: null }; savedJ = ''; render(); },
+    startRun(run) { if (battleOn) { battleOn = false; A.battle.hide(); showSelf(); } A.run = run; A.ov = null; A.menu = { screen: null }; savedJ = ''; render(); },
     /** 当前步骤走完 → 下一个步骤（没有就回地图）。 */
     next() { flow.nextStep(A.run); render(); },
     /** 局内指令（commands.js）：界面 act 一律调它。单人双控直接执行并重绘；局域网交给 A.net（主机执行后广播 / 客户端发给主机），重绘由联机层在结果回来时做。 */
@@ -118,6 +119,10 @@ export function createRunApp(o) {
     persist();
     if (A.net && A.net.beforeRender) A.net.beforeRender();
     hideTip();
+    // 战斗舞台仍在前景（含局域网胜负已先结算 battleEnd、玩家仍在看战斗结算面板期间）：
+    // 绝不切走全局 WebGL2 战场场景、不触发切屏音效 / 剧情 / 新手气泡，只刷新战斗上的浮层（如设置 / 行囊 / 重打确认）；
+    // 等玩家点「领取奖励 / 查看结算」走 battleDone() 置 battleOn = false 后再统一切屏渲染。
+    if (battleOn) { renderOv(); return; }
     if (A.story) { try { A.story.preRender(); } catch (e) { report('story.preRender', e); } }   // 剧情"跳过 / 精简"档：能直接看完的段落当场记看过（单人）
     const name = screenName();
     fire('screen', { name });
@@ -212,13 +217,29 @@ export function createRunApp(o) {
     const lan = !!(A.net && A.net.active() && A.run.mode === 'net');
     let host = false;
     if (lan) host = !!A.net.goHome();
-    else persist();
+    else if (!A.run.result) savedJ = flow.saveRun(A.run) || '';
     if (battleOn || (A.battle.active && A.battle.active())) { battleOn = false; if (A.battle.abort) A.battle.abort(); else A.battle.hide(); }   // 战斗中离开：丢掉这一场的回调（读档时按指令日志重放回来）
     A.ov = null;
     A.go('title');
     toast(!lan ? '进度已自动保存：可在主菜单「继续旅程」回来'
-      : host ? '进度已自动保存、房间保留：新的旅程 → 局域网 · 建房 →「继续上一局局域网存档」恢复，搭档会自动回来'
+      : host ? '已回到主页（房间保留），可在主页「继续旅程」或「继续上一局局域网存档」重开。'
         : '已退出房间回到主页：主机还在的话，重新加入同一个房间码就能回来');
+  };
+  /** 将局域网 2P 副本转为单人双控存档并继续。 */
+  A.resumeLanCopyAsSingle = (copy) => {
+    if (!copy || !copy.run) return;
+    const r = JSON.parse(JSON.stringify(copy.run));
+    unlane(r);
+    r.mode = 'single';
+    r.mv = null;
+    r.rst = null;
+    if (r.step && typeof r.step === 'object' && r.step.bar) r.step.bar = null;
+    const migrated = flow.migrateRun ? flow.migrateRun(r) : r;
+    if (!migrated || migrated.result) return;
+    savedJ = flow.saveRun(migrated) || '';
+    clearLanCopy();
+    A.ov = null;
+    A.startRun(migrated);
   };
   function enterBattle() {
     const st = A.run.step;

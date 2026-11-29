@@ -8,6 +8,7 @@
 // 输出逐条 FAIL，最后一行 PASS|FAIL；有失败退出码 1。SELFCHECK=1 故意造一条失败。
 import * as dial from '../../src/run/dial.js';
 import * as flow from '../../src/run/flow.js';
+import { loadLanSave, loadLanCopy, clearLanCopy, LAN_SAVE, LAN_COPY } from '../../src/net/app_net.js';
 import { applyRunCmd } from '../../src/run/commands.js';
 import { battleConfig } from '../../src/run/core_adapter.js';
 import { eventById, needWhy } from '../../src/run/events.js';
@@ -278,6 +279,36 @@ console.log('步骤覆盖：', JSON.stringify(seen));
   const sv = flow.newRun(15, { p1: 'lutia', p2: 'gunner' }, 'single');
   const j1 = flow.saveRun(sv), j2 = flow.saveRun(sv, j1);
   check('内容没变不重复写（返回上一次的文本）', j1 && j2 === j1);
+}
+
+/* ---------- ⑥ 反馈 #1：无条件覆盖写 & 局域网主机/2P 副本读写迁移 ---------- */
+{
+  localStorage._m = {};
+  const r1 = flow.newRun(101, { p1: 'lutia', p2: 'gunner' }, 'single');
+  const j1 = flow.saveRun(r1);
+  r1.floor = 4;
+  const j2 = flow.saveRun(r1);
+  check('saveRun 无 last 时强制覆盖写', !!j1 && j2 !== j1 && flow.loadSave().floor === 4);
+
+  const lanRun = flow.newRun(202, { p1: 'rin', p2: 'gunner' }, 'net');
+  lanRun.floor = 3;
+  const v2Lan = JSON.parse(J(lanRun)); v2Lan.v = 2; v2Lan.step = null; v2Lan.steps = [];
+  localStorage.setItem(LAN_SAVE, J({ run: v2Lan, code: 'ABCD', token: 'tk1', at: 12345 }));
+  const loadedHost = loadLanSave();
+  check('loadLanSave 迁移并读出未结算主机存档', !!loadedHost && loadedHost.code === 'ABCD' && loadedHost.run.v === flow.RUN_V);
+
+  localStorage.setItem(LAN_COPY, J({ run: v2Lan, code: 'ABCD', addr: '192.168.1.9:5299', at: 12345 }));
+  const loadedCopy = loadLanCopy();
+  check('loadLanCopy 迁移并读出未结算 2P 副本含 addr', !!loadedCopy && loadedCopy.code === 'ABCD' && loadedCopy.addr === '192.168.1.9:5299' && loadedCopy.run.v === flow.RUN_V);
+
+  const finLan = JSON.parse(J(lanRun));
+  flow.finishRun(finLan, false);
+  localStorage.setItem(LAN_COPY, J({ run: finLan, code: 'ABCD', addr: '192.168.1.9:5299', at: 12345 }));
+  check('loadLanCopy 已结算存档返回 null', loadLanCopy() === null);
+
+  localStorage.setItem(LAN_COPY, J({ run: v2Lan, code: 'ABCD', addr: '', at: 12345 }));
+  clearLanCopy();
+  check('clearLanCopy 清除 2P 副本', loadLanCopy() === null);
 }
 
 console.log(`${fails ? 'FAIL' : 'PASS'} test_save：${passes} 项通过，${fails} 项失败`);

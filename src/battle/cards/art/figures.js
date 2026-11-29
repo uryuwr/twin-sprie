@@ -6,7 +6,7 @@
  * 结果和烘焙图尺寸一起写进 figures_baked.js（生成文件）。源图：doc/twin-spire/art/卡图_v1/<file>（1296×1728 原生透明底）。
  * 加新图：在这里加一行 → node tools/cards_bake.mjs → 看 node src/battle/cards/_test/art.test.mjs 与卡面截图。 */
 
-export const FIG_SRC_DIR = '../doc/twin-spire/art/卡图_v1/';
+export const FIG_SRC_DIR = '../html/doc/twin-spire/twin-spire/art/卡图_v1/';
 
 const L = { light: [-0.6, -0.8], fade: { left: 0.07, bottom: 0.06 } };
 /** 卡 id → 源图读数。 */
@@ -144,6 +144,41 @@ export const FIGURES = Object.freeze({
     keys: [{ n: '脸', box: [446, 353, 596, 518] }, { n: '持枪的手', box: [710, 350, 810, 450] }, { n: '枪口', pts: [[1043, 250], [1027, 500]] }, { n: '焰环', pts: [[1143, 167]] }] },
   sunWind: { file: 't3_gunner_sunScorch_alpha.png', eye: [387, 417], chin: 492, ...L,
     keys: [{ n: '脸', box: [312, 337, 462, 502] }, { n: '持枪的手', box: [690, 350, 790, 450] }, { n: '枪口', pts: [[987, 333], [1003, 567]] }, { n: '焰爆', pts: [[1087, 267]] }] },
+  // —— 凛（已生成的 17 张人物出招卡图，2026-11-28）——
+  coldEdge: { file: 'rin_coldEdge_alpha.png', eye: [680, 320], chin: 390, ...L,
+    keys: [{ n: '脸', box: [605, 240, 755, 400] }, { n: '持剑的手', box: [220, 180, 360, 290] }, { n: '剑身', pts: [[560, 540]] }] },
+  iceCleave: { file: 'rin_iceCleave_alpha.png', eye: [785, 650], chin: 715, ...L,
+    keys: [{ n: '脸', box: [715, 580, 855, 725] }, { n: '持剑的手', box: [510, 770, 610, 890] }, { n: '剑身', pts: [[550, 460], [550, 320]] }, { n: '冰光', pts: [[650, 220]] }] },
+  cleaveMountain: { file: 'rin_cleaveMountain_alpha.png', eye: [805, 345], chin: 415, ...L,
+    keys: [{ n: '脸', box: [730, 270, 880, 425] }, { n: '持剑的手', box: [420, 260, 530, 380] }, { n: '剑身', pts: [[380, 580]] }] },
+  frostGuard: { file: 'rin_frostGuard_alpha.png', eye: [725, 290], chin: 360, ...L,
+    keys: [{ n: '脸', box: [650, 215, 800, 370] }, { n: '持剑的手', box: [250, 300, 400, 430] }, { n: '剑身', pts: [[620, 440], [900, 520]] }] },
+  frostFlurry: { file: 'rin_frostFlurry_alpha.png', eye: [945, 400], chin: 470, ...L,
+    keys: [{ n: '脸', box: [870, 325, 1020, 480] }, { n: '持剑的手', box: [610, 340, 730, 460] }, { n: '剑身', pts: [[380, 280]] }, { n: '剑光', pts: [[160, 480]] }] },
+  rimeTide: { file: 'rin_rimeTide_alpha.png', eye: [785, 420], chin: 490, ...L,
+    keys: [{ n: '脸', box: [710, 345, 860, 500] }, { n: '持剑的手', box: [260, 310, 400, 420] }, { n: '剑身', pts: [[640, 240], [900, 150]] }, { n: '冰光', pts: [[1060, 620]] }] },
+  rimeCut: { file: 'rin_rimeCut_alpha.png', eye: [890, 470], chin: 540, ...L,
+    keys: [{ n: '脸', box: [815, 395, 965, 550] }, { n: '持剑的手', box: [870, 590, 1040, 690] }, { n: '剑身', pts: [[480, 650]] }, { n: '冰光', pts: [[500, 380]] }] },
+  coldWake: { file: 'rin_coldWake_alpha.png', eye: [730, 345], chin: 415, ...L,
+    keys: [{ n: '脸', box: [655, 270, 805, 425] }, { n: '持剑的手', box: [920, 240, 1030, 350] }, { n: '剑身', pts: [[1050, 560]] }, { n: '冰光', pts: [[350, 320]] }] },
+  shatter: { file: 'rin_shatter_alpha.png', eye: [1035, 445], chin: 515, ...L,
+    keys: [{ n: '脸', box: [960, 370, 1110, 525] }, { n: '持剑的手', box: [660, 210, 780, 330] }, { n: '剑身', pts: [[560, 560]] }, { n: '冰光', pts: [[350, 350]] }] },
+  glacierBlade: { file: 'rin_glacierBlade_alpha.png', eye: [655, 505], chin: 575, ...L,
+    keys: [{ n: '脸', box: [580, 430, 730, 585] }, { n: '持剑的手', box: [300, 160, 410, 280] }, { n: '剑身', pts: [[720, 340], [920, 480]] }] },
+  thousandFrost: { file: 'rin_thousandFrost_alpha.png', eye: [795, 335], chin: 405, ...L,
+    keys: [{ n: '脸', box: [720, 260, 870, 415] }, { n: '持剑的手', box: [460, 290, 560, 400] }, { n: '剑身', pts: [[380, 620]] }] },
+  glacierFall: { file: 'rin_glacierFall_alpha.png', eye: [890, 405], chin: 475, ...L,
+    keys: [{ n: '脸', box: [815, 330, 965, 485] }, { n: '持剑的手', box: [580, 590, 710, 700] }, { n: '剑身', pts: [[360, 370]] }] },
+  winterSever: { file: 'rin_winterSever_alpha.png', eye: [615, 375], chin: 440, ...L,
+    keys: [{ n: '脸', box: [545, 305, 685, 450] }, { n: '持剑的手', box: [210, 500, 340, 600] }, { n: '剑身', pts: [[550, 760]] }, { n: '剑光', pts: [[920, 700]] }] },
+  snowHorizon: { file: 'rin_snowHorizon_alpha.png', eye: [805, 320], chin: 390, ...L,
+    keys: [{ n: '脸', box: [730, 245, 880, 400] }, { n: '持剑的手', box: [270, 540, 390, 650] }, { n: '剑身', pts: [[650, 630], [940, 680]] }] },
+  moonReservoir: { file: 'rin_moonReservoir_alpha.png', eye: [805, 225], chin: 295, ...L,
+    keys: [{ n: '脸', box: [730, 150, 880, 305] }, { n: '持剑的手', box: [420, 190, 520, 310] }, { n: '剑身', pts: [[560, 580]] }] },
+  armorBloom: { file: 'rin_armorBloom_alpha.png', eye: [595, 235], chin: 305, ...L,
+    keys: [{ n: '脸', box: [520, 160, 670, 315] }, { n: '持剑的手', box: [210, 540, 330, 650] }, { n: '剑身', pts: [[650, 720]] }, { n: '剑光', pts: [[1020, 660]] }] },
+  starfallIce: { file: 'rin_starfallIce_alpha.png', eye: [715, 415], chin: 485, ...L,
+    keys: [{ n: '脸', box: [640, 340, 790, 495] }, { n: '持剑的手', box: [220, 350, 350, 460] }, { n: '剑身', pts: [[650, 230], [920, 130]] }] },
 });
 export const FIG_SRC_W = 1296, FIG_SRC_H = 1728;
 

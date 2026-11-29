@@ -61,12 +61,15 @@ export function cardKeywords(id, up) {
   if (!c || !c.kw) return [];
   return c.kw.slice(0, 4).map((k) => (core.KEYWORDS[k] ? { name: core.KEYWORDS[k].name, text: core.KEYWORDS[k].text } : null)).filter(Boolean);
 }
-/** 升级后的文案（浮窗"升级后："一行）。 */
+/** 升级后的文案（浮窗"升级后："一行；若有减费或费用变动一并写出）。 */
 export function upText(id) {
   const c = core.CARDS[id];
   if (!c || !c.up) return '';
+  const u = core.CARDS_UP[id];
   const v = cardView(id, true);
-  return v ? v.text.replace(/<[^>]+>/g, '') : '';
+  const body = v ? v.text.replace(/<[^>]+>/g, '') : '';
+  const costChg = u && typeof c.cost === 'number' && typeof u.cost === 'number' && u.cost !== c.cost ? `费用 ${c.cost}→${u.cost}。` : '';
+  return costChg + body;
 }
 /** v1.9 锻星：升级前后对照（core selectors.upgradeDiff）+ 数值项的显示名（CORE_REV 25 接进选牌器的升级比较）。 */
 export const upgradeDiff = (id) => core.selectors.upgradeDiff(id);
@@ -110,7 +113,7 @@ for (const r of DESIGN_RELICS) if (!CORE_RELIC_BY_NAME[r.name]) EXTRA['d:' + r.i
 export function relicDef(id) {
   if (core.RELICS[id]) {
     const v = core.selectors.relicView(id);
-    return { id, name: v.name, text: v.text, rarity: v.rarity, res: !!v.shared, boss: !!v.boss, start: !!v.starter, core: true };
+    return { id, name: v.name, text: v.text, rarity: v.rarity, res: !!v.shared, char: v.char || null, boss: !!v.boss, start: !!v.starter, core: true };
   }
   const d = EXTRA[id];
   if (!d) return null;

@@ -28,7 +28,7 @@ export function applyEvent(shown, ev) {
     // —— 牌 ——
     case EV.DRAW: {
       const p = S.players[ev.pid];
-      for (const c of ev.cards) { const got = pull(p.draw, c.uid); p.hand.push(got || instOf(c)); }   // 抽牌堆里的实例原样进手牌
+      for (const c of ev.cards) { const got = ev.from === 'discard' ? pull(p.discard, c.uid) : pull(p.draw, c.uid); p.hand.push(got || instOf(c)); }   // 抽牌堆 / 弃牌堆取回的实例原样进手牌
       break;
     }
     case EV.SHUFFLE: {

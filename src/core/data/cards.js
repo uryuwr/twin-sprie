@@ -75,8 +75,8 @@ function deriveKw(c) {
   if (c.frost || c.frostAll || c.frostHit || c.detFrost || c.linkFrost || c.findFrost || c.frostLimit || c.spreadFrost || c.reflectFrost || c.frostIfArmor) add('frostWound');
   if (c.freezeEase || c.freezeLine || c.onFreeze || c.frozenShatter) add('frozen');
   if (c.shatter) add('shatterIce');
-  if (c.edge || c.quietEdge || c.trap?.edge || c.heavy || c.trap?.dawn?.heavy) add('edge');
-  if (c.heavy || c.findHeavy || c.trap?.dawn?.heavy) add('iceHeavy');
+  if (c.edge || c.quietEdge || c.nextHeavyFree || c.trap?.edge || c.heavy || c.trap?.dawn?.heavy) add('edge');
+  if (c.heavy || c.findHeavy || c.nextHeavyFree || c.trap?.dawn?.heavy) add('iceHeavy');
   if (c.armor || c.armorAlly || c.trap?.armor || c.reflectFrost || c.armorBurst || c.armorPlus || c.armorSpend || c.trap?.armorStep) add('armor');
   if (c.unseal || c.allLimits) add('iceUnseal');
   if (c.trap) add('trap');
@@ -167,7 +167,7 @@ const STARTERS = {
   twinShot:  def({ id: 'twinShot',  name: '双枪点射', type: 'attack', rarity: 'common', starter: true, signature: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 3, hits: 2, det: 3, up: { hits: 3 } }),   // v1.9 锻星：多段
   flare:     def({ id: 'flare',     name: '信号弹',   type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, mark: 1, up: { dmg: 5, target: 'allEnemies', aoe: true } }),   // v1.9 锻星：变全体
   chamber:   def({ id: 'chamber',   name: '上膛',     type: 'skill',  rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'self', art: 'defend', fx: 'cast', block: 6, load: 2, up: { block: 8, ammoCapUp: 1 } }),   // v1.9 锻星：破限+1
-  rapidFire: def({ id: 'rapidFire', name: '转轮速射', type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 6, fire: { dmg: 3 }, up: { dmg: 4, hits: 2 } }),   // v1.9 锻星：多段
+  rapidFire: def({ id: 'rapidFire', name: '转轮速射', type: 'attack', rarity: 'common', starter: true, char: 'gunner', cost: 1, target: 'enemy', art: 'pinShot', fx: 'shot', dmg: 5, fire: { dmg: 3 }, up: { dmg: 7, retain: true } }),   // 11.27 #1 菲尔 G2 回调（升级质变：保留）
   // v2（制作人 2026-11-21 第二次："菲尔怎么还是替人格挡"）：起始伏星 = 火力掩护（立牌只露前两字"火力"；不叫"掩护射击"，免得立牌上的"掩护"读成护人）——触发条件从"身前角色被攻击时"改成"身前角色出手后"：
   // 盖给搭档 → 搭档每次出手她都跟一枪打同一目标、顺手装填（火力掩护 / 装填节奏）；盖给自己 → 自己下一张攻击牌后追射。不再等谁挨打。
   // 不带火（Q11）。定价 work/gunner_trap_v2/price.mjs：E = 6 + 装填 1 × 3.5 = 9.5，P（出手后）实测 1.00（trap_rate.mjs）→ V 10.5（0.95 B，与旧警戒射击同价）；兜底装填 1。
@@ -203,10 +203,10 @@ const LUTIA = {   // v1.3：28 = 普通 15 / 罕见 9 / 稀有 4
   gatherStar:   L({ id: 'gatherStar',   name: '星辉蓄势', type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'self', block: 5, draw: 1, detBoost: 2, up: { block: 6, allyDetBoost: 2 } }),   // v1.9 锻星：惠及搭档
   guardRing:    L({ id: 'guardRing',    name: '护持星环', type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', blockAlly: 6, detBlockAlly: 2, up: { blockAlly: 0, blockBoth: 7 } }),   // v1.9 锻星：惠及两人
   // v1.3 新增：L1 的普通堆层件（原来堆层只有罕见星芒倍增 / 稀有银河剑阵，L1 第一幕成型率最低）。细剑连点同一处：已有你的星痕时再刻 2
-  starChase:    L({ id: 'starChase',    name: '星芒追刺', type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 1, markIfOwn: 2, up: { dmg: 8, spill: 2 } }),
+  starChase:    L({ id: 'starChase',    name: '星芒追刺', type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 1, markIfOwn: 2, up: { dmg: 8, spill: 1 } }),
   // 罕见
   // v1.7：原"4 × 3 段、每段刻印 1"是流星连斩的放大版 → 刻印流的满溢终结：星痕叠满后每段改为伤害
-  starDance:    L({ id: 'starDance',    name: '星辉乱舞', type: 'attack', rarity: 'uncommon', pool: 'T1a', cost: 2, target: 'enemy', dmg: 4, hits: 3, markHit: 1, spill: 3, up: { hits: 4 } }),
+  starDance:    L({ id: 'starDance',    name: '星辉乱舞', type: 'attack', rarity: 'uncommon', pool: 'T1a', cost: 2, target: 'enemy', dmg: 4, hits: 3, markHit: 1, spill: 1, up: { hits: 4 } }),
   multiply:     L({ id: 'multiply',     name: '星芒倍增', type: 'skill',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'enemy', multiply: true, draw: 1, retain: true, up: { cost: 0 } }),
   echoCall:     L({ id: 'echoCall',     name: '星辉呼应', type: 'power',  rarity: 'uncommon', pool: 'T1b', cost: 1, target: 'none', power: true, onEcho: { draw: 1, cap: 2 }, up: { cost: 0 } }),
   swordMomentum: L({ id: 'swordMomentum', name: '星辉剑势', type: 'power', rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'none', power: true, str: 2, onBigDet: { min: 3, str: 1, cap: 2 }, up: { cost: 0 } }),   // v1.9 锻星：费用−1
@@ -223,7 +223,7 @@ const LUTIA = {   // v1.3：28 = 普通 15 / 罕见 9 / 稀有 4
   auroraPierce: L({ id: 'auroraPierce', name: '极光贯星', type: 'attack', rarity: 'rare', pool: 'T2', cost: 2, target: 'enemy', dmg: 14, det: 6, detKeepHalf: true, up: { dmg: 19, echoUp: 1 } }),
   fullMoon:     L({ id: 'fullMoon',     name: '满月斩',   type: 'attack', rarity: 'rare', pool: 'T2', cost: 0, x: true, target: 'enemy', dmg: 5, hits: 'X', markHit: 1, linkHits: 1, xBigLast: 5, xBigAt: 4, up: { xPlus: 1 } }),
   // v1.7 新增：刻印流的质变件——你的星痕上限 +4，叠满后多刻的每层改为伤害（搭档一次能爆 10 层）
-  starSea:      L({ id: 'starSea',      name: '星海无垠', type: 'power',  rarity: 'rare', pool: 'T2', cost: 1, target: 'none', power: true, markCapPlus: 4, markSpill: 2, up: { cost: 0 } }),
+  starSea:      L({ id: 'starSea',      name: '星海无垠', type: 'power',  rarity: 'rare', pool: 'T2', cost: 1, target: 'none', power: true, markCapPlus: 4, markSpill: 1, up: { cost: 0 } }),
   // —— v1.5 卡池扩充（T3：第二幕起进池；卡牌与数值主笔 2026-11-21，design/卡池与构筑_v1.md v1.5）——
   // 普通：星屑连点（0 费两段：先手破护阵、防守回合也能"摸一下"鸣钟）、净尘斩（第三幕状态牌的解法）
   dustPoke:     L({ id: 'dustPoke',     name: '星屑连点', type: 'attack', rarity: 'common', pool: 'T3', cost: 0, target: 'enemy', dmg: 2, hits: 2, retain: true, up: { hits: 3 } }),   // v1.9 锻星：多段
@@ -261,69 +261,70 @@ const GUNNER = {   // v1.3：26 = 普通 13 / 罕见 9 / 稀有 4
   sparkSpray:  G({ id: 'sparkSpray',  name: '火花散射', type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'allEnemies', dmg: 4, aoe: true, burn: 2, up: { hits: 2 } }),   // v1.4：5 → 4（第一幕 2–3 敌遭遇里是普通牌第一，必拿）   // v1.9 锻星：多段（全体）
   heatWave:    G({ id: 'heatWave',    name: '热浪',     type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'player', blockAny: 7, burnAll: 1, up: { burnAll: 2, burnCapUp: 1 } }),   // v1.9 锻星：破限+1
   burnOut:     G({ id: 'burnOut',     name: '焚尽',     type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 7, consumeBurn: 3, up: { dmg: 10, retain: true } }),
-  tracer:      G({ id: 'tracer',      name: '曳光弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 2, burn: 1, up: { dmg: 7, spill: 2 } }),   // v1.4：6 伤害刻 1 → 5 伤害刻 2（给搭档的重引爆喂球，对拍双向）
+  tracer:      G({ id: 'tracer',      name: '曳光弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 2, burn: 1, up: { dmg: 7, spill: 1 } }),   // v1.4：6 伤害刻 1 → 5 伤害刻 2（给搭档的重引爆喂球，对拍双向）
   ignite:      G({ id: 'ignite',      name: '引燃弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 7, detBurn: 2, onDet: { burnCapUp: 1 }, up: { dmg: 10, retain: true } }),   // v1.7 升级 = 保留（对轴）
   blastShell:  G({ id: 'blastShell',  name: '爆燃弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 4, detAoe: 2, onDet: { load: 1 }, up: { dmg: 6, retain: true } }),   // v1.7 升级 = 保留（对轴）
   // v2：焰幕 → 焰弹追射（出手后）：身前角色出手后，她朝同一目标补一发焰弹（伤害 + 灼烧）；兜底给生命最低的敌人点火。
   // E = 5 + 灼烧 4 × 1.4 = 10.6，P 1.0 → V 11.7（1.06 B；旧焰幕 9.0 = 0.82 B）。id 沿用（没有人物卡图，程序插画改画"追射焰弹"）
   flameCurtain: G({ id: 'flameCurtain', name: '焰弹追射', type: 'trap', rarity: 'common', pool: 'T0', cost: 1, target: 'player',
     trap: { when: 'holderAttack', shot: 5, shotBurn: 4, dawn: { burnCapUp: 2 } }, up: { trap: { when: 'holderAttack', shotBurn: 6, both: true, dawn: { burnCapUp: 3 } } } }),   // v1.9 焰弹追射：开局叠破限   // v1.9 锻星：兼得
-  volley:      G({ id: 'volley',      name: '双枪齐射', type: 'attack', rarity: 'common', pool: 'T1a', cost: 1, target: 'enemy', dmg: 3, hits: 2, fire: { dmg: 3 }, up: { hits: 3 } }),   // v1.9 锻星：多段
-  reloadCover: G({ id: 'reloadCover', name: '换弹掩护', type: 'skill',  rarity: 'common', pool: 'T1a', cost: 1, target: 'player', blockAny: 4, load: 2, up: { blockAny: 7, spill: 3 } }),
+  volley:      G({ id: 'volley',      name: '双枪齐射', type: 'attack', rarity: 'common', pool: 'T1a', cost: 1, target: 'enemy', dmg: 3, hits: 2, fire: { dmg: 3 }, up: { dmg: 4, hits: 2, vuln: 1 } }),   // 11.27 #1 回调（升级质变：易伤 1）
+  reloadCover: G({ id: 'reloadCover', name: '换弹掩护', type: 'skill',  rarity: 'common', pool: 'T1a', cost: 1, target: 'player', blockAny: 4, load: 2, up: { blockAny: 7, spill: 1 } }),
   // v2：出手后——身前角色出手后，她朝同一目标补一枪、装填 2（装填节奏件，G2）。E = 3 + 2 × 3.5 = 10，P 1.0 → V 11.0（1.00 B）
   // v1.7（制作人 #19：与起始火力掩护"同一目标伤害 + 装填"只差数字）→ 满膛开火：只装填，转轮满了以后多装的每发改为打同一目标
   fireLine:    G({ id: 'fireLine',    name: '火线换弹', type: 'trap',   rarity: 'common', pool: 'T1a', cost: 1, target: 'player',
-    trap: { when: 'holderAttack', load: 3, dawn: { load: 2, ammoCapUp: 1 } }, up: { trap: { when: 'holderAttack', load: 4, dawn: { load: 3, ammoCapUp: 1 }, both: true } } }),   // v1.9 火线换弹：开局装填 + 破限   // v1.9 锻星：兼得
+    trap: { when: 'holderAttack', load: 2, dawn: { load: 1, ammoCapUp: 1 } }, up: { trap: { when: 'holderAttack', load: 3, dawn: { load: 2, ammoCapUp: 1 }, both: true } } }),   // 11.27 #1：1费最高装填 5 发而非 7 发，防满溢爆伤
   openingShot: G({ id: 'openingShot', name: '趁隙射击', type: 'attack', rarity: 'common', pool: 'T1a', cost: 1, target: 'enemy', dmg: 9, linkLoad: 1, up: { dmg: 12, retain: true } }),
   // v1.3 新增：她卡池里唯一的"单次刻 ≥ 2 层"（原来只有刻 1 的曳光弹），搭档的重引爆（L3 破晓终结）有球可吃；在烧的目标上再多刻 1
-  beaconShell: G({ id: 'beaconShell', name: '标定弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 2, markIfBurn: 1, up: { dmg: 8, spill: 2 } }),   // v1.4：4 → 5（单张实测为负）
+  beaconShell: G({ id: 'beaconShell', name: '标定弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 5, mark: 2, markIfBurn: 1, up: { dmg: 8, spill: 1 } }),   // v1.4：4 → 5（单张实测为负）
   // v1.7 新增：灼烧流的普通破限件——每打一张，本场灼烧上限 +2（两人共享、对所有敌人生效）
   stoke:       G({ id: 'stoke',       name: '添薪',     type: 'skill',  rarity: 'common', pool: 'T1a', cost: 1, target: 'self', block: 5, burnAll: 2, burnCapUp: 2, up: { draw: 1 } }),
   // 罕见
   roseRapid:   G({ id: 'roseRapid',   name: '玫瑰连发', type: 'attack', rarity: 'uncommon', pool: 'T0', cost: 2, target: 'enemy', dmg: 2, hits: 4, burnHit: 1, plusHitIfMarked: 1, up: { hits: 5 } }),   // v1.9 锻星：多段
-  wildfire:    G({ id: 'wildfire',    name: '燎原',     type: 'skill',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'enemy', spreadBurn: true, draw: 1, up: { draw: 2, spill: 2 } }),
+  wildfire:    G({ id: 'wildfire',    name: '燎原',     type: 'skill',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'enemy', spreadBurn: true, draw: 1, up: { draw: 2, retain: true } }),
   ember:       G({ id: 'ember',       name: '余烬星火', type: 'power',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'none', power: true, ember: 1, up: { cost: 0 } }),
-  starSpark:   G({ id: 'starSpark',   name: '星火相引', type: 'skill',  rarity: 'uncommon', pool: 'T0', cost: 1, target: 'self', block: 6, burnMarked: 2, up: { block: 8, spill: 2 } }),
+  starSpark:   G({ id: 'starSpark',   name: '星火相引', type: 'skill',  rarity: 'uncommon', pool: 'T0', cost: 1, target: 'self', block: 6, burnMarked: 2, up: { block: 8, spill: 1 } }),
   flowBarrage: G({ id: 'flowBarrage', name: '流火弹幕', type: 'attack', rarity: 'uncommon', pool: 'T0', cost: 2, target: 'allEnemies', dmg: 8, aoe: true, detBurn: 2, up: { cost: 1 } }),   // v1.4：10 + 每层灼烧 3 → 9 + 每层灼烧 2（T0 罕见里单张实测第一、配合回报最高，必拿；把一部分价值从"触发"挪回底子）   // v1.9 锻星：费用−1
-  // v1.7：原"11 伤害 + 每发 5"是起始转轮速射的放大版 → 装填流的破限件：打空转轮后，本场你的转轮上限 +2（可累计）
-  fullBarrage: G({ id: 'fullBarrage', name: '全弹发射', type: 'attack', rarity: 'uncommon', pool: 'T1a', signature: true, cost: 2, target: 'enemy', dmg: 11, fire: { dmg: 5 }, ammoCapUp: 2, up: { cost: 1, dmg: 9 } }),   // v1.9 锻星：费用−1
-  ammoBelt:    G({ id: 'ammoBelt',    name: '弹链',     type: 'power',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'none', power: true, turnLoad: 1, up: { ammoCapPlus: 2 } }),   // v1.7 升级 = 破限（原费用 −1）
+  // 11.27 #1 菲尔 G2 重算：全弹发射升级不减费（保持 2 费），单发 4 伤 + 破限 1（升级加伤与破限 2，受硬上限 8 约束）
+  fullBarrage: G({ id: 'fullBarrage', name: '全弹发射', type: 'attack', rarity: 'uncommon', pool: 'T1a', signature: true, cost: 2, target: 'enemy', dmg: 10, fire: { dmg: 4 }, ammoCapUp: 1, up: { dmg: 14, ammoCapUp: 2 } }),
+  ammoBelt:    G({ id: 'ammoBelt',    name: '弹链',     type: 'power',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'none', power: true, turnLoad: 1, up: { ammoCapPlus: 1 } }),   // 11.27 #1：上限 +2 → +1
   coBurn:      G({ id: 'coBurn',      name: '共燃',     type: 'power',  rarity: 'uncommon', pool: 'T1b', signature: true, cost: 1, target: 'none', power: true, onEcho: { load: 1, cap: 2 }, up: { cost: 0 } }),
   steadyAim:   G({ id: 'steadyAim',   name: '屏息瞄准', type: 'skill',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'self', block: 5, load: 1, detBoost: 2, up: { block: 8, retain: true } }),
   // v1.7 新增：引爆火的质变件——引爆主目标的同时，其余身上有搭档星痕的敌人也各爆一次（露缇亚开场全体刻印 2，第一手就能清场）
   chainFuse:   G({ id: 'chainFuse',   name: '连锁引信', type: 'attack', rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'enemy', dmg: 6, det: 3, detEach: true, up: { cost: 0 } }),   // v1.9 锻星：费用−1
   // 稀有
-  roseBloom:   G({ id: 'roseBloom',   name: '玫瑰绽放', type: 'attack', rarity: 'rare', pool: 'T2', signature: true, cost: 2, target: 'allEnemies', dmg: 6, aoe: true, fire: { aoe: 3, burn: 1, full: 12 }, up: { cost: 1 } }),   // v1.9 锻星：费用−1
+  // 11.27 #1 菲尔 G2 重算：玫瑰绽放升级不减费（保持 2 费），按当前上限判定满膛，控制群体爆发曲线
+  roseBloom:   G({ id: 'roseBloom',   name: '玫瑰绽放', type: 'attack', rarity: 'rare', pool: 'T2', signature: true, cost: 2, target: 'allEnemies', dmg: 6, aoe: true, fire: { aoe: 2, burn: 1, full: 8 }, up: { dmg: 8, fire: { aoe: 3, burn: 1, full: 10 }, retain: true } }),
   flameRounds: G({ id: 'flameRounds', name: '烈焰弹头', type: 'power',  rarity: 'rare', pool: 'T2', cost: 1, target: 'none', power: true, burnMarked: 1, hitBurnMarked: 1, up: { cost: 0 } }),
-  starShells:  G({ id: 'starShells',  name: '星引焰弹', type: 'power',  rarity: 'rare', pool: 'T2', cost: 1, target: 'none', power: true, load: 2, shellBonus: 2, up: { ammoCapPlus: 2 } }),   // v1.7 升级 = 破限（原装填 +1）
+  starShells:  G({ id: 'starShells',  name: '星引焰弹', type: 'power',  rarity: 'rare', pool: 'T2', cost: 1, target: 'none', power: true, load: 2, shellBonus: 1, up: { load: 3, ammoCapPlus: 1 } }),   // 11.27 #1：每发加伤 2 → 1，上限 +2 → +1
   heartBlast:  G({ id: 'heartBlast',  name: '焰心爆破', type: 'attack', rarity: 'rare', pool: 'T2', cost: 2, target: 'enemy', dmg: 12, detAoe: 4, detAoeBurn: 1, up: { dmg: 14, onDet: { energy: 1 } } }),   // v1.9 锻星：引爆加成
   // v1.7 新增：灼烧流的质变件——灼烧上限 +4（所有敌人），你点的火叠满后多出的每层改为伤害
-  furnaceHeart: G({ id: 'furnaceHeart', name: '焚天炉心', type: 'power', rarity: 'rare', pool: 'T2', cost: 1, target: 'none', power: true, burnCapPlus: 4, burnSpill: 2, up: { cost: 0 } }),
+  furnaceHeart: G({ id: 'furnaceHeart', name: '焚天炉心', type: 'power', rarity: 'rare', pool: 'T2', cost: 1, target: 'none', power: true, burnCapPlus: 4, burnSpill: 1, up: { cost: 0 } }),
   // —— v1.5 卡池扩充（T3：第二幕起进池；卡牌与数值主笔 2026-11-21，design/卡池_火枪少女_v1.md v1.5）——
   // 普通：清膛（第三幕状态牌的解法）、点射牵制（0 费：破护阵、鸣钟回合防守方也能出手）
   clearChamber: G({ id: 'clearChamber', name: '清膛',     type: 'skill',  rarity: 'common', pool: 'T3', cost: 1, target: 'self', block: 6, load: 1, purge: 1, purgeDraw: 1, up: { cost: 0 } }),   // v1.9 锻星：费用−1
   snapShot:    G({ id: 'snapShot',    name: '点射牵制', type: 'attack', rarity: 'common', pool: 'T3', cost: 0, target: 'enemy', dmg: 3, burn: 1, up: { hits: 2 } }),   // v1.9 锻星：多段
   // 罕见
-  ammoNest:    G({ id: 'ammoNest',    name: '连环弹巢', type: 'power',  rarity: 'uncommon', pool: 'T3', cost: 1, target: 'none', power: true, refill: 2, up: { cost: 0 } }),
+  ammoNest:    G({ id: 'ammoNest',    name: '连环弹巢', type: 'power',  rarity: 'uncommon', pool: 'T3', cost: 1, target: 'none', power: true, refill: 1, up: { cost: 0 } }),   // 11.27 #1：refill 2 → 1
   fuseShell:   G({ id: 'fuseShell',   name: '星火引信', type: 'attack', rarity: 'uncommon', pool: 'T3', cost: 1, target: 'enemy', dmg: 4, mark: 2, allyDetBoost: 1, up: { dmg: 6, retain: true } }),   // v1.5.1：每层 +2 → +1（第二幕配合差收窄）
-  whirlFlame:  G({ id: 'whirlFlame',  name: '旋焰双枪', type: 'attack', rarity: 'uncommon', pool: 'T3', cost: 2, target: 'allEnemies', dmg: 5, hits: 2, aoe: true, burnHit: 1, up: { dmg: 7, spill: 2 } }),
+  whirlFlame:  G({ id: 'whirlFlame',  name: '旋焰双枪', type: 'attack', rarity: 'uncommon', pool: 'T3', cost: 2, target: 'allEnemies', dmg: 5, hits: 2, aoe: true, burnHit: 1, up: { dmg: 7, spill: 1 } }),
   // v2：并肩火线（两人各 4 格挡）→ 预判射击（敌方回合开始时）：敌人出手前，她先朝意图伤害最高的敌人开一枪、装填 1——预设火力点，盖在谁身前都一样。
   // 必定触发（盖下的那个敌方回合），不写兜底。E = 8 + 3.5 = 11.5，P 1 → V 12.65（1.00 B；旧并肩火线 12.3）
   sideFire:    G({ id: 'sideFire',    name: '预判射击', type: 'trap',   rarity: 'uncommon', pool: 'T3', cost: 1, target: 'player',
     trap: { when: 'enemyTurn', snipe: 8, both: true, dawn: { detBoost: 2 } }, up: { cost: 0 } }),   // v1.9 预判射击：敌方回合开始必定狙击，所以本体就是兼得（狙击后下回合开局下一次引爆每层 +2）   // v1.9 锻星：费用−1
   // 稀有：永燃星核（灼烧不再减半）、交叉火力（打空转轮给搭档 +5）、星火回响（回响 = 被引爆层数）、烈阳焚风（全体吃火再点火）
   eternalFlame: G({ id: 'eternalFlame', name: '永燃星核', type: 'power', rarity: 'rare', pool: 'T3', ceiling: true, cost: 1, target: 'none', power: true, burnAll: 3, draw: 1, burnNoDecay: true, up: { cost: 0 } }),
-  crossFire:   G({ id: 'crossFire',   name: '交叉火力', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 8, fire: { dmg: 4 }, nextAtkPlus: 5, up: { cost: 1 } }),   // v1.9 锻星：费用−1
+  crossFire:   G({ id: 'crossFire',   name: '交叉火力', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 8, fire: { dmg: 3 }, nextAtkPlus: 5, up: { dmg: 12, nextAtkPlus: 7, retain: true } }),   // 11.27 #1：保持 2 费，升级保留
   flareEcho:   G({ id: 'flareEcho',   name: '星火回响', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'enemy', dmg: 12, detAoe: 3, echoAll: true, up: { cost: 1 } }),   // v1.9 锻星：费用−1
   // —— v1.8 构筑改版：上限手段补缺（G1 / G2 成长单卡、G2 小回能、G3 抽牌引擎与破限）+ 迎击方向（非格挡防御：以攻代守，吃焰弹）——
   markChamber: G({ id: 'markChamber', name: '标定弹膛', type: 'power',  rarity: 'uncommon', pool: 'T0', cost: 1, target: 'none', power: true, atkMark: 1, up: { cost: 0 } }),   // v1.9 引爆火构筑件：你的攻击命中后刻 1（可叠加）
   forgeShot:   G({ id: 'forgeShot',   name: '炽心弹',   type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 6, grow: { n: 2, cap: 10 }, up: { cost: 0 } }),   // v1.9 锻星：费用−1
-  quickLoad:   G({ id: 'quickLoad',   name: '速装',     type: 'skill',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'self', load: 3, fullEnergy: 1, up: { ammoCapUp: 1 } }),   // v1.9 锻星：破限+1
+  quickLoad:   G({ id: 'quickLoad',   name: '速装',     type: 'skill',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'self', load: 2, fullEnergy: 1, up: { load: 3, retain: true } }),   // 11.27 #1：2 发（升级 3 发+保留），仅在由未满装满时返能
   fireControl: G({ id: 'fireControl', name: '火控标定', type: 'power',  rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'none', power: true, detDraw: 1, up: { cost: 0 } }),
   chainBlast:  G({ id: 'chainBlast',  name: '连爆引信', type: 'attack', rarity: 'uncommon', pool: 'T1a', cost: 1, target: 'enemy', dmg: 6, det: 2, detCapUp: 1, up: { detCapUp: 2 } }),   // v1.9 锻星：破限+1
   counterShot: G({ id: 'counterShot', name: '交锋射击', type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 6, intercept: 1, plusPerIntercept: { n: 1, cap: 6 }, up: { dmg: 5, hits: 2 } }),   // v1.9 锻星：多段
   standGround: G({ id: 'standGround', name: '以攻代守', type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'self', intercept: 2, load: 1, up: { cost: 0 } }),   // v1.9 锻星：费用−1
-  gunForest:   G({ id: 'gunForest',   name: '枪林',     type: 'power',  rarity: 'rare', pool: 'T2', cost: 2, target: 'none', power: true, interceptTurn: 3, up: { cost: 1 } }),
+  gunForest:   G({ id: 'gunForest',   name: '枪林',     type: 'power',  rarity: 'rare', pool: 'T2', cost: 2, target: 'none', power: true, interceptTurn: 2, up: { cost: 1 } }),   // 11.27 #10：配合迎击回合清零，每回合稳定给 2 层
   sunWind:     G({ id: 'sunWind',     name: '烈阳焚风', type: 'attack', rarity: 'rare', pool: 'T3', cost: 2, target: 'allEnemies', dmg: 7, aoe: true, consumeBurn: 2, burn: 2, up: { cost: 1 } }),   // v1.9 锻星：费用−1
 };
 
@@ -372,7 +373,7 @@ const TOKENS = {
 const D = (o) => def({ char: 'duo', duo: true, art: o.type === 'attack' ? 'strike' : o.type === 'trap' ? 'guardStar' : 'defend', fx: o.type === 'attack' ? 'slash' : 'cast', ...o });
 const DUO = {
   concert:     D({ id: 'concert',     name: '星光协奏', type: 'attack', rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', dmg: 8, nextAtkPlus: 4, up: { dmg: 11, retain: true } }),
-  guideHome:   D({ id: 'guideHome',   name: '引星归位', type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', blockAlly: 5, mark: 2, up: { blockAlly: 8, spill: 2 } }),
+  guideHome:   D({ id: 'guideHome',   name: '引星归位', type: 'skill',  rarity: 'common', pool: 'T0', cost: 1, target: 'enemy', blockAlly: 5, mark: 2, up: { blockAlly: 8, spill: 1 } }),
   heartShield: D({ id: 'heartShield', name: '同心光盾', type: 'skill',  rarity: 'common', pool: 'T1a', cost: 1, target: 'self', blockBoth: 4, linkBlock: 3, up: { blockBoth: 5, linkBlock: 4, retain: true } }),   // v1.9 锻星：保留
   // 援护（替搭档挨打）是守护向的双人卡：菲尔不拿（制作人 / 主管 2026-11-21，菲尔伏星 v2）。notFor = 这些角色的奖励、事件、货架都不出，也不能被买给 / 送给 / 交给她（run_api.cardPool / canTransfer / notForWhy）
   cover:       D({ id: 'cover',       name: '援护',     type: 'trap',   rarity: 'common', pool: 'T1b', cost: 1, target: 'partner', notFor: ['gunner'],
