@@ -687,15 +687,13 @@ section("胜利判定 / 手牌上限 / 校验顺序 / 选择器");
  * ====================================================================== */
 section("红线上限：单回合单人受伤 ≤ 上限（与模拟基线一致）");
 {
-  const EXPECT = { E1: 10, E2: 10, E3: 12, H1: 14, H2: 14, H3: 14, H4: 13, L1: 25, L2: 22, L3: 21, B1: 26, "B1·阶段二": 19, B1b: 26, "B1b·阶段二": 19, B1c: 26, "B1c·阶段二": 20, B2: 20, "B2·阶段二": 22,   // B2 = 第二幕衡（11.27 方案 B 精英提压）
-    B2b: 26, "B2b·阶段二": 23, B2c: 26, "B2c·阶段二": 26,
-    B3: 30, "B3·阶段二": 26, B3b: 30, "B3b·阶段二": 32, B3c: 28, "B3c·阶段二": 26,
-    EA1: 9, EA2: 10, EA3: 14, HA1: 14, HA2: 14, HA3: 14, HA4: 14, HA5: 14, LA1: 30, LA2: 21, LA3: 26,
-    EB1: 10, EB2: 15, EB3: 11, HB1: 16, HB2: 14, HB3: 14, HB4: 15, HB5: 15, LB1: 34, LB2: 22, LB3: 29,
+  const EXPECT = { E1: 10, E2: 10, E3: 12, H1: 14, H2: 14, H3: 14, H4: 13, L1: 38, L2: 38, L3: 37, B1: 46, "B1·阶段二": 34, B1b: 46, "B1b·阶段二": 34, B1c: 49, "B1c·阶段二": 34, B2: 52, "B2·阶段二": 44,
+    B2b: 54, "B2b·阶段二": 44, B2c: 58, "B2c·阶段二": 50,
+    B3: 56, "B3·阶段二": 48, B3b: 56, "B3b·阶段二": 58, B3c: 56, "B3c·阶段二": 48,
+    EA1: 9, EA2: 10, EA3: 14, HA1: 14, HA2: 14, HA3: 14, HA4: 14, HA5: 14, LA1: 48, LA2: 47, LA3: 48,
+    EB1: 10, EB2: 15, EB3: 11, HB1: 16, HB2: 14, HB3: 14, HB4: 15, HB5: 15, LB1: 56, LB2: 54, LB3: 53,
     V1: 14, V2: 14, V3: 14, V4: 12, V5: 12,
-    // 终幕（终幕首领规则程序岗 2026-11-21；上限首领 28、蓄力 36）：G4a 28 = ✦ 断经（伊瑟 / 苍翼回响），孢冠回响 31 = ✦ 断经 20 + 4 × 2 孢囊 + 孢囊敌方回合开始 3；
-    // 阶段二各 24 = 双梭 / 漩涡 (10 + 2) × 2；G4b 26 = ✦ 吞没；G4c 28 = ✦ 断线；B4 30 = ✦ 断经、阶段二 26 = 归途之斩 21 + 孤立 5、阶段三 27 = 织命 24 + 力量 3
-    G4a: 34, "G4a·阶段二": 28, "G4a·回响B1b": 34, "G4a·回响B1c": 35, G4b: 28, "G4b·阶段二": 28, G4c: 34, "G4c·阶段二": 28, B4: 30, "B4·阶段二": 26, "B4·阶段三": 27 };   // 第一幕异变遭遇（星蚀强化亚种只加生命：峰值 = 对应的 H3 / H4 / H1 / E3 / E1 组合；亚种分布岗 2026-11-21）   // 第三幕（上限 RULES.actCaps[3]：普通 17 / 精英 24，蓄力 28；玩法系统 2026-11-21，work/act3_tune/check.mjs；超额塞状态牌的 3 伤计入）   // 第二幕（上限 RULES.actCaps[2]：普通 17 / 精英 23，蓄力 27；玩法系统 2026-11-21，work/act2_tune/check.mjs）   // v1.4 重标（= tools/sim/run.mjs --check）；v1.3 是 9 / 9 / 11 / 14 / 14 / 12 / 12 / 22 / 18 / 18 / 26 / 20
+    G4a: 58, "G4a·阶段二": 52, "G4a·回响B1b": 58, "G4a·回响B1c": 61, G4b: 58, "G4b·阶段二": 52, G4c: 58, "G4c·阶段二": 52, B4: 58, "B4·阶段二": 26, "B4·阶段三": 57 };
   // 终幕：经纬第三段（phase3List）另开一场"阶段三"；织机守卫的回响变体（echoes）阶段一逐个扫
   const cases = Object.keys(ENCOUNTERS).flatMap((id) => {
     const E0 = ENCOUNTERS[id];
@@ -1964,9 +1962,9 @@ section("第一幕轮换首领：天穹圣兽·苍翼（乘风 / 落羽 / 双翼
   const sp3 = ev.find((e) => e.type === "damage" && e.target === "p1" && e.cause === "spore");
   ok(sp3 && sp3.amount === 3 && sp3.kind === "direct", "孢囊：敌方回合开始对宿主 3（不是攻击）", sp3);
   force(S, "e1", "bloom", "p1");
-  ok(S.enemies[0].intent.dmg === 15 + 4 * 2 && S.enemies[0].intent.charged, "孢冠绽放 15 + 每个孢囊 4（意图显示当前数值、✦）", S.enemies[0].intent);
+  ok(S.enemies[0].intent.dmg === 30 + 8 * 2 && S.enemies[0].intent.charged, "孢冠绽放 30 + 每个孢囊 8（意图显示当前数值、✦）", S.enemies[0].intent);
   hurtEnemy(S, pods[0], 99);
-  ok(S.enemies[0].intent.dmg === 15 + 4, "打掉一个孢囊，绽放立刻 −4", S.enemies[0].intent);
+  ok(S.enemies[0].intent.dmg === 30 + 8, "打掉一个孢囊，绽放立刻 −8", S.enemies[0].intent);
   force(S, "e1", "grow");
   const blk0 = S.enemies[0].block;
   S.players.p1.hp = 75; S.players.p2.hp = 75;
@@ -2997,7 +2995,7 @@ section("v1.8 新卡：星律 / 星垣 / 星盾裁决 / 星陨连斩 / 炽心弹
     for (let i = 0; i < 7; i++) { const hp0 = e.hp; play(S, "p2", "forgeShot", e.id); d.push(hp0 - e.hp); }
     ok(J(d) === J([6, 8, 10, 12, 14, 16, 16]), "炽心弹：6 → 8 → … → 16 封顶", d);
   }
-  // 速装（11.27 #1）：装填 2，仅从未满装满时 +1 能量（每回合 1 次；已满再打不再白嫖）
+  // 速装（11.29 #1）：装填 2，转轮已满时（含打出前本已满膛）即 +1 能量，每回合 1 次
   {
     const { state: S } = mk("E1", 3); big(S);
     const p = S.players.p2; p.ammo = 3;
@@ -3006,12 +3004,12 @@ section("v1.8 新卡：星律 / 星垣 / 星盾裁决 / 星陨连斩 / 炽心弹
     ok(p.ammo === RULES.ammoCap && p.energy === Math.max(e1, 5) - 1 + 1, "速装：从未满(3)装满(5)时 +1 能量", [p.ammo, p.energy]);
     const e2 = p.energy;
     play(S, "p2", "quickLoad", null);
-    ok(p.energy === Math.max(e2, 5) - 1, "速装：每回合只一次且已满不返能", p.energy);
+    ok(p.energy === Math.max(e2, 5) - 1, "速装：每回合限触发 1 次", p.energy);
     const { state: S2 } = mk("E1", 3); big(S2);
     const p2 = S2.players.p2; p2.ammo = RULES.ammoCap;
     const e3 = p2.energy;
     play(S2, "p2", "quickLoad", null);
-    ok(p2.energy === Math.max(e3, 5) - 1, "速装：出牌前已满膛不触发返能", p2.energy);
+    ok(p2.energy === Math.max(e3, 5) - 1 + 1, "速装：出牌前已满膛也正常返还 +1 能量（与牌面一致）", p2.energy);
   }
   // 火控标定：每回合第一次引爆后抽 1
   {
@@ -3039,14 +3037,16 @@ section("v1.8 新卡：星律 / 星垣 / 星盾裁决 / 星陨连斩 / 炽心弹
     const hp1 = S.enemies[0].hp; play(S, "p2", "counterShot", S.enemies[0].id);
     ok(hp1 - S.enemies[0].hp === CARDS.counterShot.dmg + 1, "交锋射击：本场迎击 1 次 → +1 伤害", hp1 - S.enemies[0].hp);
   }
-  // 枪林：敌方回合开始按焰弹数获得迎击（至多 3）
+  // 枪林（11.29 #4）：打出当回合立刻获得迎击，且下回合开始自动补充迎击（不受转轮是否为 0 阻碍展示）
   {
     const { state: S } = mk("E1", 3); big(S);
-    const p = S.players.p2; p.ammo = 5;
-    play(S, "p2", "gunForest", null);
+    const p = S.players.p2; p.ammo = 0;
+    const r = play(S, "p2", "gunForest", null);
+    ok(p.intercept === CARDS.gunForest.interceptTurn && r.events.some((x) => x.type === "status" && x.target === "p2" && x.key === "intercept" && x.value === CARDS.gunForest.interceptTurn), "枪林：打出当回合立即获得迎击 3", [p.intercept, r.events.filter((x) => x.key === "intercept")]);
     force(S, "e1", "drift"); force(S, "e2", "drift");
+    p.intercept = 0;
     const ev = endBoth(S);
-    ok(ev.some((x) => x.type === "status" && x.target === "p2" && x.key === "intercept" && x.value === CARDS.gunForest.interceptTurn), "枪林：敌方回合开始迎击 3", ev.filter((x) => x.key === "intercept"));
+    ok(p.intercept === CARDS.gunForest.interceptTurn && ev.some((x) => x.type === "status" && x.target === "p2" && x.key === "intercept" && x.value === CARDS.gunForest.interceptTurn), "枪林：下回合开始自动补回迎击 3", [p.intercept, ev.filter((x) => x.key === "intercept")]);
   }
   // 轻装星囊：牌组 ≤ 20 张时第一回合 +1 能量
   {

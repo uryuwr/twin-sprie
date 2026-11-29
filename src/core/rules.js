@@ -27,12 +27,12 @@ export const RULES = Object.freeze({
   // 星魂（制作人 2026-11-20 采纳）：每回合一次星魂之助（护佑 3 格挡 / 星引 抽 1 / 星印 刻 1）；搭档花 2 能量唤醒，回 20% 最大生命，每场 1 次
   soulBlock: 3, soulDraw: 1, soulMark: 1,
   reviveCost: 2, reviveHpPct: 0.2,
-  // 单回合单人受伤上限（格挡前），红线 2：11.27 方案 B（降精英血量、提三幕递进压迫感）
+  // 单回合单人受伤上限（格挡前），红线 2：11.29 #9（普通维持不变；精英与首领的蓄力/检定高额攻击提高至 48–60 级，均可通过打断/破盾/清场/伏星/连星/减伤机制破解）
   caps: Object.freeze({ normal: 14, elite: 22, boss: 22 }),
-  chargedCaps: Object.freeze({ normal: 14, elite: 26, boss: 26 }),
+  chargedCaps: Object.freeze({ normal: 14, elite: 42, boss: 52 }),
   // 第二幕起按幕取（数值框架 §8.3；engine.capsOf(R, act, charged)，--check 同一口径）。第一幕仍是上面的 caps / chargedCaps。
   actCaps: Object.freeze({ 2: Object.freeze({ normal: 17, elite: 26, boss: 24 }), 3: Object.freeze({ normal: 20, elite: 30, boss: 30 }), 4: Object.freeze({ normal: 20, elite: 30, boss: 30 }) }),
-  actChargedCaps: Object.freeze({ 2: Object.freeze({ normal: 17, elite: 32, boss: 30 }), 3: Object.freeze({ normal: 20, elite: 38, boss: 38 }), 4: Object.freeze({ normal: 20, elite: 38, boss: 38 }) }),
+  actChargedCaps: Object.freeze({ 2: Object.freeze({ normal: 17, elite: 58, boss: 60 }), 3: Object.freeze({ normal: 20, elite: 62, boss: 62 }), 4: Object.freeze({ normal: 20, elite: 62, boss: 66 }) }),
   // 星痕对拍（数值框架 §3.4①）
   markCap: 6,       // 每个目标、每种颜色最多 6 层
   detPerTurn: 4,    // 每个目标每个玩家回合最多被引爆 4 次
@@ -90,7 +90,7 @@ export const RULES = Object.freeze({
     maxCharge: 2,          // 霜剑鞘上限 2 层鞘霜
     armorHitCharge: 1,     // 敌方回合霜铠抵消攻击 +1（与搭档引爆共限每轮最多 +1）
     partnerDetCharge: 1,   // 搭档引爆凛的星痕 +1（与霜铠抵消共限每轮最多 +1）
-    unsheathFrost: 1,      // 拔鞘单目标额外冻伤 = 当前鞘霜（最多 2；全体牌每个存活敌人只加 1）
+    unsheathFrost: 1,      // 仅冻结/冻伤路线牌拔鞘时附加额外冻伤 = 当前鞘霜（最多 2；全体牌每个存活敌人只加 1）；初始与非冻伤牌不附带冻伤
     endArmor: 1,           // 鞘中存牌时己方回合结束 +1 霜铠
   }),
   // 【仅模拟】noConst：不开首领星座盘（tools/sim --approx 用旧的"星座近似"做前后对比）

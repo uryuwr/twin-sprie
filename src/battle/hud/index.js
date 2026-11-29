@@ -184,6 +184,14 @@ export function createHud() {
         case EV.BLOCK:
           units.popBlock(ev.target, vm);
           return;
+        case EV.DAMAGE:
+          if (ev.hpLoss > 0 && ev.cause === 'rinUnseal') {
+            const rings = ev.rings || (vm.state && vm.state.rules && vm.state.rules.rinRings) || 1;
+            over.notice(`封星环解封（${rings} 环）：本场开战反噬失去 ${ev.hpLoss} 生命`, 'debuff', vm);
+          } else if (ev.hpLoss > 0 && ev.cause === 'threeRingsBacklash') {
+            over.notice(`三环尽解反噬：回合开始失去 ${ev.hpLoss} 生命`, 'debuff', vm);
+          }
+          return;
         default:
           return;
       }

@@ -66,10 +66,10 @@
 :where(.ts-hud-ic-none, .ts-hud-ic-unknown) { color: var(--text-on-indigo-dim); }
 /* 闭环 v1.2：灼烧用警示暖色（沿用 --danger）；挺身 / 反击按增益；直取按攻击；转轮 / 输送按金色 */
 :where(.ts-hud-ic-burn, .ts-hud-ic-fixedAim) { color: var(--danger); }
-:where(.ts-hud-ic-frostWound, .ts-hud-ic-frozen, .ts-hud-ic-armor) { color: var(--ice-light); }   /* 凛的冰系（冻伤 / 冻结 / 霜铠）：取凛的冰色（--ice-*，特效美术 2026-11-23），不借敌人的霜色、也不和格挡同色；亮线 + 深描边，浅色 / 深色地面都读得出（UI 图标 2026-11-23：原 --ice-mid 在第一幕浅色地面上偏淡） */
-.ts-hud-ic-frostWound, .ts-hud-ic-frozen, .ts-hud-ic-armor { --hud-ic-ol: var(--ice-deep); }   /* 描边色 = 冰晶暗部；与 world_view 的 ICON_OL 同一张表 */
+:where(.ts-hud-ic-frostWound, .ts-hud-ic-frozen, .ts-hud-ic-armor, .ts-hud-ic-rinUnseal) { color: var(--ice-light); }   /* 凛的冰系（冻伤 / 冻结 / 霜铠 / 解封）：亮线 + 深描边，浅色 / 深色地面都读得出 */
+.ts-hud-ic-frostWound, .ts-hud-ic-frozen, .ts-hud-ic-armor, .ts-hud-ic-rinUnseal { --hud-ic-ol: var(--ice-deep); }   /* 描边色 = 冰晶暗部；与 world_view 的 ICON_OL 同一张表 */
 :where(.ts-hud-ic-iceCrack) { color: var(--buff); }   /* 冰裂 = 敌人的冻结免疫，规则算增益（selectors BUFF_KEYS），图标与数字同色（验收 2026-11-23） */
-:where(.ts-hud-ic-edge) { color: var(--gold-bright); }
+:where(.ts-hud-ic-edge, .ts-hud-ic-detBoost, .ts-hud-ic-pickDiscard) { color: var(--gold-bright); }
 :where(.ts-hud-ic-taunt, .ts-hud-ic-thorns) { color: var(--buff); }
 :where(.ts-hud-ic-ammo, .ts-hud-ic-transfer) { color: var(--gold-bright); }
 /* 首领星位盘（星座与合体技岗）：压制 / 星座减半 / 星位盘按金色；日夜交错按攻击；天平 / 孤秤按增益 */
@@ -466,6 +466,18 @@
 .ts-hud-hint-in {
   padding: 6px 14px; white-space: nowrap; font-size: var(--fs-s-ui); color: var(--danger-ink);
   background: var(--porcelain); border-radius: var(--radius-m); box-shadow: 0 0 0 var(--line-w) var(--edge), var(--hv-e2);
+}
+
+/* 11.29 #5：战前/回合初反噬提示条（非阻塞、位于回合标题下方，绝不遮挡回合横幅与战斗区） */
+.ts-hud-notice { position: absolute; left: 50%; top: 82px; pointer-events: none; transform: translateX(-50%); }
+.ts-hud-notice-in {
+  padding: 7px 18px; white-space: nowrap; font-size: var(--fs-s-ui); font-weight: var(--hv-em); letter-spacing: 0.04em;
+  color: var(--text-on-indigo); background: var(--indigo); border-radius: var(--hv-pill);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1.5px var(--ice-light), var(--hv-e2);
+}
+.ts-hud-notice[data-kind="debuff"] .ts-hud-notice-in {
+  color: var(--ice-light);
+  box-shadow: inset 0 1px 0 var(--indigo-3), 0 0 0 1.5px var(--danger), var(--hv-e2);
 }
 
 .ts-hud-rvpv { position: absolute; left: 0; top: 0; pointer-events: none; }

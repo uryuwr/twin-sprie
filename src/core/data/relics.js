@@ -89,7 +89,7 @@ const R = (o) => {
 
 export const RELICS = Object.freeze({
   // —— 起始 ——
-  sealRing: R({ id: 'sealRing', name: '封星环', rarity: 'common', starter: true, source: 'start', char: 'rin', startArmor: 2, startFrostAll: 1 }),
+  sealRing: R({ id: 'sealRing', name: '封星环', rarity: 'common', starter: true, source: 'start', char: 'rin', startArmor: 2 }),
   frostPendant: R({ id: 'frostPendant', name: '霜晶坠', rarity: 'common', char: 'rin', firstFreeze: 1, freezeDraw: 2, iceText: '每场首次冻结敌人时抽 2 张，获得 1 能量。' }),
   stillTassel: R({ id: 'stillTassel', name: '静水剑穗', rarity: 'uncommon', char: 'rin', bankEdge: 2, edgeBankMax: 4, energyStep: 1, iceText: '开战凝锋 2。回合结束每剩 1 能量，凝锋 2，至多 4。' }),
   rimeEdge: R({ id: 'rimeEdge', name: '凛冽剑铭', rarity: 'uncommon', char: 'rin', shatterBonus: 2, shatterEdge: 1, iceText: '你的碎冰每层冻伤额外 +2 伤害，每次触发碎冰后获得 1 层凝锋。' }),

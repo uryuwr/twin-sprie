@@ -416,6 +416,8 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
     ok(S2.const.used && S2.stats.combo === 1, tag + '：热座点一下合体按钮 = 两人都按下、当场发动', { used: S2.const.used, combo: S2.stats.combo });
     ok(boss.hp < hp0 || !boss.alive, tag + '：合体技打掉首领生命', { hp0, hp: boss.hp });
     ok(btn().getAttribute('data-mode') === 'used', tag + '：发动后按钮显示已发动', btn().getAttribute('data-mode'));
+    ok(board().style.display === 'none' && panel().style.display === 'none', tag + '：合体技发动后自动关闭星位盘与面板');
+    ok(app.querySelectorAll('.ts-card-slot[data-star]').length === 0, tag + '：合体技发动后清除手牌星位提示');
     ok(api.events().some((e) => e.type === 'comboFire' && e.by.length >= 1 && e.name), tag + '：comboFire 事件带 by / name（切入演出读它）');
   }
   checkIdle(T, tag + ' 结束');
@@ -481,7 +483,7 @@ for (const [enc, seed, speed] of [['B1', 5, 0], ['B2', 3, 0], ['B1', 5, 25]]) {
   ok(tab('iceFire') && !tab('duo') && tab('iceFire').getAttribute('aria-pressed') === 'true', '和解后均衡页替换成冰火交织');
   ok(recipe.textContent.includes('每对额外受到 4 伤害'), '冰火交织展示消耗冰火后每对的追加伤害');
   tab('rimeSeal').dispatch('click', {});
-  ok(recipe.textContent.includes('顺延一回合') && recipe.textContent.includes('冻伤达到上限'), '霜封配方页展示顺延与冻伤上限');
+  ok(recipe.textContent.includes('伤害降低 40%') && recipe.textContent.includes('冻伤补至上限'), '霜封配方页展示首领冻结降伤 40% 与冻伤上限');
   const row = pid => recipe.querySelector('.ts-recipe-player[data-pid="' + pid + '"]');
   ok(row('p1').querySelector('.ts-recipe-hand') && row('p2').querySelector('.ts-recipe-chip') && !row('p2').querySelector('.ts-recipe-hand'), '联机未亮牌时只显示自己的手牌缺口');
   vm.state.players.p2.revealed = true;
@@ -625,8 +627,8 @@ for (const speed of [0, 25]) {
   await api.idle();
   const sh = api.events().slice(n0).filter((x) => x.type === 'damage' && x.cause === 'thermalShock');
   const e1 = api.state().enemies.find((x) => x.id === e.id);
-  ok(sh.length === 0 && (e1.burn | 0) === 1 && f0 === 1 && (e1.frost | 0) === f0 + 3 && (api.state().stats.dmgBy.p1 || 0) === 0,
-    '未和解（界面路径，speed ' + speed + '）：寒流不再浇灭灼烧，两层并存（开局 sealRing 1 冻伤 + 3 = 4），没有冷热冲击', { sh, burn: e1.burn, f0, frost: e1.frost, dmgBy: api.state().stats.dmgBy });
+  ok(sh.length === 0 && (e1.burn | 0) === 1 && f0 === 0 && (e1.frost | 0) === 3 && (api.state().stats.dmgBy.p1 || 0) === 0,
+    '未和解（界面路径，speed ' + speed + '）：寒流不再浇灭灼烧，两层并存（开局 0 冻伤 + 3 = 3），没有冷热冲击', { sh, burn: e1.burn, f0, frost: e1.frost, dmgBy: api.state().stats.dmgBy });
   checkIdle(T, '冰火共存 speed ' + speed);
   ok(api.replayCheck().ok, '冰火共存 speed ' + speed + '：回放校验一致');
   T.ctrl.destroy();

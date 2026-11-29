@@ -104,19 +104,19 @@ export const ENEMIES_4 = {
       warpSweep:     { label: '经线扫', dmg: 13, target: 'all' },   // 初稿 10
       shuttle:       { label: '梭击', dmg: 22, target: 'one' },   // 初稿 17
       echoIse:       { label: '回响·星盾', dmg: 13, target: 'one', block: 22, extra: ['echoShield'], custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
-      snapIse:       { label: '断经', dmg: 34, target: 'one', charged: true, halveIfShieldBroken: true, extra: ['echoShield'], custom(e) { e.shieldUp = false; } },   // ✦ 星盾被打穿 → 减半
+      snapIse:       { label: '断经', dmg: 58, target: 'one', charged: true, halveIfShieldBroken: true, extra: ['echoShield'], custom(e) { e.shieldUp = false; } },   // 11.29 #9 ✦ 星盾被打穿减半
       warpSweepWing: { label: '经线扫', dmg: 13, target: 'all', setHigh: 1, extra: ['echoWind'] },     // 之后升空（乘风：单体攻击牌每段减半）
       echoWing:      { label: '回响·卷风', dmg: 13, target: 'one', block: 15, setHigh: 0, extra: ['echoWind'] },   // 之后落地
-      snapWing:      { label: '断经', dmg: 34, target: 'one', charged: true, halveIfTrapped: true, extra: ['echoFeather'] },   // ✦ 打到身前有伏星的人减半（落羽）
+      snapWing:      { label: '断经', dmg: 58, target: 'one', charged: true, halveIfTrapped: true, extra: ['echoFeather'] },   // 11.29 #9 ✦ 落羽减半
       echoSpore:     { label: '回响·孢丝', kind: 'buff', block: 13, extra: ['echoSpore'], custom(e, H) { plantPod(e, H); } },   // 给生命比例高者种孢囊（同孢冠的生长）
-      snapSpore:     { label: '断经', dmg: 24, per: 4, cap: 32, target: 'one', charged: true, extra: ['echoSpore'],
-        dmgFn(e, S) { const m = ENEMIES.loomGuard.moves.snapSpore; return Math.min(m.cap, m.dmg + m.per * podsOf(S, e).length); } },   // ✦ 20 + 4 / 孢囊（≤ 28）
+      snapSpore:     { label: '断经', dmg: 42, per: 8, cap: 58, target: 'one', charged: true, extra: ['echoSpore'],
+        dmgFn(e, S) { const m = ENEMIES.loomGuard.moves.snapSpore; return Math.min(m.cap, m.dmg + m.per * podsOf(S, e).length); } },   // 11.29 #9 ✦ 42 + 8/孢囊（满 58）
       awaken:        { label: '回响散去·织网', kind: 'special' },
       // 阶段二「织网」
       weaveTide:   { label: '织潮', dmg: 20, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
       twinShuttle: { label: '双梭', dmg: 12, hits: 2, target: 'one' },
       reelWarp:    { label: '收经', dmg: 15, target: 'one', block: 18, str: 1 },
-      weaveFate:   { label: '织命', dmg: 25, target: 'one' },
+      weaveFate:   { label: '织命', dmg: 50, target: 'one', charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
     },
     // 回响盘：三幕首领连星图形的回响（都不过引爆位以外至少一条 ★），效果都是压制（下一次织潮减半）
     constellation: {
@@ -155,13 +155,13 @@ export const ENEMIES_4 = {
       tideBlade: { label: '潮刃', dmg: 18, target: 'one', block: 15 },
       waveSlam:  { label: '浪拍', dmg: 13, target: 'all' },
       undertow:  { label: '暗流', dmg: 11, hits: 2, target: 'one' },
-      swallow:   { label: '潮汐吞没', dmg: 28, target: 'one', charged: true, halveIfAtLeast: { key: 'tideDet', n: ACT4.swallowAt }, extra: ['tideSwallow'] },
+      swallow:   { label: '潮汐吞没', dmg: 58, target: 'one', charged: true, halveIfAtLeast: { key: 'tideDet', n: ACT4.swallowAt }, extra: ['tideSwallow'] },   // 11.29 #9 ✦ 涨潮引爆 ≥6 减半
       awaken:    { label: '大潮将至', kind: 'special' },
       // 阶段二「大潮」（潮汐继续）
       greatTide: { label: '大潮', dmg: 20, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
       whirlpool: { label: '漩涡', dmg: 12, hits: 2, target: 'one' },
       ebbGuard:  { label: '潮退', dmg: 15, target: 'one', block: 18, str: 1 },
-      tsunami:   { label: '海啸', dmg: 25, target: 'one' },
+      tsunami:   { label: '海啸', dmg: 50, target: 'one', charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
     },
     // 潮位盘：退潮回合只有外圈能点亮，涨潮回合中心（引爆位）才开放（gate）。★浪弧 o1+o2+o3、满潮 o1+o2+中心、月潮 o4+o5+中心：下一次大潮减半
     constellation: {
@@ -199,14 +199,14 @@ export const ENEMIES_4 = {
       warpLine:      { label: '经线', dmg: 26, target: 'one', extra: ['examNod'] },
       weftLine:      { label: '纬线', dmg: 15, target: 'all', extra: ['examNod'] },
       shuttlePierce: { label: '梭穿', dmg: 13, hits: 2, target: 'one', extra: ['examNod'] },
-      breakLine:     { label: '断线', dmg: 34, target: 'one', charged: true, extra: ['examNod'] },   // ✦ 提前一回合预告；考题合格连它也取消
+      breakLine:     { label: '断线', dmg: 58, target: 'one', charged: true, extra: ['examNod'] },   // 11.29 #9 ✦ 考题合格改颔首（0 伤）
       nod:           { label: '颔首', kind: 'defend', block: ACT4.nodBlock, extra: ['examNod'] },
       awaken:        { label: '终考开始', kind: 'special' },
       // 阶段二「终考」：合格只让这一轮出招减半
       weaveNet:    { label: '织网', dmg: 23, target: 'all', halveIfSuppressed: true, halveIfFlag: 'examOk', extra: ['constHalf', 'examHalf'] },
       twinShuttle: { label: '双梭', dmg: 12, hits: 2, target: 'one', halveIfFlag: 'examOk', extra: ['examHalf'] },
       setWeave:    { label: '定织', dmg: 15, target: 'one', block: 18, str: 1, halveIfFlag: 'examOk', extra: ['examHalf'] },
-      finalExam:   { label: '终考', dmg: 25, target: 'one', halveIfFlag: 'examOk', extra: ['examHalf'] },
+      finalExam:   { label: '终考', dmg: 50, target: 'one', charged: true, halveIfFlag: 'examOk', extra: ['examHalf'] },   // 11.29 #9 阶段二检定高伤（合格减半，可打断）
     },
     // 经纬盘：每个己方回合梭长指定一个图形（cycle：★经 → ★纬 → 结 轮换），这一回合只有它能成立；下一次织网减半
     constellation: {
@@ -249,7 +249,7 @@ export const ENEMIES_4 = {
       warpSweep:  { label: '经线扫', dmg: 12, target: 'all' },
       shuttleRun: { label: '穿梭', dmg: 9, hits: 2, target: 'one' },
       fixWarp:    { label: '定经', dmg: 12, target: 'one', block: 18 },
-      snapWarp:   { label: '断经', dmg: 30, target: 'one', charged: true, halveIfFlag: 'dualHalf', extra: ['dualMark'], dmgFn(e, S) { return 30 + ((S.rules.asc && S.rules.asc.act4Snap) || 0); } },   // ✦ 双色各刻 ≥ 2 层 → 减半。进阶 9 起的终幕首领战再 +4，仍低于蓄力上限 36。
+      snapWarp:   { label: '断经', dmg: 58, target: 'one', charged: true, halveIfFlag: 'dualHalf', extra: ['dualMark'], dmgFn(e, S) { return 58 + ((S.rules.asc && S.rules.asc.act4Snap) || 0); } },   // 11.29 #9 ✦ 双色各刻 ≥ 2 层减半；进阶 9 起 +4 = 62 ≤ 66
     },
   }),
   // —— 阶段二 纬·维迦（vegaWeft）：独行者——她的单体攻击对本回合没得到搭档任何帮助的人 +5（意图逐人显示，搭档一帮立刻降回）——
@@ -275,7 +275,7 @@ export const ENEMIES_4 = {
       awaken:    { label: '维迦认出你们', kind: 'special' },
       converge:  { label: '经纬收束', dmg: 16, per: ACT4.segMinus, target: 'all', extra: ['segMinus'],
         dmgFn(e) { const m = ENEMIES.loomHeart.moves.converge; return Math.max(0, m.dmg - m.per * (e.segs || 0)); } },   // 每点亮 1 段归途星图 −4（最低 0）
-      weaveFate: { label: '织命', dmg: 24, target: 'one' },
+      weaveFate: { label: '织命', dmg: 54, target: 'one', charged: true },   // 11.29 #9 终幕最终段检定高伤（可打断）
       unravel:   { label: '拆解', kind: 'buff', block: 20, str: 1 },   // 力量封顶 3
       starFlood: { label: '星海倒灌', dmg: 10, hits: 2, target: 'one' },
     },

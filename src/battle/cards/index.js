@@ -50,6 +50,7 @@ export function createCards() {
   let linesSvg = null, arrowG = null, arrowPath = null, arrowHead = null, prepPath = null;
   let prepWrap = null, prepLabel = null, prepCardEl = null, prepKey = null, prepAim = null;
   let hintEl = null, hintSpan = null, denyEl = null, denySpan = null, denyAnim = null, denyTimer = 0;
+  let discardEl = null, discardSpan = null;   // 11.29 #7：选弃牌时手牌区上方醒目提示「请选择一张牌丢弃」
   let tagEl = null, tagMain = null, tagSub = null, tagCalc = null, lastCalc = '';
   const aoeEls = [];                // 群攻牌：每个敌人一枚预估标签（按需建、复用；结构同 tagEl）
   let chooserEl = null;
@@ -236,9 +237,13 @@ export function createCards() {
       show(el, false);
     }
 
-    // 牌上方的提示 / 拒绝原因 / 伏星二选一；目标上的效果预估
+    // 牌上方的提示 / 拒绝原因 / 选弃牌提示 / 伏星二选一；目标上的效果预估
     hintEl = label('ts-card-hint'); hintSpan = hintEl.__span;
     denyEl = label('ts-card-deny'); denySpan = denyEl.__span;
+    discardEl = label('ts-card-discard-prompt'); discardSpan = discardEl.__span;
+    discardEl.setAttribute('data-ts', 'discardPrompt');
+    w.style(discardEl, 'transform', 'translate(' + r1(HUD.hand.x + HUD.hand.w / 2) + 'px,' + r1(HUD.hand.y - 26) + 'px)');
+    show(discardEl, false);
     { const g = mkTag(false); tagEl = g.el; tagMain = g.main; tagSub = g.sub; tagCalc = g.calc; }   // v1.4.1：calc = 伤害 / 格挡的来源算式（core 的 preview.calc），瞄准时常显，不靠悬停
     chooserEl = mk('div', 'ts-card-lab ts-card-chooser', layer);
     const cc = mk('div', 'ts-card-lab-c', chooserEl);
@@ -475,15 +480,21 @@ export function createCards() {
     const Hd = hands[local], st = vm.state;
     const P = st.players ? st.players[local] : null;
     const str = P ? P.str | 0 : 0, weak = P && P.weak > 0 ? 1 : 0, ft = P && P.bc ? P.bc.freeTraps | 0 : 0;
-    const bv = st.const && st.phase === 'player' && R && R.constellationView ? R.constellationView(st) : null;
+    const pickN = st.phase === 'player' && P && !P.down ? (P.pickDiscard | 0) : 0;
+    w.attr(Hd.el, 'data-discard-pick', pickN > 0 ? '' : null);
+    if (pickN > 0) {
+      w.text(discardSpan, pickN === 1 ? '请选择一张牌丢弃' : '请选择 ' + pickN + ' 张牌丢弃');
+      show(discardEl, true);
+    } else show(discardEl, false);
+    const bv = st.const && !st.const.used && st.phase === 'player' && R && R.constellationView ? R.constellationView(st) : null;
     for (let i = 0; i < Hd.list.length; i++) {
       const s = Hd.list[i];
       const cp = canPlaySafe(st, local, s.uid);
       w.attr(s.el, 'data-off', cp.ok ? null : (cp.reason || REJECT.BAD_CMD));
       w.attr(s.el, 'data-pending', isPending(vm, s.uid) ? '' : null);
-      // 首领连星徽章（方案 A）：这张牌可点亮或直接连成的星位
+      // 首领连星徽章（方案 A）：这张牌可点亮或直接连成的星位（合体技释放后关闭星座盘并清除手牌提示）
       let starKind = null, starTx = '';
-      if (bv && cp.ok && R.starHint) {
+      if (bv && !bv.used && cp.ok && R.starHint) {
         try {
           const h = R.starHint(st, local, s.uid);
           const si = h ? (h.slot >= 0 ? h.slot : h.detSlot >= 0 ? h.detSlot : -1) : -1;
@@ -1345,6 +1356,7 @@ export function createCards() {
       Hd.slots.clear();
       Hd.list = [];
       Hd.dirty = false;
+      w.attr(Hd.el, 'data-discard-pick', null);
     }
     while (flyLayer.firstChild) flyLayer.removeChild(flyLayer.firstChild);
     entering.clear();
@@ -1356,7 +1368,7 @@ export function createCards() {
     while (trapBox.firstChild) trapBox.removeChild(trapBox.firstChild);
     if (denyTimer) { clearTimeout(denyTimer); denyTimer = 0; }
     if (denyAnim) { denyAnim.cancel(); denyAnim = null; }
-    show(hintEl, false); show(denyEl, false); show(tagEl, false); show(chooserEl, false); show(arrowG, false); hideAoe(0);
+    show(hintEl, false); show(denyEl, false); show(discardEl, false); show(tagEl, false); show(chooserEl, false); show(arrowG, false); hideAoe(0);
     show(prepWrap, false); show(prepPath, false); show(prepAim, false); show(trapWrap, false);
     stats.writes++;
   }

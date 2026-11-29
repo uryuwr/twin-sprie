@@ -129,7 +129,7 @@ export const ENEMIES_3 = {
         if (al[0]) H.addStatusCard(al[0], 'echoCard', e.id);
       } },
       dive: { label: '下潜', block: 26, extra: ['breakIce'], custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
-      fall: { label: '✦ 鲸落', dmg: 34, target: 'one', charged: true, halveIfShieldBroken: true, custom(e) { e.shieldUp = false; } },
+      fall: { label: '✦ 鲸落', dmg: 56, target: 'one', charged: true, halveIfShieldBroken: true, custom(e) { e.shieldUp = false; } },
       tail: { label: '摆尾', dmg: 24, target: 'one' },
     },
   }),
@@ -152,7 +152,7 @@ export const ENEMIES_3 = {
     },
     loop: ['suppress', 'mimicA', 'array', 'mimicB'],
     moves: {
-      suppress: { label: '镇压射线', dmg: 22, target: 'one' },
+      suppress: { label: '镇压射线', dmg: 54, target: 'one', charged: true },
       mimicA:   { label: '仿击', dmg: M.mimicMin, target: 'locked', fixed: true, dmgFn(e) { return e.mimic || M.mimicMin; }, extra: ['mirrorProto'] },
       array:    { label: '护盾阵列', dmg: 12, target: 'all', block: 20 },
       mimicB:   { label: '仿击', dmg: M.mimicMin, target: 'locked', fixed: true, dmgFn(e) { return e.mimic || M.mimicMin; }, extra: ['mirrorProto'] },
@@ -168,7 +168,7 @@ export const ENEMIES_3 = {
       rain:   { label: '光雨', dmg: 8, target: 'all', dmgFn: (e, S) => 8 + 3 * motesOf(S, e).length, extra: ['motes'] },   // 单段高额全体（不被 3 层冻伤直接归零），4 光点 = 20 全体
       snare:  { label: '缠丝', dmg: 18, target: 'one' },
       gather: { label: '收拢', dmg: 13, target: 'one', block: 18 },
-      thorn:  { label: '刺丝', dmg: 22, target: 'one' },
+      thorn:  { label: '刺丝', dmg: 50, target: 'one', charged: true },
     },
     // 群光：光点主动攻击且击碎反震本体 10 伤害；被打掉后每 3 个敌方回合重生 1 个（至多 4）；本体倒下时光点一起熄灭
     endTurn(e, H) {

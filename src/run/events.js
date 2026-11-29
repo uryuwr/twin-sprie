@@ -250,11 +250,22 @@ export function resolveClaims(run, claims) {
 
 /* ================= 结算 ================= */
 const comboKey = (a, b) => [a, b].sort().join('+');
-const fill = (run, s, ctx) => String(s || '')
-  .replace(/\{p1\}/g, flow.nameOf(run, 'p1')).replace(/\{p2\}/g, flow.nameOf(run, 'p2'))
-  .replace(/\{self\}/g, ctx && ctx.self ? flow.nameOf(run, ctx.self) : '').replace(/\{other\}/g, ctx && ctx.self ? flow.nameOf(run, flow.other(ctx.self)) : '');
+const fill = (run, s, ctx) => {
+  const rings = (run && run.flags && run.flags.rinRings) || 0;
+  const next = Math.min(3, rings + 1);
+  const per = run && run.flags && run.flags.rinBacklashPerRing != null ? run.flags.rinBacklashPerRing : 2;
+  return String(s || '')
+    .replace(/\{p1\}/g, flow.nameOf(run, 'p1')).replace(/\{p2\}/g, flow.nameOf(run, 'p2'))
+    .replace(/\{self\}/g, ctx && ctx.self ? flow.nameOf(run, ctx.self) : '').replace(/\{other\}/g, ctx && ctx.self ? flow.nameOf(run, flow.other(ctx.self)) : '')
+    .replace(/\{rinRings\}/g, String(rings))
+    .replace(/\{frost0\}/g, String(8 + rings)).replace(/\{frost1\}/g, String(8 + next))
+    .replace(/\{armor0\}/g, String(6 + rings)).replace(/\{armor1\}/g, String(6 + next))
+    .replace(/\{edge0\}/g, String(6 + rings)).replace(/\{edge1\}/g, String(6 + next))
+    .replace(/\{backlashPer\}/g, String(per)).replace(/\{backlash0\}/g, String(rings * per)).replace(/\{backlash1\}/g, String(next * per));
+};
 export const optLabel = (run, o) => fill(run, o.label);
 export const optDesc = (run, o) => fill(run, o.desc);
+export const eventText = (run, ev) => fill(run, ev && ev.text);
 /** 两人开口的台词（按当前这一对的角色现取）。 */
 export function talkLines(run, ev) {
   if (!ev.talk) return [];
@@ -350,10 +361,13 @@ function applyOps(run, R, ops, ctx, out, fx) {
         ps.forEach((p) => flow.addCard(run, p, id)); if (ps.length) out.res.push(`${who2(run, ps).replace('两人各', '两人各')}得到诅咒「${nm}」（可以在商店删掉）`);
         break;
       }
-      case 'rinRing':
-        run.flags.rinRings = Math.min(3, (run.flags.rinRings || 0) + 1);
-        out.res.push(`封星环已松开 ${run.flags.rinRings} 环，三种资源上限各提高 ${run.flags.rinRings}。`);
+      case 'rinRing': {
+        const prev = run.flags.rinRings || 0;
+        run.flags.rinRings = Math.min(3, prev + 1);
+        const r = run.flags.rinRings, per = run.flags.rinBacklashPerRing ?? 2;
+        out.res.push(`封星环已松开 ${r} 环：冻伤上限 ${8 + prev}→${8 + r}、霜铠上限 ${6 + prev}→${6 + r}、凝锋上限 ${6 + prev}→${6 + r}（每场开战失去 ${r * per} 生命，最低留 1 点）。`);
         break;
+      }
       case 'rinTalk':
         run.flags.rinTalks = (run.flags.rinTalks || 0) + 1;
         if (o.bond) run.flags.rinBond = o.bond;

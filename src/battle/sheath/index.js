@@ -255,7 +255,7 @@ export function createSheathView() {
     } else {
       const card = sv.card;
       const cutDesc = sv.cost < sv.baseCost ? `原 ${sv.baseCost} 费 → 现 ${sv.cost} 费` : `${sv.cost} 费（尚未减费）`;
-      const frostText = sv.extraFrost > 0 ? (card.aoe ? `，拔鞘全体各额外冻伤 +${sv.extraFrost}` : `，拔鞘命中额外冻伤 +${sv.extraFrost}`) : '，拔鞘暂无额外冻伤';
+      const frostText = sv.extraFrost > 0 ? (card.aoe ? `，拔鞘全体各额外冻伤 +${sv.extraFrost}` : `，拔鞘命中额外冻伤 +${sv.extraFrost}`) : '，非冻伤牌拔鞘不额外附带冻伤';
       const keys = [...new Set(['sheathFrost', ...(card.kw || [])])];
       tip.show(HUD.sheath, keys, {
         title: `${card.name} · 温养 ${sv.charge}/${sv.maxCharge}`,
@@ -315,7 +315,7 @@ export function createSheathView() {
       el('div', 'ts-sh-pop-empty', popBody, stateStr);
     }
 
-    el('div', 'ts-sh-pop-rule', popBody, `温养与冷却：剑鞘有牌时回合末 +1 霜铠；每轮至多 1 次（共用）通过你或搭档的霜铠抵消攻击或搭档引爆你的星痕 +1 鞘霜；满 ${sv.maxCharge} 层拔鞘 −1 费（未满层不减费），全体牌额外冻伤固定 +1；拔鞘后本回合冷却，下回合解锁。`);
+    el('div', 'ts-sh-pop-rule', popBody, `温养与冷却：剑鞘有牌时回合末 +1 霜铠；每轮至多 1 次（共用）通过你或搭档的霜铠抵消攻击或搭档引爆你的星痕 +1 鞘霜；满 ${sv.maxCharge} 层拔鞘 −1 费（未满层不减费）；仅冻结/冻伤牌拔鞘附带额外冻伤（全体牌固定 +1）；拔鞘后本回合冷却，下回合解锁。`);
 
     const acts = el('div', 'ts-sh-pop-acts', popBody);
     if (!isRinLocal) {

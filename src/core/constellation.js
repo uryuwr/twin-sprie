@@ -287,7 +287,7 @@ function prelight(S, K, cfg, st) {
 export function onCard(X, K, ENEMIES, p, info) {
   ENEMIES_REF.d = ENEMIES;
   const S = X.S, st = S.const;
-  if (!st || p.down) return;
+  if (!st || st.used || p.down) return;
   const cfg = boardCfg(ENEMIES, st);
   const owner = S.enemies.find((x) => x.id === st.eid);
   if (!cfg || !owner || !owner.alive) return;

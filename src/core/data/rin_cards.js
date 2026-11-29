@@ -9,8 +9,8 @@ export function rinCards(def) {
   };
   const A = 'attack', S = 'skill', T = 'trap', P = 'power';
   const C = 'common', U = 'uncommon', R = 'rare';
-  add('coldEdge', '寒锋', A, 1, C, null, null, { dmg: 5, mark: 2, edge: 1 }, { dmg: 7, frost: 2, edge: 2 });
-  add('iceCleave', '断冰', A, 1, C, null, null, { dmg: 6, det: 3 }, { dmg: 8, detFrost: 2 });
+  add('coldEdge', '寒锋', A, 1, C, null, null, { dmg: 5, mark: 2, edge: 1 }, { dmg: 8, edge: 2 });
+  add('iceCleave', '断冰', A, 1, C, null, null, { dmg: 6, det: 3 }, { dmg: 8, det: 4, retain: true });
   add('cleaveMountain', '劈山', A, 2, C, null, null, { dmg: 12, heavy: 2 }, { dmg: 15, retain: true });   // CORE_REV 29：起始重斩，每层 +2。没有凝锋时仍是 12。断岳每层 4，攒到 2 层之后更赚。
   add('frostGuard', '凝霜护体', S, 1, C, null, null, { block: 5, armor: 1, signature: true }, { block: 7, armor: 2, keepArmor: true });
   add('iai', '横剑反击', T, 1, C, null, null, { trap: { when: 'attacked', dmg: 6, armor: 2, dawn: { armor: 2, block: 3 } } },

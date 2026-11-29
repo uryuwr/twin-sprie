@@ -47,7 +47,7 @@ export const ACTS = Object.freeze({
     wt: Object.freeze({ F: 30, Q: 18, E: 26, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),   // 同第一幕：星环拨转按统一可达规则与上限校验通行
     pools: Object.freeze({ easy: Object.freeze(['EA1', 'EA2', 'EA3']), hard: Object.freeze(['HA1', 'HA2', 'HA3', 'HA4', 'HA5']), elite: Object.freeze(['LA1', 'LA2', 'LA3']), boss: Object.freeze(['B2', 'B2b', 'B2c']) }),   // 首领轮换（R-B1：开幕时用 run.rs.map 抽 1，上一局见过的 ×0.5；core 里还没有的 id 自动跳过）
     easyCount: 2, firstEnc: null, firstEliteBan: 'LA3',   // §2.1：简单池缩到 2 场；第一个精英不抽拽阶巨偶（同缆最难读）
-    caps: Object.freeze({ normal: 17, elite: 26, boss: 24 }), chargedCaps: Object.freeze({ normal: 17, elite: 32, boss: 30 }),   // 11.27 方案 B：恢复第二幕递进上限
+    caps: Object.freeze({ normal: 17, elite: 26, boss: 24 }), chargedCaps: Object.freeze({ normal: 17, elite: 58, boss: 60 }),   // 11.29 #9：第二幕蓄力/检定高伤上限
     relicW: Object.freeze({ elite: Object.freeze([50, 37, 13]), chest: Object.freeze([35, 45, 20]) }),   // §5.2
     upReward: 0.2,   // v1.9 锻星：10% → 20%（人均幕末升级数落在 5–6）
     chest: '铜衣客的旧仓', camp: '守阶祭司营',
@@ -67,7 +67,7 @@ export const ACTS = Object.freeze({
     wt: Object.freeze({ F: 30, Q: 18, E: 26, C: 14, S: 18 }), split: Object.freeze({ tries: 3, p: 0.8 }),   // 同第一幕 v1.3
     pools: Object.freeze({ easy: Object.freeze(['EB1', 'EB2', 'EB3']), hard: Object.freeze(['HB1', 'HB2', 'HB3', 'HB4', 'HB5']), elite: Object.freeze(['LB1', 'LB2', 'LB3']), boss: Object.freeze(['B3', 'B3b', 'B3c']) }),   // 首领：缄 / 千须 / 霜冠（第三幕首领岗）
     easyCount: 2, firstEnc: null, firstEliteBan: 'LB2',   // §2.1：第一个精英不抽锚-7（镜像协议要读懂两回合）
-    caps: Object.freeze({ normal: 20, elite: 30, boss: 30 }), chargedCaps: Object.freeze({ normal: 20, elite: 38, boss: 38 }),   // 11.27 方案 B：第三幕递进上限
+    caps: Object.freeze({ normal: 20, elite: 30, boss: 30 }), chargedCaps: Object.freeze({ normal: 20, elite: 62, boss: 62 }),   // 11.29 #9：第三幕蓄力/检定高伤上限
     relicW: Object.freeze({ elite: Object.freeze([45, 38, 17]), chest: Object.freeze([30, 45, 25]) }),   // §5.2
     upReward: 0.2,   // 战斗奖励卡每张 20% 是已升级版（§5.2）
     chest: '霜港殖民塔', camp: '霜裔的灯窟',
@@ -90,7 +90,7 @@ export const ACTS = Object.freeze({
     wt: Object.freeze({ F: 32, Q: 18, E: 28, C: 14, S: 18 }), split: Object.freeze({ tries: 0, p: 0 }),
     pools: Object.freeze({ easy: Object.freeze([]), hard: Object.freeze([]), elite: Object.freeze([]), guard: Object.freeze(['G4a', 'G4b', 'G4c']), boss: Object.freeze(['B4']) }),   // 守关三选一（开幕抽 1，run.guardId）；最终首领经纬固定
     easyCount: 0, firstEnc: null, firstEliteBan: null,
-    caps: Object.freeze({ normal: 20, elite: 30, boss: 30 }), chargedCaps: Object.freeze({ normal: 20, elite: 38, boss: 38 }),   // 11.27 方案 B（终幕同步）
+    caps: Object.freeze({ normal: 20, elite: 30, boss: 30 }), chargedCaps: Object.freeze({ normal: 20, elite: 62, boss: 66 }),   // 11.29 #9：终幕蓄力/检定高伤上限
     relicW: Object.freeze({ elite: Object.freeze([40, 40, 20]), chest: Object.freeze([40, 40, 20]), guard: Object.freeze([40, 40, 20]) }),   // §5.2 守关星匣 40 / 40 / 20
     upReward: 0.25,   // 守关首领卡牌奖励已升级 25%（§5.2）
     chest: '遗赠库', camp: '最后一夜',

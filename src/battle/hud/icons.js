@@ -156,11 +156,15 @@ const P = {
   echoFeather: [['M17 3 C9 5 6 11 6 19 M6 19 L10 15 M8 9 L13 10'], [RING(18, 18, 2.2)]],    // 落羽回响
   echoSpore: [[RING(12, 13, 6.5)], [RING(10, 11, 1.4), 1], [RING(18.5, 5, 1.6)]],             // 孢丝回响
   pastEcho: [[CARD], ['M9.6 10.4 C11 11.8 11 14.2 9.6 15.6'], [RING(14, 13, 1.6), 1]],       // 塞旧日回响
+  // —— 11.29 新增状态图标 ——
+  detBoost: [[STAR, 1], ['M18.5 3.5 V8.5 M16 6 H21']],                                                 // 引爆强化：星芒 + 强化加号
+  rinUnseal: [[RING(12, 12, 7.6)], ['M12 2.4 V6.2 M12 17.8 V21.6 M15.6 5.2 L8.4 18.8'], [RING(12, 12, 2.2), 1]],   // 封星环解封：裂环 + 寒芒
+  pickDiscard: [[CARD], ['M9 13.5 H15 M13 11.5 L15 13.5 L13 15.5']],                                  // 选弃牌：卡牌 + 弃出箭头
   unknown: [[RING(12, 12, 4), 1]],
 };
 
 /** 带深色描边的键 → 描边色令牌（世界层 world_view 读这张表；DOM 版的同一组键在 hud.css 里给 --hud-ic-ol，两处要一致）。 */
-export const ICON_OL = Object.freeze({ frostWound: '--ice-deep', frozen: '--ice-deep', armor: '--ice-deep' });
+export const ICON_OL = Object.freeze({ frostWound: '--ice-deep', frozen: '--ice-deep', armor: '--ice-deep', rinUnseal: '--ice-deep' });
 /** 图标键列表（单测核对"意图主类与状态键全覆盖"用）。 */
 export const ICON_KEYS = Object.freeze(Object.keys(P));
 /** 路径表（世界层图集在 src/ui/icons.js 没有这个键时回退用；只读）。 */

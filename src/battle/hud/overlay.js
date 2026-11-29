@@ -271,6 +271,35 @@ export function createOverlay(env) {
     hTimer = setTimeout(() => { if (seq === hSeq) { hintW.style.display = 'none'; env.stats.writes++; } }, HINT_MS);
   }
 
+  /* ============ 顶部战斗提示条（如凛封星环解封开战反噬掉血说明，非阻塞）============ */
+  const noticeW = h(doc, 'div', 'ts-hud-notice', L);
+  noticeW.setAttribute('data-ts', 'notice');
+  const noticeIn = h(doc, 'div', 'ts-hud-notice-in', noticeW);
+  noticeW.style.display = 'none';
+  let nSeq = 0, nTimer = 0;
+  const NOTICE_MS = 3200;
+  function notice(text, kind, vm) {
+    const seq = ++nSeq;
+    noticeIn.textContent = text;
+    noticeW.setAttribute('data-kind', kind || 'info');
+    noticeW.style.display = '';
+    env.stats.writes++;
+    if (vm && vm.speed > 0 && typeof noticeIn.animate === 'function') {
+      play(noticeIn, [
+        { opacity: 0, transform: 'translateY(-6px)' },
+        { opacity: 1, transform: 'none', offset: 0.1 },
+        { opacity: 1, transform: 'none', offset: 0.82 },
+        { opacity: 0, transform: 'translateY(-4px)' },
+      ], { duration: NOTICE_MS });
+    }
+    clearTimeout(nTimer);
+    nTimer = setTimeout(() => { if (seq === nSeq) { noticeW.style.display = 'none'; env.stats.writes++; } }, NOTICE_MS);
+  }
+  function hideNotice() {
+    clearTimeout(nTimer); nTimer = 0; nSeq++;
+    if (noticeW.style.display !== 'none') { noticeW.style.display = 'none'; env.stats.writes++; }
+  }
+
   /* ============ 亮牌条悬停放大 ============ */
   const pv = h(doc, 'div', 'ts-hud-rvpv', L);
   pv.style.width = HUD.card.w + 'px';
@@ -342,13 +371,15 @@ export function createOverlay(env) {
     closeViewer,
     isViewerOpen() { return vw.open; },
     hint,
+    notice,
     preview,
     hidePreview,
     /** 新的一场（battleStart）：收起所有临时界面。 */
-    reset() { closeViewer(false); tip.hide(); hidePreview(); },
+    reset() { closeViewer(false); tip.hide(); hidePreview(); hideNotice(); },
     destroy() {
       closeViewer(false);
       clearTimeout(hTimer);
+      clearTimeout(nTimer);
       for (const a of anims) a.cancel();
       anims.clear();
     },

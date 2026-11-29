@@ -26,7 +26,7 @@ export const ICON_COL = Object.freeze({
   buff: '--buff', str: '--buff', ready: '--buff', debuff: '--debuff', weak: '--debuff', weakNext: '--debuff', vuln: '--debuff', clog: '--debuff',
   special: '--gold-bright', mark: '--gold-bright', energy: '--energy', none: '--text-on-indigo-dim', unknown: '--text-on-indigo-dim',
   burn: '--danger', fixedAim: '--danger', taunt: '--buff', thorns: '--buff', ammo: '--gold-bright', transfer: '--gold-bright',
-  frostWound: '--ice-light', frozen: '--ice-light', armor: '--ice-light', iceCrack: '--buff', edge: '--gold-bright',   // 凛的冰系：亮线（--ice-light）+ 深描边（ICON_OL：--ice-deep）
+  frostWound: '--ice-light', frozen: '--ice-light', armor: '--ice-light', rinUnseal: '--ice-light', iceCrack: '--buff', edge: '--gold-bright', detBoost: '--gold-bright', pickDiscard: '--gold-bright',   // 凛的冰系：亮线（--ice-light）+ 深描边（ICON_OL：--ice-deep）
   suppressed: '--gold-bright', ward: '--block', dazed: '--debuff', rage: '--danger', intercept: '--buff', constHalf: '--gold-bright', constBoard: '--gold-bright', bothHit: '--danger',
   balance: '--buff', lonely: '--buff', high: '--buff', highWind: '--buff', grounded: '--gold-bright', featherFall: '--gold-bright',
   sporePod: '--debuff', sporeOcc: '--debuff',

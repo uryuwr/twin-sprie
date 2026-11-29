@@ -39,7 +39,7 @@ test('起手、封星环、卡池和主星座', () => {
     assert(s.players[pid].hand.some(c => c.id === 'iceCleave'));
     assert.equal(s.players[pid].hp, s.players[pid].maxHp - 4);
     assert.equal(s.players[pid].armor, 2, '封星环：第 1 回合获得 2 层霜铠');
-    assert.ok(s.enemies.every(en => en.frost === 1), '封星环：开局全敌 1 层冻伤');
+    assert.ok(s.enemies.every(en => (en.frost || 0) === 0), '封星环（11.29 #9）：初始遗物不再自动施加开局全敌冻伤');
     const e = s.enemies[0], hp = e.hp;
     play(s, pid, 'strike', e.id);
     assert.equal(e.marks[pid] || 0, 0);
@@ -52,7 +52,7 @@ test('冻伤、冻结顺延原招、冰裂与存读档', () => {
   const s = battle(), e = s.enemies[0];
   const original = [e.intentId, e.tgt, e.step];
   e.frost = 2;
-  play(s, 'p1', 'iceLock', e.id);
+  play(s, 'p1', 'iceLock', e.id); // 冻伤 +4 -> 6，冻结线 8 - 2 = 6 -> 触发冻结
   assert.equal(e.frozen, 1);
   assert.equal(e.frost, 3);
   assert.equal(selectors.intentOf(s,e.id).frozen, true);
@@ -94,18 +94,18 @@ test('余寒、余铠、凝锋留下，以及冻伤芯片上的冻结线', () =>
   {
     const s = battle('p1', { relics: { p1: ['sealRing', 'cstR1a'] } });
     const e = s.enemies[0], p = s.players.p1;
-    e.frost = 8; e.iceCrack = 2;
+    e.frost = 10; e.iceCrack = 2;   // 基础冻伤上限 8 + cstR1a 2 = 10
     end(s);
-    assert.equal(e.frost, 4);
+    assert.equal(e.frost, 5);
     assert.equal(p.bc.frostRemnant, 4);
     assert.equal(s.players.p2.bc.frostRemnant || 0, 0);
-    const ev = play(s, 'p1', 'rimeCut', e.id);
-    assert.equal(e.frost, 8);
+    const ev = play(s, 'p1', 'rimeCut', e.id);   // 5 + (2 + 4) = 11 > 10 -> 溢出 1 层 * 1 = 1
+    assert.equal(e.frost, 10);
     assert.equal(p.bc.frostRemnant, 0);
     assert.equal(e.frozen || 0, 0, '冰裂期间补冻伤不冻结');
-    assert.equal(ev.filter((v) => v.cause === 'spill').reduce((n, v) => n + v.amount, 0), 2);
-    const ev2 = play(s, 'p1', 'rimeCut', e.id);
-    assert.equal(e.frost, 8);
+    assert.equal(ev.filter((v) => v.cause === 'spill').reduce((n, v) => n + v.amount, 0), 1);
+    const ev2 = play(s, 'p1', 'rimeCut', e.id);   // 10 + 2 = 12 > 10 -> 溢出 2 层
+    assert.equal(e.frost, 10);
     assert.equal(p.bc.frostRemnant, 0);
     assert.equal(ev2.filter((v) => v.cause === 'spill').reduce((n, v) => n + v.amount, 0), 2, '同一回合第二张不再加余寒');
   }
@@ -151,8 +151,8 @@ test('余寒、余铠、凝锋留下，以及冻伤芯片上的冻结线', () =>
     play(s, 'p1', 'frostHeart');
     const chip = selectors.statusList(s, e.id).find((x) => x.key === 'frostWound');
     const text = chip.lines.map((l) => l.text).join('\n');
-    assert.equal(chip.show, '2/6');
-    assert.match(text, /当前冻伤 2 \/ 上限 6，冻结线 6（再 4 层冻住）。冻住后这一招顺延一回合，冻伤减半。/);
+    assert.equal(chip.show, '2/8');
+    assert.match(text, /当前冻伤 2 \/ 上限 8，冻结线 8（再 6 层冻住）。冻住后这一招顺延一回合，冻伤减半。/);
     assert.match(text, /凛的寒心：冻住的那一回合获得 1 能量、抽 1（每回合一次）。/);
     e.frozen = 1;
     const frozen = selectors.statusList(s, e.id).find((x) => x.key === 'frozen');
@@ -283,7 +283,7 @@ test('合招配方与两席实际发动一致，逐目标融化', () => {
       if (pid === 'p2') assert(result.events.some(e => e.kind === kind));
     }
     if (kind === 'rimeSeal') {
-      assert.equal(owner.frost,6); assert.equal(owner.frozen,1);
+      assert.equal(owner.frost,8); assert.equal(owner.frozen,1);
     } else {
       for (const e of enemies.filter(e => e.alive)) assert.deepEqual([e.burn,e.frost],[1,0]);
     }
@@ -463,8 +463,8 @@ test('CORE_REV 28：未和解时浇霜和点火都不相消，星障下也不再
   }
   // 星障下的保底只给冷热冲击：别的直接伤害（满溢）照旧向下取整、没有来源
   const { s, owner } = wardBoss('p1');
-  play(s, 'p1', 'winterComing');                       // 冻伤上限 +4、满溢每层 1
-  owner.iceCrack = 9; owner.frost = 10;
+  play(s, 'p1', 'winterComing');                       // 冻伤上限 8 + 4 = 12、满溢每层 1
+  owner.iceCrack = 9; owner.frost = 12;
   const hp0 = owner.hp, want = Math.floor(3 * 1 * (100 - W) / 100);
   const spill = play(s, 'p1', 'coldWake', owner.id).filter((v) => v.type === 'damage' && v.cause === 'spill');
   assert.deepEqual([spill.length, spill[0].amount, spill[0].src, hp0 - owner.hp], [1, want, null, want]);
@@ -491,7 +491,7 @@ test('CORE_REV 28：霜封把冻伤补到上限，灼烧留着，三种关系都
     }
     for (const ev of events) shown = applyEv26(shown, ev);
     assert(events.some((v) => v.kind === 'rimeSeal'), '发动的是霜封');
-    assert.deepEqual([owner.burn || 0, owner.frost || 0, owner.frozen, owner.ward], [3, 6, 1, 0], `凛在 ${rin}、${bond}：霜封后的灼烧 / 冻伤`);
+    assert.deepEqual([owner.burn || 0, owner.frost || 0, owner.frozen, owner.ward], [3, 8, 1, 0], `凛在 ${rin}、${bond}：霜封后的灼烧 / 冻伤`);
     assert.equal(shocksOf(events).length, 0, `${bond} 没有冷热冲击`);
     assert.equal(s.stats.dmgBy[rin], by0);
     assert.equal(s.stats.riftCancel || 0, 0);
@@ -798,30 +798,30 @@ test('霜剑鞘：归属与入鞘校验、止水/剑穗联动、敛息护铠、�
     assert.equal(p1.armor, 2, '回合末+1霜铠至3后开局只掉1层为2');
     assert.equal(p1.sheath.charge, 1, '首轮后最多 1/2 层鞘霜，不会一回合直接攒满');
 
-    // 第2回合：未满层（1/2）不减费（保持 2 费），额外冻伤 +1
+    // 第2回合：未满层（1/2）不减费（保持 2 费）；卸片非冻伤路线牌，拔鞘不额外附带冻伤
     const svMid = selectors.sheathView(s, 'p1');
     assert.equal(svMid.cost, 2, '1/2 层鞘霜时不减费，仍为 2 费');
     assert.equal(svMid.baseCost, 2);
-    assert.equal(svMid.extraFrost, 1);
+    assert.equal(svMid.extraFrost, 0, '非冻伤路线牌（卸片）拔鞘不附带额外冻伤');
 
-    // 再过一回合敌方击打霜铠充至 2/2 满层：−1 费（2->1 费），预览与实发一致；拔鞘附加 2 层冻伤
+    // 再过一回合敌方击打霜铠充至 2/2 满层：−1 费（2->1 费），预览与实发一致；非冻伤牌不加额外冻伤
     p1.armor = 1;
     end(s);
     assert.equal(p1.sheath.charge, 2, '封顶 2 层鞘霜');
     const sv = selectors.sheathView(s, 'p1');
     assert.equal(sv.cost, 1);
     assert.equal(sv.baseCost, 2);
-    assert.equal(sv.extraFrost, 2);
+    assert.equal(sv.extraFrost, 0);
     assert.equal(sv.card.cost, 1);
     const pv = selectors.preview(s, { type: 'unsheath', pid: 'p1', target: e0.id });
     assert.equal(pv[e0.id].dmg, 14, '卸片10 + 1层霜铠4 = 14');
-    e0.frost = 4; // 已有 4 层冻伤 + 拔鞘附加 2 层凑满 6 层触发冻结
+    e0.frost = 4;
     const hp0 = e0.hp;
     // 第3回合满层拔鞘
     const r = apply(s, { type: CMD.UNSHEATH, pid: 'p1', target: e0.id });
     assert.equal(r.ok, true);
     assert.equal(hp0 - e0.hp, 14, '拔鞘实发伤害与预览 14 一致');
-    assert.equal(e0.frozen, 1, '拔鞘寒气触发冻结');
+    assert.equal(e0.frost, 4, '非冻伤牌拔鞘不追加冻伤');
     assert.equal(p1.armor || 0, 0, '卸片正常消耗霜铠');
     // 刚出鞘的本回合剑鞘进入冷却，不可立即再次入鞘；下个己方回合开始解锁
     const cdAtk = { id: 'coldEdge', uid: 'c' + s.nextUid++ };
@@ -883,14 +883,14 @@ test('霜剑鞘：归属与入鞘校验、止水/剑穗联动、敛息护铠、�
     assert.equal(apply(s, { type: CMD.PLAY_CARD, pid: 'p2', uid: detCard.uid, target: e0.id }).ok, true);
     assert.equal(p1.sheath.charge, 1, '搭档引爆凛星痕使霜剑鞘充能 +1');
     end(s);
-    e0.frost = 1; e1.frost = 1;
+    e0.frost = 3; e1.frost = 3;
     e0.marks.p1 = 2;
     const detCard2 = { id: 'twinShot', uid: 'c' + s.nextUid++ };
     p2.hand.push(detCard2); p2.energy = 5;
     assert.equal(apply(s, { type: CMD.PLAY_CARD, pid: 'p2', uid: detCard2.uid, target: e0.id }).ok, true);
     assert.equal(p1.sheath.charge, 2, '第2轮搭档引爆充至满层 2/2');
 
-    // AOE 拔鞘即使 2/2 满层，每个存活敌人也只额外加 1 层冻伤（glacierFall 本身 4 + 鞘霜固定 1 + 已有 1 = 6）
+    // AOE 拔鞘即使 2/2 满层，每个存活敌人也只额外加 1 层冻伤（glacierFall 本身 4 + 鞘霜固定 1 + 已有 3 = 8 冻结）
     p1.energy = 5;
     assert.equal(selectors.sheathView(s, 'p1').extraFrost, 1, '全体牌即使满层2/2也只显示额外冻伤 +1');
     assert.equal(selectors.sheathTargets(s, 'p1').kind, 'allEnemies');
@@ -1018,50 +1018,61 @@ test('霜剑鞘：归属与入鞘校验、止水/剑穗联动、敛息护铠、�
   }
 });
 
-test('凛冻伤与冻结统一 6 层（不随上限提高）、刚解冻当回合不可连冻、霜铠每回合只掉 1 层', () => {
-  // 1. 普通 / 精英 / 首领：初始冻伤上限均为 6，基础冻结线均为 6（不再出现精英 8 / 首领 10 永远冻不住的问题）
+test('凛冻伤与冻结统一 8 层（不随上限提高）、首领冻结仍可攻击但降伤 40%、刚解冻当回合不可连冻、霜铠每回合只掉 1 层', () => {
+  // 1. 普通 / 精英 / 首领：初始冻伤上限均为 8，基础冻结线均为 8
   for (const enc of ['E1', 'L1', 'B1']) {
     const s = createBattle(battleConfig({ enc, seed: 702, chars: { p1: 'rin', p2: 'gunner' } })).state;
     const e = s.enemies.find((x) => x.alive && !x.part);
     e.frost = 0; e.frozen = 0; e.iceCrack = 0;
-    const chip0 = selectors.statusList(s, e.id);
-    void chip0;
-    play(s, 'p1', 'coldWake', e.id); // +3 -> 3/6
+    play(s, 'p1', 'coldWake', e.id); // +3 -> 3/8
     assert.equal(e.frost, 3);
     assert.equal(e.frozen, 0);
-    assert.equal(selectors.statusList(s, e.id).find((x) => x.key === 'frostWound').show, '3/6', `${enc} 基础冻结线为 6`);
-    play(s, 'p1', 'coldWake', e.id); // +3 -> 6/6 -> 冻结并减半至 3
-    assert.equal(e.frozen, 1, `${enc} 初始上限 6 层即可触发冻结`);
-    assert.equal(e.frost, 3);
+    assert.equal(selectors.statusList(s, e.id).find((x) => x.key === 'frostWound').show, '3/8', `${enc} 基础冻伤上限为 8`);
+    play(s, 'p1', 'coldWake', e.id); // +3 -> 6/8，尚未冻结
+    assert.equal(e.frost, 6);
+    assert.equal(e.frozen, 0, `${enc} 6 层不再触发冻结（冻结线为 8）`);
+    play(s, 'p1', 'rimeCut', e.id); // +2 -> 8/8 -> 冻结并减半至 4
+    assert.equal(e.frozen, 1, `${enc} 8 层触发冻结`);
+    assert.equal(e.frost, 4);
   }
 
-  // 2. 冻伤上限提高（凛冬将至 +4 → 上限 10）后，冻结线仍然保持 6 层（不随上限提高）
+  // 2. 冻伤上限提高（凛冬将至 +4 → 上限 12）后，冻结线仍然保持 8 层（不随上限提高），且首领被冻结仍会出手但伤害 −40%
   {
     const s = createBattle(battleConfig({ enc: 'B1', seed: 702, chars: { p1: 'rin', p2: 'gunner' } })).state;
     const boss = s.enemies.find((x) => x.alive && !x.part);
-    play(s, 'p1', 'winterComing'); // frostCap = 6 + 4 = 10
+    play(s, 'p1', 'winterComing'); // frostCap = 8 + 4 = 12
     boss.frost = 0; boss.frozen = 0; boss.iceCrack = 0;
+    boss.intentId = 'prism'; boss.tgt = 'p1';
+    const rawDmg = intentView(s, boss).dmg;
     play(s, 'p1', 'coldWake', boss.id); // 3
     assert.equal(boss.frozen, 0);
     const bossChip = selectors.statusList(s, boss.id).find((x) => x.key === 'frostWound');
-    assert.equal(bossChip.show, '3/10', '冻伤图标展示当前层数与上限 3/10，不直接展示冻结线');
-    assert.match(bossChip.lines[0].text, /当前冻伤 3 \/ 上限 10，冻结线 6/, '悬停冻伤详情展示冻结线 6');
-    play(s, 'p1', 'coldWake', boss.id); // 6 -> 冻结
-    assert.equal(boss.frozen, 1, '冻伤上限提高到 10 后，6 层照常冻结');
-    // 解冻当回合不能立即再冻，但冻伤可以继续叠超过 6 层（直到上限 10）
+    assert.equal(bossChip.show, '3/12', '冻伤图标展示当前层数与上限 3/12，不直接展示冻结线');
+    assert.match(bossChip.lines[0].text, /当前冻伤 3 \/ 上限 12，冻结线 8/, '悬停冻伤详情展示冻结线 8');
+    play(s, 'p1', 'coldWake', boss.id); // 6
+    play(s, 'p1', 'rimeCut', boss.id); // 8 -> 冻结并减半至 4
+    assert.equal(boss.frozen, 1, '冻伤上限提高到 12 后，8 层照常冻结');
+    const frozenIv = selectors.intentOf(s, boss.id);
+    assert.equal(frozenIv.frozen, undefined, '首领被冻结后意图不再变为跳过');
+    assert.equal(frozenIv.frozenBoss, true, '首领被冻结后带 frozenBoss 标记');
+    assert.equal(frozenIv.dmg, Math.max(1, Math.floor((rawDmg - 4) * 0.6)), '首领被冻结后本回合攻击伤害为 (原伤 − 冻伤) × 0.6');
+    // 解冻当回合首领照常出手打掉血，随后解冻并进入冰裂
+    s.players.p1.block = 0; s.players.p1.armor = 0;
+    const hp0 = s.players.p1.hp;
     end(s);
+    assert.equal(hp0 - s.players.p1.hp, frozenIv.dmg, '首领被冻结时敌方回合照常攻击并造成 −40% 后的伤害');
     assert.equal(boss.frozen, 0);
     assert.equal(boss.iceCrack, 1, '刚解冻当回合 iceCrack = 1');
-    boss.frost = 5;
-    play(s, 'p1', 'coldWake', boss.id); // 5 + 3 = 8 > 6（上限 10）
-    assert.equal(boss.frost, 8, '上限提高后冻伤可叠至 8（≤ 10）');
-    assert.equal(boss.frozen, 0, '刚解冻当回合即使叠到 8 层也不触发冻结');
+    boss.frost = 7;
+    play(s, 'p1', 'coldWake', boss.id); // 7 + 3 = 10 > 8（上限 12）
+    assert.equal(boss.frost, 10, '上限提高后冻伤可叠至 10（≤ 12）');
+    assert.equal(boss.frozen, 0, '刚解冻当回合即使叠到 10 层也不触发冻结');
     // 过一轮敌方出手后解禁
     end(s);
     assert.equal(boss.iceCrack, 0);
-    boss.frost = 3;
-    play(s, 'p1', 'coldWake', boss.id); // 3 + 3 = 6 -> 再次冻结
-    assert.equal(boss.frozen, 1, '隔一回合后 6 层可再次冻结');
+    boss.frost = 5;
+    play(s, 'p1', 'coldWake', boss.id); // 5 + 3 = 8 -> 再次冻结
+    assert.equal(boss.frozen, 1, '隔一回合后 8 层可再次冻结');
   }
 
   // 3. 霜铠每回合只掉 1 层（6->5->4，1->0），不掉一半；keepArmor / noIceDecay / cstR3c 仍保持 0 损失

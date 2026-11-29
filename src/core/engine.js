@@ -298,14 +298,23 @@ export function targetsOf(S, e, m, acting) {
 /** 意图每段伤害（已计力量、虚弱、星盾 / 星座减半、倒地 ×0.7；不含目标易伤）。乘法顺序与模拟一致（浮点结果逐位相同）。
  *  每段至少 1（CORE_REV 13）：虚弱 / 倒地 / 减半这类乘法不会把攻击打成 0（荧鳞鱼群「回旋」1 × 条数，虚弱或有人倒下时曾经整招 0 伤害）；
  *  只有力量等加减把每段压到 ≤ 0 时才是 0。 */
+/** 敌人是否为首领（首领被冻结仍可攻击，仅降低 40% 伤害；普通与精英冻结时跳过并顺延原招）。 */
+export const isBossEnemy = (e) => !!(e && ENEMIES[e.key] && ENEMIES[e.key].boss);
+const frozenSkips = (e) => !!(e && e.frozen && !isBossEnemy(e));
+/** 是否属于冻结/冻伤路线牌：仅该类卡牌从霜剑鞘拔鞘时附带额外冻伤（初始卡与非冻结流派拔鞘只享减费）。 */
+export function isFrostRouteCard(c) {
+  return !!(c && (c.route === 'R1' || c.frost || c.frostAll || c.frostHit || c.shatter || c.detFrost || c.frostIfArmor || c.linkFrost || c.armorBurst));
+}
+
 export function intentHit(S, e, m) {
   let d = m.dmgFn ? m.dmgFn(e, S) : m.dmg || 0;
   if (!d) return 0;
   d += e.str;
   if (e.nextPlus) d += e.nextPlus;   // 下一次出招 +N（持灯学徒点灯 / 衡的倾斜；第二幕 2026-11-21）：每段都加，出手后清零
-  if (e.frost || (e.burn && sharedRelic(S, 'shareIceFire'))) d -= spendIce(S, e, 'frost');
+  if (e.frost) d -= e.frost;         // 11.29 #8：减攻只认冻伤本身，不再经同心炉霜叠加灼烧导致首领攻击归零
   if (d <= 0) return 0;
   if (e.weak > 0) d *= 0.75;
+  if (e.frozen && isBossEnemy(e)) d *= 0.6;   // 11.29 #9：首领被冻结仍可攻击，本回合伤害 −40%
   if (m.halveIfShieldBroken && e.shieldBroken) d *= 0.5;
   if (m.halveIfSuppressed) for (let i = 0; i < (e.suppressed || 0); i++) d *= 0.5;   // 星座压制：每层减半（第二幕"摆平"可到 2 层）
   if (m.halveIfBothHit && bothHit(S, e, m.halveIfBothHit)) d *= 0.5;
@@ -382,7 +391,7 @@ function findRedirect(S, orig, cnt) {
 export function redirectPlan(S) {
   const cnt = redirectCounters(S), out = {};
   for (const e of aliveEnemies(S)) {
-    if (e.acted || e.frozen) continue;
+    if (e.acted || frozenSkips(e)) continue;
     const m = moveOf(e);
     if (!redirectable(m) || intentHit(S, e, m) <= 0) continue;
     const t = targetsOf(S, e, m, false);
@@ -405,7 +414,7 @@ export function incomingRule(S, p) {
   let s = 0;
   const plan = redirectPlan(S);
   for (const e of aliveEnemies(S)) {
-    const m = moveOf(e); if (!m || e.frozen || !(m.dmg || m.dmgFn)) continue;
+    const m = moveOf(e); if (!m || frozenSkips(e) || !(m.dmg || m.dmgFn)) continue;
     if (!finalTargets(S, e, m, plan).includes(p)) continue;
     const h0 = intentHit(S, e, m);
     if (h0 <= 0) continue;
@@ -418,7 +427,7 @@ export function incomingRule(S, p) {
 
 /** 冻伤按每段基础伤害减算（同步兼容外部签名）。霜铠不在这里扣。 */
 export function afterIceDefense(S, e, _p, hit, hits) {
-  const frost = e && (e.frost || (e.burn && sharedRelic(S, 'shareIceFire'))) ? spendIce(S, e, 'frost') : 0;
+  const frost = (e && e.frost) || 0;
   return Math.max(0, hit - frost) * hits;
 }
 
@@ -591,10 +600,11 @@ export function intentView(S, e, plan) {
   if (!e.alive || e.acted) return null;
   const m = moveOf(e);
   if (!m) return null;
-  if (e.frozen) return { move: e.intentId, label: '冻结 · ' + m.label + '顺延', kind: 'none', target: null, frozen: true };
+  if (frozenSkips(e)) return { move: e.intentId, label: '冻结 · ' + m.label + '顺延', kind: 'none', target: null, frozen: true };
   if (e.dazed) return { move: e.intentId, label: '失衡', kind: 'none', target: null, dazed: true };   // v1.8 星锁打断：这回合不出手
   if (plan === undefined) plan = redirectPlan(S);
   const v = { move: e.intentId, label: m.label, kind: moveKind(m) };
+  if (e.frozen && isBossEnemy(e)) v.frozenBoss = true;
   if (m.dmg || m.dmgFn) { v.dmg = intentHit(S, e, m); v.hits = hitsOf(S, e, m); }
   v.target = viewTarget(S, e, m, plan);
   if (v.dmg && m.halveIfTrapped && (v.target === 'p1' || v.target === 'p2')) v.dmg = trapHalf(m, S.players[v.target], v.dmg);
@@ -604,6 +614,7 @@ export function intentView(S, e, plan) {
   if (isCheckMove(e, e.intentId)) v.check = true;   // v1.9 压力检定：打不断有失败后果（interruptInfo.fail）
   if (m.block || m.blockFn) v.block = blockOf(S, e, m);
   const extra = [];
+  if (v.frozenBoss) extra.push('frozen');
   if (m.weakT) extra.push('weakNext');
   if (m.clogT) extra.push('clog');
   if (m.statusTo) extra.push(m.statusTo);   // 第三幕状态牌：关键词键 = 状态牌 id（frostbite / dazzle / echoCard）
@@ -621,7 +632,8 @@ const sameArr = (a, b) => (!a && !b) || (a && b && a.length === b.length && a.ev
 function sameIntent(a, b) {
   if (!a || !b) return a === b;
   return a.move === b.move && a.label === b.label && a.kind === b.kind && a.dmg === b.dmg && a.hits === b.hits
-    && a.target === b.target && a.charged === b.charged && a.block === b.block && sameArr(a.cands, b.cands) && sameArr(a.extra, b.extra) && sameArr(a.iceDamage, b.iceDamage)
+    && a.target === b.target && a.charged === b.charged && a.frozen === b.frozen && a.frozenBoss === b.frozenBoss
+    && a.block === b.block && sameArr(a.cands, b.cands) && sameArr(a.extra, b.extra) && sameArr(a.iceDamage, b.iceDamage)
     && a.redir === b.redir && a.from === b.from;
 }
 
@@ -798,7 +810,8 @@ function addMark(X, e, color, n, by, cause) {
 // 凛的资源与冰火联动。计数按当前战斗、持牌席位归属；可赠的职业牌也能由搭档使用。
 export function iceCap(S, p, kind) {
   const ring = S.rules.rinPid === p.id ? S.rules.rinRings || 0 : 0;
-  return 6 + ring + (p.bc[kind + 'Cap'] || 0) + powerSum(S, p, kind + 'Limit')
+  const base = kind === 'frost' ? 8 : 6;
+  return base + ring + (p.bc[kind + 'Cap'] || 0) + powerSum(S, p, kind + 'Limit')
     + powerSum(S, p, 'allLimits') + relicNum(S, p, kind + 'Limit');
 }
 function iceStock(X, p, kind, n, from = p) {
@@ -850,8 +863,8 @@ function addFrost(X, e, n, by, opt) {
   setStatus(X, e, 'frost', Math.min(cap, raw), by.id);
   const spill = opt && opt.noSpill ? 0 : powerSum(S, by, 'frostSpill') + relicNum(S, by, 'frostSpill');
   if (raw > cap && spill) hurtEnemy(X, e, (raw - cap) * spill, 'spill');
-  // 基础冻结线统一为 6 层（不随冻伤上限提高；普通 / 精英 / 首领一致），仅受冻结线降低效果影响
-  const threshold = Math.max(1, 6 - (e.freezeEase || 0) - relicNum(S, by, 'freezeEase') - powerSum(S, by, 'freezeLine'));
+  // 11.29 #9：基础冻结线提高至 8 层（不随冻伤上限提高；普通/精英顺延行动，首领仍可攻击但伤害 −40%）
+  const threshold = Math.max(1, 8 - (e.freezeEase || 0) - relicNum(S, by, 'freezeEase') - powerSum(S, by, 'freezeLine'));
   if (!e.alive || e.frozen || e.iceCrack || e.frost < threshold) return;
   S.stats.freeze = (S.stats.freeze || 0) + 1;
   setStatus(X, e, 'frozen', 1, by.id);
@@ -878,11 +891,17 @@ function useEdge(X, p, half) {
   if (left !== n) setStatus(X, p, 'edge', left, p.id);
   return n;
 }
-function iceCost(X, p, n) {
+function iceCost(X, p, n, cause = 'iceBacklash') {
   if (n > 0 && p.hp > 1) {
     const loss = Math.min(p.hp - 1, n);
     X.S.stats.loss[p.id] += loss;
-    setStatus(X, p, 'hp', p.hp - loss, p.id);
+    p.hp -= loss;
+    if (X.bd) X.bd.push({ t: 'dmg', target: p.id, amount: loss, blocked: 0, hpLoss: loss, overkill: 0, parts: [{ k: 'unseal', label: '解封代价', v: loss }] });
+    emit(X, EV.DAMAGE, {
+      src: null, target: p.id, amount: loss, blocked: 0, hpLoss: loss, hp: p.hp, block: p.block,
+      hit: 1, hits: 1, kind: 'direct', cause,
+      ...(cause === 'rinUnseal' ? { rings: X.S.rules.rinRings || 0 } : {}),
+    });
   }
 }
 function addBurn(X, e, n, by, opt) {
@@ -1531,7 +1550,7 @@ function dawnFx(X, owner, by, t, D, k) {
   if (by && !by.down) {
     if (D.load) loadAmmo(X, by, D.load * k);
     for (const key of ['ammoCapUp', 'burnCapUp', 'markCapUp']) if (D[key]) by.bc[key] = (by.bc[key] || 0) + D[key] * k;   // 破限层数：本场上限 +N
-    if (D.detBoost) by.detBoost = (by.detBoost || 0) + D.detBoost * k;
+    if (D.detBoost) setStatus(X, by, 'detBoost', (by.detBoost || 0) + D.detBoost * k, t.by);
     if (D.burnLowest) { const e = lowestEnemy(S); if (e) addBurn(X, e, D.burnLowest * k, by); }
   }
 }
@@ -1665,6 +1684,7 @@ function startTurn(X) {
       setStatus(X, p, 'weakNext', 0, null);
       setStatus(X, p, 'clog', 0, null);
       if (p.intercept) setStatus(X, p, 'intercept', 0, null);
+      if (p.detBoost) setStatus(X, p, 'detBoost', 0, null);
       p.tc = freshTc(); p.nextDraw = 0; p.pend = null;
       continue;
     }
@@ -1673,7 +1693,7 @@ function startTurn(X) {
       if (cap && lost > 0 && p.bc) p.bc.armorRemnant = Math.min(cap, (p.bc.armorRemnant || 0) + lost);
       setStatus(X, p, 'armor', next, p.id);
     }
-    iceCost(X, p, powerSum(S, p, 'iceBacklash'));
+    iceCost(X, p, powerSum(S, p, 'iceBacklash'), 'threeRingsBacklash');
     echoedBy[p.id] = !!(p.tc && p.tc.echoed);   // 星尘沙漏：上个己方回合搭档引爆过你的星痕
     const kpb = Math.max(Math.min(100, relicNum(S, p, 'keepBlockPct')), p.tc && p.tc.dawnKeep ? 50 : 0);   // v1.9 星垣誓约（伏星开局兑现）：这回合结束只减半   // v1.9 守势破限：中成留一半、大成全留（星座加护；不设上限）
     const kb = p.block ? Math.max(Math.min(p.block, powerSum(S, p, 'keepBlock')), Math.floor(p.block * kpb / 100)) : 0;   // v1.8 星垣：格挡不清空、至多保留 N（先清后补，事件成对）
@@ -1683,14 +1703,16 @@ function startTurn(X) {
     const wn = p.weakNext;
     setStatus(X, p, 'weak', wn, null);
     setStatus(X, p, 'weakNext', 0, null);
-    p.attacks = 0; p.played = 0; p.spent = 0; p.recvE = 0; p.recvD = 0; p.detBoost = 0; p.tc = freshTc();
+    p.attacks = 0; p.played = 0; p.spent = 0; p.recvE = 0; p.recvD = 0; p.tc = freshTc();
+    if (p.detBoost) setStatus(X, p, 'detBoost', 0, null);
     if (p.nextFreeTrap) { p.tc.freeRetTrap = p.nextFreeTrap; p.nextFreeTrap = 0; }
     if (p.sheathUsed != null) p.sheathUsed = false;
     if (p.edge && p.edge >= iceCap(S, p, 'edge') && powerSum(S, p, 'quietEdge')) giveEnergy(X, p, p, 1);
     const kpt = Math.min(100, relicNum(S, p, 'keepThornsPct'));   // v1.9 反击破限：中成留一半、大成 / 荆棘王冠全留
     const th = powerSum(S, p, 'turnThorns') + Math.floor((p.thorns || 0) * kpt / 100);
     if ((p.thorns || 0) !== th) setStatus(X, p, 'thorns', th, th ? p.id : null);
-    if (p.intercept) setStatus(X, p, 'intercept', 0, null);   // 11.27 #10：迎击只管当前敌方回合，下个己方回合开始清零
+    const it = powerSum(S, p, 'interceptTurn');
+    if ((p.intercept || 0) !== it) setStatus(X, p, 'intercept', it, it ? p.id : null);   // 11.29 #4：单回合迎击到期清零，枪林能力每回合开始稳定补充迎击
     for (let i = 0; i < p.traps.length; i++) {
       const t = p.traps[i];
       if (!t) continue;
@@ -2098,7 +2120,10 @@ function runEnemyTurn(X) {
     p.hand = keep;
     if (uids.length) emit(X, EV.DISCARD_HAND, { pid: p.id, uids });
   }
-  for (const p of playersOf(S)) setStatus(X, p, 'weak', 0, null);
+  for (const p of playersOf(S)) {
+    setStatus(X, p, 'weak', 0, null);
+    if (p.detBoost) setStatus(X, p, 'detBoost', 0, null);   // 11.29 #6：本回合引爆强化严格在回合结束清零，不跨回合
+  }
   S.phase = 'enemy';
   emit(X, EV.PHASE, { phase: 'enemy' });
   constEnemyTurn(X, CK, ENEMIES);   // 星座盘：亮星熄灭、本回合计数与合体按钮清零（没有星座盘时什么都不做）
@@ -2133,19 +2158,22 @@ function runEnemyTurn(X) {
   const turnIn = X.turnIn0 || { p1: 0, p2: 0 }, flags = { charged: false };
   X.turnIn0 = null;
   X.turnInAct = turnIn;   // 出手期间的状态牌超额伤害也计入（addStatusCard）
-  for (const p of alivePlayers(S)) {   // v1.8 枪林：每个敌方回合开始按转轮发数获得迎击（至多 N）
-    const it = powerSum(S, p, 'interceptTurn');
-    if (it && p.ammo > 0) setStatus(X, p, 'intercept', Math.max(p.intercept || 0, Math.min(it, p.ammo)), p.id);
-  }
   for (const e of aliveEnemies(S)) {   // 出手名单在开头定好（中途生成的浮岩本回合不行动；中途死亡的照模拟不跳过）
     const m = moveOf(e);
     if (!m) continue;
     if (!e.alive) { e.acted = true; continue; }   // 被反击 / 伏星打死的不再出手
     if (e.frozen) {
-      e.deferredIntent = true;
-      // 解冻后给 2 层冰裂 → 本敌方回合末减至 1 层 → 刚解冻的下一个己方回合免疫冻结，无法连续冻住；再过一轮敌方出手后归零
-      setStatus(X, e, 'frozen', 0, null); setStatus(X, e, 'iceCrack', 2, null);
-      e.acted = false; continue;
+      if (!isBossEnemy(e)) {
+        e.deferredIntent = true;
+        // 解冻后给 2 层冰裂 → 本敌方回合末减至 1 层 → 刚解冻的下一个己方回合免疫冻结，无法连续冻住；再过一轮敌方出手后归零
+        setStatus(X, e, 'frozen', 0, null); setStatus(X, e, 'iceCrack', 2, null);
+        e.acted = false; continue;
+      }
+      // 11.29 #9：首领被冻结后仍会出手（本回合伤害 −40%），出手后解冻并进入冰裂
+      if (e.dazed) dazeSkip(X, e);
+      else enemyAct(X, e, m, turnIn, flags);
+      if (e.alive) { setStatus(X, e, 'frozen', 0, null); setStatus(X, e, 'iceCrack', 2, null); }
+      continue;
     }
     if (e.dazed) { dazeSkip(X, e); continue; }   // v1.8 失衡（星锁 / 伤害阈值打断）：这一招作废，循环照常往后走
     enemyAct(X, e, m, turnIn, flags);
@@ -2227,7 +2255,7 @@ function resolveCard(X, p, c, target, paid) {
   const sp0 = [X.spill, X.spillBy, X.spillTgt]; X.spill = c.spill || 0; X.spillBy = p.id; X.spillTgt = tgtE;
   if (!X.replaying) for (const k of ['markCapUp', 'burnCapUp', 'ammoCapUp', 'detCapUp']) if (c[k]) p.bc[k] = (p.bc[k] || 0) + c[k];
   if (c.char === 'rin') {
-    if (c.unseal) iceCost(X, p, c.unseal);
+    if (c.unseal) iceCost(X, p, c.unseal, 'unsealCard');
     if (!X.replaying) for (const k of ['frostCap', 'edgeCap', 'armorCap']) {
       const n = (c[k] || 0) + (c.allCaps || 0);
       if (n) p.bc[k] = (p.bc[k] || 0) + n;
@@ -2279,10 +2307,10 @@ function resolveCard(X, p, c, target, paid) {
   }
   if (c.oath) p.oathLeft = (p.oathLeft || 0) + 1;
   if (c.energy) giveEnergy(X, p, p, c.energy, null);
-  const ammoBefore = p.ammo || 0;
   if (c.load) loadAmmo(X, p, c.load);
-  if (c.fullEnergy && ammoBefore < ammoCapOf(S, p) && (p.ammo || 0) >= ammoCapOf(S, p) && !p.tc.fullE) { p.tc.fullE = 1; giveEnergy(X, p, p, c.fullEnergy, null); }   // 11.27 #1 速装：仅从未满填至满膛时返还能量（已满再打不再白嫖）
+  if (c.fullEnergy && (p.ammo || 0) >= ammoCapOf(S, p) && !p.tc.fullE) { p.tc.fullE = 1; giveEnergy(X, p, p, c.fullEnergy, null); }   // 11.29 #1 速装：转轮已满时（含打出前本就已满）即返还能量，每回合限 1 次
   if (c.intercept) setStatus(X, p, 'intercept', (p.intercept || 0) + c.intercept, p.id);   // v1.8 迎击
+  if (c.interceptTurn) setStatus(X, p, 'intercept', (p.intercept || 0) + c.interceptTurn, p.id);   // 11.29 #4 枪林：打出当回合立即获得迎击
   if (c.cleanse) {
     const list = c.cleanseBoth ? alivePlayers(S) : [S.players[target]];
     for (const u of list) for (const k of ['weak', 'weakNext', 'vuln', 'clog']) if (u[k]) setStatus(X, u, k, 0, p.id);
@@ -2318,7 +2346,7 @@ function resolveCard(X, p, c, target, paid) {
     if (got) { q.recvD = (q.recvD || 0) + 1; noteHelp(X, p, q, HELP.feed); }
   }
   if (c.purge) purgeHand(X, p, c.purge, c.purgeDraw || 0);   // v1.5 拂除（第三幕状态牌的解法）
-  if (c.allyDetBoost && q && !q.down) q.detBoost = (q.detBoost || 0) + c.allyDetBoost;   // v1.5：搭档本回合下一次引爆每层 +N
+  if (c.allyDetBoost && q && !q.down) setStatus(X, q, 'detBoost', (q.detBoost || 0) + c.allyDetBoost, p.id);   // v1.5：搭档本回合下一次引爆每层 +N
   if (c.drawTarget) { const u = S.players[target]; if (u) giveDraw(X, p, u, c.drawTarget); }
   if (c.drawAlly && q) giveDraw(X, p, q, c.drawAlly);
   if (c.energyAlly && q) {
@@ -2329,7 +2357,7 @@ function resolveCard(X, p, c, target, paid) {
   if (c.nextEnergyBoth) p.pend = { energyBoth: c.nextEnergyBoth, over: c.energyOver || null };
   if (c.nextAtkPlus && q) q.tc.atkPlus = (q.tc.atkPlus || 0) + c.nextAtkPlus;
   if (c.partnerDetBonus) p.tc.pdb = { energy: c.partnerDetBonus.energy || 0, draw: c.partnerDetBonus.draw || 0 };
-  if (c.detBoost) p.detBoost = (p.detBoost || 0) + c.detBoost;
+  if (c.detBoost) setStatus(X, p, 'detBoost', (p.detBoost || 0) + c.detBoost, p.id);
   // 星径跃迁：抽完再选弃（选弃牌指令 discard；手牌不够就按手牌数）
   if (c.pickDiscard) { const n = Math.min(c.pickDiscard, p.hand.length); if (n) setStatus(X, p, 'pickDiscard', (p.pickDiscard || 0) + n, p.id); }
   // 回溯星光：本回合你下一张 ≤ cost 费的攻击牌再结算一次（doPlayCard 里兑现）
@@ -2619,7 +2647,7 @@ function resolveAttack(X, p, c, target, paid, link) {
     detList.push({ layers: n, consumed: hadPartner });
     if (p.detBoost) boostUsed = true;
   }
-  if (boostUsed) p.detBoost = 0;
+  if (boostUsed) setStatus(X, p, 'detBoost', 0, null);
   if (shard && !R.noCoop) for (const o of aliveEnemies(S)) addMark(X, o, p.id, shard, p.id, 'relic');
   if (detAny) {
     // v1.9 引爆的机制加成：这张牌只要有一次实际引爆就给，整张牌统一结算一次（CORE_REV 25：原来只看主目标，
@@ -2701,7 +2729,7 @@ function finishPlayCard(X, p, inst, c, target, paid, sheathCharge) {
   if (paid) emit(X, EV.ENERGY, { pid: p.id, value: p.energy, max: p.maxEnergy });
   if (paid) checkSpentBonus(X, p);
   resolveCard(X, p, c, target, paid);
-  if (sheathCharge > 0) {
+  if (sheathCharge > 0 && isFrostRouteCard(c)) {
     const cap = (S.rules.sheath && S.rules.sheath.maxCharge) || 2;
     const per = S.rules.sheath ? S.rules.sheath.unsheathFrost : 1;
     const bf = Math.min(cap, sheathCharge) * per;
@@ -3134,7 +3162,7 @@ function battleStartRelics(X) {
   const S = X.S;
   for (const p of playersOf(S)) {
     if (p.down) continue;
-    if (p.id === S.rules.rinPid) iceCost(X, p, (S.rules.rinRings || 0) * (S.rules.rinBacklashPerRing ?? 2));
+    if (p.id === S.rules.rinPid) iceCost(X, p, (S.rules.rinRings || 0) * (S.rules.rinBacklashPerRing ?? 2), 'rinUnseal');
     if (relicNum(S, p, 'bankEdge')) iceStock(X, p, 'edge', relicNum(S, p, 'bankEdge'));
     for (const rl of relicsOf(S, p)) {
       if (rl.startMarkAll && !S.rules.noCoop) for (const e of aliveEnemies(S)) if (!e.part) addMark(X, e, p.id, rl.startMarkAll, p.id, 'relic');

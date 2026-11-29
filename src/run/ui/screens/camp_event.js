@@ -8,7 +8,7 @@ import { eventArt } from '../event_art.js';
 import { bustHTML } from '../portraits.js';
 import { esc, btn, ic, topBar, teamBadges, nameChip } from '../widgets.js';
 import * as flow from '../../flow.js';
-import { EVENTS, EV_ST, eventById, resolveEvent, optLabel, optDesc, needWhy, talkLines, eventRelicItem } from '../../events.js';
+import { EVENTS, EV_ST, eventById, resolveEvent, optLabel, optDesc, eventText, needWhy, talkLines, eventRelicItem } from '../../events.js';
 import { ECON } from '../../data/run_data.js';
 
 const { other, PIDS } = flow;
@@ -78,12 +78,12 @@ export const event = {
         + `<p class="rn-dim">${esc(ev.same ? ev.same.desc : Object.values(ev.combo || {}).find((c) => c.best)?.desc || '')} · 单人双控：只选一次，视为默契</p>`;
     } else if (ev.st === 'each') {
       body = `<div class="rn-ev-each">${PIDS.map((p) => `<div class="rn-ev-col rn-panel ts-${p}"><div class="rn-rcol-h">${nameChip(p, nm(A, p), '')}<span class="rn-rstatus${st.each[p] ? ' is-done' : ''}">${st.each[p] ? `${ic('check', 16)}已选` : '选一项'}</span></div>
-${ev.opts.map((o) => { const off = needWhy(run, o, p); const selected = st.each[p] === o.k && (!ev.hiddenVotes || run.mode !== 'net' || A.net?.pid === p); return `<div class="rn-ev-opt is-sm"><div class="rn-ev-d"><b>${optRelicIc(o)}${esc(o.labels?.[run.chars[p]] || o.label)}</b><span>${esc(o.desc)}</span></div>${btn(selected ? '✓' : '选', 'evEach', `${p}:${o.k}`, { sm: true, kind: selected ? p : '', off })}</div>`; }).join('')}</div>`).join('')}</div>
+${ev.opts.map((o) => { const off = needWhy(run, o, p); const selected = st.each[p] === o.k && (!ev.hiddenVotes || run.mode !== 'net' || A.net?.pid === p); return `<div class="rn-ev-opt is-sm"><div class="rn-ev-d"><b>${optRelicIc(o)}${esc(o.labels?.[run.chars[p]] || o.label)}</b><span>${esc(optDescA(A, o))}</span></div>${btn(selected ? '✓' : '选', 'evEach', `${p}:${o.k}`, { sm: true, kind: selected ? p : '', off })}</div>`; }).join('')}</div>`).join('')}</div>
 <div class="rn-row">${btn('结算 →', 'evEachGo', null, { kind: 'pri', off: st.each.p1 && st.each.p2 ? '' : '两人都要选好' })}</div>`;
     }
     return `${veil()}${topBar(run, '事件')}${eventArt(ev.id) ? `<div class="rn-ev-art pg-evart" data-ts="runEvArt"><img src="${eventArt(ev.id)}" alt="" draggable="false"><b>${esc(ev.loc)}</b></div>` : `<div class="rn-ev-art pg-emblem"><span class="pg-emb-ic">${isvg(ev.icon || 'n-unknown', { size: 96 })}</span><b>${esc(ev.loc)}</b><i>事件</i></div>`}
 <div class="rn-ev-main" data-ts="runEvent"><h2>${esc(ev.name)}</h2><div class="rn-ev-tag"><span class="rn-chip is-ind">${esc(S[0])}</span><span class="rn-dim">${esc(S[1])} · ${esc(ev.loc)}</span></div>
-<p class="rn-ev-text">${esc(ev.text)}${talk}</p>${body}</div>${teamBadges(run)}`;
+<p class="rn-ev-text">${esc(eventText(run, ev))}${talk}</p>${body}</div>${teamBadges(run)}`;
   },
   act: {
     // 规则在 src/run/commands.js → events.resolveEvent；局域网：共同决定 / 认领 = 两人投票（不一致 5 秒后星盘），默契 = 各自暗选、都选了才翻开，各选各的 = 两人都点"结算"

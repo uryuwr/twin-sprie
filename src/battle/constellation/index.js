@@ -283,8 +283,14 @@ export function createConstView(opts) {
     lastVm = vm;
     const v = ctx.rules.constellationView ? ctx.rules.constellationView(vm.state) : null;
     view = v;
-    if (!v) {
-      if (boardK) { boardK = ''; geoK = ''; pvK = ''; setStyle(world, 'display', 'none'); setStyle(panel, 'display', 'none'); setStyle(dialWrap, 'display', 'none'); if (layer) layer.set(null); recipe.reset(); recipeState = recipeData = null; recipeDirty = true; }
+    if (!v || v.used) {
+      if (v && v.used && pBtn) { setAttr(pBtn, 'data-mode', 'used'); setAttr(pBtn, 'aria-disabled', 'true'); setText(pSub, '本场已发动'); }
+      if (boardK || world.style.display !== 'none' || panel.style.display !== 'none' || dialWrap.style.display !== 'none') {
+        boardK = ''; geoK = ''; pvK = '';
+        setStyle(world, 'display', 'none'); setStyle(panel, 'display', 'none'); setStyle(dialWrap, 'display', 'none');
+        if (layer) layer.set(null);
+        recipe.reset(); recipeState = recipeData = null; recipeDirty = true;
+      }
       guardZone(null);
       return;
     }

@@ -26,8 +26,11 @@ export const RIN_EVENTS = {
   },
   ring: {
     id: 511, name: '松开一环', loc: '虫洞门前', st: 'each',
-    text: '凛托起颈间的封星环，等搭档回答。两人都同意才会松环。每松一环，三种资源的上限各加 1，每场开战多失去 2 生命，最低留 1 点。',
-    opts: [{ k: 'open', label: '同意松环', desc: '', fx: [] }, { k: 'keep', label: '维持现状', desc: '', fx: [] }],
+    text: '凛托起颈间的封星环，等搭档回答。两人都同意才会松环。每松一环，冻伤、霜铠、凝锋三项上限各 +1（当前已松 {rinRings} 环；松环后：冻伤上限 {frost0}→{frost1}、霜铠上限 {armor0}→{armor1}、凝锋上限 {edge0}→{edge1}），每场开战额外失去 {backlashPer} 生命（合计 {backlash0}→{backlash1}，最低留 1 点）。',
+    opts: [
+      { k: 'open', label: '同意松环', desc: '冻伤上限 {frost0}→{frost1}、霜铠上限 {armor0}→{armor1}、凝锋上限 {edge0}→{edge1}；每场开战失去生命 {backlash0}→{backlash1}', fx: [] },
+      { k: 'keep', label: '维持现状', desc: '保持当前上限（冻伤 {frost0} / 霜铠 {armor0} / 凝锋 {edge0}），不增加开战反噬', fx: [] },
+    ],
     combo: {
       'open+open': { fx: [{ op: 'rinRing' }] },
       'keep+open': { desc: '两人的手离开了环扣。封星环维持原状。', fx: [] },

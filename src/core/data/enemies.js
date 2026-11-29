@@ -140,7 +140,7 @@ export const ENEMIES = {
     moves: {
       sweep:  { label: '扫射', dmg: 11, target: 'all' },
       lock:   { label: '锁定射击', dmg: 10, target: 'one', block: 8, extra: ['lock'], custom(e, H) { H.setStatus(e, 'lock', e.tgt, e.id); } },
-      cannon: { label: '核心光炮', dmg: 23, target: 'locked', breakAt: 32, broken: 'overload', fixed: true },   // 直取（检定失败 +1 力量）
+      cannon: { label: '核心光炮', dmg: 36, target: 'locked', breakAt: 32, broken: 'overload', fixed: true },   // 11.29 #9 第一幕高额直取蓄力招（打断线 32，检定失败 +1 力量）
       pulse:  { label: '反击脉冲', dmg: 14, target: 'unlocked' },        // 打没被锁定的那位
       overload: { label: '过载（被打断）', custom(e, H) { H.hurt(e, 10); } },
     },
@@ -155,7 +155,7 @@ export const ENEMIES = {
         dmgFn(e, S) { return rocksOf(S, e).length > 0 ? 14 : 8; },
         custom(e, H) { const r = rocksOf(H.S, e)[0]; if (r) H.kill(r); } },
       regrow: { label: '积岩', block: 8, custom(e, H) { while (rocksOf(H.S, e).length < 3) H.spawn('rock', { owner: e.id }); } },
-      crush:  { label: '碾压', dmg: 18, target: 'one', charged: true },
+      crush:  { label: '碾压', dmg: 34, target: 'one', charged: true },   // 11.29 #9 第一幕高额蓄力（清光浮岩直接打断）
     },
     // 岩荫：回合结束时每块浮岩给本体 2 格挡；每块浮岩主动投岩 3 伤，击碎浮岩反震本体 8 伤。震怒：每 3 个敌方回合 +2 力量，封顶 +4
     endTurn(e, H) {
@@ -175,7 +175,7 @@ export const ENEMIES = {
     loop: ['mark', 'pierce', 'volley'],
     moves: {
       mark:   { label: '猎印', block: 8, str: 1, extra: ['hunt'], custom(e, H) { e.marked = H.pickFair(e); H.S.marked = e.marked; } },
-      pierce: { label: '穿心箭', dmg: 18, target: 'marked', str: 1 },   // 专注：猎印 +1 / 穿心箭 +1 力量，封顶 3（反龟缩加速竞速）
+      pierce: { label: '穿心箭', dmg: 34, target: 'marked', str: 1, charged: true },   // 11.29 #9 第一幕高额蓄力检定招（可打断）
       volley: { label: '风矢', dmg: 4, hits: 2, target: 'all' },
     },
   }),
@@ -226,12 +226,12 @@ export const ENEMIES = {
       prism:  { label: '棱光扫荡', dmg: 17, target: 'all' },
       arms:   { label: '双臂合击', dmg: 18, target: 'one', weakT: 1 },
       shield: { label: '星盾构筑', dmg: 13, target: 'one', block: 18, custom(e) { e.shieldUp = true; e.shieldBroken = false; } },
-      beam:   { label: '星核射线', dmg: 26, target: 'one', halveIfShieldBroken: true, custom(e) { e.shieldUp = false; } },
+      beam:   { label: '星核射线', dmg: 46, target: 'one', halveIfShieldBroken: true, custom(e) { e.shieldUp = false; } },   // 11.29 #9 高额机制大招（破星盾减半至 23，可打断）
       // 转阶段（喘息回合）
       awaken: { label: '核心过载·虫洞开启', kind: 'special' },
       // 阶段二
       stream:   { label: '星流乱射', dmg: 7, hits: 2, target: 'one', weakT: 1 },
-      pull:     { label: '虫洞牵引', dmg: 17, target: 'one', clogT: 1 },
+      pull:     { label: '虫洞牵引', dmg: 32, target: 'one', clogT: 1, charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
       collapse: { label: '坍缩', dmg: 13, target: 'one', block: 8, str: 1 },
       gate:     { label: '门扉冲击', dmg: 16, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },   // 连成星座则减半
     },
@@ -250,12 +250,12 @@ export const ENEMIES = {
       gust:  { label: '翼风', dmg: 14, target: 'all', setHigh: 1, extra: ['highWind'] },         // 之后升到高空（初稿 9 → 14：同档校准，星位盘岗 2026-11-21）
       peck:  { label: '俯啄', dmg: 18, target: 'one' },          // 初稿 16 → 18
       whirl: { label: '卷风', dmg: 13, target: 'one', block: 12, setHigh: 0 },                  // 之后降到低空（初稿 9 → 13）
-      dive:  { label: '俯冲', dmg: 26, target: 'one', charged: true, halveIfTrapped: true, extra: ['featherFall'] },   // ✦ 提前一回合预告
+      dive:  { label: '俯冲', dmg: 46, target: 'one', charged: true, halveIfTrapped: true, extra: ['featherFall'] },   // 11.29 #9 高额机制大招（伏星落羽减半至 23，可打断）
       awaken: { label: '天眼开启', kind: 'special' },
       // 阶段二
       storm:  { label: '风暴旋', dmg: 16, target: 'all', halveIfSuppressed: true, setHigh: 1, extra: ['constHalf', 'highWind'] },
       tear:   { label: '撕羽', dmg: 7, hits: 2, target: 'one' },
-      claw:   { label: '爪击', dmg: 17, target: 'one', clogT: 1, setHigh: 0 },
+      claw:   { label: '爪击', dmg: 32, target: 'one', clogT: 1, setHigh: 0, charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
       circle: { label: '盘旋', dmg: 13, target: 'one', block: 8, str: 1 },
     },
     // 星位盘「双翼盘」：外圈 o1–o6 = 1 / 2 / 1 ‖ 2 / 1 / 2，中心 = 引爆；★左翼 o1–o3、★右翼 o4–o6（下一次风暴旋减半）、天眼 中心 + o2 + o5（立刻落到低空）
@@ -294,14 +294,14 @@ export const ENEMIES = {
       rain:  { label: '孢雨', dmg: 14, target: 'all' },          // 初稿 8 → 14（同档校准，星位盘岗 2026-11-21）
       whip:  { label: '根鞭', dmg: 17, target: 'one' },          // 初稿 15 → 17（+ 孢囊 3 = 20，正好首领上限）
       grow:  { label: '生长', block: 12, extra: ['sporePod'], custom(e, H) { plantPod(e, H); } },   // 初稿 10 → 12
-      bloom: { label: '孢冠绽放', dmg: 15, target: 'one', charged: true, extra: ['sporePod'],
-        dmgFn(e, S) { return 15 + 4 * S.enemies.filter((x) => x.alive && x.key === 'sporePod' && x.owner === e.id).length; } },   // ✦ 每个存活孢囊 +4
+      bloom: { label: '孢冠绽放', dmg: 30, target: 'one', charged: true, extra: ['sporePod'],
+        dmgFn(e, S) { return 30 + 8 * S.enemies.filter((x) => x.alive && x.key === 'sporePod' && x.owner === e.id).length; } },   // 11.29 #9 ✦ 30 + 8/孢囊（满 2 孢囊 46；清孢囊压低，可打断）
       awaken: { label: '孢冠盛放', kind: 'special' },
       // 阶段二
       tide:   { label: '孢潮', dmg: 16, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
       tangle: { label: '缠根', dmg: 8, hits: 2, target: 'one' },
       mat:    { label: '菌毯', dmg: 13, target: 'one', block: 8, str: 1 },
-      devour: { label: '噬菌', dmg: 17, target: 'one', weakT: 1 },
+      devour: { label: '噬菌', dmg: 32, target: 'one', weakT: 1, charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
     },
     // 星位盘「菌环盘」：外圈 o1–o6 = 1 / 2 / 1 / 2 / 1 / 2，中心 = 引爆；孢子占位（每个敌方回合开始按 o1 → o6 盖 1 颗，同时至多 2 颗；引爆先清 1 颗）；
     // ★菌环·上 o1–o3、★菌环·下 o4–o6（下一次孢潮减半）、星光 o1 + 中心 + o4（清全部孢子 + 两人各 4 格挡）
@@ -349,7 +349,7 @@ export const ENEMIES = {
       glare: { label: '日芒', dmg: 16, target: 'one' },
       aegis: { label: '曜盾', dmg: 11, target: 'one', block: 14 },
       sear:  { label: '灼线', dmg: 8, target: 'all' },
-      cross: { label: '日夜交错', dmg: 20, target: 'one', halveIfBothHit: 16, extra: ['bothHit'] },   // ✦ 两半合击；当回合两半各受 ≥ 16 → 减半（24 / 20 → 20 / 16：不配合局的主要死因，第二幕首领岗校准）
+      cross: { label: '日夜交错', dmg: 52, target: 'one', halveIfBothHit: 16, extra: ['bothHit'] },   // 11.29 #9 ✦ 高额两半合击（两半各受 ≥ 16 减半，可打断）
     },
     // 天平：本玩家回合一半受到的伤害 ≥ 另一半 ratio 倍且多出 ≥ gap → 受伤少的那一半 block 格挡 + 倾斜（下一次攻击每段 +plus，不叠）
     // 参数写在 balance（第二幕首领岗 2026-11-21 改成数据，校准读它；关键词说明从这里现取）
@@ -382,7 +382,7 @@ export const ENEMIES = {
     moves: {
       awaken: { label: '秤合·门启', kind: 'special' },   // 生成即喘息回合（不攻击）
       topple: { label: '天平倾覆', dmg: 16, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
-      judge:  { label: '审判', dmg: 20, target: 'one' },   // 检定招：走蓄力上限 26（封顶力量 2 后 22）
+      judge:  { label: '审判', dmg: 42, target: 'one', charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
       chain:  { label: '秤链', dmg: 8, hits: 2, target: 'one' },   // 非检定：(8 + 力量 2) × 2 = 20，贴首领上限
       settle: { label: '衡定', dmg: 12, target: 'one', block: 12, str: 1 },
     },
@@ -439,13 +439,13 @@ export const ENEMIES = {
       dayBite:   { label: '昼噬', dmg: 18, target: 'day', extra: ['dayFace'] },
       nightCoil: { label: '夜缠', dmg: 11, target: 'night', clogT: 1, extra: ['nightFace'] },
       scales:    { label: '盘鳞', dmg: 8, target: 'all', block: 14 },
-      sunset:    { label: '日落之咬', dmg: 26, target: 'day', charged: true, halveIfFlag: 'nightDet', extra: ['dayFace', 'sunsetHalf'] },   // ✦ 提前一回合预告。CORE_REV 28：收到第二幕蓄力上限 26。
+      sunset:    { label: '日落之咬', dmg: 54, target: 'day', charged: true, halveIfFlag: 'nightDet', extra: ['dayFace', 'sunsetHalf'] },   // 11.29 #9 ✦ 高额机制大招（夜面 ≥3 引爆减半，可打断）
       awaken:    { label: '首尾相衔', kind: 'special' },   // 转阶段（喘息回合：不攻击）
       // 阶段二「衔尾环」
       erode:    { label: '环蚀', dmg: 17, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
-      twinBite: { label: '双首咬', dmg: 8, hits: 2, target: 'one' },   // 非检定：(8 + 力量 2) × 2 = 20。衔尾是检定，23 ≤ 蓄力 26
+      twinBite: { label: '双首咬', dmg: 8, hits: 2, target: 'one' },   // 非检定：(8 + 力量 2) × 2 = 20
       shed:     { label: '蜕鳞', dmg: 13, target: 'one', block: 12, str: 1 },
-      ouro:     { label: '衔尾', dmg: 21, target: 'one', clogT: 1 },
+      ouro:     { label: '衔尾', dmg: 42, target: 'one', clogT: 1, charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
     },
     // 星位盘「晨昏环」：外圈 o1–o6（顺时针，从左）= 1 费 / 2 费 / 攻击 / 1 费 / 2 费 / 非攻击，中心 = 引爆；外圈每个敌方回合顺时针转一格。
     // ★昼弧 o1–o3、★夜弧 o4–o6（不过引爆位：下一次环蚀减半）；晨昏线 o1 + 中心 + o4（本回合昼鳞失效）。第 2 个连星解锁「晨昏归位」（两人各付 1 能量）。
@@ -503,13 +503,13 @@ export const ENEMIES = {
       fist:   { label: '灯火拳', dmg: 10, target: 'one', dmgFn: lampDmg('fist', 1), extra: ['lamps'] },
       rain:   { label: '灯雨', dmg: 5, target: 'all', dmgFn: lampDmg('rain', 1), extra: ['lamps'] },
       kindle: { label: '添灯', kind: 'buff', block: 12, extra: ['kindle'], custom(e, H) { const cap = LAMP_CAP[e.phase === 2 ? 2 : 1]; if (e.lamps < cap) H.setStatus(e, 'lamps', Math.min(cap, e.lamps + 2), e.id); } },
-      bright: { label: '万灯齐明', dmg: 10, target: 'one', charged: true, dmgFn: lampDmg('bright', 2), extra: ['lamps'] },   // ✦ 提前一回合预告，意图显示当前数值。满灯 10 + 2×8 = 26。
+      bright: { label: '万灯齐明', dmg: 26, target: 'one', charged: true, dmgFn: lampDmg('bright', 4), extra: ['lamps'] },   // 11.29 #9 ✦ 26 + 4×灯数（满灯 58 + 力量 2 = 60；熄灯降伤，可打断）
       awaken: { label: '灯落', kind: 'special' },
       // 阶段二「灯芯」
       tide:     { label: '焰潮', dmg: 14, target: 'all', halveIfSuppressed: true, dmgFn: lampDmg('tide', 1), extra: ['constHalf', 'lamps'] },
-      coreStab: { label: '灯芯刺', dmg: 6, hits: 2, target: 'one', dmgFn: lampDmg('coreStab', 0.5), extra: ['lamps'] },   // 多段：每段加灯数的一半。满 4 盏 + 力量 2 = 10 × 2 = 20。炽芯是检定，26 = 蓄力上限
+      coreStab: { label: '灯芯刺', dmg: 6, hits: 2, target: 'one', dmgFn: lampDmg('coreStab', 0.5), extra: ['lamps'] },   // 多段：每段加灯数的一半。满 4 盏 + 力量 2 = 10 × 2 = 20
       pyre:     { label: '焚身', dmg: 12, target: 'one', block: 12, str: 1, dmgFn: lampDmg('pyre', 1), extra: ['lamps'] },
-      blaze:    { label: '炽芯', dmg: 20, target: 'one', weakT: 1, dmgFn: lampDmg('blaze', 1), extra: ['lamps'] },
+      blaze:    { label: '炽芯', dmg: 40, target: 'one', weakT: 1, charged: true, dmgFn: lampDmg('blaze', 2), extra: ['lamps'] },   // 11.29 #9 阶段二检定高伤（满 4 灯 48 + 力量 2 = 50，可打断）
     },
     // 星位盘「灯阵盘」：外圈 o1–o6 = 1 费 / 2 费 / 攻击 / 1 费 / 2 费 / 非攻击，中心 = 引爆。★灯笼 o1–o3、★灯架 o4–o6（熄 1 盏 + 下一次焰潮减半）；
     // 灯芯 o2 + 中心 + o5（经过引爆位 = 添油：熄 2 盏）。第 2 个连星解锁「万家灯火」（两人各付 1 能量）。
@@ -558,15 +558,15 @@ export const ENEMIES = {
         H.addStatusCard(t, 'frostbite', e.id);   // 状态牌接口（多幕框架岗）：进弃牌堆，每人每敌方回合 ≤ 1 张，超出改 3 伤
       } },
       reforge:   { label: '重铸', dmg: 10, target: 'one', block: 12, extra: ['reforge'], custom(e, H) { if (e.tgt) e.calls[e.tgt]++; if (armorsOf(H.S, e).length < ACT3.armorMax) H.spawn('iceArmor', { owner: e.id }); } },
-      abyssCold: { label: '渊寒', dmg: 30, target: 'one', charged: true, extra: ['armorHalf'],
+      abyssCold: { label: '渊寒', dmg: 56, target: 'one', charged: true, extra: ['armorHalf'],
         dmgFn(e, S) { const d = ENEMIES.jian.moves.abyssCold.dmg; return armorsOf(S, e).length ? d : Math.floor(d / 2); },
-        custom(e) { if (e.tgt) e.calls[e.tgt]++; } },   // ✦ 提前一回合预告；冰甲全碎 → 减半（意图当场变）
+        custom(e) { if (e.tgt) e.calls[e.tgt]++; } },   // 11.29 #9 ✦ 高额机制大招（冰甲全碎减半，可打断）
       awaken:    { label: '冰壳碎裂', kind: 'special' },
       // 阶段二「渊心」
       abyssTide:   { label: '深渊潮', dmg: 17, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
       lureChain:   { label: '荧光锁链', dmg: 11, hits: 2, target: 'one' },
       silence:     { label: '沉默', dmg: 12, target: 'one', block: 14, str: 1 },
-      devourLight: { label: '噬光', dmg: 22, target: 'one', clogT: 1 },
+      devourLight: { label: '噬光', dmg: 46, target: 'one', clogT: 1, charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
     },
     // 暗星盘：外圈 o1–o6（顺时针，从左）= 1 / 2 / 1 / 2 / 1 / 2 费，中心 = 引爆。黑暗：开局只看得见中心，某颗星亮起后它相邻的星位才显形（只影响显示，规则照常）；
     // 冻住的星：亮星保留到下下个敌方回合（keep 2）。连星：冰棱 中心 + o1 + o2（下一次深渊潮减半）；渊线 o3 + 中心 + o6（渊心受 12 直接伤害）；★双鱼 o1 + o2 + o4 + o5（两人各抽 1）。
@@ -627,7 +627,7 @@ export const ENEMIES = {
         if (ps[0]) addDrag(H, ps[0], 1, e.id);
       } },
       lash:   { label: '须鞭', dmg: 9, hits: 2, target: 'one' },
-      devour: { label: '吞噬', dmg: 30, target: 'locked', charged: true, extra: ['devour'], custom(e, H) { const p = H.S.players[e.lock]; if (p && p.drag) H.setStatus(p, 'drag', 0, e.id); } },   // ✦
+      devour: { label: '吞噬', dmg: 56, target: 'locked', charged: true, extra: ['devour'], custom(e, H) { const p = H.S.players[e.lock]; if (p && p.drag) H.setStatus(p, 'drag', 0, e.id); } },   // 11.29 #9 ✦ 高额拖拽机制惩罚（搭档给格挡可避免满层，可打断）
       awaken: { label: '深喉张开', kind: 'special' },
       // 阶段二「深喉」
       // 阶段二 17 / 11×2 / 22 → 16 / 12×2 / 25（第三幕最终普通 / 精英后的首领门口快照：配合 97 / 不配合 56，潮汐盘 keep 2 让配合组的潮起 / 潮落几乎回回压住
@@ -635,7 +635,7 @@ export const ENEMIES = {
       tideBlast:   { label: '潮汐冲击', dmg: 16, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
       suck:        { label: '吸噬', dmg: 12, hits: 2, target: 'one' },   // 12 × 2 + 力量 2 = 28 = 上限
       closeThroat: { label: '闭喉', dmg: 12, target: 'one', block: 14, str: 1 },
-      dragIn:      { label: '拖入', dmg: 25, target: 'one', extra: ['dragPlus'], custom(e, H) { addDrag(H, H.S.players[e.tgt], 1, e.id); } },
+      dragIn:      { label: '拖入', dmg: 46, target: 'one', charged: true, extra: ['dragPlus'], custom(e, H) { addDrag(H, H.S.players[e.tgt], 1, e.id); } },   // 11.29 #9 阶段二检定高伤（可打断）
     },
     // 潮汐盘：外圈 1 / 2 / 1 / 2 / 1 / 2 费 + 中心引爆；各点两颗（mode each2：两种颜色各至少 2 颗才成立）。
     // 潮起 o1 o2 o3 + 中心、潮落 o4 o5 o6 + 中心（下一次潮汐冲击减半）；★漩涡 o1 o3 o4 o6（两人的拖拽清零）。
@@ -685,14 +685,14 @@ export const ENEMIES = {
       // 阶段一「冰封誓约」
       frostBlade: { label: '霜刃', dmg: 16, target: 'one', frost: 2, extra: ['frostPlus'], custom(e, H) { addFrost(H, H.S.players[e.tgt], ENEMIES.hawk3.moves.frostBlade.frost, e.id); } },
       iceShield:  { label: '冰盾', dmg: 6, target: 'all', block: 16 },
-      polarNight: { label: '极夜', dmg: 28, target: 'one', charged: true, extra: ['fangHalf'],
-        dmgFn(e, S) { const d = ENEMIES.hawk3.moves.polarNight.dmg; return fangOf(S, e) ? d : Math.floor(d / 2); } },   // ✦ 雪牙不在场 → 减半
+      polarNight: { label: '极夜', dmg: 56, target: 'one', charged: true, extra: ['fangHalf'],
+        dmgFn(e, S) { const d = ENEMIES.hawk3.moves.polarNight.dmg; return fangOf(S, e) ? d : Math.floor(d / 2); } },   // 11.29 #9 ✦ 高额机制大招（雪牙不在场减半，可打断）
       awaken:     { label: '冰冠解冻', kind: 'special' },
       // 阶段二「冰冠解冻」
       coldWave:   { label: '寒潮', dmg: 17, target: 'all', halveIfSuppressed: true, extra: ['constHalf'] },
       spearDance: { label: '枪舞', dmg: 11, hits: 2, target: 'one' },
       iceCrown:   { label: '冰冠', dmg: 12, target: 'one', block: 14, str: 1 },
-      forsake:    { label: '断念', dmg: 22, target: 'one', clogT: 1 },
+      forsake:    { label: '断念', dmg: 46, target: 'one', clogT: 1, charged: true },   // 11.29 #9 阶段二检定高伤（可打断）
     },
     // 誓约盘：外圈 1 / 2 / 1 / 2 / 1 / 2 费 + 中心引爆；交替（mode alt：3 颗一线，中间颜色和两端不同、两端同色）。
     // ★冰弧 o1 — o2 — o3、誓约之线 o1 — 中心 — o4（下一次寒潮减半）；枪线 o2 — 中心 — o5（霍克失去全部格挡）。
@@ -832,8 +832,8 @@ export const ENEMIES = {
     moves: {
       summon: { label: '召灯', kind: 'special', block: 10, extra: ['summon'], custom(e, H) { if (heraldLamps(H.S, e).length < 3) H.spawn('heraldLantern', { owner: e.id }); } },
       chain:  { label: '灯链', dmg: 14, target: 'one', weakT: 1 },
-      // ✦ 拂晓：基础 12 + 每盏灯笼 +6（3 盏 = 30，清光灯笼 = 12 且清场打断！）
-      dawn:   { label: '✦ 拂晓', dmg: 24, target: 'one', charged: true, dmgFn(e, S) { return 12 + 6 * heraldLamps(S, e).length; } },
+      // 11.29 #9 ✦ 拂晓：基础 24 + 每盏灯笼 +8（3 盏 = 48，清光灯笼直接清场打断！）
+      dawn:   { label: '✦ 拂晓', dmg: 48, target: 'one', charged: true, dmgFn(e, S) { return 24 + 8 * heraldLamps(S, e).length; } },
       rain:   { label: '灯雨', dmg: 10, target: 'all' },
     },
     // 灯誓：敌方回合末每盏灯笼精给执灯使 4 格挡；执灯使倒下时灯笼一起熄灭
@@ -853,7 +853,7 @@ export const ENEMIES = {
       pendulum: { label: '钟摆', dmg: 18, target: 'one' },
       hammer:   { label: '齿槌', dmg: 7, hits: 2, target: 'one' },
       tune:     { label: '校音', dmg: 10, target: 'one', block: 14 },
-      ring:     { label: '✦ 鸣钟', dmg: 16, target: 'all', clogT: 1, charged: true, extra: ['bellRule'], custom(e, H) { H.setStatus(e, 'bell', 3, e.id); } },
+      ring:     { label: '✦ 鸣钟', dmg: 44, target: 'all', clogT: 1, charged: true, extra: ['bellRule'], custom(e, H) { H.setStatus(e, 'bell', 3, e.id); } },
     },
     // 钟律：每个玩家回合结束时，每一名存活角色都对它造成过 ≥ 1 点攻击伤害 → 钟数不变；否则 −1。钟数到 0 → 下一轮换成鸣钟（提前一整回合可见）
     onHit(e, d, u, H, src) { if (d > 0 && src === 'p1') e.hitP1 = 1; if (d > 0 && src === 'p2') e.hitP2 = 1; },
@@ -873,7 +873,7 @@ export const ENEMIES = {
       haul:    { label: '拽击', dmg: 18, target: 'one', dmgFn(e) { return 18 + (e.haulPlus || 0); }, custom(e) { e.haulPlus = 0; } },   // 绞紧后 +6 = 24 ≤ 第二幕精英上限 26
       cable:   { label: '横缆', dmg: 11, target: 'all' },
       tighten: { label: '绞紧', block: 16, extra: ['haulPlus'], custom(e) { e.haulPlus = 6; } },   // 下一次拽击 +6
-      crash:   { label: '✦ 崩缆', dmg: 26, target: 'one', charged: true },
+      crash:   { label: '✦ 崩缆', dmg: 48, target: 'one', charged: true },
     },
   }),
 
